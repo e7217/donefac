@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { createCalendarMath } from '../../shared/calendar';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
+import { projectWorkflow } from '../../shared/workflow-helpers';
 import type { Issue, IssueBulkEditPreview, ProjectWorkflow, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { issueProperties, issuePropertyButton, setIssueProperty } from './issue-detail-helpers';
 
@@ -12,7 +13,11 @@ function responseAt(page: Page, path: string, method: 'PATCH' | 'POST') {
 test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상세와 일괄 미리보기에 반영한다', async ({ page, request }) => {
   await page.setViewportSize({ width: 360, height: 820 });
   const workspace = (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
-  const project = workspace.projects.at(-1)!;
+  // Imported projects (left by other specs) may use their own statuses; pick one with the default ones.
+  const project = workspace.projects.filter(candidate => {
+    const ids = projectWorkflow(workspace, candidate.id).statuses.map(status => status.id);
+    return ids.includes('todo') && ids.includes('in_progress');
+  }).at(-1)!;
   const workflowPath = `/api/projects/${project.id}/workflow`;
   const original = (await (await request.get(workflowPath)).json()) as ProjectWorkflow;
   const calendar = (await (await request.get(`/api/projects/${project.id}/calendar`)).json()) as WorkCalendar;
