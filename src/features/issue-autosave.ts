@@ -161,7 +161,8 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
         let latest: Issue;
         try { latest = await options.latest(); } catch (latestError) { finish(job); job.reject(latestError); return; }
         const previous = confirmed();
-        const verdict = rebaseChange(previous, latest, job.change);
+        // Rebase what would be sent: an earlier rebase may already have moved the patch onto a newer copy.
+        const verdict = rebaseChange(previous, latest, { group: job.change.group, patch: job.patch });
         known = latest;
         if (verdict.kind === 'conflict') {
           finish(job);

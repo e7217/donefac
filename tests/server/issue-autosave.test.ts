@@ -290,3 +290,26 @@ test('a 409 that rejects a stale GitLab status proposal is not resent on the lat
   assert.deepEqual(h.conflicts, []);
   assert.equal(h.queue.pending(), 0);
 });
+
+test('a second 409 rebases the already-rebased patch, so an earlier outside custom edit is kept', async () => {
+  const base = makeIssue({ customFields: { x: 'old', y: 'old' } });
+  const firstOutside = makeIssue({ customFields: { x: 'colleague', y: 'old' }, version: 2 });
+  const savedPriority = makeIssue({ priority: 'high', customFields: { x: 'colleague', y: 'old' }, version: 3 });
+  const secondOutside = makeIssue({ priority: 'high', title: 'Renamed', customFields: { x: 'colleague', y: 'old' }, version: 4 });
+  const latests = [firstOutside, secondOutside];
+  const h = harness({
+    base,
+    send: async (body, call) => {
+      if (call === 1 || call === 3) throw new ApiError(409, 'conflict');
+      if (call === 2) return savedPriority;
+      return makeIssue({ ...secondOutside, ...(body as object), version: 5 } as Partial<Issue>);
+    },
+    latest: async () => latests.shift()!,
+  });
+  const first = h.queue.enqueue({ group: 'priority', patch: { priority: 'high' } });
+  const second = h.queue.enqueue({ group: 'typeStatus', patch: { status: 'done', customFields: { x: 'old', y: 'mine' } } });
+  await Promise.all([first, second]);
+  assert.equal(h.bodies.length, 4);
+  assert.deepEqual(h.bodies[3].customFields, { x: 'colleague', y: 'mine' });
+  assert.equal(h.conflicts.length, 0);
+});
