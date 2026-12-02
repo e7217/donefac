@@ -1,19 +1,16 @@
 'use client';
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, FileText, Flag, FolderInput, Link2, ListTree, MessageSquare, Pencil, Plus, Save, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
-import { PRIORITY, type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
+import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, Save, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
+import { type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError, patch, post, relativeTime, remove } from '../lib/api';
-import { allowedNextStatuses, projectWorkflow, requiredFieldsFor, statusMeta } from '../../shared/workflow-helpers';
+import { allowedNextStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
 import { IssueTypeIcon } from './Issues';
-import { PlanningSelect } from './PlanningSelectors';
-import { issueTypeMeta, requiredFieldLabels } from '../../shared/issue-schema';
-import { MAX_PLANNED_EFFORT_MINUTES } from '../../shared/project-workload';
+import { issueTypeMeta } from '../../shared/issue-schema';
 import { findIssueDocumentReferences } from '../../shared/document-references';
 import { commentWebLinkRanges } from '../../shared/comment-web-links';
 import { issueSearchAliasLabel, issueSearchAliases } from '../../shared/workspace-search';
 import type { IssueRelationScheduleMode } from '../../shared/issue-relations';
-import { CustomFields, IssueTypeSelect } from './CustomFields';
 import { NewIssueModal, type ScheduleIssueLink } from './NewIssueModal';
 import { SourceOrigins } from './SourceOrigins';
 import { JiraDeadlineRecovery } from './JiraDeadlineRecovery';
@@ -29,14 +26,13 @@ import { TimeReservations } from './TimeReservations';
 import { IssueGitlabActivity } from './IssueGitlabActivity';
 import { gitlabCommentReferenceKey } from './GitlabActivity';
 import { IssueDescriptionEditor } from './IssueDescriptionEditor';
-import { IssueSaveRecovery, IssueScheduleSaveReview } from './IssueScheduleSaveReview';
+import { IssueScheduleSaveReview } from './IssueScheduleSaveReview';
 import { IssueAutomationHistory } from './IssueAutomationHistory';
 import { IssueChangeHistory } from './IssueChangeHistory';
 import { IssueJiraStatusHistory } from './IssueJiraStatusHistory';
 import { IssueDocumentPreview } from './IssueDocumentPreview';
 import { IssueLinkedDocumentCreate } from './IssueLinkedDocumentCreate';
 import { IssueProjectMove } from './IssueProjectMove';
-import { IssueReporterSelect } from './IssueReporterSelect';
 import { ResourceLinkPicker } from './ResourceLinkPicker';
 import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
 import { FavoriteAction } from './FavoritesState';
@@ -44,7 +40,6 @@ import { AtlassianLinks } from './AtlassianLinks';
 import type { GitlabIssueReviewSelection, IssueReviewDirection, IssueReviewPosition } from '../lib/issue-review';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import { isDefiniteIssueCreationFailure } from '../lib/issue-creation';
 import { useScheduleUndo } from './schedule-undo';
 import { dependencyLabel, errorMessage } from './schedule-utils';
 import { GanttDependencyModal, type DependencyInput, type RelatedIssueDirection } from './GanttDependencyModal';
@@ -54,6 +49,10 @@ import { GanttCascadeDialog, type TeamFollowUpSelection } from './GanttCascadeDi
 import { GanttTeamFollowUpChooser, type TeamFollowUpChoice } from './GanttTeamFollowUpChooser';
 import { groupActiveTeamBlockers } from './team-follow-up-choices';
 import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
+import { createIssueSaveQueue, IssueSaveConflictError, type IssueFieldChange, type IssueFieldGroup, type IssueSaveQueue } from './issue-autosave';
+import { IssuePropertiesPanel, IssueSummaryChips, statusChangeRequirements, type IssueStatusRequest } from './IssuePropertiesPanel';
+import { readPropertiesCollapsed, writePropertiesCollapsed } from './issue-properties-preference';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import './issues.css';
 import './issue-decision-source.css';
 import './issue-review.css';
@@ -66,17 +65,14 @@ type IssueDependencyEditor =
   | { otherRole?: never; dependency?: never; review: RelationScheduleReview };
 type ChildDraft = { dirty: boolean; pending: boolean; discard: () => void; label?: string };
 type IssueEditError = { message: string; openBlockers?: boolean };
-const scheduleDateFields = ['startDate', 'endDate', 'dueDate'] as const;
 type IssueScheduleSaveInput = {
   expectedVersion: number;
   startDate: string | null;
   endDate: string | null;
   dueDate: string | null;
-  status?: Issue['status'];
 };
-type ScheduleSaveReview = { preview: SchedulePreview; input: IssueScheduleSaveInput; staleMessage?: string };
-type IssueSaveAttempt = { body: string; expectedVersion: number; review: ScheduleSaveReview | null; suggestion: GitlabStatusSuggestion | null };
-type ScheduleDraftFields = 'none' | 'due-date' | 'all';
+type ScheduleSaveReview = { preview: SchedulePreview; input: IssueScheduleSaveInput; change: IssueFieldChange; staleMessage?: string };
+type PropertyFailure = { message: string; change: IssueFieldChange; uncertain: boolean; openBlockers?: boolean };
 type TicketTeamFollowUp = Omit<TeamFollowUpSelection, 'source'> & {
   source: Issue;
   choosing: boolean;
@@ -101,47 +97,37 @@ type IssuePanelProps = FeatureProps & {
   onCloseDocumentPreview: () => boolean;
 };
 
-function editableIssue(issue: Issue, labels: string) {
-  return { title: issue.title.trim(), description: issue.description, descriptionFormat: issue.descriptionFormat ?? 'plain', type: issue.type, status: issue.status, priority: issue.priority, assigneeId: issue.assigneeId, reporterId: issue.reporterId, collaboratorIds: issue.collaboratorIds, parentId: issue.parentId, labels: [...new Set(labels.split(',').map(value => value.trim()).filter(Boolean))], startDate: issue.startDate, endDate: issue.endDate, dueDate: issue.dueDate, estimate: issue.estimate, plannedEffortMinutes: issue.plannedEffortMinutes ?? null, cycleId: issue.cycleId ?? null, moduleId: issue.moduleId ?? null, releaseId: issue.releaseId ?? null, customFields: issue.customFields || {} };
+function textChanged(left: Issue, right: Issue) {
+  return left.title.trim() !== right.title.trim() || left.description !== right.description ||
+    (left.descriptionFormat ?? 'plain') !== (right.descriptionFormat ?? 'plain');
 }
 
-type IssueInputField = keyof ReturnType<typeof editableIssue>;
-const pairedIssueInputFields = [
-  ['description', 'descriptionFormat'],
-  ['type', 'status', 'customFields'],
-] as const satisfies readonly (readonly IssueInputField[])[];
-const groupedIssueInputFields = new Set<IssueInputField>([...scheduleDateFields, ...pairedIssueInputFields.flat()]);
-
-function equalIssueInput(left: unknown, right: unknown) {
-  // Custom fields contain a map of scalar or list values. The map's key order carries no edit intent.
-  const comparable = (value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
-    ? Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0) : value;
-  return JSON.stringify(comparable(left)) === JSON.stringify(comparable(right));
-}
-
-function mergeIssueFieldsAfterSchedule(base: Issue, draft: Issue, labels: string, saved: Issue) {
-  const before = editableIssue(base, base.labels.join(', '));
-  const local = editableIssue(draft, labels);
-  const latest = editableIssue(saved, saved.labels.join(', '));
-  const fields = Object.keys(before) as IssueInputField[];
-  const groups = [...pairedIssueInputFields, ...fields.filter(field => !groupedIssueInputFields.has(field)).map(field => [field])];
-  const next: Issue = { ...saved };
-  let nextLabels = saved.labels.join(', ');
-  function keepLocal<K extends IssueInputField>(field: K) {
-    next[field] = draft[field];
-    if (field === 'labels') nextLabels = labels;
-    if (field === 'cycleId') next.cycle = draft.cycle;
-    if (field === 'moduleId') next.module = draft.module;
-    if (field === 'releaseId') next.release = draft.release;
+/** Shows a property change before the server confirms it. */
+function applyPropertyChange(base: Issue, change: IssueFieldChange): Issue {
+  const fields = { ...change.patch };
+  delete fields.schedulePreviewId;
+  delete fields.gitlabStatusSuggestionToken;
+  const next = { ...base, ...fields } as Issue;
+  if (change.group.startsWith('custom:')) {
+    const key = change.group.slice('custom:'.length);
+    const values = fields.customFields as Issue['customFields'];
+    next.customFields = { ...(base.customFields ?? {}), [key]: values?.[key] ?? null };
   }
-  for (const group of groups) {
-    if (group.every(field => equalIssueInput(before[field], local[field]))) continue;
-    if (group.every(field => equalIssueInput(local[field], latest[field]))) continue;
-    if (group.some(field => !equalIssueInput(before[field], latest[field]))) return null;
-    for (const field of group) keepLocal(field);
-  }
-  return { draft: next, labels: nextLabels };
+  return next;
 }
+
+function withoutPreview(patch: Record<string, unknown>) {
+  const next = { ...patch };
+  delete next.schedulePreviewId;
+  return next;
+}
+
+function browserStorage() {
+  try { return window.localStorage; } catch { return undefined; }
+}
+
+/** Wide enough for the body and the properties column side by side. */
+const PROPERTIES_COLUMN_MIN_WIDTH = 900;
 
 function isOpenBlockerError(cause: unknown) {
   return cause instanceof ApiError && cause.status === 422 && cause.details !== null &&
@@ -197,9 +183,31 @@ function IssuePanelContent(props: IssuePanelProps) {
   }, [data.documents, data.resourceLinks, issueId]);
   const [draft, setDraft] = useState<Issue | undefined>(issue);
   const [baseDraft, setBaseDraft] = useState<Issue | undefined>(issue);
-  const [stagedGitlabStatus, setStagedGitlabStatus] = useState<GitlabStatusSuggestion | null>(null);
   const [rejectedGitlabStatusToken, setRejectedGitlabStatusToken] = useState<string | null>(null);
-  const [labels, setLabels] = useState(issue?.labels.join(', ') || '');
+  // Latest server copy known to this panel: a save response can be newer than the workspace snapshot.
+  const [savedIssue, setSavedIssue] = useState<Issue | null>(null);
+  const serverIssue = issue && savedIssue && savedIssue.version > issue.version ? savedIssue : issue;
+  const serverIssueRef = useRef(serverIssue);
+  useLayoutEffect(() => { serverIssueRef.current = serverIssue; });
+  const [overlays, setOverlays] = useState<ReadonlyMap<IssueFieldGroup, IssueFieldChange>>(() => new Map());
+  const [savingCounts, setSavingCounts] = useState<ReadonlyMap<IssueFieldGroup, number>>(() => new Map());
+  const [failures, setFailures] = useState<ReadonlyMap<IssueFieldGroup, PropertyFailure>>(() => new Map());
+  const overlayTokens = useRef(new Map<IssueFieldGroup, number>());
+  const changeSequence = useRef(0);
+  const saveQueue = useRef<IssueSaveQueue | null>(null);
+  const propertyState = useRef({ saving: false, failed: false, uncertain: false });
+  const textGroups = useRef(new Set<IssueFieldGroup>());
+  const [textUncertain, setTextUncertain] = useState(false);
+  const [statusRequest, setStatusRequest] = useState<IssueStatusRequest | null>(null);
+  const [collapsedPreference, setCollapsedPreference] = useState(() => readPropertiesCollapsed(browserStorage()));
+  const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Math.min(1200, window.innerWidth) < PROPERTIES_COLUMN_MIN_WIDTH);
+  const [compactExpanded, setCompactExpanded] = useState(false);
+  const propertiesVisible = compact ? compactExpanded : !collapsedPreference;
+  useEffect(() => () => saveQueue.current?.dispose(), []);
+  useLayoutEffect(() => {
+    const failed = [...failures.values()];
+    propertyState.current = { saving: savingCounts.size > 0, failed: failed.length > 0 || textUncertain, uncertain: failed.some(value => value.uncertain) || textUncertain };
+  });
   const [comments, setComments] = useState<IssueCommentView[]>([]);
   const commentEditing = useCommentEditing({
     actorId: props.actorId, resourceId: issueId, refresh, notify,
@@ -228,7 +236,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [scheduleSaveReview, setScheduleSaveReview] = useState<ScheduleSaveReview | null>(null);
-  const [saveRecovery, setSaveRecovery] = useState<IssueSaveAttempt | null>(null);
+  const [dateReviewBusy, setDateReviewBusy] = useState(false);
   const saveButton = useRef<HTMLButtonElement>(null);
   const scheduleSaveReturnFocus = useRef(false);
   const closeScheduleSaveReview = useCallback((restoreFocus = true) => {
@@ -303,7 +311,6 @@ function IssuePanelContent(props: IssuePanelProps) {
   const teamBlockers = useMemo(() => groupActiveTeamBlockers(data,
     new Map(data.projects.map(project => [project.id, project]))), [data]);
   const teamFollowUpChoices = teamBlockers.outgoing.get(issueId) ?? [];
-  const [scheduleReflection, setScheduleReflection] = useState<{ anchorVersion: number | null; draftFields: ScheduleDraftFields } | null>(null);
   const scheduleUndoScope: ScheduleUndoScope | null = issue ? { kind: 'issue', id: issue.id } : null;
   const { undoId: scheduleUndoId, recovering: recoveringScheduleUndo, remember: rememberScheduleUndo, undo: undoSchedule } = useScheduleUndo(
     scheduleUndoScope, props.actorId, data.restoreGeneration,
@@ -359,7 +366,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     setLinkedDocumentCreation(false);
     if (restoreFocus) requestAnimationFrame(() => linkedDocumentOpener.current?.focus({ preventScroll: true }));
   }, [trackLinkedDocumentDraft]);
-  const nestedModalOpen = Boolean(childCreation || cloneCreation || scheduleIssueCreation || blockedIssueCreation || dependencyEditor || rowScheduleEdit || teamFollowUp || projectMove || linkedDocumentCreation || scheduleSaveReview || saveRecovery);
+  const nestedModalOpen = Boolean(childCreation || cloneCreation || scheduleIssueCreation || blockedIssueCreation || dependencyEditor || rowScheduleEdit || teamFollowUp || projectMove || linkedDocumentCreation || scheduleSaveReview);
   const [dependencyBusy, setDependencyBusy] = useState(false);
   const [jiraDeadlinePending, setJiraDeadlinePending] = useState(false);
   const jiraDeadlinePendingRef = useRef(false);
@@ -376,7 +383,6 @@ function IssuePanelContent(props: IssuePanelProps) {
     const target = returnButton ?? rowScheduleOpener.current;
     if (target && !target.disabled && !target.closest('[inert]')) target.focus({ preventScroll: true });
   }, [dependencyBusy, nestedModalOpen, previewDocumentId]);
-  const statusField = useRef<HTMLSelectElement>(null);
   const dependencyBusyRef = useRef(false);
   const dependencyDraftRef = useRef(false);
   const dependencyOpener = useRef<HTMLButtonElement | null>(null);
@@ -398,7 +404,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [linkNotice, setLinkNotice] = useState<{ message: string; reload?: boolean } | null>(null);
   const linkingRef = useRef(false);
   const [loadedVersion, setLoadedVersion] = useState(issue?.version);
-  const dirty = Boolean(draft && baseDraft && JSON.stringify(editableIssue(draft, labels)) !== JSON.stringify(editableIssue(baseDraft, baseDraft.labels.join(', '))));
+  const dirty = Boolean(draft && baseDraft && textChanged(draft, baseDraft));
   const dirtyRef = useRef(false);
   const childDraft = useRef<ChildDraft | null>(null);
   const gitlabDraft = useRef<ChildDraft | null>(null);
@@ -441,34 +447,13 @@ function IssuePanelContent(props: IssuePanelProps) {
   useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
   if (loadedVersion !== issue?.version) {
     setLoadedVersion(issue?.version);
-    if (!dirty) { setDraft(issue); setBaseDraft(issue); setStagedGitlabStatus(null); setLabels(issue?.labels.join(', ') || ''); setError(null); setConflict(false); setDeleteConfirm(false); }
-  }
-  if (scheduleReflection) {
-    setScheduleReflection(null);
-    if (issue && draft && baseDraft && issue.projectId === baseDraft.projectId && draft.version === baseDraft.version) {
-      const { anchorVersion, draftFields } = scheduleReflection;
-      // The receipt proves the saved anchor version. Leave newer workspace changes for an explicit review.
-      if (issue.version >= baseDraft.version && issue.version === (anchorVersion ?? baseDraft.version)) {
-        const previousDue = baseDraft.dueDate ?? null;
-        const localDue = draft.dueDate ?? null;
-        const savedDue = issue.dueDate ?? null;
-        // A later undo must not clear a known due-date conflict from the follow-up apply.
-        const reviewLocalDue = draftFields === 'due-date' || (draftFields === 'all' && conflict);
-        const dueDateConflict = reviewLocalDue && localDue !== previousDue && savedDue !== previousDue && localDue !== savedDue;
-        const merged = dueDateConflict ? null : mergeIssueFieldsAfterSchedule(baseDraft, draft, labels, issue);
-        const nextDraft = merged?.draft ?? { ...draft };
-        for (const field of scheduleDateFields) {
-          const keepLocal = draftFields === 'all' || (draftFields === 'due-date' && field === 'dueDate');
-          nextDraft[field] = keepLocal && draft[field] !== baseDraft[field] ? draft[field] : issue[field];
-        }
-        setDraft(nextDraft);
-        setBaseDraft(merged ? issue : { ...baseDraft, startDate: issue.startDate, endDate: issue.endDate,
-          dueDate: dueDateConflict ? baseDraft.dueDate : issue.dueDate });
-        if (merged) {
-          setLabels(merged.labels);
-          setConflict(false);
-          if (conflict) setError(null);
-        } else setConflict(true);
+    if (!dirty) { setDraft(issue); setBaseDraft(issue); setError(null); setConflict(false); setDeleteConfirm(false); }
+    else if (issue && baseDraft && issue.version > baseDraft.version) {
+      // Property saves and other people's property edits move the version; only a text change conflicts with the open draft.
+      if (textChanged(issue, baseDraft)) setConflict(true);
+      else {
+        setBaseDraft(issue);
+        setDraft(current => current && { ...issue, title: current.title, description: current.description, descriptionFormat: current.descriptionFormat });
       }
     }
   }
@@ -489,7 +474,8 @@ function IssuePanelContent(props: IssuePanelProps) {
       const childDrafts = [childDraft.current, gitlabDraft.current];
       const documentGuard = linkedDocumentGuard.current;
       const followUpGuard = teamFollowUpGuard.current;
-      if (savingRef.current || commentingRef.current || linkingRef.current || isCommentEditPending() ||
+      const properties = propertyState.current;
+      if (savingRef.current || (properties.saving && !properties.uncertain) || commentingRef.current || linkingRef.current || isCommentEditPending() ||
           childDrafts.some(value => value?.pending) || dependencyBusyRef.current || rowScheduleGuard.current.pending ||
           followUpGuard.pending || projectMoveGuard.current.pending || documentGuard.pending || jiraDeadlinePendingRef.current) {
         event.preventDefault();
@@ -502,6 +488,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       if (followUpGuard.dirty) childNames.push('프로젝트 간 일정 입력');
       if (documentGuard.dirty && !documentGuard.uncertain) childNames.push('연결 문서 입력');
       if (hasCommentEditDraft()) childNames.push('댓글 수정 입력');
+      if (properties.failed && !properties.uncertain) childNames.push('저장하지 못한 속성');
       const moveGuard = projectMoveGuard.current;
       const moveDiscard = moveGuard.uncertain ? '이동 결과를 아직 확인하지 못했습니다. 다른 화면으로 이동할까요?' : '작성 중인 프로젝트 이동 설정을 버릴까요?';
       const hasUnsavedFields = dirtyRef.current || unstoredComment.current;
@@ -510,21 +497,19 @@ function IssuePanelContent(props: IssuePanelProps) {
         return;
       }
       if (moveGuard.dirty && (hasUnsavedFields || childNames.length)) childNames.push(moveGuard.uncertain ? '프로젝트 이동 결과 확인' : '프로젝트 이동 설정');
-      if (hasUnsavedFields || childNames.length || documentGuard.uncertain || followUpGuard.outcomeUnknown || saveRecovery) {
+      if (hasUnsavedFields || childNames.length || documentGuard.uncertain || followUpGuard.outcomeUnknown || properties.uncertain) {
         const hasUnsavedInput = hasUnsavedFields || childNames.length > 0;
         const unsavedNames = [...(dirtyRef.current ? ['업무 변경사항'] : []), ...(unstoredComment.current ? ['보관하지 못한 댓글'] : []), ...childNames];
         const draftMessage = `저장하지 않은 ${unsavedNames.join('·')}이 있습니다. 내용을 버리고 이동할까요?`;
-        const unconfirmedSave = saveRecovery ? '업무 변경이 이미 저장됐을 수 있습니다.' : documentGuard.uncertain ? '연결 문서가 이미 저장됐을 수 있습니다.'
+        const unconfirmedSave = properties.uncertain ? '업무 변경이 이미 저장됐을 수 있습니다.' : documentGuard.uncertain ? '연결 문서가 이미 저장됐을 수 있습니다.'
           : followUpGuard.outcomeUnknown ? '프로젝트 간 일정이 이미 저장됐을 수 있습니다.' : '';
         const message = unconfirmedSave ? `${unconfirmedSave} ${hasUnsavedInput ? draftMessage : '저장 결과 확인을 닫고 이동할까요?'}` : draftMessage;
         if (!window.confirm(message)) event.preventDefault();
         else afterAcceptedNavigation(event, () => {
           for (const value of childDrafts) value?.discard();
           setDependencyEditor(null);
-          setSaveRecovery(null);
           dirtyRef.current = false;
-          setDraft(issue); setBaseDraft(issue); setLabels(issue?.labels.join(', ') || '');
-          setStagedGitlabStatus(null);
+          setDraft(issue); setBaseDraft(issue);
           if (unstoredComment.current) storeCommentDraft(emptyCommentDraft());
           setError(null); setConflict(false);
         });
@@ -537,7 +522,8 @@ function IssuePanelContent(props: IssuePanelProps) {
       afterAcceptedNavigation(event, discardCommentEdit);
     };
     const leave = (event: BeforeUnloadEvent) => {
-      if (!dirtyRef.current && !unstoredComment.current && !savingRef.current && !saveRecovery && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
+      const properties = propertyState.current;
+      if (!dirtyRef.current && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
           !isCommentEditPending() && !hasCommentEditDraft() && !childDraft.current && !gitlabDraft.current && !dependencyDraftRef.current && !dependencyBusyRef.current &&
           !rowScheduleGuard.current.dirty && !rowScheduleGuard.current.pending && !teamFollowUpGuard.current.dirty && !teamFollowUpGuard.current.pending &&
           !teamFollowUpGuard.current.outcomeUnknown && !projectMoveGuard.current.dirty && !projectMoveGuard.current.pending &&
@@ -547,7 +533,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     window.addEventListener('donefac:navigate', navigate); window.addEventListener('beforeunload', leave);
     return () => { window.removeEventListener('donefac:navigate', navigate); window.removeEventListener('beforeunload', leave); };
   }, [issue, notify, tab, projectMove, rowScheduleEdit, teamFollowUp, linkedDocumentCreation, closeProjectMove, closeRowScheduleEdit, closeTeamFollowUp,
-    closeLinkedDocumentCreation, scheduleSaveReview, saveRecovery, closeScheduleSaveReview, discardCommentEdit, hasCommentEditDraft, isCommentEditPending, storeCommentDraft]);
+    closeLinkedDocumentCreation, scheduleSaveReview, closeScheduleSaveReview, discardCommentEdit, hasCommentEditDraft, isCommentEditPending, storeCommentDraft]);
   useEffect(() => {
     let activeRequest: AbortController | undefined;
     const loadComments = () => {
@@ -577,6 +563,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     };
   }, [issueId, props.actorId, commentActivation]);
   const closeButton = useRef<HTMLButtonElement>(null);
+  const menuActionChosen = useRef(false);
   useLayoutEffect(() => {
     if (saving || nestedModalOpen || previewDocumentId || !scheduleSaveReturnFocus.current) return;
     scheduleSaveReturnFocus.current = false;
@@ -587,6 +574,16 @@ function IssuePanelContent(props: IssuePanelProps) {
   const nextReviewButton = useRef<HTMLButtonElement>(null);
   const reviewFocusDirection = reviewPosition?.focusDirection;
   const issuePanel = useRef<HTMLElement>(null);
+  const hasIssue = Boolean(issue);
+  useLayoutEffect(() => {
+    const element = issuePanel.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setCompact(element.clientWidth < PROPERTIES_COLUMN_MIN_WIDTH);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasIssue]);
   const previewOpener = useRef<HTMLButtonElement | null>(null);
   const previousPreview = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -650,16 +647,16 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
   }
 
-  if (!issue || !draft) return <div className="issue-panel-backdrop"><aside className="issue-detail-panel"><button className="issue-icon-button" onClick={closePanel} aria-label="닫기"><X /></button><div className="issue-empty">업무를 찾을 수 없습니다.</div></aside></div>;
-  const savedRelationIssue = baseDraft && baseDraft.version > issue.version ? baseDraft : issue;
+  if (!issue || !draft || !serverIssue) return <div className="issue-panel-backdrop"><aside className="issue-detail-panel"><button className="issue-icon-button" onClick={closePanel} aria-label="닫기"><X /></button><div className="issue-empty">업무를 찾을 수 없습니다.</div></aside></div>;
+  const savedRelationIssue = serverIssue;
+  const displayIssue = [...overlays.values()].reduce(applyPropertyChange, serverIssue);
   const bodyOnlyReferences = [...bodyReferences.values()].filter(({ document }) => !linkedDocumentIds.has(document.id));
   const activities = data.activities.filter(a => a.resourceId === issueId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const children = data.issues.filter(i => i.parentId === issueId).map(child => ({
     child, status: statusMeta(data, child.projectId, child.status),
   }));
   const completedChildren = children.filter(({ status }) => status.category === 'done').length;
-  const nextStatuses = allowedNextStatuses(data, {projectId:draft.projectId,status:baseDraft?.status || draft.status,type:draft.type});
-  const requiredFields = requiredFieldsFor(data,draft.projectId,draft.type,draft.status,baseDraft?.status);
+  const nextStatuses = allowedNextStatuses(data, serverIssue);
   const dependencies = data.dependencies.filter(d => d.predecessorId === issueId || d.successorId === issueId);
   const hasOtherIssueInProject = data.issues.some(value => value.projectId === issue.projectId && value.id !== issueId);
   const editingDependency = dependencyEditor?.dependency;
@@ -671,7 +668,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       ? '다른 작업자가 이 연결을 변경했습니다. 편집을 닫고 다시 열어 최신 연결을 확인하세요.' : undefined);
   function openRowScheduleEdit() {
     if (!issue || !draft || !baseDraft) return;
-    if (savingRef.current || dependencyBusyRef.current || commenting || isCommentEditPending() ||
+    if (savingRef.current || propertyState.current.saving || dependencyBusyRef.current || commenting || isCommentEditPending() ||
       linkingRef.current || childDraft.current?.pending || gitlabDraft.current?.pending) {
       notify('현재 요청이 끝난 뒤 일정과 연결을 편집해 주세요.', 'error');
       return;
@@ -681,13 +678,6 @@ function IssuePanelContent(props: IssuePanelProps) {
       return;
     }
     const initialDates: ScheduleBulkDateChanges = {};
-    for (const field of scheduleDateFields) {
-      if (draft[field] !== baseDraft[field]) initialDates[field] = draft[field] ?? null;
-    }
-    if (Object.keys(initialDates).length) {
-      setRowScheduleEdit({ issue: savedRelationIssue, initialDates, initialDateDraft: baseDraft });
-      return;
-    }
     const ganttDateDraft = props.ganttDateDraftsRef?.current?.read(savedRelationIssue);
     if (ganttDateDraft) {
       const { version, startDate, endDate, draftStart, draftEnd } = ganttDateDraft;
@@ -703,7 +693,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   }
   function openTeamFollowUp() {
     if (!issue || !draft || !baseDraft || !teamFollowUpChoices.length) return;
-    if (savingRef.current || commentingRef.current || linkingRef.current || dependencyBusyRef.current || isCommentEditPending() ||
+    if (savingRef.current || propertyState.current.saving || commentingRef.current || linkingRef.current || dependencyBusyRef.current || isCommentEditPending() ||
         childDraft.current?.pending || gitlabDraft.current?.pending || jiraDeadlinePendingRef.current) {
       notify('현재 요청이 끝난 뒤 프로젝트 간 일정을 검토해 주세요.', 'error');
       return;
@@ -712,34 +702,29 @@ function IssuePanelContent(props: IssuePanelProps) {
       notify('업무가 다른 프로젝트로 이동했습니다. 최신 업무를 확인한 뒤 일정을 편집해 주세요.', 'error');
       return;
     }
-    const hasDateDraft = draft.startDate !== baseDraft.startDate || draft.endDate !== baseDraft.endDate;
-    const ganttDateDraft = hasDateDraft ? undefined : props.ganttDateDraftsRef?.current?.read(savedRelationIssue);
+    const ganttDateDraft = props.ganttDateDraftsRef?.current?.read(savedRelationIssue);
     // The original dates let the review retain just the edited endpoint if the other endpoint changed on the server.
-    const source = hasDateDraft ? baseDraft : ganttDateDraft ? {
+    const source = ganttDateDraft ? {
       ...savedRelationIssue, version: ganttDateDraft.version, startDate: ganttDateDraft.startDate, endDate: ganttDateDraft.endDate,
     } : savedRelationIssue;
-    const initialDates = hasDateDraft ? { startDate: draft.startDate, endDate: draft.endDate }
-      : ganttDateDraft && { startDate: ganttDateDraft.draftStart, endDate: ganttDateDraft.draftEnd };
+    const initialDates = ganttDateDraft && { startDate: ganttDateDraft.draftStart, endDate: ganttDateDraft.draftEnd };
     const initialChange = initialDates && { id: source.id, expectedVersion: source.version, ...initialDates };
     setTeamFollowUp({ source, initialChange, ganttDateDraft, choices: teamFollowUpChoices, choosing: teamFollowUpChoices.length > 1 });
   }
   function chooseTeamFollowUps(choices: readonly TeamFollowUpChoice[]) {
     setTeamFollowUp(current => current && { ...current, choices, choosing: false });
   }
-  async function reflectIssueSchedule(anchorVersion: number | null, draftFields: ScheduleDraftFields) {
+  async function reflectScheduleChange(result: Pick<ScheduleApplyResult, 'updated' | 'warnings'>) {
+    // Dates are saved immediately, so the refreshed issue is the only copy to show.
     await refresh();
-    setScheduleReflection({ anchorVersion, draftFields });
-  }
-  async function reflectScheduleChange(result: Pick<ScheduleApplyResult, 'updated' | 'warnings'>, draftFields: ScheduleDraftFields, reviewedAnchorVersion?: number) {
-    await reflectIssueSchedule(result.updated.find(value => value.id === issueId)?.version ?? reviewedAnchorVersion ?? null, draftFields);
     setScheduleWarnings(result.warnings ?? []);
   }
-  async function reflectRowScheduleEdit(result: SchedulePasteApplyResult, reviewedAnchorVersion: number) {
+  async function reflectRowScheduleEdit(result: SchedulePasteApplyResult) {
     rememberScheduleUndo(result.undoId);
     const ganttDateDraft = rowScheduleEdit?.ganttDateDraft;
     const saved = result.updated.find(value => value.id === issueId);
     if (ganttDateDraft && saved) props.ganttDateDraftsRef?.current?.acceptSaved(ganttDateDraft, saved);
-    await reflectScheduleChange(result, 'none', reviewedAnchorVersion);
+    await reflectScheduleChange(result);
     closeRowScheduleEdit();
     const datesChanged = result.updated.length > 0;
     const linksChanged = Boolean(result.dependencyChanges);
@@ -753,19 +738,19 @@ function IssuePanelContent(props: IssuePanelProps) {
         (reviewedSource && { ...teamFollowUp.source, ...reviewedSource });
       if (confirmed) props.ganttDateDraftsRef?.current?.acceptSaved(teamFollowUp.ganttDateDraft, confirmed, { replaceDraft: true });
     }
-    await reflectScheduleChange(result, 'due-date', reviewedSource?.version);
+    await reflectScheduleChange(result);
     closeTeamFollowUp();
     notify(`${result.updated.length}개 업무의 일정을 변경했습니다.`);
   }
   async function undoRowScheduleEdit() {
-    if (!scheduleUndoId || dependencyBusyRef.current || savingRef.current || rowScheduleGuard.current.pending) return;
+    if (!scheduleUndoId || dependencyBusyRef.current || savingRef.current || propertyState.current.saving || rowScheduleGuard.current.pending) return;
     dependencyBusyRef.current = true;
     setDependencyBusy(true);
     try {
       const result = await undoSchedule();
       if (!result) return;
       try {
-        await reflectScheduleChange(result, 'all');
+        await reflectScheduleChange(result);
         notify('일정과 연결 변경을 되돌렸습니다.');
       } catch (cause) {
         notify(`일정과 연결 변경을 되돌렸습니다. 최신 업무를 불러오지 못했습니다. ${errorMessage(cause)}`, 'error');
@@ -781,7 +766,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   }
   function projectMoveDraftMessage() {
     const childDrafts = [childDraft.current, gitlabDraft.current];
-    if (savingRef.current || commenting || isCommentEditPending() || linkingRef.current || dependencyBusyRef.current || childDrafts.some(value => value?.pending)) {
+    if (savingRef.current || propertyState.current.saving || commenting || isCommentEditPending() || linkingRef.current || dependencyBusyRef.current || childDrafts.some(value => value?.pending)) {
       return '현재 작업을 저장한 뒤 프로젝트를 이동해 주세요.';
     }
     if (dirty || commentDraft.body.trim() || hasCommentEditDraft() || dependencyDraftRef.current || childDrafts.some(value => value?.dirty)) {
@@ -789,31 +774,27 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
     return null;
   }
-  function update<K extends keyof Issue>(key: K, value: Issue[K]) {
-    if ((key === 'status' || key === 'type') && draft?.[key] !== value && error?.openBlockers) setError(null);
-    const discardedSuggestion = key === 'type' && draft?.type !== value ? stagedGitlabStatus : null;
-    if (key === 'status' || discardedSuggestion) setStagedGitlabStatus(null);
-    setDraft(previous => previous ? {
-      ...previous, ...(discardedSuggestion && previous.status === discardedSuggestion.toStatus ? { status: discardedSuggestion.fromStatus } : {}), [key]: value,
-    } : previous);
+  function update(key: 'title' | 'description' | 'descriptionFormat', value: string) {
+    setDraft(previous => previous ? { ...previous, [key]: value } : previous);
   }
   function canPrepareStatus(fromStatus: string, toStatus: string) {
-    return Boolean(issue && draft && baseDraft && !conflict && !saving && !dependencyBusy && !commenting &&
-      draft.version === issue.version && baseDraft.status === issue.status && draft.status === baseDraft.status &&
-      fromStatus === issue.status && toStatus !== issue.status && nextStatuses.some(status => status.id === toStatus));
+    return Boolean(issue && serverIssue && !conflict && !saving && !dependencyBusy && !commenting &&
+      !overlays.has('typeStatus') && !savingCounts.has('typeStatus') &&
+      fromStatus === serverIssue.status && toStatus !== serverIssue.status && nextStatuses.some(status => status.id === toStatus));
   }
   function canPrepareAutomationStatus(run: AutomationRun) {
     return Boolean(issue && run.issueId === issue.id && run.projectId === issue.projectId && run.outcome === 'blocked' &&
       canPrepareStatus(run.fromStatus, run.toStatus));
   }
-  function prepareStatus(toStatus: Issue['status']) {
+  function prepareStatus(toStatus: Issue['status'], patch?: Record<string, unknown>) {
     if (savingRef.current || dependencyBusyRef.current || gitlabDraft.current?.pending || childDraft.current?.pending) {
       notify('현재 작업을 저장한 뒤 상태를 편집해 주세요.', 'error');
       return false;
     }
-    update('status', toStatus);
-    setError(null);
-    statusField.current?.focus();
+    if (!serverIssue) return false;
+    // Without required fields the change saves at once; otherwise the visible status picker asks for them first.
+    if (!statusChangeRequirements(data, serverIssue, toStatus).length) void saveProperty({ group: 'typeStatus', patch: { status: toStatus, ...patch } });
+    else setStatusRequest({ id: ++changeSequence.current, status: toStatus, patch });
     return true;
   }
   function prepareAutomationStatus(run: AutomationRun) {
@@ -827,21 +808,17 @@ function IssuePanelContent(props: IssuePanelProps) {
     return JSON.stringify(currentLink) === JSON.stringify(suggestion.evidence.link);
   }
   function canPrepareGitlabStatusSuggestion(suggestion: GitlabStatusSuggestion) {
-    return draft?.type === issue?.type && canPrepareStatus(suggestion.fromStatus, suggestion.toStatus);
+    return canPrepareStatus(suggestion.fromStatus, suggestion.toStatus);
   }
   function prepareGitlabStatusSuggestion(suggestion: GitlabStatusSuggestion) {
     if (!isCurrentGitlabStatusSuggestion(suggestion)) {
       notify('GitLab에서 상태를 다시 확인해 주세요.', 'error');
       return;
     }
-    if (canPrepareGitlabStatusSuggestion(suggestion) && prepareStatus(suggestion.toStatus)) setStagedGitlabStatus(suggestion);
+    if (canPrepareGitlabStatusSuggestion(suggestion)) prepareStatus(suggestion.toStatus, { gitlabStatusSuggestionToken: suggestion.token });
   }
-  function updatePlanning(kind: 'cycle' | 'module' | 'release', id: string | null) { setDraft(previous => previous ? { ...previous, [`${kind}Id`]: id, [kind]: data.planningItems?.find(item => item.id === id)?.name || null } : previous); }
-  function submitIssue(event: FormEvent) {
-    event.preventDefault();
-    if (!scheduleSaveReview && !saveRecovery) void save();
-  }
-  async function sendIssueSave(body: string, expectedVersion: number) {
+  async function sendIssueSave(body: string) {
+    const expectedVersion = (JSON.parse(body) as { expectedVersion: number }).expectedVersion;
     const saved = await api<Issue>(`/issues/${encodeURIComponent(issueId)}`, {
       method: 'PATCH', body, headers: { 'X-Actor-Id': props.actorId },
     });
@@ -849,153 +826,195 @@ function IssuePanelContent(props: IssuePanelProps) {
         !Number.isSafeInteger(saved.version) || saved.version <= expectedVersion) throw new Error('업무 저장 응답을 확인할 수 없습니다.');
     return saved;
   }
-  async function acceptIssueSave(updated: Issue, recovering = false) {
-    if (scheduleSaveReview) closeScheduleSaveReview();
-    if (recovering) scheduleSaveReturnFocus.current = true;
-    setSaveRecovery(null);
-    setDraft(updated); setBaseDraft(updated); setLabels(updated.labels.join(', ')); setConflict(false); dirtyRef.current = false;
-    setStagedGitlabStatus(null);
-    try {
-      await refresh();
-      notify(recovering ? `${updated.key} 저장 결과를 확인했습니다.` : `${updated.key} 변경사항을 저장했습니다.`);
-    } catch {
-      setError({ message: '업무를 저장했습니다. 목록을 새로고침해 최신 내용을 확인해 주세요.' });
-    }
+  async function latestIssue() {
+    const snapshot = await api<WorkspaceSnapshot>('/workspace', { cache: 'no-store' });
+    const latest = snapshot.issues.find(value => value.id === issueId);
+    if (!latest) throw new Error('업무가 삭제되었거나 더 이상 존재하지 않습니다.');
+    return latest;
   }
-  async function reportSaveFailure(err: unknown, review: ScheduleSaveReview | null, suggestion: GitlabStatusSuggestion | null) {
-    if (isStaleScheduleSaveReview(err) && review) {
-      setScheduleSaveReview({ ...review, staleMessage: err.message });
-      await refresh().catch(() => undefined);
-      return;
-    }
-    if (scheduleSaveReview) closeScheduleSaveReview();
-    if (suggestion && isStaleGitlabStatusSuggestion(err)) {
-      setStagedGitlabStatus(null);
-      setRejectedGitlabStatusToken(suggestion.token);
-      setDraft(current => current?.status === suggestion.toStatus ? { ...current, status: suggestion.fromStatus } : current);
-      setError({ message: err.message });
-      await refresh().catch(() => undefined);
-      return;
-    }
-    const openBlockers = isOpenBlockerError(err);
-    setError({ message: errorMessage(err), openBlockers });
-    if (openBlockers) {
-      setRelationsRefreshKey(key => key + 1);
-      void refresh().catch(() => undefined);
-    }
-    if (err instanceof ApiError && err.status === 409) { setConflict(true); await refresh().catch(() => undefined); }
+  function rememberSaved(saved: Issue) {
+    setSavedIssue(previous => !previous || saved.version > previous.version ? saved : previous);
   }
-  async function retryIssueSave() {
-    if (!saveRecovery || savingRef.current) return;
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      await acceptIssueSave(await sendIssueSave(saveRecovery.body, saveRecovery.expectedVersion), true);
-    } catch (err) {
-      if (isDefiniteIssueCreationFailure(err, true)) {
-        setSaveRecovery(null);
-        scheduleSaveReturnFocus.current = true;
-        await reportSaveFailure(err, saveRecovery.review, saveRecovery.suggestion);
-      }
-    } finally { savingRef.current = false; setSaving(false); }
-  }
-  function closeSaveRecovery() {
-    if (savingRef.current || !window.confirm('업무 변경이 이미 저장됐을 수 있습니다. 결과 확인을 닫을까요?')) return;
-    setSaveRecovery(null);
-    scheduleSaveReturnFocus.current = true;
-    void refresh().catch(() => setError({ message: '현재 업무를 불러오지 못했습니다. 저장하기 전에 최신 업무를 확인해 주세요.' }));
-  }
-  async function save(mode: 'save' | 'review-again' | 'confirm' = 'save') {
-    if (!draft || !issue || saveRecovery || savingRef.current || dependencyBusyRef.current || childDraft.current?.pending) return;
-    const { descriptionFormat, reporterId, dueDate, ...fields } = editableIssue(draft, labels);
-    const changedFormat = descriptionFormat !== (baseDraft?.descriptionFormat ?? 'plain');
-    const changedDueDate = (dueDate ?? null) !== (baseDraft?.dueDate ?? null);
-    const changedDates = scheduleDateFields.some(field => (draft[field] ?? null) !== (baseDraft?.[field] ?? null));
-    const input: IssueScheduleSaveInput = {
-      expectedVersion: draft.version, startDate: draft.startDate ?? null, endDate: draft.endDate ?? null, dueDate: dueDate ?? null,
-      ...(draft.status !== baseDraft?.status ? { status: draft.status } : {}),
-    };
-    let preview = scheduleSaveReview?.preview;
-    if (mode === 'confirm' && (!changedDates || !preview?.previewId || preview.blocking?.length || scheduleSaveReview?.staleMessage ||
-        !equalIssueInput(scheduleSaveReview?.input, input))) {
-      if (scheduleSaveReview) setScheduleSaveReview({ ...scheduleSaveReview, staleMessage: '현재 날짜로 일정을 다시 검토해 주세요.' });
-      return;
-    }
-    savingRef.current = true;
-    setSaving(true);
-    setError(null);
-    const suggestion = stagedGitlabStatus?.toStatus === draft.status ? stagedGitlabStatus : null;
-    let attempt: IssueSaveAttempt | null = null;
-    try {
-      if (changedDates && mode !== 'confirm') {
-        preview = await post<SchedulePreview>(`/issues/${issueId}/schedule-save-preview`, input);
-        if (!preview || !Array.isArray(preview.changes) || !Array.isArray(preview.warnings) ||
-            !preview.blocking?.length && !preview.previewId) {
-          throw new Error('일정 검토 결과를 불러오지 못했습니다. 다시 저장해 주세요.');
-        }
-        if (mode === 'review-again' || preview.warnings.length || preview.teamBlockerWarnings?.length || preview.blocking?.length) {
-          setScheduleSaveReview({ preview, input });
+  /** One request at a time per issue. A fresh queue starts from the latest issue this panel has seen. */
+  function issueSaveQueue() {
+    const current = saveQueue.current;
+    if (current && current.pending() > 0) return current;
+    current?.dispose();
+    const created = createIssueSaveQueue({
+      issueId, actorId: props.actorId,
+      base: () => serverIssueRef.current!,
+      restoreGeneration: () => data.restoreGeneration,
+      send: sendIssueSave,
+      latest: latestIssue,
+      onSaved: rememberSaved,
+      onConflict: () => undefined,
+      onUncertain: change => {
+        if (textGroups.current.has(change.group)) {
+          savingRef.current = false; setSaving(false); setTextUncertain(true);
           return;
         }
-      }
-      if (mode === 'review-again') {
-        closeScheduleSaveReview();
-        return;
-      }
-      const generation = data.restoreGeneration;
-      const body = JSON.stringify({ expectedVersion: draft.version, ...fields,
-        ...(generation ? { requestId: newRequestId(), expectedRestoreGeneration: generation } : {}),
-        ...(changedDates && preview?.previewId ? { schedulePreviewId: preview.previewId } : {}),
-        ...(suggestion ? { gitlabStatusSuggestionToken: suggestion.token } : {}),
-        ...(reporterId !== undefined && reporterId !== baseDraft?.reporterId ? { reporterId } : {}),
-        ...(changedDueDate ? { dueDate: dueDate ?? null } : {}),
-        ...(changedFormat ? { descriptionFormat } : {}) });
-      if (generation) attempt = { body, expectedVersion: draft.version, review: preview ? { preview, input } : null, suggestion };
-      await acceptIssueSave(await sendIssueSave(body, draft.version));
-    } catch (err) {
-      if (attempt && !isDefiniteIssueCreationFailure(err)) {
-        if (scheduleSaveReview) closeScheduleSaveReview(false);
-        setSaveRecovery(attempt);
-        return;
-      }
-      await reportSaveFailure(err, preview ? { preview, input } : null, suggestion);
-    } finally { savingRef.current = false; setSaving(false); }
+        setFailures(previous => new Map(previous).set(change.group, { message: '저장 결과를 확인하지 못했습니다. 다시 시도하면 같은 요청으로 확인합니다.', change, uncertain: true }));
+      },
+      newRequestId,
+    });
+    saveQueue.current = created;
+    return created;
   }
-  function reflectDuplicateClosure(updated: Issue, observed = false) {
-    if (!baseDraft || updated.version <= baseDraft.version) return;
-    if (observed) {
-      const comparableFields = (value: ReturnType<typeof editableIssue>) => Object.entries(value)
-        .filter(([field]) => field !== 'status' && field !== 'assigneeId' && field !== 'dueDate');
-      const before = editableIssue(baseDraft, baseDraft.labels.join(', '));
-      const after = editableIssue(updated, updated.labels.join(', '));
-      const changedOutsideClosure = JSON.stringify(comparableFields(before)) !== JSON.stringify(comparableFields(after));
-      const overlappingDraft = (['assigneeId', 'dueDate'] as const)
-        .some(field => after[field] !== before[field] && draft?.[field] !== baseDraft[field]);
-      if (dirty && (updated.version !== baseDraft.version + 1 || changedOutsideClosure || overlappingDraft)) {
-        setConflict(true);
-        setError({ message: '최신 업무에 다른 변경이 있습니다. 현재 초안과 최신 업무를 확인해 주세요.' });
+  function countSaving(group: IssueFieldGroup, delta: number) {
+    setSavingCounts(previous => {
+      const next = new Map(previous);
+      const count = (next.get(group) ?? 0) + delta;
+      if (count > 0) next.set(group, count); else next.delete(group);
+      return next;
+    });
+  }
+  function dropOverlay(group: IssueFieldGroup) {
+    overlayTokens.current.delete(group);
+    setOverlays(previous => { const next = new Map(previous); next.delete(group); return next; });
+  }
+  async function commitProperty(change: IssueFieldChange) {
+    const { group } = change;
+    const token = ++changeSequence.current;
+    overlayTokens.current.set(group, token);
+    setOverlays(previous => new Map(previous).set(group, change));
+    setFailures(previous => { const next = new Map(previous); next.delete(group); return next; });
+    countSaving(group, 1);
+    try {
+      await issueSaveQueue().enqueue(change);
+      if (overlayTokens.current.get(group) === token) dropOverlay(group);
+      void refresh().catch(() => undefined);
+    } catch (err) {
+      if (overlayTokens.current.get(group) !== token) return;
+      const token_ = change.patch.gitlabStatusSuggestionToken;
+      if (typeof token_ === 'string' && isStaleGitlabStatusSuggestion(err)) {
+        setRejectedGitlabStatusToken(token_);
+        dropOverlay(group);
+        notify(err.message, 'error');
+        await refresh().catch(() => undefined);
         return;
       }
+      const openBlockers = isOpenBlockerError(err);
+      const message = err instanceof IssueSaveConflictError
+        ? '다른 사람이 먼저 이 속성을 바꿨습니다. 다시 시도하면 내 값으로 저장하고, 되돌리면 최신 값을 봅니다.'
+        : isStaleScheduleSaveReview(err) ? '일정 검토 이후 업무가 바뀌었습니다. 다시 시도해 일정을 다시 검토해 주세요.' : errorMessage(err);
+      setFailures(previous => new Map(previous).set(group, { message, change, uncertain: false, openBlockers }));
+      if (openBlockers) setRelationsRefreshKey(key => key + 1);
+      if (openBlockers || err instanceof IssueSaveConflictError || (err instanceof ApiError && err.status === 409)) await refresh().catch(() => undefined);
+    } finally { countSaving(group, -1); }
+  }
+  function datesInput(change: IssueFieldChange): IssueScheduleSaveInput {
+    const shown = [...overlays.values()].reduce(applyPropertyChange, serverIssueRef.current!);
+    const next = applyPropertyChange(shown, change);
+    return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, dueDate: next.dueDate ?? null };
+  }
+  /** Date changes go through the same schedule review the old save button used, then save as the `dates` group. */
+  async function reviewDates(change: IssueFieldChange, reviewAgain = false) {
+    const patch = withoutPreview(change.patch);
+    const dates: IssueFieldChange = { group: 'dates', patch };
+    const input = datesInput(dates);
+    setDateReviewBusy(true);
+    try {
+      const preview = await post<SchedulePreview>(`/issues/${issueId}/schedule-save-preview`, input);
+      if (!preview || !Array.isArray(preview.changes) || !Array.isArray(preview.warnings) ||
+          !preview.blocking?.length && !preview.previewId) {
+        throw new Error('일정 검토 결과를 불러오지 못했습니다. 다시 시도해 주세요.');
+      }
+      if (reviewAgain || preview.warnings.length || preview.teamBlockerWarnings?.length || preview.blocking?.length) {
+        setScheduleSaveReview({ preview, input, change: dates });
+        return;
+      }
+      await commitProperty({ group: 'dates', patch: { ...patch, schedulePreviewId: preview.previewId } });
+    } catch (err) {
+      if (scheduleSaveReview) closeScheduleSaveReview();
+      setFailures(previous => new Map(previous).set('dates', { message: errorMessage(err), change: dates, uncertain: false }));
+    } finally { setDateReviewBusy(false); }
+  }
+  function confirmScheduleSaveReview() {
+    const review = scheduleSaveReview;
+    if (!review) return;
+    const { preview, change } = review;
+    if (!preview.previewId || preview.blocking?.length || review.staleMessage) {
+      setScheduleSaveReview({ ...review, staleMessage: review.staleMessage ?? '현재 날짜로 일정을 다시 검토해 주세요.' });
+      return;
     }
-    if (baseDraft.version + 1 !== updated.version) return;
-    setDraft(current => current?.version === baseDraft.version ? {
-      ...current,
-      version: updated.version,
-      updatedAt: updated.updatedAt,
-      status: updated.status,
-      completedAt: updated.completedAt,
-      assigneeId: current.assigneeId === baseDraft.assigneeId ? updated.assigneeId : current.assigneeId,
-      dueDate: current.dueDate === baseDraft.dueDate ? updated.dueDate : current.dueDate,
-    } : current);
-    setBaseDraft(current => current?.version === baseDraft.version ? updated : current);
+    closeScheduleSaveReview();
+    void commitProperty({ group: 'dates', patch: { ...change.patch, schedulePreviewId: preview.previewId } });
+  }
+  async function saveProperty(change: IssueFieldChange) {
+    if (change.group === 'dates' && !Object.hasOwn(change.patch, 'schedulePreviewId')) return reviewDates(change);
+    return commitProperty(change);
+  }
+  function retryProperty(group: IssueFieldGroup) {
+    const failure = failures.get(group);
+    if (!failure) return;
+    setFailures(previous => { const next = new Map(previous); next.delete(group); return next; });
+    if (failure.uncertain) { void saveQueue.current?.retry(); return; }
+    void saveProperty({ ...failure.change, patch: withoutPreview(failure.change.patch) });
+  }
+  function discardProperty(group: IssueFieldGroup) {
+    if (failures.get(group)?.uncertain) return;
+    setFailures(previous => { const next = new Map(previous); next.delete(group); return next; });
+    dropOverlay(group);
+  }
+  function toggleProperties() {
+    if (compact) { setCompactExpanded(value => !value); return; }
+    setCollapsedPreference(value => { writePropertiesCollapsed(browserStorage(), !value); return !value; });
+  }
+  function submitIssue(event: FormEvent) {
+    event.preventDefault();
+    saveText();
+  }
+  /** Temporary title/body save until autosave replaces it; properties save on their own. */
+  function saveText() {
+    if (!draft || !baseDraft || conflict || savingRef.current || dependencyBusyRef.current || childDraft.current?.pending) return;
+    const changes: IssueFieldChange[] = [];
+    if (draft.title.trim() !== baseDraft.title.trim()) changes.push({ group: 'title', patch: { title: draft.title.trim() } });
+    if (draft.description !== baseDraft.description || (draft.descriptionFormat ?? 'plain') !== (baseDraft.descriptionFormat ?? 'plain')) {
+      changes.push({ group: 'body', patch: { description: draft.description, descriptionFormat: draft.descriptionFormat ?? 'plain' } });
+    }
+    if (!changes.length) return;
+    for (const change of changes) textGroups.current.add(change.group);
+    savingRef.current = true;
+    setSaving(true);
     setError(null);
-    setConflict(false);
+    setTextUncertain(false);
+    const queue = issueSaveQueue();
+    void Promise.all(changes.map(change => queue.enqueue(change))).then(async results => {
+      const updated = results.at(-1)!;
+      setDraft(updated); setBaseDraft(updated); setConflict(false); dirtyRef.current = false;
+      setTextUncertain(false);
+      try {
+        await refresh();
+        notify(`${updated.key} 변경사항을 저장했습니다.`);
+      } catch {
+        setError({ message: '업무를 저장했습니다. 목록을 새로고침해 최신 내용을 확인해 주세요.' });
+      }
+    }, async err => {
+      setTextUncertain(false);
+      setError({ message: errorMessage(err) });
+      if (err instanceof IssueSaveConflictError || (err instanceof ApiError && err.status === 409)) { setConflict(true); await refresh().catch(() => undefined); }
+    }).finally(() => {
+      for (const change of changes) textGroups.current.delete(change.group);
+      savingRef.current = false;
+      setSaving(false);
+    });
+  }
+  function retryText() {
+    if (!textUncertain) return;
+    setTextUncertain(false);
+    savingRef.current = true;
+    setSaving(true);
+    void saveQueue.current?.retry();
+  }
+  function reflectDuplicateClosure(updated: Issue) {
+    if (updated.version <= serverIssue!.version) return;
+    rememberSaved(updated);
   }
   async function reloadLatest() {
     const hadUnsaved = dirtyRef.current;
     if (!confirmDiscard()) return;
     savingRef.current = true; setSaving(true);
-    try { const snapshot = await api<WorkspaceSnapshot>('/workspace'); const latest = snapshot.issues.find(value => value.id === issueId); if (!latest) throw new Error('업무가 삭제되었거나 더 이상 존재하지 않습니다.'); setDraft(latest); setBaseDraft(latest); setStagedGitlabStatus(null); setLabels(latest.labels.join(', ')); if (unstoredComment.current) storeCommentDraft(emptyCommentDraft()); setConflict(false); setError(null); dirtyRef.current = false; await refresh(); }
+    try { const latest = await latestIssue(); setDraft(latest); setBaseDraft(latest); rememberSaved(latest); if (unstoredComment.current) storeCommentDraft(emptyCommentDraft()); setConflict(false); setError(null); dirtyRef.current = false; await refresh(); }
     catch (err) { dirtyRef.current = hadUnsaved; setError({ message: errorMessage(err) }); } finally { savingRef.current = false; setSaving(false); }
   }
   async function deleteIssue() {
@@ -1003,7 +1022,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     if (!issue || savingRef.current || commenting || isCommentEditPending() || dependencyBusyRef.current || childDraft.current?.pending) return;
     savingRef.current = true; setSaving(true); setError(null);
     try {
-      await remove(`/issues/${issueId}?expectedVersion=${draft?.version ?? issue.version}`);
+      await remove(`/issues/${issueId}?expectedVersion=${serverIssue?.version ?? issue.version}`);
       window.dispatchEvent(new Event('donefac:trash-changed'));
       dirtyRef.current = false;
       storeCommentDraft(emptyCommentDraft());
@@ -1261,10 +1280,41 @@ function IssuePanelContent(props: IssuePanelProps) {
   }
   const parent = data.issues.find(i => i.id === issue.parentId);
   const previousKeys = issueSearchAliases(data, issue.id);
-  const reviewBusy = saving || commenting || linking || dependencyBusy || jiraDeadlinePending || Boolean(commentEditing.operation);
-  const deadlineRecoveryBlocked = baseDraft && scheduleDateFields.some(field => draft[field] !== baseDraft[field])
-    ? '저장하지 않은 날짜가 있습니다. 날짜 입력을 저장하거나 취소한 뒤 복구해 주세요.'
+  const propertySaving = savingCounts.size > 0;
+  const reviewBusy = saving || propertySaving || dateReviewBusy || commenting || linking || dependencyBusy || jiraDeadlinePending || Boolean(commentEditing.operation);
+  const deadlineRecoveryBlocked = overlays.has('dates')
+    ? '저장하지 않은 날짜가 있습니다. 날짜 저장이 끝나거나 되돌린 뒤 복구해 주세요.'
     : reviewBusy && !jiraDeadlinePending ? '현재 업무 저장이 끝난 뒤 복구해 주세요.' : null;
+  const statusFailure = failures.get('typeStatus');
+  const failedGroups = new Map([...failures].map(([group, failure]) => [group, failure.message]));
+  const savingGroups = new Set(savingCounts.keys());
+  const propertiesDisabled = conflict || dependencyBusy || dateReviewBusy;
+  const scheduleActions = <>
+    <div className="issue-date-actions">
+      <button ref={rowScheduleOpener} className="btn" type="button" aria-haspopup="dialog" disabled={dependencyBusy || commenting}
+        onClick={openRowScheduleEdit}><CalendarRange size={15} aria-hidden="true" />일정과 연결 편집</button>
+      {teamFollowUpChoices.length > 0 && <button ref={teamFollowUpOpener} className="btn" type="button" aria-haspopup="dialog"
+        disabled={reviewBusy} onClick={openTeamFollowUp}><CalendarRange size={15} aria-hidden="true" />프로젝트 간 일정 검토</button>}
+      <button className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
+        onClick={() => onOpenIssueSchedule(issue.id)}><SquareChartGantt size={15} aria-hidden="true" />간트에서 일정 보기</button>
+      {scheduleUndoId && <button ref={rowScheduleUndoButton} className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
+        onClick={() => void undoRowScheduleEdit()}><Undo2 size={15} aria-hidden="true" />
+        {recoveringScheduleUndo ? '되돌리기 결과 다시 확인' : '일정과 연결 되돌리기'}</button>}
+    </div>
+    {scheduleWarnings.length > 0 && <div className="issue-schedule-warnings" role="status">
+      <ul>{scheduleWarnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
+      <button className="issue-icon-button" type="button" onClick={() => setScheduleWarnings([])} aria-label="일정 경고 닫기"><X size={14} aria-hidden="true" /></button>
+    </div>}
+  </>;
+  const propertiesPanel = <IssuePropertiesPanel issue={displayIssue} data={data} collapsed={!propertiesVisible} compact={compact}
+    save={saveProperty} savingGroups={savingGroups} failedGroups={failedGroups} onRetry={retryProperty} onDiscard={discardProperty}
+    scheduleActions={scheduleActions} disabled={propertiesDisabled}
+    statusFailureAction={statusFailure?.openBlockers && <button className="btn issue-transition-blocker-action" type="button"
+      onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</button>}
+    statusRequest={propertiesVisible ? statusRequest : null} onStatusRequestHandled={() => setStatusRequest(null)} />;
+  const canMoveProject = data.projects.some(project => project.id !== issue.projectId);
+  const moveDisabled = saving || commenting || dependencyBusy || linking || jiraDeadlinePending;
+  const cloneDisabled = saving || dependencyBusy || jiraDeadlinePending;
   return <>
     <div className="issue-panel-backdrop" inert={nestedModalOpen || Boolean(previewDocument)} onMouseDown={event => {
       if (event.target === event.currentTarget && !saving && !nestedModalOpen && !dependencyBusyRef.current && !jiraDeadlinePendingRef.current) closePanel();
@@ -1273,17 +1323,30 @@ function IssuePanelContent(props: IssuePanelProps) {
     <header className="issue-panel-header">
       <div className="issue-panel-breadcrumb"><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span>{data.projects.find(p => p.id === issue.projectId)?.name}</span><ChevronRight size={13} /><strong>{issue.key}</strong></div>
       <div className="issue-panel-header-actions">
-        {data.projects.some(project => project.id !== issue.projectId) && <button ref={projectMoveTrigger}
-          className="btn btn-ghost issue-move-trigger" type="button" aria-haspopup="dialog" aria-label="프로젝트 이동" title="프로젝트 이동"
-          disabled={saving || commenting || dependencyBusy || linking || jiraDeadlinePending} onClick={() => setProjectMove({ draftMessage: projectMoveDraftMessage() })}>
-          <FolderInput size={14} aria-hidden="true" /><span>프로젝트 이동</span>
-        </button>}
-        <button ref={cloneCreationTrigger} className="btn btn-ghost issue-clone-trigger" type="button" aria-haspopup="dialog"
-          aria-label="업무 복제" title="업무 복제" disabled={saving || dependencyBusy || jiraDeadlinePending} onClick={() => setCloneCreation(issue)}>
-          <Copy size={14} aria-hidden="true" /><span>업무 복제</span>
-        </button>
         <FavoriteAction type="issue" id={issue.id} />
         <NotificationSubscriptionButton actorId={props.actorId} targetType="issue" targetId={issue.id} notify={notify} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button ref={node => { cloneCreationTrigger.current = node; projectMoveTrigger.current = node; }}
+              className="issue-icon-button" type="button" aria-label="업무 동작 더 보기" title="업무 동작 더 보기"><Ellipsis size={18} aria-hidden="true" /></button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="z-[400]" onCloseAutoFocus={event => {
+            // A chosen action opens its own dialog, which takes focus.
+            if (menuActionChosen.current) { menuActionChosen.current = false; event.preventDefault(); }
+          }}>
+            <DropdownMenuItem disabled={cloneDisabled} onSelect={() => { menuActionChosen.current = true; setCloneCreation(issue); }}>
+              <Copy aria-hidden="true" />업무 복제
+            </DropdownMenuItem>
+            {canMoveProject && <DropdownMenuItem disabled={moveDisabled} onSelect={() => {
+              menuActionChosen.current = true;
+              setProjectMove({ draftMessage: projectMoveDraftMessage() });
+            }}><FolderInput aria-hidden="true" />프로젝트 이동</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <button className="issue-icon-button" type="button" aria-expanded={propertiesVisible} onClick={toggleProperties}
+          aria-label={propertiesVisible ? '속성 접기' : '속성 펴기'} title={propertiesVisible ? '속성 접기' : '속성 펴기'}>
+          {propertiesVisible ? <PanelRightClose size={18} aria-hidden="true" /> : <PanelRightOpen size={18} aria-hidden="true" />}
+        </button>
         <button ref={closeButton} className="issue-icon-button" onClick={closePanel} disabled={saving || dependencyBusy || commenting || linking || jiraDeadlinePending} aria-label="업무 상세 닫기"><X size={20} /></button>
       </div>
     </header>
@@ -1298,11 +1361,15 @@ function IssuePanelContent(props: IssuePanelProps) {
         다음 업무<ChevronRight size={15} aria-hidden="true" />
       </button>
     </nav>}
+    <div className="flex min-h-0 flex-1">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="issue-panel-title">
       <span className="issue-type-label">
         <IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} />{issueTypeMeta(data, issue.projectId, issue.type).name}
       </span>
       <h2 id="issue-panel-heading">{issue.title}</h2>
+      {(compact || !propertiesVisible) && <IssueSummaryChips issue={displayIssue} data={data} save={saveProperty} disabled={propertiesDisabled}
+        statusRequest={propertiesVisible ? null : statusRequest} onStatusRequestHandled={() => setStatusRequest(null)} />}
       {previousKeys.length > 0 && <div className="issue-panel-key-history">
         <span>이전 티켓 번호</span>
         <ul aria-label="이전 티켓 번호" role="list">
@@ -1322,7 +1389,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         <button className={tab === 'source' ? 'active' : ''} onClick={() => switchTab('source')}>원본 기록</button>
       </div>
     </div>
-    <div className="issue-panel-content">{tab === 'details' ? <>
+    <div className="issue-panel-content">{compact && propertiesPanel}{tab === 'details' ? <>
       {(conflict || issue.version > draft.version) && <div className="issue-conflict-banner" role="alert"><div><strong>다른 변경사항이 있습니다</strong><p>작성 중인 내용은 유지됩니다. 편집 시작 버전은 {draft.version}, 현재 버전은 {issue.version}입니다. 최신 내용을 확인한 뒤 다시 편집하세요.</p></div><button className="btn" onClick={reloadLatest} disabled={saving}>최신 버전 불러오기</button></div>}
       <form className="issue-detail-form" onSubmit={submitIssue} aria-busy={saving}><fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <label className="issue-form-label">제목<input aria-label="제목" className="field issue-title-input" value={draft.title} onChange={e => update('title', e.target.value)} maxLength={300} required /></label>
@@ -1336,47 +1403,14 @@ function IssuePanelContent(props: IssuePanelProps) {
               },
             } : undefined}
           onChange={value => update('description', value)} onFormatChange={format => update('descriptionFormat', format)} />
-        <div className="issue-properties"><div className="issue-section-caption">속성</div><div className="issue-form-grid">
-          <label className="issue-form-label">상태<select ref={statusField} aria-label="상태" className="field" value={draft.status} onChange={e => update('status', e.target.value as Issue['status'])}>{!nextStatuses.some(status => status.id === draft.status) && <option value={draft.status} disabled>{statusMeta(data,draft.projectId,draft.status).label} (현재 허용되지 않음)</option>}{nextStatuses.map(status => <option key={status.id} value={status.id}>{status.label}</option>)}</select></label>
-          <label className="issue-form-label">유형<IssueTypeSelect data={data} projectId={draft.projectId} value={draft.type} existingType={baseDraft?.type} onChange={value => update('type', value)} /></label>
-          <label className="issue-form-label">우선순위<select aria-label="우선순위" className="field" value={draft.priority} onChange={e => update('priority', e.target.value as Issue['priority'])}>{Object.entries(PRIORITY).map(([key, name]) => <option key={key} value={key}>{name}</option>)}</select></label>
-          <label className="issue-form-label">담당자<select aria-label="담당자" className="field" value={draft.assigneeId || ''} onChange={e => update('assigneeId', e.target.value || null)}><option value="">미지정</option>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
-          <label className="issue-form-label">시작일<input aria-label="시작일" type="date" className="field" value={draft.startDate || ''} onChange={e => update('startDate', e.target.value || null)} /></label>
-          <label className="issue-form-label">종료일<input aria-label="종료일" type="date" className="field" value={draft.endDate || ''} onChange={e => update('endDate', e.target.value || null)} /></label>
-          <label className="issue-form-label">목표 마감일<input aria-label="목표 마감일" type="date" className="field" value={draft.dueDate || ''} onChange={e => update('dueDate', e.target.value || null)} /></label>
-          <label className="issue-form-label">요청자<IssueReporterSelect value={draft.reporterId} users={data.users} onChange={value => update('reporterId', value)} /></label>
-          <div className="issue-grid-wide issue-date-actions">
-            <button ref={rowScheduleOpener} className="btn" type="button" aria-haspopup="dialog" disabled={dependencyBusy || commenting}
-              onClick={openRowScheduleEdit}><CalendarRange size={15} aria-hidden="true" />일정과 연결 편집</button>
-            {teamFollowUpChoices.length > 0 && <button ref={teamFollowUpOpener} className="btn" type="button" aria-haspopup="dialog"
-              disabled={reviewBusy} onClick={openTeamFollowUp}><CalendarRange size={15} aria-hidden="true" />프로젝트 간 일정 검토</button>}
-            <button className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
-              onClick={() => onOpenIssueSchedule(issue.id)}><SquareChartGantt size={15} aria-hidden="true" />간트에서 일정 보기</button>
-            {scheduleUndoId && <button ref={rowScheduleUndoButton} className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
-              onClick={() => void undoRowScheduleEdit()}><Undo2 size={15} aria-hidden="true" />
-              {recoveringScheduleUndo ? '되돌리기 결과 다시 확인' : '일정과 연결 되돌리기'}</button>}
-          </div>
-          {scheduleWarnings.length > 0 && <div className="issue-grid-wide issue-schedule-warnings" role="status">
-            <ul>{scheduleWarnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
-            <button className="issue-icon-button" type="button" onClick={() => setScheduleWarnings([])} aria-label="일정 경고 닫기"><X size={14} aria-hidden="true" /></button>
-          </div>}
-          <label className="issue-form-label">예상 소요 (포인트)<input aria-label="예상 소요 (포인트)" className="field" type="number" min="0" step="0.5" placeholder="미정" value={draft.estimate ?? ''} onChange={e => update('estimate', e.target.value === '' ? null : Number(e.target.value))} /></label>
-          <label className="issue-form-label">계획 작업 시간 (분)<input aria-label="계획 작업 시간 (분)" className="field" type="number" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} placeholder="미정" value={draft.plannedEffortMinutes ?? ''} onChange={e => update('plannedEffortMinutes', e.target.value === '' ? null : Number(e.target.value))} /></label>
-          <label className="issue-form-label issue-grid-wide">상위 업무<select aria-label="상위 업무" className="field" value={draft.parentId || ''} onChange={e => update('parentId', e.target.value || null)}><option value="">없음</option>{data.issues.filter(i => i.projectId === draft.projectId && i.id !== issueId).map(i => <option key={i.id} value={i.id}>{i.key} · {i.title}</option>)}</select></label>
-          <label className="issue-form-label">사이클<PlanningSelect data={data} projectId={draft.projectId} kind="cycle" value={draft.cycleId ?? null} existingId={issue.cycleId} legacyLabel={draft.cycle} onChange={id => updatePlanning('cycle', id)} /></label>
-          <label className="issue-form-label">모듈<PlanningSelect data={data} projectId={draft.projectId} kind="module" value={draft.moduleId ?? null} existingId={issue.moduleId} legacyLabel={draft.module} onChange={id => updatePlanning('module', id)} /></label>
-          <label className="issue-form-label">릴리스<PlanningSelect data={data} projectId={draft.projectId} kind="release" value={draft.releaseId ?? null} existingId={issue.releaseId} legacyLabel={draft.release} onChange={id => updatePlanning('release', id)} /></label>
-          <label className="issue-form-label">라벨<input aria-label="라벨" className="field" placeholder="쉼표로 구분" value={labels} onChange={e => setLabels(e.target.value)} /></label>
-          <label className="issue-form-label issue-grid-wide">참여자<select multiple className="field issue-collaborator-select" aria-label="참여자 선택 (Ctrl 또는 Cmd로 여러 명 선택)" value={draft.collaboratorIds} onChange={e => update('collaboratorIds', Array.from(e.target.selectedOptions).map(o => o.value))}>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select><small className="muted">Ctrl 또는 ⌘를 누르고 여러 명을 선택하세요.</small></label>
-        </div></div>
-        <CustomFields data={data} projectId={draft.projectId} issueType={draft.type} status={draft.status} values={draft.customFields || {}} existingValues={baseDraft?.customFields || {}} onChange={value => update('customFields', value)} disabled={saving} requiredFields={requiredFields} />
-        {requiredFields.length > 0 && <p className="issue-section-empty">이 유형·상태의 필수 속성: {requiredFieldLabels(data, draft.projectId, requiredFields).join(', ')}</p>}
         {error && <div className="issue-form-error">
           <div role="alert">{error.message}</div>
-          {error.openBlockers && <button className="btn issue-transition-blocker-action" type="button"
-            onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</button>}
         </div>}
-        <div className="issue-save-row"><span className="muted">편집 버전 {draft.version}{dirty ? ' · 저장하지 않은 변경사항' : ` · ${relativeTime(issue.updatedAt)} 수정`}</span><button ref={saveButton} className="btn btn-primary" type="submit" disabled={saving || dependencyBusy || !dirty}><Save size={15} />{saving ? '저장 중…' : '변경사항 저장'}</button></div>
+        {textUncertain && <div className="issue-form-error">
+          <div role="alert">제목·설명 저장 결과를 확인하지 못했습니다.</div>
+          <button className="btn" type="button" onClick={retryText}><RotateCcw size={14} aria-hidden="true" />다시 시도</button>
+        </div>}
+        <div className="issue-save-row"><span className="muted">편집 버전 {draft.version}{dirty ? ' · 저장하지 않은 변경사항' : ` · ${relativeTime(issue.updatedAt)} 수정`}</span><button ref={saveButton} className="btn btn-primary" type="submit" disabled={saving || dependencyBusy || conflict || !dirty}><Save size={15} />{saving ? '저장 중…' : '변경사항 저장'}</button></div>
       </fieldset></form>
       {linkedMilestones.length > 0 && <section className="issue-related-section" aria-label="연결된 이정표">
         <h3><Flag size={16} aria-hidden="true" />연결된 이정표 <span>{linkedMilestones.length}</span></h3>
@@ -1442,9 +1476,9 @@ function IssuePanelContent(props: IssuePanelProps) {
         </button>)}
       </section>
       <IssueRelations issue={savedRelationIssue} data={data} actorId={props.actorId} openIssue={navigateIssue} refresh={refresh} notify={notify}
-        refreshKey={relationsRefreshKey} disabled={saving || dependencyBusy} controlsRef={relationControls} highlightOpenBlockers={Boolean(error?.openBlockers)}
-        duplicateCloseDisabled={conflict || baseDraft?.version !== savedRelationIssue.version}
-        hasUnsavedStatus={draft.status !== baseDraft?.status} onDuplicateClosed={reflectDuplicateClosure}
+        refreshKey={relationsRefreshKey} disabled={saving || dependencyBusy} controlsRef={relationControls} highlightOpenBlockers={Boolean(statusFailure?.openBlockers)}
+        duplicateCloseDisabled={conflict || propertySaving}
+        hasUnsavedStatus={overlays.has('typeStatus')} onDuplicateClosed={reflectDuplicateClosure}
         onCreateBlockedIssue={opener => setBlockedIssueCreation({ issue: savedRelationIssue, opener })}
         onDraftChange={trackRelationDraft} onReviewSchedule={openRelationScheduleReview} />
       <section className="issue-related-section issue-linked-documents" aria-label="연결된 문서">
@@ -1535,7 +1569,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     : tab === 'source' ? <>
       <JiraDeadlineRecovery issueId={issue.id} issueVersion={issue.version} actorId={props.actorId}
         blockedReason={deadlineRecoveryBlocked} onPendingChange={trackJiraDeadlinePending}
-        onObserved={version => reflectIssueSchedule(version, 'all')} />
+        onObserved={() => refresh()} />
       <SourceOrigins resourceType="issue" resourceId={issue.id} />
     </> : <>
       <IssueChangeHistory issueId={issue.id} issueVersion={issue.version} />
@@ -1552,15 +1586,17 @@ function IssuePanelContent(props: IssuePanelProps) {
       </section>
       <IssueJiraStatusHistory issueId={issue.id} />
     </>}</div>
+    </div>
+    {!compact && propertiesVisible && <div className="w-65 shrink-0 overflow-y-auto border-l border-border-subtle">{propertiesPanel}</div>}
+    </div>
     </aside></div>
     {previewDocument && <IssueDocumentPreview key={previewDocument.id} data={data} actorId={props.actorId} projectId={props.projectId} document={previewDocument}
       referenceIssueId={bodyReferences.has(previewDocument.id) ? issueId : undefined}
       onClose={onCloseDocumentPreview} onOpenDocument={() => navigateDocument(previewDocument.id)}
       openIssue={id => { if (id === issueId) onCloseDocumentPreview(); else navigateIssue(id); }} openDocument={navigateDocument} />}
     {scheduleSaveReview && <IssueScheduleSaveReview preview={scheduleSaveReview.preview} issues={data.issues} issueId={issueId}
-      busy={saving} staleMessage={scheduleSaveReview.staleMessage} onClose={() => closeScheduleSaveReview()}
-      onReviewAgain={() => void save('review-again')} onSave={() => void save('confirm')} />}
-    {saveRecovery && <IssueSaveRecovery busy={saving} onClose={closeSaveRecovery} onRetry={() => void retryIssueSave()} />}
+      busy={dateReviewBusy} staleMessage={scheduleSaveReview.staleMessage} onClose={() => closeScheduleSaveReview()}
+      onReviewAgain={() => void reviewDates(scheduleSaveReview.change, true)} onSave={confirmScheduleSaveReview} />}
     {childCreation && <NewIssueModal {...props} parentIssue={childCreation} onClose={closeChildCreation} />}
     {cloneCreation && <NewIssueModal {...props} cloneIssue={cloneCreation} onClose={closeCloneCreation}
       onCloneCreated={showCreatedClone} refresh={refreshIssueRelations} />}
