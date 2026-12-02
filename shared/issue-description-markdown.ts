@@ -8,10 +8,21 @@ export const ISSUE_BODY_NODE_TYPES: readonly string[] = [
 ];
 export const ISSUE_BODY_MARK_TYPES: readonly string[] = ['bold', 'italic', 'strike', 'code', 'link'];
 
-const links = { href: (href: string) => href, reference: () => undefined, embedImages: true };
+/**
+ * Absolute addresses are written the way the importer reads them back (`new URL().href`: lower-case host,
+ * trailing slash, percent-encoded path), so a link typed or autolinked in the editor round-trips unchanged.
+ */
+function canonicalHref(href: string): string {
+  if (!/^(?:https?|mailto):/iu.test(href)) return href;
+  try { return new URL(href).href; } catch { return href; }
+}
+const links = { href: canonicalHref, reference: () => undefined, embedImages: true };
 const inlineAttachmentImage = /^\/api\/attachment(?:s\/[0-9a-f-]{36}\/content|-versions\/[0-9a-f-]{36}\/download)\?inline=1$/;
+// Same-site paths the link toolbar accepts (`/…`, e.g. `/#/all/issues?issue=…`) stay links instead of becoming text.
+const sameSitePath = /^\/(?![/\\])[^\s\\]*$/u;
 const resolveDestination = (destination: string) =>
-  inlineAttachmentImage.test(destination) ? { href: destination, imageSrc: destination } : undefined;
+  inlineAttachmentImage.test(destination) ? { href: destination, imageSrc: destination }
+    : sameSitePath.test(destination) ? { href: destination } : undefined;
 
 const nbsp = '\u00a0';
 // Spaces and tabs at line edges would turn into code blocks, hard breaks or be dropped, so keep them as visible no-break spaces.
@@ -42,20 +53,36 @@ export function plainTextToIssueMarkdown(text: string): string {
   return blocks.join('\n\n');
 }
 
-function stripSectionIds(node: RichContent): RichContent {
+const sameMarks = (left: RichContent, right: RichContent) => JSON.stringify(left.marks ?? []) === JSON.stringify(right.marks ?? []);
+
+/** Joins neighbouring text runs with the same marks, as the editor does; the importer splits a run at every escape. */
+function mergeTextRuns(nodes: RichContent[]): RichContent[] {
+  const merged: RichContent[] = [];
+  for (const node of nodes) {
+    const previous = merged.at(-1);
+    if (previous?.type === 'text' && node.type === 'text' && sameMarks(previous, node)) {
+      merged[merged.length - 1] = { ...previous, text: `${previous.text ?? ''}${node.text ?? ''}` };
+    } else merged.push(node);
+  }
+  return merged;
+}
+
+function normalizeContent(node: RichContent, importing: boolean): RichContent {
   const { attrs, content, ...rest } = node;
-  const nextAttrs = attrs && node.type === 'heading' ? Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'sectionId')) : attrs;
-  return { ...rest, ...(nextAttrs ? { attrs: nextAttrs } : {}), ...(content ? { content: content.map(stripSectionIds) } : {}) };
+  const nextAttrs = importing && attrs && node.type === 'heading'
+    ? Object.fromEntries(Object.entries(attrs).filter(([key]) => key !== 'sectionId')) : attrs;
+  return { ...rest, ...(nextAttrs ? { attrs: nextAttrs } : {}),
+    ...(content ? { content: mergeTextRuns(content).map(child => normalizeContent(child, importing)) } : {}) };
 }
 
 export function issueMarkdownToContent(markdown: string, format: IssueDescriptionFormat): RichContent {
   const source = format === 'plain' ? plainTextToIssueMarkdown(markdown) : markdown;
   const { content } = readArchiveMarkdown(source, { keepLeadingTitle: true, resolve: resolveDestination }).build();
-  return stripSectionIds(content);
+  return normalizeContent(content, true);
 }
 
 export function issueContentToMarkdown(content: RichContent): string {
-  return renderTicketDescriptionMarkdown(content, links);
+  return renderTicketDescriptionMarkdown(normalizeContent(content, false), links);
 }
 
 function onlyAllowed(node: RichContent): boolean {

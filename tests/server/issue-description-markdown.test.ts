@@ -67,3 +67,54 @@ test('adjacent lists stay separate lists through Markdown', () => {
   // A lone list keeps the canonical marker, so other bullet characters still open in source mode.
   assert.equal(isIssueMarkdownEditable('* 별표 목록', 'markdown'), false);
 });
+
+const text = (value: string, href?: string) => ({ type: 'text', text: value, ...(href ? { marks: [{ type: 'link', attrs: { href } }] } : {}) });
+const paragraphOf = (...content: object[]) => ({ type: 'doc', content: [{ type: 'paragraph', content }] });
+/** What the editor would save, then what reopening it would show. */
+function reopen(doc: object) {
+  const markdown = issueContentToMarkdown(doc as never);
+  return { markdown, editable: isIssueMarkdownEditable(markdown, 'markdown'), again: issueContentToMarkdown(issueMarkdownToContent(markdown, 'markdown')) };
+}
+
+test('editor links round-trip and stay editable, whatever their text or address', () => {
+  const cases: [string, object, string][] = [
+    ['URL text', paragraphOf(text('see '), text('docs.example.com/a-b:c', 'https://docs.example.com/a-b:c')),
+      'see [docs\\.example\\.com\\/a\\-b\\:c](https://docs.example.com/a-b:c)'],
+    ['autolinked bare host', paragraphOf(text('https://a.com', 'https://a.com')), '[https\\:\\/\\/a\\.com](https://a.com/)'],
+    ['upper-case host', paragraphOf(text('사이트', 'https://Example.COM/Path')), '[사이트](https://example.com/Path)'],
+    ['Korean path', paragraphOf(text('위키', 'https://wiki.example.com/문서/설계')),
+      '[위키](https://wiki.example.com/%EB%AC%B8%EC%84%9C/%EC%84%A4%EA%B3%84)'],
+    ['same-site path', paragraphOf(text('업무', '/#/all/issues?issue=abc')), '[업무](/#/all/issues?issue=abc)'],
+    ['mailto', paragraphOf(text('메일', 'mailto:team@example.com')), '[메일](mailto:team@example.com)'],
+    ['bold text with an escape', paragraphOf({ type: 'text', text: 'a.b', marks: [{ type: 'bold' }] }), '**a\\.b**'],
+  ];
+  for (const [name, doc, expected] of cases) {
+    const { markdown, editable, again } = reopen(doc);
+    assert.equal(markdown, expected, name);
+    assert.equal(editable, true, name);
+    assert.equal(again, markdown, name);
+  }
+});
+
+test('a link imports as one text run, not one run per escape', () => {
+  const content = issueMarkdownToContent('[a\\.b](https://a.com/)', 'markdown');
+  assert.deepEqual(content.content?.[0]?.content, [text('a.b', 'https://a.com/')]);
+});
+
+test('nested checklists round-trip as checklists', () => {
+  const item = (label: string, checked: boolean, ...nested: object[]) =>
+    ({ type: 'taskItem', attrs: { checked }, content: [{ type: 'paragraph', content: [text(label)] }, ...nested] });
+  const doc = { type: 'doc', content: [{ type: 'taskList', content: [
+    item('a', false, { type: 'taskList', content: [item('b', true)] }), item('c', false)] }] };
+  const { markdown, editable, again } = reopen(doc);
+  assert.equal(markdown, '- [ ] a\n\n  - [x] b\n- [ ] c');
+  assert.equal(editable, true);
+  assert.equal(again, markdown);
+  assert.deepEqual(issueMarkdownToContent(markdown, 'markdown'), doc);
+});
+
+test('previously stored links that are not written canonically still open in source mode', () => {
+  for (const md of ['[x](https://A.com/)', '[x](https://a.com)', '[x](https://a.com/한글)', '<https://a.com>']) {
+    assert.equal(isIssueMarkdownEditable(md, 'markdown'), false, md);
+  }
+});

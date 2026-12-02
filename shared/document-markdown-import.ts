@@ -261,6 +261,8 @@ class MarkdownConversion {
           break;
         }
         case 'br': content.push({ type: 'hardBreak' }); break;
+        // A loose task item keeps its checkbox inside the paragraph; the list item already records it.
+        case 'checkbox': break;
         case 'link': {
           const { href, preservePath } = this.resolveLink(token.autolink ? token.href : decodeDestination(token.href));
           const style = href ? { type: 'link', attrs: { href, ...(token.title ? { title: token.title } : {}) } } : undefined;
