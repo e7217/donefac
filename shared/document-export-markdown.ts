@@ -23,6 +23,8 @@ export interface DocumentMarkdownExportResolvers {
 export interface TicketMarkdownLinks {
   href(href: string): string | undefined;
   reference(kind: 'issue' | 'document', id: string): string | undefined;
+  /** Render images as Markdown image syntax instead of a plain link (issue descriptions). */
+  embedImages?: boolean;
 }
 
 const diagnosticMessages = {
@@ -305,7 +307,8 @@ class DocumentMarkdownRenderer {
     const alt = escapeMarkdownText(literal(node.attrs?.alt) || title || '첨부 이미지');
     if (this.ticket) {
       const href = encodeMarkdownHref(this.ticket.href(src));
-      return href ? link(alt, href) : alt;
+      if (!href) return alt;
+      return this.ticket.embedImages ? `!${link(alt, href, title)}` : link(alt, href);
     }
     if (this.standalone) {
       const href = standaloneHref(src, true);
