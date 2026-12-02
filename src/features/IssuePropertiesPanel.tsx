@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Check, ChevronDown, ChevronUp, Clock3, Loader2, RotateCcw, Undo2 } from 'lucide-react';
 import { PRIORITY, type CustomFieldDefinition, type CustomFieldValue, type Issue, type IssueRequiredField, type PlanningKind, type WorkspaceSnapshot } from '../../shared/types';
 import { allowedNextStatuses, requiredFieldsFor, statusMeta } from '../../shared/workflow-helpers';
@@ -108,17 +108,17 @@ function PickerButton({ label, display, variant, className, ...props }: Componen
 }
 
 /** A labelled value that opens an in-place picker. `display` must be the plain-text value for the accessible name. */
-function Picker({ label, display, variant, disabled, children, open: controlledOpen, onOpenChange, dot }: {
+function Picker({ label, display, variant, disabled, children, open: controlledOpen, onOpenChange, dot, triggerRef }: {
   label: string; display: string; variant: 'row' | 'chip'; disabled?: boolean; dot?: string;
   children: (close: () => void) => ReactNode;
-  open?: boolean; onOpenChange?: (open: boolean) => void;
+  open?: boolean; onOpenChange?: (open: boolean) => void; triggerRef?: Ref<HTMLButtonElement>;
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
   const setOpen = onOpenChange ?? setLocalOpen;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      <PickerButton label={label} variant={variant} disabled={disabled} display={dot
+      <PickerButton ref={triggerRef} label={label} variant={variant} disabled={disabled} display={dot
         ? <span className="inline-flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: dot }} /><span className="truncate">{display}</span></span>
         : display} aria-label={`${label}: ${display}`} />
     </PopoverTrigger>
@@ -313,7 +313,13 @@ function StatusPicker({ issue, data, save, variant, disabled, request, onRequest
     setStep({ status: request.status, fields, patch: request.patch, values: Object.fromEntries(fields.map(field => [field, stepInitialValue(issue, field)])) });
     setOpen(true);
   }
-  useEffect(() => { if (request && request.id === seenRequest) onRequestHandled?.(); }, [request, seenRequest, onRequestHandled]);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!request || request.id !== seenRequest) return;
+    // The request comes from further down the panel; bring the picker's anchor into view so its step is on screen.
+    trigger.current?.scrollIntoView({ block: 'nearest' });
+    onRequestHandled?.();
+  }, [request, seenRequest, onRequestHandled]);
 
   function confirm() {
     if (!step) return;
@@ -324,7 +330,7 @@ function StatusPicker({ issue, data, save, variant, disabled, request, onRequest
     void save({ group: 'typeStatus', patch });
   }
 
-  return <Picker label="상태" display={meta.label} dot={meta.color} variant={variant} disabled={disabled} open={open}
+  return <Picker label="상태" display={meta.label} dot={meta.color} variant={variant} disabled={disabled} open={open} triggerRef={trigger}
     onOpenChange={next => { setOpen(next); if (!next) setStep(null); }}>
     {() => step ? <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2.5">
       <div id={headingId} className="text-sm font-semibold text-fg-primary">필수 속성 입력</div>

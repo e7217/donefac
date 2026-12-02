@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Comment, Issue, IssueCloneResult, IssueRelation, Project, ProjectIssueSchema, WorkspaceSnapshot } from '../../shared/types';
 import { projectWorkflow } from '../../shared/workflow-helpers';
+import { editIssueBody, issueSaveStatus } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -47,13 +48,16 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
     await page.goto(`/#/${project.id}/issues?issue=${original.id}`);
     const originalPanel = page.getByRole('dialog', { name: original.title, exact: true });
-    const sourceDescription = originalPanel.getByRole('textbox', { name: '설명', exact: true });
     const sourceComment = originalPanel.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const open = originalPanel.getByRole('button', { name: '업무 복제', exact: true });
-    await expect(open).toBeVisible({ timeout: 30_000 });
-    await sourceDescription.fill('원본의 미저장 설명');
+    const more = originalPanel.getByRole('button', { name: '업무 동작 더 보기', exact: true });
+    await expect(more).toBeVisible({ timeout: 30_000 });
+    // The body autosaves now; failing its save keeps an unsaved source draft, which the clone must not copy.
+    await page.route(`**/api/issues/${original.id}`, route => route.request().method() === 'PATCH' ? route.abort('connectionreset') : route.fallback());
+    await editIssueBody(originalPanel, '원본의 미저장 설명');
+    await expect(issueSaveStatus(originalPanel)).toHaveText(/^저장하지 못했습니다/, { timeout: 10_000 });
     await sourceComment.fill('원본의 미발송 댓글');
-    await open.click();
+    await more.click();
+    await page.getByRole('menuitem', { name: '업무 복제', exact: true }).click();
     const modal = page.getByRole('dialog', { name: '업무 복제', exact: true });
     const title = modal.getByRole('textbox', { name: '업무 제목', exact: true });
     const description = modal.getByRole('textbox', { name: '설명', exact: true });
@@ -124,12 +128,14 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     expect(relations.filter(relation => relation.id === created.relation?.id)).toHaveLength(1);
     await expect(modal).toHaveCount(0);
     const panel = page.getByRole('dialog', { name: nextOriginal.title, exact: true });
-    await expect(panel.getByRole('textbox', { name: '설명', exact: true })).toHaveValue('원본의 미저장 설명');
+    await expect(panel.getByRole('textbox', { name: '본문', exact: true })).toHaveText('원본의 미저장 설명');
+    await expect(issueSaveStatus(panel)).toHaveText(/^저장하지 못했습니다/);
     await expect(panel.getByRole('textbox', { name: '댓글 내용', exact: true })).toHaveValue('원본의 미발송 댓글');
     const resultAction = panel.getByRole('button', { name: `${created.issue.key} 복제 업무 열기`, exact: true });
     await expect(resultAction).toBeFocused();
     await expect(panel.getByRole('region', { name: '업무 관계', exact: true })).toContainText(created.issue.key);
   } finally {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     const snapshot = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
     for (const issue of snapshot.issues.filter(issue => issue.projectId === project.id)) {
       const removed = await request.delete(`/api/issues/${issue.id}?expectedVersion=${issue.version}`, { headers });

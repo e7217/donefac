@@ -3,6 +3,7 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { AutomationRule, GitlabSettings, Issue, IssueAutomationRunPage, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -56,14 +57,19 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     const ticket = page.getByRole('dialog');
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const status = ticket.getByRole('combobox', { name: '상태', exact: true });
     const history = ticket.getByRole('region', { name: 'GitLab 상태 자동화 기록', exact: true });
     const refresh = history.getByRole('button', { name: '자동화 기록 새로고침', exact: true });
     const review = history.getByRole('button', { name: '목표 상태로 편집', exact: true });
-    await expect(refresh).toBeEnabled({ timeout: 25_000 });
-    await expect(review).toHaveCount(0);
+    // With no runs yet the history section is hidden.
+    await expect(ticket.getByRole('toolbar', { name: '업무 기능', exact: true })).toBeVisible({ timeout: 25_000 });
+    await page.waitForLoadState('networkidle');
+    await expect(history).toHaveCount(0);
+    // The title saves on its own now; the comment stays an unsent draft throughout.
     await title.fill(draftTitle);
+    await waitIssueSaved(ticket);
     await comment.fill(draftComment);
+    const titled = (await workspace(request)).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, status: 'todo', version: issue.version + 1 });
 
     const event = { object_kind: 'merge_request', project: { id: 42 }, object_attributes: {
       id: 773, iid: 31, target_project_id: 42, action: 'merge', state: 'merged', title: `${issue.key} synthetic MR`,
@@ -72,7 +78,7 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     const deliver = () => request.post(`${settingsPath}/webhook`, { headers, data: event });
     await json(await deliver());
     const before = await json<IssueAutomationRunPage>(await request.get(historyPath));
-    expect(before.issueVersion).toBe(issue.version);
+    expect(before.issueVersion).toBe(titled.version);
     expect(before.items).toHaveLength(1);
     expect(before.items[0]).toMatchObject({ issueId: issue.id, ruleId: rule.id, actorId: automationActor.id,
       fromStatus: 'todo', toStatus: 'done', outcome: 'blocked', reason: expect.stringContaining('설명'),
@@ -80,7 +86,10 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     });
     expect(before.latestBlockedRunId).toBe(before.items[0].id);
 
-    await refresh.click();
+    // A hidden empty section has no refresh button, so the ticket is reopened to read the new run;
+    // the saved title and the comment draft kept in this browser come back with it.
+    await page.reload();
+    await expect(refresh).toBeEnabled({ timeout: 25_000 });
     await expect(history).toContainText(rule.name);
     await expect(history).toContainText('차단');
     await expect(history).toContainText('할 일');
@@ -95,27 +104,35 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue(draftComment);
 
-    await status.selectOption('in_progress');
+    // A status change saves at once: moving away hides the review, moving back shows it again.
+    await setIssueProperty(ticket, '상태', '진행 중');
     await expect(review).toHaveCount(0);
-    await status.selectOption('todo');
+    await setIssueProperty(ticket, '상태', '할 일');
+    await expect(review).toBeVisible();
+    const reverted = (await workspace(request)).issues.find(item => item.id === issue.id)!;
+    expect(reverted).toMatchObject({ title: draftTitle, status: 'todo', version: titled.version + 2 });
     await review.click();
-    await expect(status).toHaveValue('done');
-    await expect(status).toBeFocused();
+    // 완료 needs a description, so the status picker asks for it before anything is sent.
+    const picker = page.getByRole('dialog', { name: '상태 선택', exact: true });
+    const step = picker.getByRole('group', { name: '필수 속성 입력', exact: true });
+    await expect(step).toBeVisible();
+    await expect(step.getByRole('textbox', { name: '설명', exact: true })).toBeFocused();
+    await expect(step).toBeInViewport({ ratio: 1 });
     await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue(draftComment);
-    expect((await workspace(request)).issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect((await workspace(request)).issues.find(item => item.id === issue.id)).toEqual(reverted);
 
-    const save = ticket.getByRole('button', { name: '변경사항 저장', exact: true });
-    await save.click();
-    await expect(ticket.locator('form.issue-detail-form').getByRole('alert')).toContainText('설명');
-    await ticket.getByRole('textbox', { name: '설명', exact: true }).fill(description);
+    await step.getByRole('button', { name: '확인', exact: true }).click();
+    await expect(step.getByRole('alert')).toContainText('필수 속성');
+    await step.getByRole('textbox', { name: '설명', exact: true }).fill(description);
     const update = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await save.click();
+    await step.getByRole('button', { name: '확인', exact: true }).click();
     expect((await update).status()).toBe(200);
-    await expect(save).toBeDisabled();
+    await expect(issuePropertyButton(await issueProperties(ticket), '상태')).toHaveAccessibleName('상태: 완료');
     await expect(comment).toHaveValue(draftComment);
     const saved = await workspace(request);
-    expect(saved.issues.find(item => item.id === issue.id)).toMatchObject({ title: draftTitle, status: 'done', description, version: issue.version + 1 });
+    const finalVersion = reverted.version + 1;
+    expect(saved.issues.find(item => item.id === issue.id)).toMatchObject({ title: draftTitle, status: 'done', description, version: finalVersion });
     expect(saved.activities.filter(activity => activity.resourceId === issue.id).at(-1)?.actorId).toBe(editor.id);
 
     expect(await json<{ duplicate: boolean }>(await deliver())).toMatchObject({ duplicate: true });
@@ -123,7 +140,7 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     await expect(history).toContainText('차단');
     await expect(review).toHaveCount(0);
     expect(await json<IssueAutomationRunPage>(await request.get(historyPath))).toEqual({
-      ...before, issueVersion: issue.version + 1, latestBlockedRunId: null,
+      ...before, issueVersion: finalVersion, latestBlockedRunId: null,
     });
 
     await comment.fill('');
