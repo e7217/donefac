@@ -232,4 +232,54 @@ test.describe('issue properties panel', () => {
       for (const issue of created.reverse()) await removeIssue(request, issue);
     }
   });
+
+  test('dates entered in the status step go through schedule review', async ({ page, request }) => {
+    const suffix = randomUUID().slice(0, 8);
+    const project = await read<Project>(await request.post('/api/projects', { data: {
+      key: `Q${suffix.toUpperCase()}`, name: `상태 단계 일정 검토 ${suffix}`, color: '#578ca9',
+    } }), 201);
+    const { users: [actor] } = await workspace(request);
+    const workflowPath = `/api/projects/${project.id}/workflow`;
+    const created: Issue[] = [];
+    try {
+      const workflow = await read<ProjectWorkflow>(await request.get(workflowPath));
+      await read(await request.patch(workflowPath, { data: {
+        ...workflow, expectedVersion: workflow.version,
+        fieldRules: [{ issueType: '*', statusId: 'in_progress', requiredFields: ['endDate'] }],
+      } }));
+      const ticket = await read<Issue>(await request.post('/api/issues', { data: {
+        projectId: project.id, title: `종료일이 필요한 업무 ${suffix}`, status: 'todo', startDate: '2027-06-07',
+      } }), 201);
+      created.push(ticket);
+      const successor = await read<Issue>(await request.post('/api/issues', { data: {
+        projectId: project.id, title: `상태 단계 후행 ${suffix}`, startDate: '2027-06-14', endDate: '2027-06-18',
+      } }), 201);
+      created.push(successor);
+      await read(await request.post('/api/dependencies', { data: {
+        predecessorId: ticket.id, successorId: successor.id, type: 'FS', lagDays: 0,
+      } }), 201);
+      const patches = recordPatches(page, ticket);
+      const panel = await openIssue(page, ticket, actor.id);
+      const properties = panel.getByRole('region', { name: '업무 속성', exact: true });
+      await properties.getByRole('button', { name: '상태: 할 일', exact: true }).click();
+      const picker = page.getByRole('dialog', { name: '상태 선택', exact: true });
+      await picker.getByRole('button', { name: '진행 중', exact: true }).click();
+      const step = picker.getByRole('group', { name: '필수 속성 입력', exact: true });
+      await step.getByLabel('종료일', { exact: true }).fill('2027-06-16');
+      await step.getByRole('button', { name: '확인', exact: true }).click();
+      const review = page.getByRole('dialog', { name: '일정 변경 검토', exact: true });
+      await expect(review).toContainText(successor.title);
+      expect(patches).toHaveLength(0);
+      const saved = patchResponse(page, ticket);
+      await review.getByRole('button', { name: '검토한 날짜로 저장', exact: true }).click();
+      expect((await saved).status()).toBe(200);
+      expect(patches).toHaveLength(1);
+      expect(patches[0]).toMatchObject({ status: 'in_progress', endDate: '2027-06-16', schedulePreviewId: expect.any(String) });
+      await expect(properties.getByRole('button', { name: '상태: 진행 중', exact: true })).toBeVisible();
+      expect(await live(request, ticket)).toMatchObject({ status: 'in_progress', endDate: '2027-06-16' });
+    } finally {
+      for (const issue of created.reverse()) await removeIssue(request, issue);
+      await request.delete(`/api/projects/${project.id}`);
+    }
+  });
 });

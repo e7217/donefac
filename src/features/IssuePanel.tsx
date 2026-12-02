@@ -70,7 +70,14 @@ type IssueScheduleSaveInput = {
   startDate: string | null;
   endDate: string | null;
   dueDate: string | null;
+  status?: Issue['status'];
 };
+const SCHEDULE_DATE_FIELDS = ['startDate', 'endDate', 'dueDate'] as const;
+/** Any change that moves a date, including dates entered with a status change, needs the schedule review. */
+function needsScheduleReview(change: IssueFieldChange) {
+  return !Object.hasOwn(change.patch, 'schedulePreviewId') &&
+    (change.group === 'dates' || SCHEDULE_DATE_FIELDS.some(field => Object.hasOwn(change.patch, field)));
+}
 type ScheduleSaveReview = { preview: SchedulePreview; input: IssueScheduleSaveInput; change: IssueFieldChange; staleMessage?: string };
 type PropertyFailure = { message: string; change: IssueFieldChange; uncertain: boolean; openBlockers?: boolean };
 type TicketTeamFollowUp = Omit<TeamFollowUpSelection, 'source'> & {
@@ -905,12 +912,13 @@ function IssuePanelContent(props: IssuePanelProps) {
   function datesInput(change: IssueFieldChange): IssueScheduleSaveInput {
     const shown = [...overlays.values()].reduce(applyPropertyChange, serverIssueRef.current!);
     const next = applyPropertyChange(shown, change);
-    return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, dueDate: next.dueDate ?? null };
+    const status = typeof change.patch.status === 'string' && change.patch.status !== serverIssueRef.current!.status ? { status: change.patch.status } : {};
+    return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, dueDate: next.dueDate ?? null, ...status };
   }
-  /** Date changes go through the same schedule review the old save button used, then save as the `dates` group. */
+  /** Date changes go through the same schedule review the old save button used, then save with the reviewed preview id. */
   async function reviewDates(change: IssueFieldChange, reviewAgain = false) {
     const patch = withoutPreview(change.patch);
-    const dates: IssueFieldChange = { group: 'dates', patch };
+    const dates: IssueFieldChange = { group: change.group, patch };
     const input = datesInput(dates);
     setDateReviewBusy(true);
     try {
@@ -923,10 +931,10 @@ function IssuePanelContent(props: IssuePanelProps) {
         setScheduleSaveReview({ preview, input, change: dates });
         return;
       }
-      await commitProperty({ group: 'dates', patch: { ...patch, schedulePreviewId: preview.previewId } });
+      await commitProperty({ group: change.group, patch: { ...patch, schedulePreviewId: preview.previewId } });
     } catch (err) {
       if (scheduleSaveReview) closeScheduleSaveReview();
-      setFailures(previous => new Map(previous).set('dates', { message: errorMessage(err), change: dates, uncertain: false }));
+      setFailures(previous => new Map(previous).set(change.group, { message: errorMessage(err), change: dates, uncertain: false }));
     } finally { setDateReviewBusy(false); }
   }
   function confirmScheduleSaveReview() {
@@ -938,10 +946,10 @@ function IssuePanelContent(props: IssuePanelProps) {
       return;
     }
     closeScheduleSaveReview();
-    void commitProperty({ group: 'dates', patch: { ...change.patch, schedulePreviewId: preview.previewId } });
+    void commitProperty({ group: change.group, patch: { ...change.patch, schedulePreviewId: preview.previewId } });
   }
   async function saveProperty(change: IssueFieldChange) {
-    if (change.group === 'dates' && !Object.hasOwn(change.patch, 'schedulePreviewId')) return reviewDates(change);
+    if (needsScheduleReview(change)) return reviewDates(change);
     return commitProperty(change);
   }
   function retryProperty(group: IssueFieldGroup) {
