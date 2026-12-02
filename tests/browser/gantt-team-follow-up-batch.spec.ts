@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { AutomaticSchedulePreview, Issue, IssueRelation, LegacyPackageSummary, MigrationConfiguration, MigrationOptions, MigrationPreview,
   Project, SchedulePasteApplyResult, TeamScheduleBlocker, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { editIssueBody, issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -133,19 +134,23 @@ test('360px 간트 날짜 초안을 티켓 후행 검토에서 수정해 저장�
     await otherEnd.fill('2026-11-30');
     await row(source).locator('.gantt-issue-name').click();
 
-    const ticket = page.getByRole('dialog', { name: source.title, exact: true });
+    const ticket = issueDialog(page);
     const title = ticket.getByLabel('제목', { exact: true });
     const comment = ticket.getByLabel('댓글 내용', { exact: true });
     const titledDraft = `${source.title} 제목 초안`;
     const commentDraft = '함께 저장할 때 보존할 댓글';
+    // The title autosaves before the review; the comment stays an unsent draft.
     await title.fill(titledDraft);
+    await waitIssueSaved(ticket);
+    const titled = (await workspace()).issues.find(value => value.id === source.id)!;
+    expect(titled).toMatchObject({ title: titledDraft, version: source.version + 1 });
     await comment.fill(commentDraft);
-    const launch = ticket.getByRole('button', { name: '프로젝트 간 일정 검토', exact: true });
+    const launch = (await issueProperties(ticket)).getByRole('button', { name: '프로젝트 간 일정 검토', exact: true });
     const review = page.getByRole('dialog', { name: '프로젝트 간 후행 일정 검토', exact: true });
     const sourceStart = review.getByLabel('선행 업무 시작일', { exact: true });
     const sourceEnd = review.getByLabel('선행 업무 종료일', { exact: true });
     const apply = review.getByRole('button', { name: '함께 적용', exact: true });
-    const anchorChange = { id: source.id, expectedVersion: source.version, startDate: source.startDate, endDate: '2026-11-27' };
+    const anchorChange = { id: source.id, expectedVersion: titled.version, startDate: source.startDate, endDate: '2026-11-27' };
     async function openReview() {
       const [response] = await Promise.all([scheduleResponse(page, previewPath), launch.click()]);
       expect(response.request().postDataJSON()).toEqual({ relationId: blocker.id, expectedVersion: blocker.version, anchorChange });
@@ -156,11 +161,11 @@ test('360px 간트 날짜 초안을 티켓 후행 검토에서 수정해 저장�
     await openReview();
     await review.getByRole('button', { name: '돌아가기', exact: true }).click();
     await expect(launch).toBeFocused();
-    expect((await workspace()).issues.find(value => value.id === source.id)).toEqual(source);
+    expect((await workspace()).issues.find(value => value.id === source.id)).toEqual(titled);
 
     await openReview();
     const changed = await json<Issue>(await request.patch(`/api/issues/${source.id}`, {
-      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: source.version, startDate: '2026-11-24' },
+      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: titled.version, startDate: '2026-11-24' },
     }));
     const [stale] = await Promise.all([scheduleResponse(page, applyPath), apply.click()]);
     expect(stale.status()).toBe(409);
@@ -186,8 +191,15 @@ test('360px 간트 날짜 초안을 티켓 후행 검토에서 수정해 저장�
     await expect(launch).toBeFocused();
     await expect(title).toHaveValue(titledDraft);
     await expect(comment).toHaveValue(commentDraft);
-    const leave = page.waitForEvent('dialog').then(dialog => dialog.accept());
-    await Promise.all([leave, ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click()]);
+    // The comment draft is kept in this browser and the title is saved, so closing does not ask.
+    let asked = false;
+    const ask = () => { asked = true; };
+    page.on('dialog', ask);
+    await ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
+    await expect(ticket).toHaveCount(0);
+    page.off('dialog', ask);
+    expect(asked).toBe(false);
+    expect((await workspace()).issues.find(value => value.id === source.id)).toMatchObject({ title: titledDraft, startDate: changed.startDate, endDate: finalEnd });
     await expect(anchorEnd).toHaveValue(finalEnd);
     await expect(row(source).getByRole('button', { name: `${source.key} 날짜 저장`, exact: true })).toHaveCount(0);
     await expect(otherEnd).toHaveValue('2026-11-30');
@@ -530,24 +542,26 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${sourceProject.id}/issues?issue=${source.id}`);
-    const details = page.getByRole('dialog', { name: source.title, exact: true });
-    const panelStart = details.getByLabel('시작일', { exact: true });
-    const panelEnd = details.getByLabel('종료일', { exact: true });
-    const due = details.getByLabel('목표 마감일', { exact: true });
-    const description = details.getByRole('textbox', { name: '설명', exact: true });
+    const details = issueDialog(page);
     const comment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const launch = details.getByRole('button', { name: '프로젝트 간 일정 검토', exact: true });
     const chooser = page.getByRole('dialog', { name: '후행 업무 선택', exact: true });
     const review = page.getByRole('dialog', { name: '프로젝트 간 후행 일정 검토', exact: true });
-    await panelEnd.fill('2026-11-26');
-    await due.fill('2026-12-10');
-    await description.fill('아직 저장하지 않은 원인 설명');
+    // Ticket edits save at once: the due date and the body are saved before the review, the comment stays a draft.
+    await setIssueProperty(details, '목표 마감일', '2026-12-10');
+    await editIssueBody(details, '저장한 원인 설명');
+    await waitIssueSaved(details);
+    const saved = (await readWorkspace()).issues.find(issue => issue.id === source.id)!;
+    expect(saved).toMatchObject({ version: source.version + 2, dueDate: '2026-12-10', description: '저장한 원인 설명' });
     await comment.fill('아직 게시하지 않은 댓글');
+    const properties = await issueProperties(details);
+    const panelStart = issuePropertyButton(properties, '시작일');
+    const panelEnd = issuePropertyButton(properties, '종료일');
+    const due = issuePropertyButton(properties, '목표 마감일');
+    const launch = properties.getByRole('button', { name: '프로젝트 간 일정 검토', exact: true });
     await launch.click();
     await chooser.getByRole('button', { name: '취소', exact: true }).click();
     await expect(launch).toBeFocused();
-    await expect(panelEnd).toHaveValue('2026-11-26');
-    await expect(due).toHaveValue('2026-12-10');
+    await expect(due).toHaveAccessibleName('목표 마감일: 2026-12-10');
 
     await launch.click();
     for (const target of [standard, holiday]) {
@@ -555,9 +569,17 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     }
     const opening = scheduleResponse(page, previewPath);
     await chooser.getByRole('button', { name: '선택한 후행 일정 검토', exact: true }).click();
+    // A ticket has no unsaved date to hand over any more: the review opens on the saved dates and the end date is changed there.
     const originalPreview = await opening;
-    expect(originalPreview.request().postDataJSON().anchorChange).toEqual({
-      id: source.id, expectedVersion: source.version, startDate: source.startDate, endDate: '2026-11-26',
+    expect(originalPreview.request().postDataJSON().anchorChange).toBeUndefined();
+    await json<AutomaticSchedulePreview>(originalPreview);
+    const reviewEnd = review.getByLabel('선행 업무 종료일', { exact: true });
+    await expect(reviewEnd).toHaveValue(source.endDate!);
+    await reviewEnd.fill('2026-11-26');
+    const changing = scheduleResponse(page, previewPath);
+    await review.getByRole('button', { name: '미리보기 다시 계산', exact: true }).click();
+    expect((await changing).request().postDataJSON().anchorChange).toEqual({
+      id: source.id, expectedVersion: saved.version, startDate: source.startDate, endDate: '2026-11-26',
     });
     const comparison = review.getByRole('table', { name: '검토할 업무 일정', exact: true });
     await expect(comparison.getByRole('row').filter({ hasText: standard.title })).toContainText(standardProject.name);
@@ -566,7 +588,7 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(360);
 
     const peerSaved = await json<Issue>(await request.patch(`/api/issues/${source.id}`, {
-      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: source.version, startDate: '2026-11-24', dueDate: '2026-12-15' },
+      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: saved.version, startDate: '2026-11-24', dueDate: '2026-12-15' },
     }));
     const apply = review.getByRole('button', { name: '함께 적용', exact: true });
     const stale = scheduleResponse(page, applyPath);
@@ -601,30 +623,27 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(await json<SchedulePasteApplyResult>(await recovery)).toEqual(applied);
     await expect(review).toHaveCount(0);
     await expect(launch).toBeFocused();
-    await expect(panelStart).toHaveValue('2026-11-24');
-    await expect(panelEnd).toHaveValue('2026-11-26');
-    await expect(due).toHaveValue('2026-12-10');
-    await expect(description).toHaveValue('아직 저장하지 않은 원인 설명');
+    // The ticket shows the server copy: the applied dates and the colleague's due date. The comment draft is kept.
+    await expect(panelStart).toHaveAccessibleName('시작일: 2026-11-24');
+    await expect(panelEnd).toHaveAccessibleName('종료일: 2026-11-26');
+    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
-    await expect(details.getByText('다른 변경사항이 있습니다', { exact: true })).toBeVisible();
     expect((await readWorkspace()).issues.find(issue => issue.id === source.id)).toMatchObject({
-      version: peerSaved.version + 1, dueDate: peerSaved.dueDate, description: source.description,
+      version: peerSaved.version + 1, dueDate: peerSaved.dueDate, description: saved.description,
     });
 
     const undoing = scheduleResponse(page, undoPath);
-    await details.getByRole('button', { name: '일정과 연결 되돌리기', exact: true }).click();
+    await properties.getByRole('button', { name: '일정과 연결 되돌리기', exact: true }).click();
     const undoResponse = await undoing;
     expect(undoResponse.request().postDataJSON()).toEqual({ undoId: applied!.undoId });
     const undone = await json<SchedulePasteApplyResult>(undoResponse);
     expect(undone.updated.map(issue => issue.id).sort()).toEqual([source.id, standard.id, holiday.id].sort());
-    await expect(panelStart).toHaveValue(peerSaved.startDate!);
-    await expect(panelEnd).toHaveValue(source.endDate!);
-    await expect(due).toHaveValue('2026-12-10');
-    await expect(description).toHaveValue('아직 저장하지 않은 원인 설명');
+    await expect(panelStart).toHaveAccessibleName(`시작일: ${peerSaved.startDate}`);
+    await expect(panelEnd).toHaveAccessibleName(`종료일: ${source.endDate}`);
+    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
-    await expect(details.getByText('다른 변경사항이 있습니다', { exact: true })).toBeVisible();
     const restored = await readWorkspace();
-    expect(restored.issues.find(issue => issue.id === source.id)?.dueDate).toBe(peerSaved.dueDate);
+    expect(restored.issues.find(issue => issue.id === source.id)).toMatchObject({ dueDate: peerSaved.dueDate, description: saved.description });
     for (const target of [standard, holiday]) expect(restored.issues.find(issue => issue.id === target.id)).toMatchObject({
       startDate: target.startDate, endDate: target.endDate,
     });

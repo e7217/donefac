@@ -1,6 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
+
+/** The 업무 의존성 section is hidden while empty; "의존성 추가" in the action bar starts it (its dialog is closed again). */
+async function revealDependencies(page: Page, details: ReturnType<typeof issueDialog>) {
+  const relationships = details.getByRole('region', { name: '업무 의존성', exact: true });
+  if (!await relationships.isVisible()) {
+    await details.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '의존성 추가', exact: true }).click();
+    const create = page.getByRole('dialog', { name: '선행·후행 업무 연결', exact: true });
+    await expect(create).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(create).toHaveCount(0);
+  }
+  await expect(relationships).toBeVisible();
+  return relationships;
+}
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -135,18 +150,22 @@ test('티켓 상세에서 최신 선행 일정을 다시 확인할 때 양쪽 �
   const now = new Date();
   const startDate = daysFrom(now, 14);
   const endDate = daysFrom(now, 16);
-  const parentDraft = '저장하지 않은 선행 업무의 제목';
+  // The title autosaves, so it keeps the prefix for cleanup; the comment stays an unsent draft.
+  const parentDraft = `${prefix} 선행 제목 편집`;
   const commentDraft = '보내지 않은 선행 업무 댓글';
   try {
     const predecessor = await json<Issue>(await request.post('/api/issues', { data: { projectId: project.id, title: `${prefix} 선행` } }), 201);
     await page.goto(`/#/${project.id}/issues?issue=${predecessor.id}`);
-    const details = page.getByRole('dialog', { name: predecessor.title, exact: true });
+    const details = issueDialog(page);
     const detailTitle = details.getByRole('textbox', { name: '제목', exact: true });
     const detailComment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const relationships = details.getByRole('region', { name: '업무 의존성', exact: true });
-    const add = relationships.getByRole('button', { name: '새 후행 업무 추가', exact: true });
     await detailTitle.fill(parentDraft);
+    await waitIssueSaved(details);
+    const titled = (await workspace(request)).issues.find(issue => issue.id === predecessor.id)!;
+    expect(titled).toMatchObject({ title: parentDraft, version: predecessor.version + 1 });
     await detailComment.fill(commentDraft);
+    const relationships = await revealDependencies(page, details);
+    const add = relationships.getByRole('button', { name: '새 후행 업무 추가', exact: true });
     await add.click();
 
     const form = schedulingForm(page, '후행 업무 만들기');
@@ -168,7 +187,7 @@ test('티켓 상세에서 최신 선행 일정을 다시 확인할 때 양쪽 �
     await form.end.fill(endDate);
 
     const latest = await json<Issue>(await request.patch(`/api/issues/${predecessor.id}`, { data: {
-      expectedVersion: predecessor.version, startDate: daysFrom(now, 1), endDate: daysFrom(now, 2),
+      expectedVersion: titled.version, startDate: daysFrom(now, 1), endDate: daysFrom(now, 2),
     } }));
     const waitForCreate = () => page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === `/api/issues/${predecessor.id}/schedule-successors`);
@@ -197,7 +216,7 @@ test('티켓 상세에서 최신 선행 일정을 다시 확인할 때 양쪽 �
     await expect(detailTitle).toHaveValue(parentDraft);
     await expect(detailComment).toHaveValue(commentDraft);
     const saved = await workspace(request);
-    expect(saved.issues.find(issue => issue.id === predecessor.id)).toMatchObject({ title: predecessor.title, version: latest.version });
+    expect(saved.issues.find(issue => issue.id === predecessor.id)).toMatchObject({ title: parentDraft, version: latest.version });
     expect(saved.dependencies.filter(link => link.predecessorId === predecessor.id)).toEqual([
       expect.objectContaining({ successorId: successor.id, type: 'SS', lagDays: 2 }),
     ]);
@@ -305,18 +324,22 @@ test('티켓 상세에서 최신 후행 일정을 검토할 때 원본과 새 �
   const now = new Date();
   const startDate = daysFrom(now, 14);
   const endDate = daysFrom(now, 16);
-  const detailDraft = '저장하지 않은 후행 업무의 제목';
+  // The title autosaves, so it keeps the prefix for cleanup; the comment stays an unsent draft.
+  const detailDraft = `${prefix} 후행 제목 편집`;
   const commentDraft = '보내지 않은 후행 업무 댓글';
   try {
     const successor = await json<Issue>(await request.post('/api/issues', { data: { projectId: project.id, title: `${prefix} 후행` } }), 201);
     await page.goto(`/#/${project.id}/issues?issue=${successor.id}`);
-    const details = page.getByRole('dialog', { name: successor.title, exact: true });
+    const details = issueDialog(page);
     const detailTitle = details.getByRole('textbox', { name: '제목', exact: true });
     const detailComment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const relationships = details.getByRole('region', { name: '업무 의존성', exact: true });
-    const add = relationships.getByRole('button', { name: '새 선행 업무 추가', exact: true });
     await detailTitle.fill(detailDraft);
+    await waitIssueSaved(details);
+    const titled = (await workspace(request)).issues.find(issue => issue.id === successor.id)!;
+    expect(titled).toMatchObject({ title: detailDraft, version: successor.version + 1 });
     await detailComment.fill(commentDraft);
+    const relationships = await revealDependencies(page, details);
+    const add = relationships.getByRole('button', { name: '새 선행 업무 추가', exact: true });
     await add.click();
 
     const form = schedulingForm(page, '선행 업무 만들기');
@@ -338,7 +361,7 @@ test('티켓 상세에서 최신 후행 일정을 검토할 때 원본과 새 �
     await form.end.fill(endDate);
 
     const latest = await json<Issue>(await request.patch(`/api/issues/${successor.id}`, { data: {
-      expectedVersion: successor.version, startDate: daysFrom(now, 1), endDate: daysFrom(now, 2),
+      expectedVersion: titled.version, startDate: daysFrom(now, 1), endDate: daysFrom(now, 2),
     } }));
     const waitForCreate = () => page.waitForResponse(response => response.request().method() === 'POST' &&
       new URL(response.url()).pathname === `/api/issues/${successor.id}/schedule-predecessors`);

@@ -947,8 +947,12 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
     const ganttDateDraft = props.ganttDateDraftsRef?.current?.read(savedRelationIssue);
     // The original dates let the review retain just the edited endpoint if the other endpoint changed on the server.
+    // A newer copy with the same dates (such as this ticket's own title or body save) does not make the draft stale.
+    const datesUnchanged = ganttDateDraft && ganttDateDraft.startDate === savedRelationIssue.startDate &&
+      ganttDateDraft.endDate === savedRelationIssue.endDate && ganttDateDraft.version <= savedRelationIssue.version;
     const source = ganttDateDraft ? {
-      ...savedRelationIssue, version: ganttDateDraft.version, startDate: ganttDateDraft.startDate, endDate: ganttDateDraft.endDate,
+      ...savedRelationIssue, version: datesUnchanged ? savedRelationIssue.version : ganttDateDraft.version,
+      startDate: ganttDateDraft.startDate, endDate: ganttDateDraft.endDate,
     } : savedRelationIssue;
     const initialDates = ganttDateDraft && { startDate: ganttDateDraft.draftStart, endDate: ganttDateDraft.draftEnd };
     const initialChange = initialDates && { id: source.id, expectedVersion: source.version, ...initialDates };

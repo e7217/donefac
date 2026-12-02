@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties } from './issue-detail-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -43,7 +44,8 @@ test('360px 티켓 상세에서 멀리 떨어진 간트 날짜로 이동하고 �
   try {
     await page.goto(detail(issue));
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
-    await panel.getByRole('button', { name: '간트에서 일정 보기', exact: true }).click();
+    // At 360px the properties fold into chips; the schedule actions sit in the expanded list.
+    await (await issueProperties(panel)).getByRole('button', { name: '간트에서 일정 보기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === focused(issue).slice(1));
     await expect(panel).toHaveCount(0);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -78,7 +80,7 @@ test('360px 선택 업무에 날짜가 없으면 첫 빈 칸에 포커스하고 
   const end = (issue: Issue) => chart.getByLabel(`${issue.key} 종료일`, { exact: true });
   try {
     await page.goto(detail(partial));
-    await page.getByRole('dialog', { name: partial.title, exact: true }).getByRole('button', { name: '간트에서 일정 보기', exact: true }).click();
+    await (await issueProperties(page.getByRole('dialog', { name: partial.title, exact: true }))).getByRole('button', { name: '간트에서 일정 보기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === focused(partial).slice(1));
     await expectVisibleFocus(start(partial));
     await expect(start(partial)).toHaveValue('');
