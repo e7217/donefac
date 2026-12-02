@@ -1,5 +1,6 @@
 import type { Issue } from '../../shared/types';
 import { test, expect } from '@playwright/test';
+import { issueDialog, setIssueProperty } from './issue-detail-helpers';
 
 test('업무 생성과 상태·댓글·검색이 API에 저장된다', async ({ page, request }) => {
   const title = `브라우저 검사 ${Date.now()}`;
@@ -20,10 +21,9 @@ test('업무 생성과 상태·댓글·검색이 API에 저장된다', async ({ 
     const created = await (await createdResponse).json();
     id = created.id;
     expect(id).toBeTruthy();
-    const panel = page.getByRole('dialog');
-    await expect(panel.getByRole('heading', {name:title,exact:true})).toBeVisible();
-    await panel.getByRole('combobox', {name:'상태', exact:true}).selectOption('in_progress');
-    await panel.getByRole('button',{name:'변경사항 저장'}).click();
+    const panel = issueDialog(page);
+    await expect(panel.getByRole('textbox', {name:'제목',exact:true})).toHaveValue(title);
+    await setIssueProperty(panel, '상태', '진행 중');
     await expect.poll(async () => {
       const snapshot = await (await request.get('/api/workspace')).json();
       return snapshot.issues.find((i: {id:string})=>i.id===id)?.status;

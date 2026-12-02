@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
+import { waitIssueSaved } from './issue-detail-helpers';
 import type { DecisionFollowUpPage, DocPage, DocumentTreeMovePreview, Issue, WorkspaceSnapshot } from '../../shared/types';
 
 const reportPath = '/api/decision-follow-ups';
@@ -85,15 +86,23 @@ test('360px 결정 후속 업무에서 보고서에 없는 최신 설명을 읽�
     });
     await opener.click();
     const details = page.getByRole('dialog', { name: setup.issue.title, exact: true });
-    const field = details.getByLabel('설명', { exact: true });
-    await expect(field).toHaveValue(description);
-    const edited = `${description}\n검토에서 확인한 후속 조치`;
-    await field.fill(edited);
+    const field = details.getByRole('textbox', { name: '본문', exact: true });
+    await expect(field).toHaveText(description);
+    // The body autosaves on the copy the panel read, which already has the colleague's description.
     const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${setup.issue.id}` && response.request().method() === 'PATCH');
-    await details.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await field.getByText(description, { exact: true }).click();
+    await expect(field).toBeFocused();
+    await page.keyboard.press('End');
+    // Let the editor take the caret move before splitting the paragraph.
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.anchorOffset)).toBe(description.length);
+    await page.waitForTimeout(100);
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('검토에서 확인한 후속 조치');
     const response = await saved;
     expect(response.request().postDataJSON().expectedVersion).toBe(remote.version);
-    expect(await json<Issue>(response)).toMatchObject({ description: edited, version: remote.version + 1 });
+    const edited = `${description}\n\n검토에서 확인한 후속 조치`;
+    expect(await json<Issue>(response)).toMatchObject({ description: edited, descriptionFormat: 'markdown', version: remote.version + 1 });
+    await waitIssueSaved(details);
     await details.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(details).toHaveCount(0);
     await expect(opener).toBeFocused();

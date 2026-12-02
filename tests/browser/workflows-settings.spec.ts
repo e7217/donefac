@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { Issue, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton } from './issue-detail-helpers';
 
 // The workflow editor lives in the '업무 구성' settings section; hidden sections stay mounted.
 const settingsSection = (page: Page, label: string) => page.getByRole('navigation', { name: '설정 섹션' }).getByRole('button', { name: label, exact: true });
@@ -69,15 +70,30 @@ test('프로젝트에서 추가한 상태·전이·필수 속성이 간트 생�
     const column = page.locator('.issue-board-column').filter({ has: page.locator('.issue-board-heading strong').filter({ hasText: label }) });
     await expect(column.getByRole('button').filter({ hasText: created.title })).toBeVisible();
     await column.locator('.issue-board-card').click();
-    const panel = page.getByRole('dialog');
-    await expect(panel.getByLabel('상태', { exact: true })).toHaveValue(stateId);
-    await expect(panel.getByLabel('상태', { exact: true }).locator('option[value="review"]')).toHaveCount(0);
-    await panel.getByLabel('상태', { exact: true }).selectOption('done');
-    await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    await expect(panel.getByRole('alert')).toContainText('설명');
-    await panel.getByLabel('설명', { exact: true }).fill('검토 결과를 기록했습니다.');
-    await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    await expect.poll(async () => { const value = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot; return value.issues.find(issue => issue.id === created!.id)?.status; }).toBe('done');
+    const panel = issueDialog(page);
+    const statusButton = issuePropertyButton(await issueProperties(panel), '상태');
+    await expect(statusButton).toHaveAccessibleName(`상태: ${label}`);
+    // Only the allowed transitions are offered: the new state leads to 완료, never to 검토.
+    await statusButton.click();
+    const picker = page.getByRole('dialog', { name: '상태 선택', exact: true });
+    const reviewLabel = original.statuses.find(item => item.id === 'review')!.label;
+    await expect(picker.getByRole('button', { name: '완료', exact: true })).toBeVisible();
+    await expect(picker.getByRole('button', { name: reviewLabel, exact: true })).toHaveCount(0);
+    // The transition's required description is asked for before anything is sent (it used to be a 422 from the save).
+    const writes: string[] = [];
+    page.on('request', value => { if (value.method() === 'PATCH' && new URL(value.url()).pathname === `/api/issues/${created!.id}`) writes.push(value.url()); });
+    await picker.getByRole('button', { name: '완료', exact: true }).click();
+    const step = picker.getByRole('group', { name: '필수 속성 입력', exact: true });
+    await expect(step.getByRole('textbox', { name: '설명', exact: true })).toBeVisible();
+    await step.getByRole('button', { name: '확인', exact: true }).click();
+    await expect(step.getByRole('alert')).toContainText('필수 속성');
+    expect(writes).toEqual([]);
+    await step.getByRole('textbox', { name: '설명', exact: true }).fill('검토 결과를 기록했습니다.');
+    const completing = page.waitForResponse(response => response.request().method() === 'PATCH' && new URL(response.url()).pathname === `/api/issues/${created!.id}`);
+    await step.getByRole('button', { name: '확인', exact: true }).click();
+    expect((await completing).ok()).toBeTruthy();
+    await expect(statusButton).toHaveAccessibleName('상태: 완료');
+    await expect.poll(async () => { const value = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot; return value.issues.find(issue => issue.id === created!.id); }).toMatchObject({ status: 'done', description: '검토 결과를 기록했습니다.' });
   } finally {
     if (created) await request.delete(`/api/issues/${created.id}`);
     const latest = await (await request.get(`/api/projects/${project.id}/workflow`)).json() as ProjectWorkflow;

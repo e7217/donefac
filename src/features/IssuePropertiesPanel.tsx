@@ -525,7 +525,12 @@ export function IssuePropertiesPanel(props: IssuePropertiesPanelProps) {
               close();
               void save({ group: `custom:${field.id}`, patch: { customFields: { ...values, [field.id]: value } } });
             }} />}
-          </Picker> : <span className="block truncate px-2 text-sm text-fg-tertiary" aria-label={`${field.name}: ${display}`}>{display} · {field.archived ? '보관됨' : '현재 유형에 미적용'}</span>}
+          </Picker> : <div className="flex min-w-0 items-center gap-1">
+            <span className="block min-w-0 flex-1 truncate px-2 text-sm text-fg-tertiary" aria-label={`${field.name}: ${display}`}>{display} · {field.archived ? '보관됨' : '현재 유형에 미적용'}</span>
+            {/* A value kept for an archived field or another type can no longer be edited, but it can still be cleared explicitly. */}
+            {(field.archived || !fieldApplies(field, issue.type)) && <Button type="button" size="sm" variant="ghost" disabled={disabled} aria-label={`${field.name} 값 지우기`}
+              onClick={() => void save({ group: `custom:${field.id}`, patch: { customFields: { ...values, [field.id]: null } } })}>지우기</Button>}
+          </div>}
         </Row>;
       })}
     </>}

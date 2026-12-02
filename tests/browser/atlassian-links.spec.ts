@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator } from '@playwright/test';
 import type { AtlassianLink, AtlassianLinkPreview } from '../../shared/atlassian-links';
 import type { DocPage, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { editIssueBody, waitIssueSaved } from './issue-detail-helpers';
 
 test.use({ viewport: { width: 360, height: 820 } });
 
@@ -56,14 +57,15 @@ test('360px 업무와 문서에서 원본 링크를 다시 열고 초안을 유�
 
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const issueDetails = page.getByRole('dialog', { name: issue.title, exact: true });
-    const description = issueDetails.getByLabel('설명', { exact: true });
-    const unsavedDescription = '저장하지 않은 업무 설명';
-    await description.fill(unsavedDescription);
+    // The body autosaves; adding, reading and reloading the original link must neither reset nor rewrite it.
+    const description = issueDetails.getByRole('textbox', { name: '본문', exact: true });
+    const editedDescription = '링크 작업 중에도 유지할 업무 설명';
+    await editIssueBody(issueDetails, editedDescription);
     await expect(product).toHaveValue('jira');
     await url.fill(`${jiraUrl}?focusedCommentId=42#comment`);
     await add.click();
     await expectOriginal(panel, jiraUrl);
-    await expect(description).toHaveValue(unsavedDescription);
+    await expect(description).toHaveText(editedDescription);
     expect(previewCalls).toEqual([]);
 
     preview = { title: 'Jira 원본 업무', status: '진행 중', locator: 'WORK-123', updatedAt: '2026-11-20T01:00:00.000Z' };
@@ -72,13 +74,13 @@ test('360px 업무와 문서에서 원본 링크를 다시 열고 초안을 유�
     await expect(panel.getByText('WORK-123', { exact: true })).toBeVisible();
     await expect(panel.getByText('진행 중', { exact: true })).toBeVisible();
     await expect(panel.locator('time')).toHaveAttribute('datetime', preview.updatedAt!);
-    await expect(description).toHaveValue(unsavedDescription);
+    await expect(description).toHaveText(editedDescription);
     expect(previewCalls).toEqual(['GET']);
 
-    await description.fill(issue.description);
-    await expect(issueDetails.getByRole('button', { name: '변경사항 저장', exact: true })).toBeDisabled();
+    await waitIssueSaved(issueDetails);
     await page.reload();
     await expectOriginal(panel, jiraUrl);
+    await expect(description).toHaveText(editedDescription);
     await expect(panel.getByText('Jira 원본 업무', { exact: true })).toHaveCount(0);
     await issueDetails.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
@@ -125,7 +127,8 @@ test('360px 업무와 문서에서 원본 링크를 다시 열고 초안을 유�
     expect(await remainingIssueLinks.json()).toEqual([expect.objectContaining({ product: 'jira', url: jiraUrl })]);
     expect(await remainingDocLinks.json()).toEqual([]);
     const updated = await (await request.get('/api/workspace', { headers })).json() as WorkspaceSnapshot;
-    expect(updated.issues.find(item => item.id === issue?.id)).toMatchObject({ description: issue.description, version: issue.version });
+    // Only the body save wrote to the issue; the link work did not.
+    expect(updated.issues.find(item => item.id === issue?.id)).toMatchObject({ description: editedDescription, descriptionFormat: 'markdown', version: issue.version + 1 });
     expect(updated.documents.find(item => item.id === document?.id)).toMatchObject({ title: document.title, version: document.version });
   } finally {
     if (issue) {

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { issueDialog, issueProperties, issuePropertyButton, revealIssueProperty } from './issue-detail-helpers';
 import type { CustomFieldDefinition, Issue, Project, ProjectIssueSchema, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
 
 const controllerName = '증빙 사용 여부';
@@ -94,24 +95,27 @@ test('360px에서 속성 조건을 저장하고, 새 업무·상세·간트에�
     expect(issue.customFields).toEqual({ evidence_enabled: false, evidence: '입력한 증빙을 보존합니다' });
     await expect(modal).toBeHidden();
 
-    const panel = page.getByRole('dialog');
-    const editEvidence = panel.getByLabel(evidenceName, { exact: true });
-    await expect(panel.getByLabel(controllerName, { exact: true })).toHaveValue('false');
-    await expect(editEvidence).toHaveCount(0);
-    await panel.getByLabel('상태', { exact: true }).selectOption('done');
+    const panel = issueDialog(page);
+    await expect(await revealIssueProperty(panel, controllerName)).toHaveAccessibleName(`${controllerName}: 아니요`);
+    await expect(issuePropertyButton(await issueProperties(panel), evidenceName)).toHaveCount(0);
+    // 완료 requires the evidence the current condition hides, so the status picker asks for it, starting from the kept value.
+    await (await revealIssueProperty(panel, '상태')).click();
+    const picker = page.getByRole('dialog', { name: '상태 선택', exact: true });
+    await picker.getByRole('button', { name: '완료', exact: true }).click();
+    const editEvidence = picker.getByRole('group', { name: '필수 속성 입력', exact: true }).getByLabel(evidenceName, { exact: true });
     await expect(editEvidence).toHaveAttribute('required', '');
     await expect(editEvidence).toHaveValue('입력한 증빙을 보존합니다');
     await editEvidence.fill('워크플로에서 명시해 수정한 증빙');
     const issueUpdated = requestAt(page, 'PATCH', `/api/issues/${issue.id}`);
-    const saveIssue = panel.getByRole('button', { name: '변경사항 저장', exact: true });
-    await saveIssue.click();
+    await picker.getByRole('button', { name: '확인', exact: true }).click();
     const updated = await issueUpdated;
     expect(updated.status(), await updated.text()).toBe(200);
     expect(await updated.json()).toMatchObject({ version: issue.version + 1, status: 'done', customFields: {
       evidence_enabled: false, evidence: '워크플로에서 명시해 수정한 증빙',
     } });
-    await expect(editEvidence).toBeEnabled();
-    await expect(saveIssue).toBeDisabled();
+    const properties = await issueProperties(panel);
+    await expect(issuePropertyButton(properties, '상태')).toHaveAccessibleName('상태: 완료');
+    await expect(properties.getByRole('alert')).toHaveCount(0);
 
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByRole('button', { name: '업무 추가', exact: true }).click();
