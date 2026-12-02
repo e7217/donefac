@@ -47,8 +47,33 @@ export function changedGroups(base: Issue, latest: Issue): Set<IssueFieldGroup> 
   return groups;
 }
 
-export function rebaseChange(base: Issue, latest: Issue, change: IssueFieldChange): { kind: 'rebased' } | { kind: 'conflict'; groups: IssueFieldGroup[] } {
-  return changedGroups(base, latest).has(change.group) ? { kind: 'conflict', groups: [change.group] } : { kind: 'rebased' };
+type CustomFields = NonNullable<Issue['customFields']>;
+
+/** Keys of a patch's full `customFields` map that differ from base (changed, added or removed). */
+function ownCustomKeys(base: Issue, change: IssueFieldChange): string[] {
+  const { patch, group } = change;
+  if (group.startsWith('custom:')) return [group.slice('custom:'.length)];
+  const mine = patch.customFields;
+  if (!mine || typeof mine !== 'object' || Array.isArray(mine)) return [];
+  const before = base.customFields ?? {}; const after = mine as CustomFields;
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => !sameValue(sortedList(before[key]), sortedList(after[key])));
+}
+
+export function rebaseChange(base: Issue, latest: Issue, change: IssueFieldChange):
+  { kind: 'rebased'; change: IssueFieldChange } | { kind: 'conflict'; groups: IssueFieldGroup[] } {
+  const changed = changedGroups(base, latest);
+  const touched: IssueFieldGroup[] = [change.group];
+  const ownKeys = ownCustomKeys(base, change);
+  for (const key of ownKeys) if (!touched.includes(`custom:${key}`)) touched.push(`custom:${key}`);
+  const conflicts = touched.filter(group => changed.has(group));
+  if (conflicts.length) return { kind: 'conflict', groups: conflicts };
+  if (!ownKeys.length) return { kind: 'rebased', change };
+  // customFields is replaced wholesale by the server, so keep every key the user did not change at its latest value.
+  const merged: CustomFields = { ...(latest.customFields ?? {}) };
+  const mine = change.patch.customFields as CustomFields;
+  for (const key of ownKeys) { if (key in mine) merged[key] = mine[key]; else delete merged[key]; }
+  return { kind: 'rebased', change: { ...change, patch: { ...change.patch, customFields: merged } } };
 }
 
 export interface IssueSaveQueueOptions {
@@ -72,6 +97,8 @@ interface Job {
   /** Set once a send may have reached the server, so a retry resends the identical request. */
   body?: string;
   rebased: boolean;
+  /** Patch to send; replaced by the rebased patch after a 409. */
+  patch: Record<string, unknown>;
 }
 
 const isUncertain = (err: unknown) => !(err instanceof ApiError) || err.status >= 500;
@@ -88,7 +115,7 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
   function buildBody(job: Job) {
     const generation = options.restoreGeneration();
     return JSON.stringify({
-      expectedVersion: confirmed().version, ...job.change.patch,
+      expectedVersion: confirmed().version, ...job.patch,
       ...(generation ? { requestId: options.newRequestId(), expectedRestoreGeneration: generation } : {}),
     });
   }
@@ -113,7 +140,7 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
           job.reject(new IssueSaveConflictError(verdict.groups));
           return;
         }
-        known = latest; job.rebased = true; job.body = undefined;
+        known = latest; job.rebased = true; job.body = undefined; job.patch = verdict.change.patch;
         return attempt(job);
       }
       if (isUncertain(err)) { paused = job; options.onUncertain(job.change); return; }
@@ -139,7 +166,7 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
       let resolve!: Job['resolve']; let reject!: Job['reject'];
       const promise = new Promise<Issue>((res, rej) => { resolve = res; reject = rej; });
       if (disposed) { reject(new Error('저장 대기열이 닫혔습니다.')); return promise; }
-      jobs.push({ change, resolve, reject, promise, rebased: false });
+      jobs.push({ change, resolve, reject, promise, rebased: false, patch: change.patch });
       void run();
       return promise;
     },

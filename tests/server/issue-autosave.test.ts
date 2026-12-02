@@ -124,7 +124,7 @@ test('custom fields conflict per key, lists as a whole', () => {
   const base = makeIssue({ customFields: { a: 1, b: 1 } as Issue['customFields'] });
   const latest = makeIssue({ customFields: { a: 2, b: 1 } as Issue['customFields'], version: 2 });
   assert.deepEqual([...changedGroups(base, latest)], ['custom:a']);
-  assert.deepEqual(rebaseChange(base, latest, { group: 'custom:b', patch: { customFields: { b: 5 } } }), { kind: 'rebased' });
+  assert.deepEqual(rebaseChange(base, latest, { group: 'custom:b', patch: { customFields: { b: 5 } } }), { kind: 'rebased', change: { group: 'custom:b', patch: { customFields: { a: 2, b: 5 } } } });
   assert.deepEqual(rebaseChange(base, latest, { group: 'custom:a', patch: { customFields: { a: 5 } } }), { kind: 'conflict', groups: ['custom:a'] });
 
   const withLabel = makeIssue({ labels: ['x'], version: 2 });
@@ -198,4 +198,29 @@ test('definite 4xx failure rejects the change and continues', async () => {
   await second;
   assert.equal(h.uncertain.length, 0);
   assert.equal(h.bodies[1].expectedVersion, 1);
+});
+
+test('typeStatus change carrying customFields conflicts when its own custom key changed elsewhere', () => {
+  const base = makeIssue({ customFields: { x: 1, y: 1 } as Issue['customFields'] });
+  const latest = makeIssue({ customFields: { x: 2, y: 1 } as Issue['customFields'], version: 2 });
+  const change: IssueFieldChange = { group: 'typeStatus', patch: { status: 'done', customFields: { x: 9, y: 1 } } };
+  assert.deepEqual(rebaseChange(base, latest, change), { kind: 'conflict', groups: ['custom:x'] });
+});
+
+test('typeStatus rebase keeps keys the user did not touch at their latest value', async () => {
+  const base = makeIssue({ customFields: { x: 1, y: 1 } as Issue['customFields'] });
+  const latest = makeIssue({ customFields: { x: 1, y: 2 } as Issue['customFields'], version: 2 });
+  const h = harness({
+    base,
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(409, 'conflict');
+      return makeIssue({ version: 3 });
+    },
+    latest: async () => latest,
+  });
+  await h.queue.enqueue({ group: 'typeStatus', patch: { status: 'done', customFields: { x: 5, y: 1 } } });
+  assert.equal(h.conflicts.length, 0);
+  assert.equal(h.bodies[1].expectedVersion, 2);
+  assert.deepEqual(h.bodies[1].customFields, { x: 5, y: 2 });
+  assert.equal(h.bodies[1].status, 'done');
 });
