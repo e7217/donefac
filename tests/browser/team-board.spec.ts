@@ -196,7 +196,7 @@ test('360px 전체 프로젝트 보드에서 실제 상태를 선택하고 티�
     await expect(drawer).toBeVisible();
     await expect.poll(() => route(page)).toEqual({ ...filtered, issue: east.id });
     await page.reload();
-    await expect(drawer.getByLabel('설명', { exact: true })).toHaveValue(description);
+    await expect(drawer.getByRole('textbox', { name: '본문', exact: true })).toHaveText(description);
     await expect.poll(() => route(page)).toEqual({ ...filtered, issue: east.id });
     await button(drawer, '업무 상세 닫기').click();
     await expect(drawer).toHaveCount(0);

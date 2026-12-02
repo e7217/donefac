@@ -1616,16 +1616,13 @@ test('360px Jira 설명의 확인된 Confluence 문서·절 링크를 열고 티
     const ticketHash = `#/${issue.projectId}/issues?issue=${issue.id}`;
     await page.goto(`/${ticketHash}`);
     const panel = issueDialog(page);
-    // The migrated description is not canonical Markdown, so it opens in the Markdown source with its links intact;
-    // the source's preview shows the resolved links.
-    const source = panel.getByRole('textbox', { name: '본문 Markdown', exact: true });
-    await expect(source).toHaveValue(issue.description);
-    const showPreview = async () => {
-      await panel.getByRole('group', { name: '설명 보기', exact: true }).getByRole('button', { name: '미리보기', exact: true }).click();
-    };
-    await showPreview();
-    const description = panel.getByRole('region', { name: '설명 미리보기', exact: true });
+    // The migrated description round-trips as Markdown (same-site and absolute links included), so it opens in the
+    // rich editor with its resolved links; an editable link opens with Ctrl/⌘+click.
+    const description = panel.getByRole('textbox', { name: '본문', exact: true });
+    await expect(description).toBeVisible();
+    await expect(panel.getByRole('textbox', { name: '본문 Markdown', exact: true })).toHaveCount(0);
     const link = (name: typeof links[number][0]) => description.getByRole('link', { name, exact: true });
+    const openLink = (name: typeof links[number][0]) => link(name).click({ modifiers: ['ControlOrMeta'] });
     await expect(link('확인되지 않은 절')).toHaveAttribute('href', missingSectionHref);
     await expect(link('원본의 특정 댓글')).toHaveAttribute('href', commentHref);
 
@@ -1633,7 +1630,7 @@ test('360px Jira 설명의 확인된 Confluence 문서·절 링크를 열고 티
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     await title.fill('바꾸는 중인 Jira 티켓 제목');
     const prompt = page.waitForEvent('dialog');
-    const stay = link('팀 문서 열기').click();
+    const stay = openLink('팀 문서 열기');
     const confirmation = await prompt;
     expect(confirmation.type()).toBe('confirm');
     expect(confirmation.message()).toContain('제목·본문');
@@ -1647,15 +1644,14 @@ test('360px Jira 설명의 확인된 Confluence 문서·절 링크를 열고 티
     expect((await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).issues.find(item => item.id === issue.id))
       .toMatchObject({ title: issueTitle, description: issue.description, descriptionFormat: issue.descriptionFormat });
 
-    await link('팀 문서 열기').click();
+    await openLink('팀 문서 열기');
     await expect(page).toHaveURL(url => url.hash === `#/${home.projectId}/documents/${home.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(homeTitle);
     await page.goBack();
     await expect(page).toHaveURL(url => url.hash === ticketHash);
     await expect(panel).toBeVisible();
 
-    await showPreview();
-    await link('배포 확인 절 열기').press('Enter');
+    await openLink('배포 확인 절 열기');
     await expect(page).toHaveURL(url => url.hash === documentSectionHash(peer.id, sectionId, peer.projectId!));
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(peerTitle);
     const section = page.locator('.docs-prose').getByRole('heading', { name: heading, exact: true });
@@ -1665,7 +1661,6 @@ test('360px Jira 설명의 확인된 Confluence 문서·절 링크를 열고 티
     await expect(page.locator('.docs-prose')).toContainText(sectionBody);
     await page.goBack();
     await expect(page).toHaveURL(url => url.hash === ticketHash);
-    await showPreview();
     await expect(link('배포 확인 절 열기')).toBeVisible();
     expect(originalRequests).toEqual([]);
     expect(page.context().pages()).toEqual([page]);

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { DocPage, Issue, LinkedDocumentCreationResult, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -10,6 +11,16 @@ async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
 const workspace = async (request: APIRequestContext) => json<WorkspaceSnapshot>(await request.get('/api/workspace'));
 const button = (within: Locator | Page, name: string) => within.getByRole('button', { name, exact: true });
 const field = (within: Locator | Page, name: string) => within.getByLabel(name, { exact: true });
+
+/** "새 연결 문서 만들기" sits in the 연결된 문서 section, which a ticket without linked documents starts from the action bar. */
+async function revealLinkedDocuments(ticket: Locator) {
+  const linked = ticket.getByRole('region', { name: '연결된 문서', exact: true });
+  if (!await linked.isVisible()) {
+    await ticket.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '문서 연결', exact: true }).click();
+  }
+  await expect(linked).toBeVisible();
+  return linked;
+}
 
 function nextConfirmation(page: Page, accept: boolean) {
   return page.waitForEvent('dialog').then(async dialog => {
@@ -49,8 +60,10 @@ test('360px 티켓에서 연결 문서 저장 응답을 잃어도 같은 요청�
     const board = page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
     await button(board, `${issue.key} 업무 열기`).click({ timeout: 35_000 });
     const ticketLocation = page.url();
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
-    const linked = ticket.getByRole('region', { name: '연결된 문서', exact: true });
+    // Found by its title field: the title edit below autosaves and the dialog's name follows the saved title.
+    const ticket = issueDialog(page);
+    await expect(ticket).toHaveAccessibleName(issue.title);
+    const linked = await revealLinkedDocuments(ticket);
     const opener = button(linked, '새 연결 문서 만들기');
     const draftTitle = `${issue.title} 수정 중`;
     const draftComment = '설계 문서 연결과 별도로 작성 중인 댓글';
@@ -122,16 +135,23 @@ test('360px 티켓에서 연결 문서 저장 응답을 잃어도 같은 요청�
     await button(preview, '문서 미리보기 닫기').click();
     await expect(field(ticket, '댓글 내용')).toHaveValue(draftComment);
 
-    const openDocument = nextConfirmation(page, true);
+    // The title has saved and the comment draft is kept in this browser, so opening the document asks nothing.
+    await waitIssueSaved(ticket);
+    const unexpected: string[] = [];
+    const recordUnexpected = (dialog: import('@playwright/test').Dialog) => { unexpected.push(dialog.message()); void dialog.dismiss(); };
+    page.on('dialog', recordUnexpected);
     await newDocument.click();
-    expect(await openDocument).toContain('버리');
     await expect(field(page, '문서 제목')).toHaveValue(documentTitle);
+    page.off('dialog', recordUnexpected);
+    expect(unexpected).toEqual([]);
     await button(page, '정보 패널 열기').click();
     const documentPanel = page.getByRole('complementary', { name: '문서 상세 정보', exact: true });
     await button(documentPanel, '연결').click();
     const linkedIssue = documentPanel.getByRole('button', { name: new RegExp(issue.key) }).filter({ hasText: issue.title });
     await linkedIssue.click();
     await expect(ticket).toBeVisible();
+    await expect(field(ticket, '제목')).toHaveValue(draftTitle);
+    await expect(field(ticket, '댓글 내용')).toHaveValue(draftComment);
   } finally {
     const snapshot = await workspace(request);
     for (const document of snapshot.documents.filter(value => value.title === documentTitle)) await purge(request, 'documents', document.id, actor.id);
@@ -174,7 +194,7 @@ test('티켓에서 변경된 프로젝트 팀 템플릿을 확인하고 저장 �
     await button(page.getByRole('region', { name: '전체 프로젝트 보드', exact: true }), `${issue.key} 업무 열기`).click({ timeout: 35_000 });
     const ticketLocation = page.url();
     const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
-    const linked = ticket.getByRole('region', { name: '연결된 문서', exact: true });
+    const linked = await revealLinkedDocuments(ticket);
     await button(linked, '새 연결 문서 만들기').click();
     const creator = page.getByRole('dialog', { name: '연결 문서 만들기', exact: true });
     const title = field(creator, '문서 제목');

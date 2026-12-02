@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type { DocPage, Issue, Project, ProjectIssueOrder, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
 
 type MoveResponse = { order: ProjectIssueOrder; issue: Issue };
 
@@ -233,8 +234,9 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await card(moving.id).focus();
     await page.keyboard.press('Enter');
     const details = page.getByRole('dialog', { name: moving.title, exact: true });
-    await expect(details.getByRole('combobox', { name: '담당자', exact: true })).toHaveValue(nextAssignee.id);
-    await expect(details.getByRole('combobox', { name: '상태', exact: true })).toHaveValue('in_progress');
+    const properties = await issueProperties(details);
+    await expect(issuePropertyButton(properties, '담당자')).toHaveAccessibleName(`담당자: ${nextAssignee.name}`);
+    await expect(issuePropertyButton(properties, '상태')).toHaveAccessibleName('상태: 진행 중');
     await details.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
