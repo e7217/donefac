@@ -141,6 +141,8 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
   const [slash, setSlash] = useState<{ query: string; index: number; top: number; left: number } | null>(null);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [linkStatus, setLinkStatus] = useState<LinkStatus>(null);
+  // The original address of the migrated link last looked up, offered when it cannot be opened here.
+  const [linkHref, setLinkHref] = useState<string | null>(null);
   const [uploadsSettled, setUploadsSettled] = useState(0);
   const synced = useRef<Synced>({ value, format });
   const lastEmitted = useRef<string | null>(null);
@@ -435,6 +437,7 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     linkRequest.current?.abort();
     const controller = new AbortController();
     linkRequest.current = controller;
+    setLinkHref(href);
     setLinkStatus('pending');
     try {
       const { target } = await api<{ target: MigratedConfluenceDocumentTarget | null }>(
@@ -557,6 +560,7 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
       </div>}
       {linkStatus && <p className="m-0 flex flex-wrap gap-2 text-sm text-fg-secondary" role="status">
         {linkStatus === 'pending' ? '이관된 문서를 확인하는 중…' : linkStatus === 'missing' ? '이관된 문서를 확인할 수 없습니다.' : '이관된 문서를 조회하지 못했습니다.'}
+        {linkStatus !== 'pending' && linkHref && <a className="text-brand-fg underline" href={linkHref} target="_blank" rel="noopener noreferrer">원본 열기</a>}
       </p>}
       {message && <p className="m-0 text-sm text-danger-fg" role="status">{message}</p>}
     </div>

@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Response } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Response } from '@playwright/test';
 import type { MigratedConfluenceDocumentTarget } from '../../shared/confluence-migration-address';
 import { documentSectionHash } from '../../shared/document-sections';
+import { waitIssueSaved } from './issue-detail-helpers';
 import type { Issue, LegacyPackageSummary, MigrationOptions, MigrationPreview, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 
@@ -104,16 +105,20 @@ test('360px 별도로 이관한 Jira 업무에서 정확한 Confluence 문서·�
     expect(await readJson<{ target: MigratedConfluenceDocumentTarget | null }>(response)).toEqual({ target });
   const issueHash = (issue: Issue) => `#/${issue.projectId}/issues?issue=${issue.id}`;
   const ticket = (issue: Issue) => page.getByRole('dialog', { name: issue.title, exact: true });
-  const body = (issue: Issue) => ticket(issue).getByRole('region', { name: '설명 미리보기', exact: true });
+  // The migrated description is canonical Markdown, so it opens in the rich body editor. A link there is followed
+  // with Ctrl/⌘+click (a plain click places the caret), and the lookup status sits under the editor.
+  const body = (issue: Issue) => ticket(issue).getByRole('textbox', { name: '본문', exact: true });
   const link = (issue: Issue, name: LinkName) => body(issue).getByRole('link', { name, exact: true });
+  const follow = (anchor: Locator) => anchor.click({ modifiers: ['ControlOrMeta'] });
+  const linkStatus = (issue: Issue) => ticket(issue).getByRole('status').filter({ hasText: '이관된 문서' });
   async function openTicket(issue: Issue) {
     await page.goto(`/${issueHash(issue)}`);
     await expect(body(issue)).toBeVisible({ timeout: 30_000 });
   }
-  async function expectOriginalPopup(anchor: Locator, href: string) {
+  async function expectOriginalPopup(anchor: Locator, href: string, inEditor = false) {
     const before = external.length;
     const opened = page.waitForEvent('popup');
-    await anchor.click();
+    await (inEditor ? follow(anchor) : anchor.click());
     const popup = await opened;
     try {
       await expect(popup).toHaveURL(href);
@@ -161,24 +166,33 @@ test('360px 별도로 이관한 Jira 업무에서 정확한 Confluence 문서·�
 
     await openTicket(earlyIssue);
     for (const name of Object.keys(links) as LinkName[]) await expect(link(earlyIssue, name)).toHaveAttribute('href', links[name]);
-    const title = ticket(earlyIssue).getByRole('textbox', { name: '제목', exact: true });
-    await title.fill('저장하지 않은 업무 제목');
-    const resolvingDirty = findLookup('팀 운영 문서');
-    const confirming = page.waitForEvent('dialog');
-    const activation = link(earlyIssue, '팀 운영 문서').click();
-    const confirmation = await confirming;
-    expect(confirmation.type()).toBe('confirm');
-    await confirmation.dismiss();
-    await activation;
-    await assertResponse(await resolvingDirty, { documentId: home.id });
+    // A title edit autosaves; once saved, following a migrated link leaves without asking and the title is kept.
+    const editing = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
+    const title = editing.getByRole('textbox', { name: '제목', exact: true });
+    await title.fill('바꾸는 중인 업무 제목');
+    await waitIssueSaved(editing);
+    let asked = 0;
+    const countDialog = (dialog: Dialog) => { asked += 1; void dialog.dismiss(); };
+    page.on('dialog', countDialog);
+    const resolvingSaved = findLookup('팀 운영 문서');
+    await follow(editing.getByRole('textbox', { name: '본문', exact: true }).getByRole('link', { name: '팀 운영 문서', exact: true }));
+    await assertResponse(await resolvingSaved, { documentId: home.id });
+    await expect(page).toHaveURL(url => url.hash === homeHash);
+    page.off('dialog', countDialog);
+    expect(asked).toBe(0);
+    expect((await snapshot()).issues.find(issue => issue.id === earlyIssue.id)).toMatchObject({
+      title: '바꾸는 중인 업무 제목', version: earlyIssue.version + 1, description: earlyIssue.description, descriptionFormat: earlyIssue.descriptionFormat,
+    });
+    await page.goBack();
     await expect(page).toHaveURL(url => url.hash === issueHash(earlyIssue));
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
+    await expect(title).toHaveValue('바꾸는 중인 업무 제목');
     await title.fill(earlyIssue.title);
+    await waitIssueSaved(editing);
 
     for (const issue of [earlyIssue, lateIssue]) {
       if (issue.id !== earlyIssue.id) await openTicket(issue);
       const resolvingPage = findLookup('팀 운영 문서');
-      await link(issue, '팀 운영 문서').click();
+      await follow(link(issue, '팀 운영 문서'));
       await assertResponse(await resolvingPage, { documentId: home.id });
       await expect(page).toHaveURL(url => url.hash === homeHash);
       await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(homeTitle);
@@ -187,7 +201,7 @@ test('360px 별도로 이관한 Jira 업무에서 정확한 Confluence 문서·�
       await expect(ticket(issue)).toBeVisible();
 
       const resolvingSection = findLookup('배포 절 열기');
-      await link(issue, '배포 절 열기').press('Enter');
+      await follow(link(issue, '배포 절 열기'));
       await assertResponse(await resolvingSection, { documentId: peer.id, sectionId });
       await expect(page).toHaveURL(url => url.hash === sectionHash);
       await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(peerTitle);
@@ -203,12 +217,12 @@ test('360px 별도로 이관한 Jira 업무에서 정확한 Confluence 문서·�
     expect(external).toEqual([]);
     expect(page.context().pages()).toEqual([page]);
 
-    const fallback = body(lateIssue).getByRole('link', { name: '원본 열기', exact: true });
+    const fallback = linkStatus(lateIssue).getByRole('link', { name: '원본 열기', exact: true });
     for (const name of ['없는 배포 절', '없는 운영 페이지'] as const) {
       const unresolved = findLookup(name);
-      await link(lateIssue, name).click();
+      await follow(link(lateIssue, name));
       await assertResponse(await unresolved, null);
-      await expect(body(lateIssue).getByRole('status')).toContainText('이관된 문서를 확인할 수 없습니다.');
+      await expect(linkStatus(lateIssue)).toContainText('이관된 문서를 확인할 수 없습니다.');
       await expect(fallback).toHaveAttribute('href', links[name]);
       await expect(fallback).toHaveAttribute('target', '_blank');
       await expect(page).toHaveURL(url => url.hash === issueHash(lateIssue));
@@ -221,15 +235,18 @@ test('360px 별도로 이관한 Jira 업무에서 정확한 Confluence 문서·�
     for (const name of ['다른 설치의 페이지', '원본 댓글', '원본 페이지 버전'] as const) {
       await expect(link(lateIssue, name)).toHaveAttribute('href', links[name]);
       await expect(link(lateIssue, name)).toHaveAttribute('target', '_blank');
-      await expectOriginalPopup(link(lateIssue, name), links[name]);
+      await expectOriginalPopup(link(lateIssue, name), links[name], true);
     }
     expect(lookups).toEqual(lookupsBeforeDirectLinks);
     expect(page.context().pages()).toEqual([page]);
     await expect(page).toHaveURL(url => url.hash === issueHash(lateIssue));
     const saved = (await snapshot()).issues;
+    // Opening and following the links never rewrites the migrated descriptions. Only the early issue's title was
+    // saved and put back (two saves).
     for (const issue of [earlyIssue, lateIssue]) {
       expect(saved.find(current => current.id === issue.id)).toMatchObject({
-        version: issue.version, description: issue.description, descriptionFormat: issue.descriptionFormat,
+        title: issue.title, version: issue.version + (issue.id === earlyIssue.id ? 2 : 0),
+        description: issue.description, descriptionFormat: issue.descriptionFormat,
       });
     }
   } finally {

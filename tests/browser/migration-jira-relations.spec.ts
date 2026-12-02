@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
+import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
 import type {
   AutomaticSchedulePreview, DeliveryBlockerDraftResult, Dependency, Issue, IssueRelation, IssueRelationView, LegacyPackageSummary,
   MigrationApplyResult, MigrationOptions, MigrationPreview, ProjectWorkflow, SchedulePasteApplyResult,
@@ -495,13 +496,15 @@ test('360px에서 따로 이관한 Jira 프로젝트 간 관계를 열고 후행
     await page.goto(`/#/${blocked.projectId}/issues?issue=${blocked.id}`);
     await page.reload();
     const targetPanel = page.getByRole('dialog', { name: blocked.title, exact: true });
-    await targetPanel.getByRole('combobox', { name: '상태', exact: true }).selectOption(completion.id);
+    // The status saves at once and the migrated blocker turns it down.
     const transitioning = page.waitForResponse(response => new URL(response.url()).pathname ===
       `/api/issues/${blocked.id}` && response.request().method() === 'PATCH');
-    await targetPanel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await issuePropertyButton(await issueProperties(targetPanel), '상태').click();
+    await page.getByRole('dialog', { name: '상태 선택', exact: true }).getByRole('button', { name: completion.label, exact: true }).click();
     const rejected = await transitioning;
     expect(rejected.status(), await rejected.text()).toBe(422);
     expect(await rejected.json()).toMatchObject({ details: { reason: 'open_issue_blockers' } });
+    await expect((await issueProperties(targetPanel)).getByRole('alert')).toContainText('차단');
     await targetPanel.getByRole('button', { name: '차단 업무 보기', exact: true }).click();
     const targetRelations = targetPanel.getByRole('region', { name: '업무 관계', exact: true });
     await expect(targetRelations).toBeFocused();

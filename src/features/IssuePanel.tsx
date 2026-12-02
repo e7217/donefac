@@ -1381,6 +1381,8 @@ function IssuePanelContent(props: IssuePanelProps) {
     const expected = source && new URLSearchParams({ expectedDecisionRevisionId: source.revisionId,
       expectedDecisionFrom: String(source.from), expectedDecisionTo: String(source.to) });
     const path = `/resource-links/${encodeURIComponent(link.id)}${expected ? `?${expected}` : ''}`;
+    // Removing the last link keeps the section open, so focus can return to its "새 연결 문서 만들기".
+    startSection('document');
     linkingRef.current = true;
     setLinking(true);
     setLinkNotice(null);

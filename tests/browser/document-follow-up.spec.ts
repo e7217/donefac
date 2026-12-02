@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import type { CollaborationSession } from '../../shared/collaboration';
 import { documentContentSchemaVersion } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
+import { issueDialog, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { DecisionFollowUpPage, DocPage, DocRevision, DocumentChecklistWork, DocumentFollowUpResult, DocumentIssueLinkResult, DocumentSelectionCommentResult, Issue,
   LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, Project, ProjectWorkflow, ResourceLink, RichContent, WorkspaceSnapshot } from '../../shared/types';
 
@@ -629,7 +630,8 @@ test('360px 티켓에서 동료가 고정한 결정 근거를 확인한 뒤 문�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     const route = `#/${project.id}/issues?issue=${issue.id}`;
     await page.goto(`/${route}`);
-    const panel = page.getByRole('dialog', { name: issueTitle, exact: true });
+    // The panel is found by its title field: its name follows the saved title.
+    const panel = issueDialog(page);
     const documents = panel.getByRole('region', { name: '연결된 문서', exact: true });
     const unlink = documents.getByRole('button', { name: `${title} 연결 해제`, exact: true });
     const evidence = documents.getByRole('region', { name: '결정 근거', exact: true });
@@ -639,6 +641,11 @@ test('360px 티켓에서 동료가 고정한 결정 근거를 확인한 뒤 문�
     await expect(unlink).toBeVisible();
     await titleDraft.fill(draftTitle);
     await commentDraft.fill(draftComment);
+    // The title autosaves (and refreshes the workspace) before the colleague pins the source, so the panel
+    // still holds the unpinned link when it is removed.
+    await waitIssueSaved(panel);
+    const titled = (await workspace(request)).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, version: issue.version + 1 });
 
     const selection = { from: 1, to: quote.length + 1, text: quote };
     const attaching = await request.post(`/api/documents/${document.id}/decision-links`, {
@@ -709,11 +716,14 @@ test('360px 티켓에서 동료가 고정한 결정 근거를 확인한 뒤 문�
     const after = await workspace(request);
     expect(after.resourceLinks.some(link => link.id === plain.id)).toBe(false);
     expect(after.documents.find(item => item.id === document.id)).toEqual(document);
-    expect(after.issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect(after.issues.find(item => item.id === issue.id)).toEqual(titled);
     const revisions = await request.get(`/api/documents/${document.id}/revisions`);
     expect(revisions.status(), await revisions.text()).toBe(200);
     expect((await revisions.json() as DocRevision[]).find(item => item.id === pinnedSource.revisionId)?.plainText).toBe(quote);
   } finally {
+    // The issue carries the saved title by now.
+    const leftover = (await workspace(request)).issues.find(item => item.title === `${issueTitle} 편집 중`);
+    if (leftover) await request.delete(`/api/issues/${leftover.id}`);
     await cleanupDecision(request, document.id, issueTitle);
   }
 });
@@ -1094,15 +1104,12 @@ test('360px 문서의 연결된 업무를 순서대로 검토하고 문서의 �
     await expect(position(first)).toHaveText('3개 중 1번째');
     await expect(previous(first)).toBeDisabled();
     await expect(next(first)).toHaveAttribute('title', second.key);
-    await drawer(first).getByLabel('상태', { exact: true }).selectOption('done');
     const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${first.id}` &&
       response.request().method() === 'PATCH');
-    const save = drawer(first).getByRole('button', { name: '변경사항 저장', exact: true });
-    await save.click();
+    await setIssueProperty(drawer(first), '상태', '완료');
     const response = await saving;
     expect(response.ok(), await response.text()).toBe(true);
     expect(await response.json()).toMatchObject({ id: first.id, status: 'done', version: first.version + 1 });
-    await expect(save).toBeDisabled();
     await expect(row(first)).toHaveCount(0);
     await expect(position(first)).toHaveText('3개 중 1번째');
 
@@ -1253,12 +1260,14 @@ test('360px에서 프로젝트의 결정 후속 업무를 찾아 고정 원문�
     expect(new URL(page.url()).hash).toBe(applied);
 
     await openIssue.click();
-    await ticket.getByRole('combobox', { name: '상태', exact: true }).selectOption('done');
-    await ticket.getByRole('combobox', { name: '담당자', exact: true }).selectOption(nextAssignee.id);
-    await ticket.getByLabel('목표 마감일', { exact: true }).fill('2027-08-18');
-    const updated = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${issue.id}` && response.request().method() === 'PATCH');
-    await ticket.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect((await updated).ok()).toBeTruthy();
+    // Each property saves at once.
+    const beforeChanges = (await workspace(request)).issues.find(item => item.id === issue.id)!;
+    await setIssueProperty(ticket, '상태', '완료');
+    await setIssueProperty(ticket, '담당자', nextAssignee.name);
+    await setIssueProperty(ticket, '목표 마감일', '2027-08-18');
+    expect((await workspace(request)).issues.find(item => item.id === issue.id)).toMatchObject({
+      status: 'done', assigneeId: nextAssignee.id, dueDate: '2027-08-18', version: beforeChanges.version + 3,
+    });
     await ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(row.getByText(nextAssignee.name, { exact: true })).toBeVisible();
     await expect(report.locator('time[datetime="2027-08-18"]')).toBeVisible();
@@ -1411,11 +1420,9 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
     const detail = page.getByRole('dialog', { name: second.title, exact: true });
     await expect(detail.locator('.issue-panel-breadcrumb')).toContainText(other.name);
     await expect.poll(urlQuery).toEqual({ ...selected, issue: second.id });
-    await detail.getByRole('combobox', { name: '담당자', exact: true }).selectOption(nextAssignee.id);
-    await detail.getByLabel('목표 마감일', { exact: true }).fill('2027-08-29');
-    const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${second.id}` && response.request().method() === 'PATCH');
-    await detail.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect((await saved).ok()).toBeTruthy();
+    await setIssueProperty(detail, '담당자', nextAssignee.name);
+    await setIssueProperty(detail, '목표 마감일', '2027-08-29');
+    expect((await workspace(request)).issues.find(item => item.id === second.id)).toMatchObject({ assigneeId: nextAssignee.id, dueDate: '2027-08-29' });
     await detail.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect.poll(urlQuery).toEqual(selected);
     await expect(opener).toBeFocused();
@@ -1856,12 +1863,11 @@ test('360px에서 같은 문구의 기존 체크리스트 항목은 앞 문단�
     const drawer = page.getByRole('dialog', { name: first.title, exact: true });
     await expect(drawer).toBeVisible();
     expect(new URL(page.url()).hash).toContain(`/documents/${source.id}`);
-    await drawer.getByRole('combobox', { name: '상태', exact: true }).selectOption('in_progress');
-    await drawer.getByRole('combobox', { name: '담당자', exact: true }).selectOption(assignee.id);
-    await drawer.getByLabel('목표 마감일', { exact: true }).fill('2027-10-28');
-    const updating = page.waitForResponse(response => response.url().endsWith(`/api/issues/${first.id}`) && response.request().method() === 'PATCH');
-    await drawer.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect((await updating).ok()).toBe(true);
+    // Each property saves at once.
+    await setIssueProperty(drawer, '상태', '진행 중');
+    await setIssueProperty(drawer, '담당자', assignee.name);
+    await setIssueProperty(drawer, '목표 마감일', '2027-10-28');
+    expect((await workspace(request)).issues.find(item => item.id === first.id)).toMatchObject({ status: 'in_progress', assigneeId: assignee.id, dueDate: '2027-10-28' });
     await drawer.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect(opener(first)).toBeFocused();
