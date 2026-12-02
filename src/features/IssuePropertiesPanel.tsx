@@ -16,7 +16,8 @@ import { PLAN_ID_FIELDS, PlanningSelect } from './PlanningSelectors';
 import type { IssueFieldChange, IssueFieldGroup } from './issue-autosave';
 
 /** A status change requested from outside the picker (GitLab suggestion, automation run) that needs required fields. */
-export interface IssueStatusRequest { id: number; status: string; patch?: Record<string, unknown> }
+/** `carried` holds the required-field values of an earlier step for the same status that the server turned down. */
+export interface IssueStatusRequest { id: number; status: string; patch?: Record<string, unknown>; carried?: Record<string, unknown> }
 
 export interface IssuePropertiesPanelProps {
   issue: Issue;
@@ -263,6 +264,13 @@ function stepInitialValue(issue: Issue, field: IssueRequiredField): unknown {
   return baseRequiredValue(issue, field) ?? null;
 }
 
+/** The value a step patch holds for `field`, or undefined when it holds none. */
+function stepValueFromPatch(field: IssueRequiredField, patch: Record<string, unknown>): unknown {
+  if (field.startsWith('custom:')) return (patch.customFields as Record<string, unknown> | undefined)?.[field.slice('custom:'.length)];
+  if (field === 'cycle' || field === 'module' || field === 'release') return patch[PLAN_ID_FIELDS[field]];
+  return patch[field];
+}
+
 function stepPatch(issue: Issue, status: string, fields: IssueRequiredField[], values: StepValues) {
   const patch: Record<string, unknown> = { status };
   const custom: Record<string, CustomFieldValue> = {};
@@ -310,7 +318,11 @@ function StatusPicker({ issue, data, save, variant, disabled, request, onRequest
   if (request && request.id !== seenRequest) {
     setSeenRequest(request.id);
     const fields = statusChangeRequirements(data, issue, request.status);
-    setStep({ status: request.status, fields, patch: request.patch, values: Object.fromEntries(fields.map(field => [field, stepInitialValue(issue, field)])) });
+    const carried = request.carried;
+    setStep({ status: request.status, fields, patch: request.patch, values: Object.fromEntries(fields.map(field => {
+      const kept = carried ? stepValueFromPatch(field, carried) : undefined;
+      return [field, kept === undefined ? stepInitialValue(issue, field) : kept];
+    })) });
     setOpen(true);
   }
   const trigger = useRef<HTMLButtonElement>(null);

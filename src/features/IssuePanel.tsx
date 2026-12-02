@@ -267,6 +267,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const saveQueue = useRef<IssueSaveQueue | null>(null);
   const propertyState = useRef({ saving: false, failed: false, uncertain: false });
   const [statusRequest, setStatusRequest] = useState<IssueStatusRequest | null>(null);
+  const rejectedStep = useRef<{ status: string; patch: Record<string, unknown> } | null>(null);
   const [collapsedPreference, setCollapsedPreference] = useState(() => readPropertiesCollapsed(browserStorage()));
   const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Math.min(1200, window.innerWidth) < PROPERTIES_COLUMN_MIN_WIDTH);
   const [compactExpanded, setCompactExpanded] = useState(false);
@@ -1037,7 +1038,12 @@ function IssuePanelContent(props: IssuePanelProps) {
     if (!serverIssue) return false;
     // Without required fields the change saves at once; otherwise the visible status picker asks for them first.
     if (!statusChangeRequirements(data, serverIssue, toStatus).length) void saveProperty({ group: 'typeStatus', patch: { status: toStatus, ...patch } });
-    else setStatusRequest({ id: ++changeSequence.current, status: toStatus, patch });
+    else {
+      // Values typed into a step the server turned down (a stale GitLab proposal) come back when the same status is staged again.
+      const carried = rejectedStep.current?.status === toStatus ? rejectedStep.current.patch : undefined;
+      rejectedStep.current = null;
+      setStatusRequest({ id: ++changeSequence.current, status: toStatus, patch, carried });
+    }
     return true;
   }
   function prepareAutomationStatus(run: AutomationRun) {
@@ -1133,6 +1139,9 @@ function IssuePanelContent(props: IssuePanelProps) {
       const token_ = change.patch.gitlabStatusSuggestionToken;
       if (typeof token_ === 'string' && isStaleGitlabStatusSuggestion(err)) {
         setRejectedGitlabStatusToken(token_);
+        const { status: rejectedStatus, ...stepValues } = change.patch;
+        delete stepValues.gitlabStatusSuggestionToken;
+        if (typeof rejectedStatus === 'string' && Object.keys(stepValues).length) rejectedStep.current = { status: rejectedStatus, patch: stepValues };
         dropOverlay(group);
         notify(err.message, 'error');
         await refresh().catch(() => undefined);

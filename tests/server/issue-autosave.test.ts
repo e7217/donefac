@@ -278,3 +278,15 @@ test('a waiting change on another field is rebased after an earlier 409 and stil
   assert.deepEqual(h.bodies.map(sent => sent.expectedVersion), [1, 2, 3]);
   assert.equal(h.conflicts.length, 0);
 });
+
+test('a 409 that rejects a stale GitLab status proposal is not resent on the latest copy', async () => {
+  const stale = new ApiError(409, 'GitLab에서 상태를 다시 확인해 주세요.', { reason: 'gitlab_status_suggestion_stale' });
+  const h = harness({
+    send: async () => { throw stale; },
+    latest: async () => { throw new Error('latest not expected'); },
+  });
+  await assert.rejects(h.queue.enqueue({ group: 'typeStatus', patch: { status: 'done', gitlabStatusSuggestionToken: 't1' } }), error => error === stale);
+  assert.equal(h.bodies.length, 1);
+  assert.deepEqual(h.conflicts, []);
+  assert.equal(h.queue.pending(), 0);
+});

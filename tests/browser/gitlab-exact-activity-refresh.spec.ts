@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import type { AutomationRule, GitlabIssueRefreshResult, GitlabLink, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const rulesPath = '/api/automation-rules';
@@ -126,7 +127,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/?reviewContext=ticket-filter#/${project.id}/issues?issue=${issue.id}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    const ticket = issueDialog(page);
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
     const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
@@ -134,8 +135,12 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
     const bulkTrigger = button(gitlab, 'GitLab에서 상태 확인');
     await expect(bulkTrigger).toBeVisible();
     expect(calls).toHaveLength(0);
-    await title.fill('저장하지 않은 티켓 제목');
+    // The title saves on its own now, before the GitLab checks; the comment stays an unsent draft throughout.
+    await title.fill('저장한 티켓 제목');
+    await waitIssueSaved(ticket);
     await comment.fill('전송하지 않은 티켓 댓글');
+    const titled = (await workspace()).issues.find(value => value.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 티켓 제목', status: issue.status, version: issue.version + 1 });
     const bulk = await refreshActivity(page, bulkTrigger, bulkPath);
     expect(bulk.links.map(link => link.iid).sort((left, right) => left - right)).toEqual(newer.map(value => value.id));
     expect(bulk).toMatchObject({ failures: [], skipped: 1 });
@@ -185,7 +190,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
     await expect.poll(clipboard).toBe(expectedShare.href);
     const sharedUrl = await clipboard();
     await expect(page).toHaveURL(beforeSharing);
-    await expect(title).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(title).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue('전송하지 않은 티켓 댓글');
 
     const reader = await browser.newPage({ viewport: { width: 360, height: 820 } });
@@ -194,7 +199,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
         projectId: project.id, title: `다른 티켓 GitLab 연결 범위 ${suffix.slice(0, 8)}`,
       } }), 201);
       await reader.goto(sharedUrl);
-      const sharedGitlab = reader.getByRole('dialog', { name: issue.title, exact: true }).getByRole('region', { name: 'GitLab', exact: true });
+      const sharedGitlab = reader.getByRole('dialog', { name: titled.title, exact: true }).getByRole('region', { name: 'GitLab', exact: true });
       const selected = sharedGitlab.locator('[data-gitlab-selected]');
       await expect(selected).toHaveCount(1);
       await expect(selected).toHaveAttribute('data-gitlab-link-id', oldLink.id);
@@ -242,7 +247,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
       const openChecked = button(result, '티켓에서 이 활동 보기');
       await expect(openChecked).toBeFocused();
       await openChecked.press('Enter');
-      const opened = developmentPage.getByRole('dialog', { name: issue.title, exact: true });
+      const opened = developmentPage.getByRole('dialog', { name: titled.title, exact: true });
       const selected = opened.locator('[data-gitlab-selected]');
       await expect(selected).toHaveAttribute('data-gitlab-link-id', oldLink.id);
       await expect(selected).toHaveAttribute('data-gitlab-state', 'failed');
@@ -266,7 +271,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
     await expect(oldRow).toHaveAttribute('data-gitlab-state', 'failed');
     await expect(pages).toContainText('1 / 2 페이지');
     await expect(button(oldRow, exactAction)).toBeFocused();
-    await expect(title).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(title).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue('전송하지 않은 티켓 댓글');
     await button(pages, '다음').click();
     await expect(oldRow).toHaveCount(0);
@@ -309,7 +314,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
       const openConfirmed = button(confirmed, '티켓에서 이 활동 보기');
       await expect(openConfirmed).toBeFocused();
       await openConfirmed.press('Enter');
-      const opened = development.getByRole('dialog', { name: issue.title, exact: true });
+      const opened = development.getByRole('dialog', { name: titled.title, exact: true });
       const selected = opened.locator('[data-gitlab-selected]');
       await expect(selected).toHaveAttribute('data-gitlab-link-id', oldLink.id);
       await expect(selected).toHaveAttribute('data-gitlab-state', 'success');
@@ -326,7 +331,7 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
       const after = await workspace();
       expect(after.gitlabLinks.filter(link => link.issueId === issue.id)).toEqual(afterBulk.gitlabLinks.filter(link => link.issueId === issue.id)
         .map(link => link.id === oldLink.id ? recovered.links[0] : link));
-      expect(after.issues.find(value => value.id === issue.id)).toEqual(before.issues.find(value => value.id === issue.id));
+      expect(after.issues.find(value => value.id === issue.id)).toEqual(titled);
       expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
       expect(await settings()).toEqual(configured);
     } finally { await development.close(); }
@@ -336,11 +341,10 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
     await activitySearch.press('Enter');
     const selectedReview = button(oldRow, selectedReviewAction);
     await expect(selectedReview).toBeEnabled();
-    const issueForm = ticket.locator('form.issue-detail-form');
-    const status = issueForm.getByRole('combobox', { name: '상태', exact: true });
+    const status = issuePropertyButton(await issueProperties(ticket), '상태');
+    const statusBefore = await status.getAttribute('aria-label');
     const suggestionCard = gitlab.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
     const prepare = button(suggestionCard, '목표 상태로 편집');
-    const save = button(issueForm, '변경사항 저장');
     await expect(suggestionCard).toHaveCount(0);
     const completedAt = new Date().toISOString();
     remoteOld = { ...remoteOld, updated_at: completedAt, finished_at: completedAt };
@@ -351,38 +355,34 @@ test('360px에서 이전 GitLab 활동을 공유하고 해당 연결의 상태�
     if (selected.statusReview?.kind !== 'suggestion') throw new Error('선택한 GitLab 활동의 상태 제안이 없습니다.');
     const { suggestion } = selected.statusReview;
     expect(suggestion).toMatchObject({
-      issueId: issue.id, issueVersion: issue.version, fromStatus: issue.status, toStatus: 'done',
+      issueId: issue.id, issueVersion: titled.version, fromStatus: issue.status, toStatus: 'done',
       rule: { id: rule.id }, evidence: { link: { id: oldLink.id }, trigger: 'pipeline.succeeded', occurredAt: completedAt },
     });
     await expect(suggestionCard.getByText('선택한 GitLab 활동 기준', { exact: true })).toBeVisible();
     await expect(suggestionCard).toContainText(rule.name);
     await expect(suggestionCard).toContainText(`#${oldPipelineId}`);
-    await expect(status).toHaveValue(issue.status);
-    await expect(title).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(status).toHaveAccessibleName(statusBefore!);
+    await expect(title).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue('전송하지 않은 티켓 댓글');
-    expect((await workspace()).issues.find(value => value.id === issue.id)).toEqual(issue);
-    expect(browserWrites).toEqual([`POST ${bulkPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${selectedReviewPath}`]);
+    expect((await workspace()).issues.find(value => value.id === issue.id)).toEqual(titled);
+    expect(browserWrites).toEqual([`PATCH ${issuePath}`, `POST ${bulkPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${selectedReviewPath}`]);
 
-    await prepare.click();
-    await expect(status).toHaveValue('done');
-    await expect(status).toBeFocused();
-    await expect(title).toHaveValue('저장하지 않은 티켓 제목');
-    await expect(comment).toHaveValue('전송하지 않은 티켓 댓글');
-    expect((await workspace()).issues.find(value => value.id === issue.id)).toEqual(issue);
+    // 완료 needs no further fields, so staging the proposal saves it at once with the proposal token.
     const readsBeforeSave = calls.length;
     const savedResponse = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await save.click();
+    await prepare.click();
     const saved = await savedResponse;
     expect(saved.request().postDataJSON()).toMatchObject({
-      expectedVersion: issue.version, title: '저장하지 않은 티켓 제목', status: 'done', gitlabStatusSuggestionToken: suggestion.token,
+      expectedVersion: titled.version, status: 'done', gitlabStatusSuggestionToken: suggestion.token,
     });
-    expect(await json<Issue>(saved)).toMatchObject({ status: 'done', title: '저장하지 않은 티켓 제목', version: issue.version + 1 });
+    expect(await json<Issue>(saved)).toMatchObject({ status: 'done', title: '저장한 티켓 제목', version: titled.version + 1 });
     expect(calls.slice(readsBeforeSave).map(call => call.path)).toEqual([projectRead, pipelineRead(oldPipelineId), pipelineListRead]);
-    const savedTicket = page.getByRole('dialog', { name: '저장하지 않은 티켓 제목', exact: true });
-    await expect(savedTicket.getByRole('textbox', { name: '댓글 내용', exact: true })).toHaveValue('전송하지 않은 티켓 댓글');
+    await expect(status).toHaveAccessibleName('상태: 완료');
+    await expect(title).toHaveValue('저장한 티켓 제목');
+    await expect(comment).toHaveValue('전송하지 않은 티켓 댓글');
     expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
     expect(browserWrites).toEqual([
-      `POST ${bulkPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${selectedReviewPath}`, `PATCH ${issuePath}`,
+      `PATCH ${issuePath}`, `POST ${bulkPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${exactPath}`, `POST ${selectedReviewPath}`, `PATCH ${issuePath}`,
     ]);
     expect(calls.every(call => call.method === 'GET' && call.credential === token)).toBe(true);
   } finally {
@@ -488,18 +488,24 @@ test('360px에서 같은 실행 계열의 최신 파이프라인을 확인하고
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    const ticket = issueDialog(page);
     const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
     const row = (id: number) => gitlab.locator('.gitlab-activity-row').filter({ has: page.getByText(`#${id}`, { exact: true }) });
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const status = ticket.getByRole('combobox', { name: '상태', exact: true });
     const outcome = gitlab.getByRole('group', { name: 'GitLab 상태 확인 결과', exact: true });
     const proposal = gitlab.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
     const replacementUrl = pipelineUrl(blockedById);
     const replacement = outcome.getByRole('link', { name: `GitLab에서 더 최신 파이프라인 #${blockedById} 열기`, exact: true });
-    await title.fill('아직 저장하지 않은 최신 파이프라인 검토 제목');
+    // The title saves on its own now, before any review; the comment stays an unsent draft throughout.
+    await title.fill('저장한 최신 파이프라인 검토 제목');
+    await waitIssueSaved(ticket);
     await comment.fill('보내지 않은 파이프라인 검토 댓글');
+    const titled = (await workspace()).issues.find(value => value.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 최신 파이프라인 검토 제목', status: 'todo', version: issue.version + 1 });
+    // The issue's run history page carries the issue version, which the title save moved.
+    const runsAfterTitle = { ...beforeRuns as object, issueVersion: titled.version };
+    const status = issuePropertyButton(await issueProperties(ticket), '상태');
     const reviewPath = (link: GitlabLink) => `${issuePath}/gitlab-links/${encodeURIComponent(link.id)}/status-review`;
 
     await expect(row(blockedId)).toHaveAttribute('data-gitlab-state', 'running');
@@ -522,11 +528,11 @@ test('360px에서 같은 실행 계열의 최신 파이프라인을 확인하고
     await expect(row(blockedById)).toHaveCount(0);
     await expect(outcome).toBeFocused();
     await expect(proposal).toHaveCount(0);
-    await expect(status).toHaveValue(issue.status);
+    await expect(status).toHaveAccessibleName('상태: 할 일');
     const afterOlderReview = await workspace();
-    expect(afterOlderReview.issues.find(row => row.id === issue.id)).toEqual(issue);
+    expect(afterOlderReview.issues.find(row => row.id === issue.id)).toEqual(titled);
     expect(afterOlderReview.gitlabLinks.filter(link => link.issueId === issue.id).map(link => link.id).sort()).toEqual([blocked.id, ready.id].sort());
-    expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
+    expect(await json(await request.get(runsPath))).toEqual(runsAfterTitle);
 
     const addReplacement = button(outcome, `최신 파이프라인 #${blockedById} 연결`);
     await addReplacement.press('Enter');
@@ -554,11 +560,11 @@ test('360px에서 같은 실행 계열의 최신 파이프라인을 확인하고
       suggestion: { issueId: issue.id, toStatus: 'done', evidence: { link: { id: linkedReplacement.id } } },
     });
     await expect(outcome).toBeFocused();
-    await expect(status).toHaveValue(issue.status);
-    await expect(title).toHaveValue('아직 저장하지 않은 최신 파이프라인 검토 제목');
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    await expect(title).toHaveValue('저장한 최신 파이프라인 검토 제목');
     await expect(comment).toHaveValue('보내지 않은 파이프라인 검토 댓글');
-    expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(issue);
-    expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
+    expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(titled);
+    expect(await json(await request.get(runsPath))).toEqual(runsAfterTitle);
 
     const latest = await refreshActivity(page, button(row(readyId), selectedReviewAction), reviewPath(ready));
     expect(reviewedQueries(readyId, readyRef)).toEqual([pipelineRead(taggedId)]);
@@ -569,26 +575,26 @@ test('360px에서 같은 실행 계열의 최신 파이프라인을 확인하고
       evidence: { link: { id: ready.id, pipelineSource: 'push', pipelineTag: false } },
     });
     await expect(proposal).toContainText(rule.name);
-    await expect(status).toHaveValue(issue.status);
-    await button(proposal, '목표 상태로 편집').click();
-    await expect(status).toHaveValue('done');
-    expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(issue);
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(titled);
 
+    // A newer run starts after the review; staging the proposal saves at once and the server's re-check turns it down.
     newRun = true;
     const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await button(ticket, '변경사항 저장').click();
+    await button(proposal, '목표 상태로 편집').click();
     const rejected = await saving;
     expect(rejected.request().postDataJSON()).toMatchObject({ gitlabStatusSuggestionToken: suggestion.token, status: 'done' });
     expect(await json(rejected, 409)).toMatchObject({ details: { reason: 'gitlab_status_suggestion_stale' } });
     expect(reviewedQueries(readyId, readyRef)).toEqual([pipelineRead(newRunId)]);
-    await expect(ticket.locator('form.issue-detail-form').getByRole('alert')).toContainText('다시 확인');
-    await expect(status).toHaveValue(issue.status);
-    await expect(title).toHaveValue('아직 저장하지 않은 최신 파이프라인 검토 제목');
+    await expect(page.getByRole('status').filter({ hasText: '다시 확인' })).toBeVisible();
+    await expect(proposal).toHaveCount(0);
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    await expect(title).toHaveValue('저장한 최신 파이프라인 검토 제목');
     await expect(comment).toHaveValue('보내지 않은 파이프라인 검토 댓글');
     const after = await workspace();
-    expect(after.issues.find(row => row.id === issue.id)).toEqual(issue);
+    expect(after.issues.find(row => row.id === issue.id)).toEqual(titled);
     expect(after.gitlabLinks.filter(row => row.issueId === issue.id).map(link => link.iid).sort()).toEqual([blockedId, readyId, blockedById]);
-    expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
+    expect(await json(await request.get(runsPath))).toEqual(runsAfterTitle);
   } finally {
     try {
       if (rule) await request.delete(`${rulesPath}/${rule.id}?expectedVersion=${rule.version}`);

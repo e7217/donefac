@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { AutomationRule, GitlabIssueRefreshResult, GitlabLink, GitlabSettings, GitlabSyncResult, Issue, IssueAutomationRunPage, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const rulesPath = '/api/automation-rules';
@@ -112,7 +113,7 @@ test('360px 티켓에서 GitLab 상태 확인으로 누락된 병합을 읽고 �
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const refresh = gitlab.getByRole('button', { name: 'GitLab에서 상태 확인', exact: true });
     const issueTitle = panel.getByRole('textbox', { name: '제목', exact: true });
@@ -121,7 +122,9 @@ test('360px 티켓에서 GitLab 상태 확인으로 누락된 병합을 읽고 �
     const pipelineRow = gitlab.getByRole('region', { name: '파이프라인', exact: true }).getByRole('listitem');
     await expect(mr).toHaveAttribute('data-gitlab-state', 'opened');
     await expect(pipelineRow).toContainText(stalePipeline);
-    await issueTitle.fill('저장하지 않은 티켓 제목');
+    // The title saves on its own now; the comment stays an unsent draft through the GitLab checks.
+    await issueTitle.fill('저장한 티켓 제목');
+    await waitIssueSaved(panel);
     await comment.fill('전송하지 않은 댓글 본문');
     expect(calls).toEqual([]);
 
@@ -151,7 +154,7 @@ test('360px 티켓에서 GitLab 상태 확인으로 누락된 병합을 읽고 �
     await expect(failures).not.toContainText(token);
     await expect(refresh).toBeEnabled();
     await expect(refresh).toBeFocused();
-    await expect(issueTitle).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(issueTitle).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue('전송하지 않은 댓글 본문');
 
     let failWorkspaceRead = false;
@@ -183,15 +186,16 @@ test('360px 티켓에서 GitLab 상태 확인으로 누락된 병합을 읽고 �
     await expect(workspaceError).toHaveCount(0);
     await expect(pipelineRow).toHaveAttribute('data-gitlab-state', 'success');
     expect(calls).toHaveLength(checkedCalls);
-    await expect(panel.getByRole('combobox', { name: '상태', exact: true })).toHaveValue(issue.status);
-    await expect(issueTitle).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(issueTitle).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue('전송하지 않은 댓글 본문');
 
     const saved = await workspace();
     expect(saved.gitlabLinks.find(link => link.id === merge.id)).toMatchObject({ state: 'merged' });
     expect(saved.gitlabLinks.find(link => link.id === pipeline.id)).toMatchObject({ state: 'success' });
     expect(saved.gitlabLinks.find(link => link.id === unrelated.id)).toEqual(unrelated);
-    expect(saved.issues.find(value => value.id === issue.id)).toMatchObject({ title: issue.title, status: issue.status, version: issue.version });
+    // Only the title save changed the issue; the GitLab checks left its status alone.
+    expect(saved.issues.find(value => value.id === issue.id)).toMatchObject({ title: '저장한 티켓 제목', status: issue.status, version: issue.version + 1 });
+    await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName('상태: 할 일');
     expect(await json(await request.get(runHistoryPath))).toEqual(runs);
     expect(new Set(calls.map(call => call.path))).toEqual(new Set([apiPath, mrPath, pipelinePath]));
     expect(calls.every(call => call.method === 'GET' && call.token === token)).toBe(true);
@@ -290,24 +294,29 @@ test('360px 티켓의 GitLab 상태 제안을 검토하고 초안과 워크플�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const refresh = gitlab.getByRole('button', { name: 'GitLab에서 상태 확인', exact: true });
     const suggestion = gitlab.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
     const stage = suggestion.getByRole('button', { name: '목표 상태로 편집', exact: true });
-    const issueForm = panel.locator('form.issue-detail-form');
-    const save = issueForm.getByRole('button', { name: '변경사항 저장', exact: true });
-    const status = issueForm.getByRole('combobox', { name: '상태', exact: true });
-    const title = issueForm.getByRole('textbox', { name: '제목', exact: true });
-    const description = issueForm.getByRole('textbox', { name: '설명', exact: true });
+    const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
+    const picker = page.getByRole('dialog', { name: '상태 선택', exact: true });
+    const step = picker.getByRole('group', { name: '필수 속성 입력', exact: true });
+    const description = step.getByRole('textbox', { name: '설명', exact: true });
+    const confirm = step.getByRole('button', { name: '확인', exact: true });
     const draftTitle = '검토 중인 새 티켓 제목';
     const draftComment = '아직 보내지 않은 댓글';
     const neededDescription = '파이프라인 결과 및 완료 조건을 확인했습니다.';
     await expect(refresh).toBeEnabled({ timeout: 25_000 });
     await expect(suggestion).toHaveCount(0);
+    // The title saves on its own now, before any status is checked; the comment stays an unsent draft.
     await title.fill(draftTitle);
+    await waitIssueSaved(panel);
     await comment.fill(draftComment);
+    const titled = (await workspace()).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, status: 'todo', version: issue.version + 1 });
+    const status = issuePropertyButton(await issueProperties(panel), '상태');
 
     const checkStatus = async () => {
       finishedAt = new Date().toISOString();
@@ -321,57 +330,69 @@ test('360px 티켓의 GitLab 상태 제안을 검토하고 초안과 워크플�
       await expect(stage).toBeEnabled();
       return result.statusReview.suggestion.token;
     };
-    const tokenForFirstReview = await checkStatus();
+    const tokenForEarlierCopy = await checkStatus();
     await expect(suggestion).toContainText(rule.name);
     await expect(suggestion).toContainText('완료');
     await expect(suggestion).toContainText('설명');
-    await expect(status).toHaveValue('todo');
-    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(issue);
-    expect(await history()).toEqual(runsBefore);
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(titled);
+    expect(await history()).toEqual({ ...runsBefore, issueVersion: titled.version });
 
-    await status.selectOption('in_progress');
+    // A status change saves at once: moving away hides the proposal, and moving back does not revive it,
+    // because the proposal was read for an older copy of the issue.
+    await setIssueProperty(panel, '상태', '진행 중');
     await expect(stage).toHaveCount(0);
-    await status.selectOption('todo');
+    await setIssueProperty(panel, '상태', '할 일');
+    await expect(suggestion).toHaveCount(0);
+    const reverted = (await workspace()).issues.find(item => item.id === issue.id)!;
+    expect(reverted).toMatchObject({ title: draftTitle, status: 'todo', version: titled.version + 2 });
+    const tokenForFirstReview = await checkStatus();
+    expect(tokenForFirstReview).not.toBe(tokenForEarlierCopy);
+
+    // 완료 needs a description, so staging the proposal opens the required-field step before anything is sent.
+    const sent: unknown[] = [];
+    page.on('request', value => { if (new URL(value.url()).pathname === issuePath && value.method() === 'PATCH') sent.push(value.postDataJSON()); });
     await stage.click();
-    await expect(status).toHaveValue('done');
-    await expect(status).toBeFocused();
+    await expect(step).toBeVisible();
+    await expect(description).toBeFocused();
+    await expect(step).toBeInViewport({ ratio: 1 });
     await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue(draftComment);
-    const saveTicket = async () => {
-      const response = page.waitForResponse(value => new URL(value.url()).pathname === issuePath && value.request().method() === 'PATCH');
-      await save.click();
-      return response;
-    };
-    const blocked = await saveTicket();
-    expect(blocked.status()).toBe(422);
-    expect(blocked.request().postDataJSON()).toMatchObject({ status: 'done', gitlabStatusSuggestionToken: tokenForFirstReview });
-    await expect(issueForm.getByRole('alert')).toContainText('설명');
+    await confirm.click();
+    await expect(step.getByRole('alert')).toContainText('필수 속성');
+    expect(sent).toEqual([]);
     await description.fill(neededDescription);
 
     rule = await json<AutomationRule>(await request.patch(`${rulesPath}/${rule.id}`, { data: {
       expectedVersion: rule.version, name: '새로 저장한 파이프라인 완료 규칙',
     } }));
-    await expect(status).toHaveValue('done');
+    const saveTicket = async () => {
+      const response = page.waitForResponse(value => new URL(value.url()).pathname === issuePath && value.request().method() === 'PATCH');
+      await confirm.click();
+      return response;
+    };
     const expired = await saveTicket();
+    expect(expired.request().postDataJSON()).toMatchObject({ status: 'done', description: neededDescription, gitlabStatusSuggestionToken: tokenForFirstReview });
     expect(await json(expired, 409)).toMatchObject({ details: { reason: 'gitlab_status_suggestion_stale' } });
-    await expect(issueForm.getByRole('alert')).toContainText('다시 확인');
-    await expect(status).toHaveValue('todo');
+    await expect(page.getByRole('status').filter({ hasText: '다시 확인' })).toBeVisible();
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    await expect(suggestion).toHaveCount(0);
     await expect(title).toHaveValue(draftTitle);
-    await expect(description).toHaveValue(neededDescription);
     await expect(comment).toHaveValue(draftComment);
-    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(reverted);
 
+    // The description typed into the rejected step comes back when the fresh proposal is staged.
     const tokenForCurrentReview = await checkStatus();
     await expect(suggestion).toContainText(rule.name);
     await stage.click();
+    await expect(description).toHaveValue(neededDescription);
     const committed = await saveTicket();
     expect((await json<Issue>(committed)).status).toBe('done');
-    expect(committed.request().postDataJSON()).toMatchObject({ gitlabStatusSuggestionToken: tokenForCurrentReview });
-    const savedPanel = page.getByRole('dialog', { name: draftTitle, exact: true });
-    await expect(savedPanel.getByRole('button', { name: '변경사항 저장', exact: true })).toBeDisabled();
-    await expect(savedPanel.getByRole('textbox', { name: '댓글 내용', exact: true })).toHaveValue(draftComment);
+    expect(committed.request().postDataJSON()).toMatchObject({ description: neededDescription, gitlabStatusSuggestionToken: tokenForCurrentReview });
+    await expect(status).toHaveAccessibleName('상태: 완료');
+    await expect(comment).toHaveValue(draftComment);
     const saved = await workspace();
-    expect(saved.issues.find(item => item.id === issue.id)).toMatchObject({ title: draftTitle, description: neededDescription, status: 'done', version: issue.version + 1 });
+    expect(saved.issues.find(item => item.id === issue.id)).toMatchObject({ title: draftTitle, description: neededDescription, status: 'done', version: reverted.version + 1 });
     expect(saved.activities.filter(activity => activity.resourceId === issue.id).at(-1)?.actorId).toBe(editor.id);
     expect((await history()).items).toEqual(runsBefore.items);
   } finally {
@@ -476,18 +497,21 @@ test('360px 티켓에서 동기화한 열린 MR로 상태를 검토하고 저장
       expect((await json<IssueAutomationRunPage>(await request.get(historyPath))).items).toEqual([]);
 
       await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-      const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+      const panel = issueDialog(page);
       const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
       const mr = gitlab.getByRole('region', { name: 'MR', exact: true }).getByRole('listitem');
-      const form = panel.locator('form.issue-detail-form');
-      const status = form.getByRole('combobox', { name: '상태', exact: true });
-      const title = form.getByRole('textbox', { name: '제목', exact: true });
+      const title = panel.getByRole('textbox', { name: '제목', exact: true });
       const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
       const draftTitle = `열린 MR 검토 중인 제목 ${iid}`;
       const draftComment = `아직 보내지 않은 검토 댓글 ${iid}`;
       await expect(mr).toHaveAttribute('data-gitlab-state', 'opened');
+      // The title saves on its own before the review; the comment stays an unsent draft.
       await title.fill(draftTitle);
+      await waitIssueSaved(panel);
       await comment.fill(draftComment);
+      const titled = (await workspace()).issues.find(row => row.id === issue.id)!;
+      expect(titled).toMatchObject({ title: draftTitle, status: 'todo', version: issue.version + 1 });
+      const status = issuePropertyButton(await issueProperties(panel), '상태');
       expect(calls).toEqual([]);
 
       const reviewPath = `${issuePath}/gitlab-links/${encodeURIComponent(link.id)}/status-review`;
@@ -498,7 +522,7 @@ test('360px 티켓에서 동기화한 열린 MR로 상태를 검토하고 저장
       expect(checked).toMatchObject({ links: [{ id: link.id, state: 'opened' }], failures: [], skipped: 0 });
       if (checked.statusReview?.kind !== 'suggestion') throw new Error('열린 MR의 상태 변경 제안이 없습니다.');
       const { suggestion } = checked.statusReview;
-      expect(suggestion).toMatchObject({ issueId: issue.id, issueVersion: issue.version, fromStatus: 'todo', toStatus: 'review',
+      expect(suggestion).toMatchObject({ issueId: issue.id, issueVersion: titled.version, fromStatus: 'todo', toStatus: 'review',
         rule: { id: rule.id }, evidence: { trigger: 'merge_request.opened', occurredAt: createdAt, targetBranch, sourceProjectId: repositoryId,
           link: { id: link.id, iid, state: 'opened' } },
       });
@@ -506,36 +530,35 @@ test('360px 티켓에서 동기화한 열린 MR로 상태를 검토하고 저장
       await expect(proposal).toContainText('Merge Request 열림');
       await expect(proposal).toContainText(`MR !${iid}`);
       await expect(proposal.locator('time')).toHaveAttribute('datetime', createdAt);
-      await expect(status).toHaveValue('todo');
+      await expect(status).toHaveAccessibleName('상태: 할 일');
       await expect(title).toHaveValue(draftTitle);
       await expect(comment).toHaveValue(draftComment);
-      expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(issue);
+      expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(titled);
 
-      await proposal.getByRole('button', { name: '목표 상태로 편집', exact: true }).click();
-      await expect(status).toHaveValue('review');
-      await expect(status).toBeFocused();
+      // The MR closes after the review but before the staged status is saved; the server re-reads it on save.
       if (iid === cases[1].iid) {
         closedIid = iid;
         updatedAt = new Date().toISOString();
         expect((await workspace()).gitlabLinks.find(row => row.id === link.id)?.state).toBe('opened');
       }
+      // 검토 needs no further fields, so staging the proposal saves it at once.
       const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-      await form.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+      await proposal.getByRole('button', { name: '목표 상태로 편집', exact: true }).click();
       const saved = await saving;
-      expect(saved.request().postDataJSON()).toMatchObject({ status: 'review', title: draftTitle, gitlabStatusSuggestionToken: suggestion.token });
+      expect(saved.request().postDataJSON()).toMatchObject({ expectedVersion: titled.version, status: 'review', gitlabStatusSuggestionToken: suggestion.token });
       expect(calls.splice(0)).toEqual([repoRead, mrRead(iid)]);
       if (closedIid === iid) {
         expect(await json(saved, 409)).toMatchObject({ details: { reason: 'gitlab_status_suggestion_stale' } });
-        await expect(form.getByRole('alert')).toContainText('다시 확인');
-        await expect(status).toHaveValue('todo');
+        await expect(page.getByRole('status').filter({ hasText: '다시 확인' })).toBeVisible();
+        await expect(status).toHaveAccessibleName('상태: 할 일');
+        await expect(proposal).toHaveCount(0);
         await expect(title).toHaveValue(draftTitle);
         await expect(comment).toHaveValue(draftComment);
-        expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(issue);
+        expect((await workspace()).issues.find(row => row.id === issue.id)).toEqual(titled);
       } else {
-        expect(await json<Issue>(saved)).toMatchObject({ id: issue.id, status: 'review', title: draftTitle, version: issue.version + 1 });
-        const savedPanel = page.getByRole('dialog', { name: draftTitle, exact: true });
-        const unsent = savedPanel.getByRole('textbox', { name: '댓글 내용', exact: true });
-        await expect(savedPanel.getByRole('button', { name: '변경사항 저장', exact: true })).toBeDisabled();
+        expect(await json<Issue>(saved)).toMatchObject({ id: issue.id, status: 'review', title: draftTitle, version: titled.version + 1 });
+        const unsent = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
+        await expect(status).toHaveAccessibleName('상태: 검토');
         await expect(unsent).toHaveValue(draftComment);
         const current = await workspace();
         expect(current.activities.filter(activity => activity.resourceId === issue.id).at(-1)?.actorId).toBe(editor.id);
@@ -643,12 +666,10 @@ test('360px 닫힌 MR 상태 제안은 저장 전 재개를 감지하고 다시 
     await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
     const route = `#/${project.id}/issues?issue=${ticket.id}`;
     await page.goto(`/${route}`);
-    const panel = page.getByRole('dialog', { name: ticket.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const mr = gitlab.getByRole('region', { name: 'MR', exact: true }).getByRole('listitem');
-    const form = panel.locator('form.issue-detail-form');
-    const status = form.getByRole('combobox', { name: '상태', exact: true });
-    const title = form.getByRole('textbox', { name: '제목', exact: true });
+    const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const draftTitle = `검토 중인 닫힌 MR ${unique.slice(0, 8)}`;
     const draftComment = '아직 전송하지 않은 MR 검토 댓글';
@@ -668,44 +689,51 @@ test('360px 닫힌 MR 상태 제안은 저장 전 재개를 감지하고 다시 
       });
       await expect(proposal).toContainText('Merge Request 닫힘');
       await expect(proposal.locator('time')).toHaveAttribute('datetime', expectedClosedAt);
-      await stage.click();
-      await expect(status).toHaveValue('review');
       return suggestion.token;
     }
+    // 검토 needs no further fields, so staging the proposal saves it at once.
     async function save(suggestionToken: string) {
       const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-      await form.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+      await stage.click();
       const saved = await saving;
-      expect(saved.request().postDataJSON()).toMatchObject({ status: 'review', title: draftTitle, gitlabStatusSuggestionToken: suggestionToken });
+      expect(saved.request().postDataJSON()).toMatchObject({ expectedVersion: titled.version, status: 'review', gitlabStatusSuggestionToken: suggestionToken });
       expect(calls.splice(0)).toEqual(exactRead);
       return saved;
     }
 
     await expect(mr).toHaveAttribute('data-gitlab-state', 'closed');
+    // The title saves on its own before the review; the comment stays an unsent draft.
     await title.fill(draftTitle);
+    await waitIssueSaved(panel);
     await comment.fill(draftComment);
+    const titled = (await persisted())!;
+    expect(titled).toMatchObject({ title: draftTitle, status: 'todo', version: ticket.version + 1 });
+    const status = issuePropertyButton(await issueProperties(panel), '상태');
     expect(calls).toEqual([]);
     const staleToken = await review(originalClose);
+    await expect(status).toHaveAccessibleName('상태: 할 일');
+    // The MR reopens after the review but before the proposal is staged and saved.
     closedAt = null;
     updatedAt = advance();
     expect((await workspace()).gitlabLinks.find(row => row.id === linkId)?.state).toBe('closed');
 
     expect(await json(await save(staleToken), 409)).toMatchObject({ details: { reason: 'gitlab_status_suggestion_stale' } });
-    await expect(form.getByRole('alert')).toContainText('다시 확인');
-    await expect(status).toHaveValue('todo');
+    await expect(page.getByRole('status').filter({ hasText: '다시 확인' })).toBeVisible();
+    await expect(status).toHaveAccessibleName('상태: 할 일');
     await expect(proposal).toHaveCount(0);
     await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue(draftComment);
     await expect(page).toHaveURL(url => url.hash === route);
-    expect(await persisted()).toEqual(ticket);
+    expect(await persisted()).toEqual(titled);
 
     const reclosedAt = advance();
     closedAt = updatedAt = reclosedAt;
     const freshToken = await review(reclosedAt);
     expect(freshToken).not.toBe(staleToken);
     const saved = await json<Issue>(await save(freshToken));
-    expect(saved).toMatchObject({ id: ticket.id, status: 'review', title: draftTitle, version: ticket.version + 1 });
-    const unsent = page.getByRole('dialog', { name: draftTitle, exact: true }).getByRole('textbox', { name: '댓글 내용', exact: true });
+    expect(saved).toMatchObject({ id: ticket.id, status: 'review', title: draftTitle, version: titled.version + 1 });
+    await expect(status).toHaveAccessibleName('상태: 검토');
+    const unsent = comment;
     await expect(unsent).toHaveValue(draftComment);
     const current = await workspace();
     expect(current.issues.find(row => row.id === ticket.id)).toEqual(saved);
@@ -796,7 +824,7 @@ test('360px 브랜치만 연결한 티켓에서 HEAD를 확인하고 조회 실�
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const branchRow = gitlab.getByRole('region', { name: '브랜치', exact: true }).getByRole('listitem');
     const statusCheck = gitlab.getByRole('button', { name: 'GitLab에서 상태 확인', exact: true });
@@ -804,8 +832,12 @@ test('360px 브랜치만 연결한 티켓에서 HEAD를 확인하고 조회 실�
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     await expect(branchRow.locator('code')).toHaveAttribute('title', originalSha);
     await expect(statusCheck).toBeEnabled();
-    await title.fill('저장하지 않은 브랜치 확인 제목');
+    // The title saves on its own now; the comment stays an unsent draft through the checks.
+    await title.fill('저장한 브랜치 확인 제목');
+    await waitIssueSaved(panel);
     await comment.fill('아직 저장하지 않은 브랜치 확인 댓글');
+    const titled = (await workspace()).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 브랜치 확인 제목', version: issue.version + 1 });
     expect(calls).toEqual([]);
 
     const nextCheck = () => page.waitForResponse(response => new URL(response.url()).pathname === refreshPath && response.request().method() === 'POST');
@@ -831,7 +863,7 @@ test('360px 브랜치만 연결한 티켓에서 HEAD를 확인하고 조회 실�
     await expect(branchRow).toHaveAttribute('data-gitlab-state', 'active');
     await expect(branchRow.getByRole('link')).toHaveAttribute('href', `${branchUrl()}?ref_type=heads`);
     await expect(branchRow.locator('code')).toHaveAttribute('title', updatedSha);
-    await expect(title).toHaveValue('저장하지 않은 브랜치 확인 제목');
+    await expect(title).toHaveValue('저장한 브랜치 확인 제목');
     await expect(comment).toHaveValue('아직 저장하지 않은 브랜치 확인 댓글');
 
     const saved = await workspace();
@@ -849,9 +881,9 @@ test('360px 브랜치만 연결한 티켓에서 HEAD를 확인하고 조회 실�
     expect(raced).toMatchObject({ links: [], failures: [{ linkId: initial.id }], skipped: 0 });
     await expect(failures).toContainText('브랜치 상태가 변경되었습니다.');
     await expect(branchRow.locator('code')).toHaveAttribute('title', pushedSha);
-    await expect(title).toHaveValue('저장하지 않은 브랜치 확인 제목');
+    await expect(title).toHaveValue('저장한 브랜치 확인 제목');
     await expect(comment).toHaveValue('아직 저장하지 않은 브랜치 확인 댓글');
-    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect((await workspace()).issues.find(item => item.id === issue.id)).toEqual(titled);
     expect(calls.map(call => call.path)).toEqual(Array.from({ length: 3 }, () => [projectPath, branchPath]).flat());
     expect(calls.every(call => call.method === 'GET' && call.token === token)).toBe(true);
   } finally {

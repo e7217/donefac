@@ -1,4 +1,4 @@
-import { expect, type Locator } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Shared steps for the issue detail overlay: properties save at once, title and body autosave. */
 
@@ -107,4 +107,19 @@ export async function openActivityTab(panel: Locator, tab: IssueActivityTabName)
   const trigger = panel.getByRole('tablist', { name: '활동', exact: true }).getByRole('tab', { name: tab, exact: true });
   await trigger.click();
   await expect(trigger).toHaveAttribute('aria-selected', 'true');
+}
+
+/** The issue detail dialog, found by its title field so it stays found after the title is saved (its name follows the saved title). */
+export const issueDialog = (page: Page) =>
+  page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
+
+/** The GitLab section; when it is hidden because the issue has no GitLab activity yet, starts it from "업무 동작 더 보기". */
+export async function revealGitlabSection(panel: Locator) {
+  const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
+  if (!await gitlab.isVisible()) {
+    await panel.getByRole('button', { name: '업무 동작 더 보기', exact: true }).click();
+    await panel.page().getByRole('menuitem', { name: 'GitLab 연결', exact: true }).click();
+  }
+  await expect(gitlab).toBeVisible();
+  return gitlab;
 }

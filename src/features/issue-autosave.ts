@@ -18,6 +18,12 @@ export class IssueSaveConflictError extends Error {
   constructor(public groups: IssueFieldGroup[]) { super('다른 변경과 충돌해 저장하지 않았습니다.'); }
 }
 
+/** A 409 that rejects a GitLab status proposal, not the issue version: resending it on a newer copy cannot succeed. */
+function isStaleProposal(err: ApiError) {
+  const details = err.details as { reason?: unknown } | null | undefined;
+  return typeof details === 'object' && details !== null && details.reason === 'gitlab_status_suggestion_stale';
+}
+
 const sameValue = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
 const sortedList = (value: unknown) => Array.isArray(value) ? [...value].sort() : value;
 
@@ -151,7 +157,7 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
       saved = await options.send(body);
     } catch (err) {
       if (disposed) { finish(job); job.reject(err); return; }
-      if (err instanceof ApiError && err.status === 409 && !job.rebased) {
+      if (err instanceof ApiError && err.status === 409 && !job.rebased && !isStaleProposal(err)) {
         let latest: Issue;
         try { latest = await options.latest(); } catch (latestError) { finish(job); job.reject(latestError); return; }
         const previous = confirmed();
