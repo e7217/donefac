@@ -1,7 +1,7 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, GitMerge, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
 import { type AttachmentHead, type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueDescriptionFormat, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError, patch, post, relativeTime, remove } from '../lib/api';
 import { allowedNextStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
@@ -16,7 +16,7 @@ import { SourceOrigins } from './SourceOrigins';
 import { JiraDeadlineRecovery } from './JiraDeadlineRecovery';
 import { JiraOriginalCommentLinks } from './JiraOriginalCommentLinks';
 import { IssueRelations, type IssueRelationsHandle } from './IssueRelations';
-import { Attachments } from './Attachments';
+import { Attachments, type AttachmentsHandle } from './Attachments';
 import { COMMENT_LIST_CHANGED, CommentTrashButton } from './CommentTrashButton';
 import { CommentMentionInput, commentDraftPayload, emptyCommentDraft, type CommentDraft } from './CommentMentions';
 import { issueCommentDraftKey, readIssueCommentDraft, writeIssueCommentDraft } from './issue-comment-draft';
@@ -53,8 +53,10 @@ import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
 import { createIssueSaveQueue, IssueSaveConflictError, type IssueFieldChange, type IssueFieldGroup, type IssueSaveQueue } from './issue-autosave';
 import { IssuePropertiesPanel, IssueSummaryChips, statusChangeRequirements, type IssueStatusRequest } from './IssuePropertiesPanel';
 import { readPropertiesCollapsed, writePropertiesCollapsed } from './issue-properties-preference';
+import { IssueActionBar, type IssueAction } from './IssueActionBar';
+import { IssueActivityTabs, type IssueActivityTab } from './IssueActivityTabs';
 import { Button } from '@/src/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import './issues.css';
 import './issue-decision-source.css';
 import './issue-review.css';
@@ -65,7 +67,11 @@ type RelationScheduleReview = { relation: IssueRelation; mode: IssueRelationSche
 type IssueDependencyEditor =
   | { otherRole: RelatedIssueDirection; dependency?: Dependency; review?: never }
   | { otherRole?: never; dependency?: never; review: RelationScheduleReview };
-type ChildDraft = { dirty: boolean; pending: boolean; discard: () => void; label?: string };
+type ChildDraft = { dirty: boolean; pending: boolean; discard: () => void; label: string };
+type ChildDrafts = Record<'relation' | 'worklog' | 'reservation' | 'gitlab', ChildDraft | null>;
+type RelatedSection = IssueAction | 'gitlab';
+const draftList = (drafts: ChildDrafts) => Object.values(drafts).filter((value): value is ChildDraft => value !== null);
+const childDraftPending = (drafts: ChildDrafts) => draftList(drafts).some(value => value.pending);
 type IssueEditError = { message: string; openBlockers?: boolean };
 type IssueScheduleSaveInput = {
   expectedVersion: number;
@@ -305,6 +311,18 @@ function IssuePanelContent(props: IssuePanelProps) {
   const commentingRef = useRef(false);
   const [error, setError] = useState<IssueEditError | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const deleteCancelButton = useRef<HTMLButtonElement>(null);
+  const deleteDialogId = useId();
+  useEffect(() => { if (deleteConfirm) deleteCancelButton.current?.focus({ preventScroll: true }); }, [deleteConfirm]);
+  // Related sections show when they have content, or once their add flow was started from the action bar.
+  const [startedSections, setStartedSections] = useState<ReadonlySet<RelatedSection>>(() => new Set());
+  const [relationContent, setRelationContent] = useState(false);
+  const [automationContent, setAutomationContent] = useState(false);
+  const [attachmentContent, setAttachmentContent] = useState(false);
+  const attachmentControls = useRef<AttachmentsHandle>(null);
+  const dependencySection = useRef<HTMLElement>(null);
+  const documentSection = useRef<HTMLElement>(null);
+  const gitlabSection = useRef<HTMLDivElement>(null);
   const [childCreation, setChildCreation] = useState<Pick<Issue, 'id' | 'key' | 'title' | 'projectId' | 'version'> | null>(null);
   const childCreationTrigger = useRef<HTMLButtonElement>(null);
   const closeChildCreation = useCallback(() => {
@@ -451,54 +469,35 @@ function IssuePanelContent(props: IssuePanelProps) {
     setDependencyEditor(null);
     requestAnimationFrame(() => (opener?.isConnected && !opener.disabled ? opener : addPredecessorButton.current)?.focus({ preventScroll: true }));
   }, []);
-  const [tab, setTab] = useState<'details' | 'activity' | 'source' | 'worklogs' | 'reservations'>('details');
-  const [tabActivityId, setTabActivityId] = useState(gitlabActivityId);
-  if (tabActivityId !== gitlabActivityId) {
-    setTabActivityId(gitlabActivityId);
-    if (gitlabActivityId) setTab('details');
-  }
+  const [tab, setTab] = useState<IssueActivityTab>('comments');
   const [linking, setLinking] = useState(false);
   const [linkNotice, setLinkNotice] = useState<{ message: string; reload?: boolean } | null>(null);
   const linkingRef = useRef(false);
   const dirty = Boolean(draft && baseDraft && textChanged(draft, baseDraft));
-  const childDraft = useRef<ChildDraft | null>(null);
-  const gitlabDraft = useRef<ChildDraft | null>(null);
+  // Relations, worklogs, reservations and GitLab stay mounted together, so each keeps its own draft.
+  const childDrafts = useRef<ChildDrafts>({ relation: null, worklog: null, reservation: null, gitlab: null });
   const gitlabLinks = useMemo(() => data.gitlabLinks.filter(link => link.issueId === issueId), [data.gitlabLinks, issueId]);
-  const trackChildDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDraft.current = dirty || pending ? {dirty,pending,discard} : null;
-  }, []);
   const trackRelationDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDraft.current = dirty || pending ? { dirty, pending, discard, label: '업무 관계 입력' } : null;
+    childDrafts.current.relation = dirty || pending ? { dirty, pending, discard, label: '업무 관계 입력' } : null;
+  }, []);
+  const trackWorklogDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
+    childDrafts.current.worklog = dirty || pending ? { dirty, pending, discard, label: '작업 시간 기록' } : null;
+  }, []);
+  const trackReservationDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
+    childDrafts.current.reservation = dirty || pending ? { dirty, pending, discard, label: '시간 배정 입력' } : null;
   }, []);
   const trackGitlabDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    gitlabDraft.current = dirty || pending ? { dirty, pending, discard, label: 'GitLab 연결 입력' } : null;
+    childDrafts.current.gitlab = dirty || pending ? { dirty, pending, discard, label: 'GitLab 연결 입력' } : null;
   }, []);
-  const switchTab = useCallback((next: typeof tab) => {
-    if (next === tab) return true;
-    if (jiraDeadlinePendingRef.current) { notify('마감일 복구 확인이 끝난 뒤 이동해 주세요.', 'error'); return false; }
-    if (isCommentEditPending()) { notify('댓글 수정 요청이 끝난 뒤 이동해 주세요.', 'error'); return false; }
-    const editingReservations = tab === 'reservations';
-    const drafts = [childDraft.current, gitlabDraft.current];
-    const pending = drafts.find(value => value?.pending);
-    if (pending) {
-      const name = pending === gitlabDraft.current ? 'GitLab 연결' : pending.label ? '업무 관계' : editingReservations ? '시간 배정' : '작업 시간';
-      notify(`${name} 저장이 끝난 뒤 이동해 주세요.`, 'error');
-      return false;
-    }
-    const changed = drafts.flatMap(value => value?.dirty ? [value.label ?? (editingReservations ? '시간 배정 입력' : '작업 시간 기록')] : []);
-    if (changed.length && !window.confirm(`작성 중인 ${changed.join('·')}을 버리고 이동할까요?`)) return false;
-    for (const value of drafts) value?.discard();
-    setTab(next);
-    return true;
-  }, [isCommentEditPending, notify, tab]);
   useEffect(() => {
+    // Every activity tab stays mounted, so the comments tab opens without discarding anything.
     const focusCommentTab = (event: Event) => {
       const target = (event as CustomEvent<{ issueId: string }>).detail;
-      if (!event.defaultPrevented && target?.issueId === issueId && !switchTab('details')) event.preventDefault();
+      if (!event.defaultPrevented && target?.issueId === issueId) setTab('comments');
     };
     window.addEventListener('donefac:focus-issue-comment', focusCommentTab);
     return () => window.removeEventListener('donefac:focus-issue-comment', focusCommentTab);
-  }, [issueId, switchTab]);
+  }, [issueId]);
   function applyText(nextDraft: Issue, nextBase: Issue) {
     draftRef.current = nextDraft; baseRef.current = nextBase;
     setDraft(nextDraft); setBaseDraft(nextBase);
@@ -703,18 +702,18 @@ function IssuePanelContent(props: IssuePanelProps) {
       if (event.defaultPrevented) return;
       // Leaving saves the title and body at once; what is still unconfirmed is named in the confirmation.
       const textNotice = textAutosave.current?.leaveNotice() ?? null;
-      const childDrafts = [childDraft.current, gitlabDraft.current];
+      const drafts = draftList(childDrafts.current);
       const documentGuard = linkedDocumentGuard.current;
       const followUpGuard = teamFollowUpGuard.current;
       const properties = propertyState.current;
       if (savingRef.current || (properties.saving && !properties.uncertain) || commentingRef.current || linkingRef.current || isCommentEditPending() ||
-          childDrafts.some(value => value?.pending) || dependencyBusyRef.current || rowScheduleGuard.current.pending ||
+          drafts.some(value => value.pending) || dependencyBusyRef.current || rowScheduleGuard.current.pending ||
           followUpGuard.pending || projectMoveGuard.current.pending || documentGuard.pending || jiraDeadlinePendingRef.current) {
         event.preventDefault();
         notify('저장이 끝난 후 이동해주세요.', 'error');
         return;
       }
-      const childNames = childDrafts.flatMap(value => value?.dirty ? [value.label ?? (tab === 'reservations' ? '시간 배정 입력' : '작업 시간 기록')] : []);
+      const childNames = drafts.flatMap(value => value.dirty ? [value.label] : []);
       if (dependencyDraftRef.current) childNames.push('업무 연결 입력');
       if (rowScheduleGuard.current.dirty) childNames.push('일정과 연결 입력');
       if (followUpGuard.dirty) childNames.push('프로젝트 간 일정 입력');
@@ -739,7 +738,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         // The title and body stay in this browser's draft, so they are restored rather than discarded.
         if (!window.confirm(textNotice ? `${textNotice} ${message}` : message)) event.preventDefault();
         else afterAcceptedNavigation(event, () => {
-          for (const value of childDrafts) value?.discard();
+          for (const value of drafts) value.discard();
           setDependencyEditor(null);
           if (unstoredComment.current) storeCommentDraft(emptyCommentDraft());
           setError(null);
@@ -755,7 +754,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     const leave = (event: BeforeUnloadEvent) => {
       const properties = propertyState.current;
       if (!textAutosave.current?.unsaved() && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
-          !isCommentEditPending() && !hasCommentEditDraft() && !childDraft.current && !gitlabDraft.current && !dependencyDraftRef.current && !dependencyBusyRef.current &&
+          !isCommentEditPending() && !hasCommentEditDraft() && !draftList(childDrafts.current).length && !dependencyDraftRef.current && !dependencyBusyRef.current &&
           !rowScheduleGuard.current.dirty && !rowScheduleGuard.current.pending && !teamFollowUpGuard.current.dirty && !teamFollowUpGuard.current.pending &&
           !teamFollowUpGuard.current.outcomeUnknown && !projectMoveGuard.current.dirty && !projectMoveGuard.current.pending &&
           !linkedDocumentGuard.current.dirty && !linkedDocumentGuard.current.pending && !linkedDocumentGuard.current.uncertain) return;
@@ -763,7 +762,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     };
     window.addEventListener('donefac:navigate', navigate); window.addEventListener('beforeunload', leave);
     return () => { window.removeEventListener('donefac:navigate', navigate); window.removeEventListener('beforeunload', leave); };
-  }, [notify, tab, projectMove, rowScheduleEdit, teamFollowUp, linkedDocumentCreation, closeProjectMove, closeRowScheduleEdit, closeTeamFollowUp,
+  }, [notify, projectMove, rowScheduleEdit, teamFollowUp, linkedDocumentCreation, closeProjectMove, closeRowScheduleEdit, closeTeamFollowUp,
     closeLinkedDocumentCreation, scheduleSaveReview, closeScheduleSaveReview, discardCommentEdit, hasCommentEditDraft, isCommentEditPending, storeCommentDraft]);
   useEffect(() => {
     let activeRequest: AbortController | undefined;
@@ -839,8 +838,8 @@ function IssuePanelContent(props: IssuePanelProps) {
   useEffect(() => {
     if (!commentFocus || loadedCommentActivation !== commentFocus.activation || handledCommentActivation.current === commentFocus.activation
       || previewDocumentId || nestedModalOpen) return;
-    if (tab !== 'details') {
-      if (!switchTab('details')) handledCommentActivation.current = commentFocus.activation;
+    if (tab !== 'comments') {
+      setTab('comments');
       return;
     }
     const target = document.getElementById(`issue-comment-${commentFocus.commentId}`) ?? commentsHeading.current;
@@ -848,7 +847,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     handledCommentActivation.current = commentFocus.activation;
     target.scrollIntoView({ block: 'nearest' });
     target.focus({ preventScroll: true });
-  }, [commentFocus, loadedCommentActivation, previewDocumentId, nestedModalOpen, tab, switchTab]);
+  }, [commentFocus, loadedCommentActivation, previewDocumentId, nestedModalOpen, tab]);
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || nestedModalOpen || previewDocumentId) return;
@@ -899,7 +898,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   function openRowScheduleEdit() {
     if (!issue || !draft || !baseDraft) return;
     if (savingRef.current || propertyState.current.saving || dependencyBusyRef.current || commenting || isCommentEditPending() ||
-      linkingRef.current || childDraft.current?.pending || gitlabDraft.current?.pending) {
+      linkingRef.current || childDraftPending(childDrafts.current)) {
       notify('현재 요청이 끝난 뒤 일정과 연결을 편집해 주세요.', 'error');
       return;
     }
@@ -924,7 +923,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   function openTeamFollowUp() {
     if (!issue || !draft || !baseDraft || !teamFollowUpChoices.length) return;
     if (savingRef.current || propertyState.current.saving || commentingRef.current || linkingRef.current || dependencyBusyRef.current || isCommentEditPending() ||
-        childDraft.current?.pending || gitlabDraft.current?.pending || jiraDeadlinePendingRef.current) {
+        childDraftPending(childDrafts.current) || jiraDeadlinePendingRef.current) {
       notify('현재 요청이 끝난 뒤 프로젝트 간 일정을 검토해 주세요.', 'error');
       return;
     }
@@ -995,11 +994,11 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
   }
   function projectMoveDraftMessage() {
-    const childDrafts = [childDraft.current, gitlabDraft.current];
-    if (savingRef.current || propertyState.current.saving || commenting || isCommentEditPending() || linkingRef.current || dependencyBusyRef.current || childDrafts.some(value => value?.pending)) {
+    const drafts = draftList(childDrafts.current);
+    if (savingRef.current || propertyState.current.saving || commenting || isCommentEditPending() || linkingRef.current || dependencyBusyRef.current || drafts.some(value => value.pending)) {
       return '현재 작업을 저장한 뒤 프로젝트를 이동해 주세요.';
     }
-    if (dirty || commentDraft.body.trim() || hasCommentEditDraft() || dependencyDraftRef.current || childDrafts.some(value => value?.dirty)) {
+    if (dirty || commentDraft.body.trim() || hasCommentEditDraft() || dependencyDraftRef.current || drafts.some(value => value.dirty)) {
       return '이동을 적용하려면 창을 닫고 저장하지 않은 업무 변경사항이나 작성 중인 댓글·연결을 먼저 정리해 주세요.';
     }
     return null;
@@ -1014,7 +1013,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       canPrepareStatus(run.fromStatus, run.toStatus));
   }
   function prepareStatus(toStatus: Issue['status'], patch?: Record<string, unknown>) {
-    if (savingRef.current || dependencyBusyRef.current || gitlabDraft.current?.pending || childDraft.current?.pending) {
+    if (savingRef.current || dependencyBusyRef.current || childDraftPending(childDrafts.current)) {
       notify('현재 작업을 저장한 뒤 상태를 편집해 주세요.', 'error');
       return false;
     }
@@ -1195,8 +1194,8 @@ function IssuePanelContent(props: IssuePanelProps) {
     rememberSaved(updated);
   }
   async function deleteIssue() {
-    if (gitlabDraft.current?.pending) { notify('GitLab 연결 변경이 끝난 뒤 업무를 휴지통으로 옮겨 주세요.', 'error'); return; }
-    if (!issue || savingRef.current || commenting || isCommentEditPending() || dependencyBusyRef.current || childDraft.current?.pending) return;
+    if (childDrafts.current.gitlab?.pending) { notify('GitLab 연결 변경이 끝난 뒤 업무를 휴지통으로 옮겨 주세요.', 'error'); return; }
+    if (!issue || savingRef.current || commenting || isCommentEditPending() || dependencyBusyRef.current || childDraftPending(childDrafts.current)) return;
     savingRef.current = true; setSaving(true); setError(null);
     try {
       await remove(`/issues/${issueId}?expectedVersion=${serverIssue?.version ?? issue.version}`);
@@ -1223,9 +1222,11 @@ function IssuePanelContent(props: IssuePanelProps) {
     if (commentingRef.current || commentRequestId) return;
     const canonical = gitlabCommentReferenceKey(reference.href);
     if (!canonical) return;
+    // The comment field lives in the comments tab; show it before focusing.
+    setTab('comments');
     if (commentWebLinkRanges(commentDraft.body).some(link => gitlabCommentReferenceKey(link.href) === canonical)) {
       notify('이 GitLab 활동 링크가 댓글 초안에 이미 있습니다.');
-      commentField.current?.focus();
+      requestAnimationFrame(() => commentField.current?.focus());
       return;
     }
     const current = commentDraft.body;
@@ -1233,7 +1234,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     const body = `${current}${separator}${reference.body}`;
     if (body.length > ISSUE_COMMENT_LENGTH_LIMIT) {
       notify('댓글을 10,000자 이내로 줄인 뒤 GitLab 활동을 추가해 주세요.', 'error');
-      commentField.current?.focus();
+      requestAnimationFrame(() => commentField.current?.focus());
       return;
     }
     setCommentError('');
@@ -1375,13 +1376,13 @@ function IssuePanelContent(props: IssuePanelProps) {
       restoreLinkedDocumentFocus(opener);
     }
   }
-  function openDependencyEditor(opener: HTMLButtonElement, otherRole: RelatedIssueDirection, dependency?: Dependency) {
+  function openDependencyEditor(opener: HTMLButtonElement | null, otherRole: RelatedIssueDirection, dependency?: Dependency) {
     if (savingRef.current || dependencyBusyRef.current) return;
     dependencyOpener.current = opener;
     setDependencyEditor({ otherRole, dependency });
   }
   function openRelationScheduleReview(opener: HTMLButtonElement, relation: IssueRelation, mode: IssueRelationScheduleMode, reload: () => Promise<void>) {
-    if (savingRef.current || dependencyBusyRef.current || childDraft.current?.pending) return;
+    if (savingRef.current || dependencyBusyRef.current || childDraftPending(childDrafts.current)) return;
     dependencyOpener.current = opener;
     setDependencyEditor({ review: { relation, mode, reload } });
   }
@@ -1498,6 +1499,41 @@ function IssuePanelContent(props: IssuePanelProps) {
   const canMoveProject = data.projects.some(project => project.id !== issue.projectId);
   const moveDisabled = saving || commenting || dependencyBusy || linking || jiraDeadlinePending;
   const cloneDisabled = saving || dependencyBusy || jiraDeadlinePending;
+  const showDependencies = dependencies.length > 0 || startedSections.has('dependency');
+  const showChildren = children.length > 0 || startedSections.has('child');
+  const showRelations = relationContent || startedSections.has('relation');
+  const showDocuments = linkedDocuments.length > 0 || Boolean(linkNotice) || startedSections.has('document');
+  const showGitlab = gitlabLinks.length > 0 || Boolean(gitlabActivityId || gitlabActivitySelection) || startedSections.has('gitlab');
+  const showAttachments = attachmentContent || startedSections.has('attachment');
+  function startSection(section: RelatedSection) {
+    setStartedSections(current => current.has(section) ? current : new Set([...current, section]));
+  }
+  /** Focuses a control in a section once a just-started section has rendered. */
+  function focusInSection(section: RefObject<HTMLElement | null>, selector: string) {
+    requestAnimationFrame(() => {
+      const root = section.current;
+      if (!root) return;
+      const target = root.querySelector<HTMLElement>(selector) ?? root;
+      target.scrollIntoView({ block: 'nearest' });
+      target.focus({ preventScroll: true });
+    });
+  }
+  /** Each action opens the add flow its section already has. */
+  const startAction = (action: IssueAction) => {
+    startSection(action);
+    if (action === 'child') {
+      if (!savingRef.current) setChildCreation(issue);
+    } else if (action === 'relation') relationControls.current?.startAdd();
+    else if (action === 'dependency') {
+      if (hasOtherIssueInProject && !savingRef.current && !dependencyBusyRef.current) openDependencyEditor(addPredecessorButton.current, 'predecessor');
+      else focusInSection(dependencySection, 'button:not(:disabled)');
+    } else if (action === 'document') focusInSection(documentSection, 'input[type="search"]:not(:disabled)');
+    else attachmentControls.current?.pickFiles();
+  };
+  function cancelDelete() {
+    setDeleteConfirm(false);
+    requestAnimationFrame(() => cloneCreationTrigger.current?.focus({ preventScroll: true }));
+  }
   return <>
     <div className="issue-panel-backdrop" inert={nestedModalOpen || Boolean(previewDocument)} onMouseDown={event => {
       if (event.target === event.currentTarget && !saving && !nestedModalOpen && !dependencyBusyRef.current && !jiraDeadlinePendingRef.current) closePanel();
@@ -1524,6 +1560,16 @@ function IssuePanelContent(props: IssuePanelProps) {
               menuActionChosen.current = true;
               setProjectMove({ draftMessage: projectMoveDraftMessage() });
             }}><FolderInput aria-hidden="true" />프로젝트 이동</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => {
+              menuActionChosen.current = true;
+              startSection('gitlab');
+              focusInSection(gitlabSection, 'h3');
+            }}><GitMerge aria-hidden="true" />GitLab 연결</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" disabled={saving} onSelect={() => {
+              menuActionChosen.current = true;
+              setDeleteConfirm(true);
+            }}><Trash2 aria-hidden="true" />휴지통으로 이동</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <button className="issue-icon-button" type="button" aria-expanded={propertiesVisible} onClick={toggleProperties}
@@ -1544,6 +1590,26 @@ function IssuePanelContent(props: IssuePanelProps) {
         다음 업무<ChevronRight size={15} aria-hidden="true" />
       </button>
     </nav>}
+    {deleteConfirm && <div role="alertdialog" aria-labelledby={`${deleteDialogId}-title`} aria-describedby={`${deleteDialogId}-detail`}
+      className="mx-6 mt-3 flex shrink-0 flex-wrap items-start justify-between gap-3 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        if (!saving) cancelDelete();
+      }}>
+      <div className="min-w-0 flex-1">
+        <strong id={`${deleteDialogId}-title`} className="text-sm font-semibold text-danger-fg">{issue.key} 업무를 휴지통으로 옮길까요?</strong>
+        <p id={`${deleteDialogId}-detail`} className="m-0 mt-0.5 text-sm text-fg-secondary">
+          휴지통에서 업무를 복원할 수 있습니다. 이미 기록한 작업 시간은 프로젝트 보고서에 남습니다.
+          {(dirty || commentDraft.body.trim() || commentEditing.dirty) && ' 저장하지 않은 편집과 보내지 않은 댓글은 사라집니다.'}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button ref={deleteCancelButton} type="button" size="sm" variant="outline" onClick={cancelDelete} disabled={saving}>취소</Button>
+        <Button type="button" size="sm" variant="destructive" onClick={() => void deleteIssue()}
+          disabled={saving || commenting || Boolean(commentEditing.operation)}>휴지통으로 이동</Button>
+      </div>
+    </div>}
     <div className="flex min-h-0 flex-1">
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div className="issue-panel-title">
@@ -1564,15 +1630,8 @@ function IssuePanelContent(props: IssuePanelProps) {
       </button>}
       {createdClone && data.issues.some(value => value.id === createdClone.id) && <button ref={createdCloneLink} className="btn" type="button"
         onClick={() => navigateIssue(createdClone.id)}>{createdClone.key} 복제 업무 열기<ArrowRight size={14} aria-hidden="true" /></button>}
-      <div className="issue-panel-tabs">
-        <button className={tab === 'details' ? 'active' : ''} onClick={() => switchTab('details')}>상세 정보</button>
-        <button className={tab === 'activity' ? 'active' : ''} onClick={() => switchTab('activity')}><Clock3 size={14} /> 변경 이력</button>
-        <button className={tab === 'worklogs' ? 'active' : ''} onClick={() => switchTab('worklogs')}>작업 시간</button>
-        <button className={tab === 'reservations' ? 'active' : ''} onClick={() => switchTab('reservations')}>시간 배정</button>
-        <button className={tab === 'source' ? 'active' : ''} onClick={() => switchTab('source')}>원본 기록</button>
-      </div>
     </div>
-    <div className="issue-panel-content">{compact && propertiesPanel}{tab === 'details' ? <>
+    <div className="issue-panel-content">{compact && propertiesPanel}
       {conflict && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <strong className="text-sm font-semibold text-warning-fg">다른 사람의 변경사항이 있습니다</strong>
@@ -1628,7 +1687,8 @@ function IssuePanelContent(props: IssuePanelProps) {
           </li>)}
         </ul>
       </section>}
-      <section className="issue-related-section" aria-label="업무 의존성">
+      <IssueActionBar onAction={startAction} disabled={saving} />
+      {showDependencies && <section ref={dependencySection} className="issue-related-section" aria-label="업무 의존성">
         <div className="issue-schedule-heading">
           <h3><Link2 size={16} aria-hidden="true" />업무 의존성 <span>{dependencies.length}</span></h3>
           <div className="issue-schedule-actions">
@@ -1664,8 +1724,8 @@ function IssuePanelContent(props: IssuePanelProps) {
             </div>
           </div>;
         })}
-      </section>
-      <section className="issue-related-section" aria-label="하위 업무">
+      </section>}
+      {showChildren && <section className="issue-related-section" aria-label="하위 업무">
         <div className="issue-children-heading">
           <h3><ListTree size={16} aria-hidden="true" />하위 업무 <span>{children.length}</span></h3>
           {children.length > 0 && <span className="issue-children-completed">완료 {completedChildren}개</span>}
@@ -1677,14 +1737,14 @@ function IssuePanelContent(props: IssuePanelProps) {
           <IssueTypeIcon type={child.type} data={data} projectId={child.projectId} /><span className="issue-key">{child.key}</span><span>{child.title}</span>
           <span className="issue-related-status" style={{ color: status.color }}>{status.label}</span><ChevronRight size={14} aria-hidden="true" />
         </button>)}
-      </section>
-      <IssueRelations issue={savedRelationIssue} data={data} actorId={props.actorId} openIssue={navigateIssue} refresh={refresh} notify={notify}
+      </section>}
+      <div hidden={!showRelations}><IssueRelations issue={savedRelationIssue} data={data} actorId={props.actorId} openIssue={navigateIssue} refresh={refresh} notify={notify}
         refreshKey={relationsRefreshKey} disabled={saving || dependencyBusy} controlsRef={relationControls} highlightOpenBlockers={Boolean(statusFailure?.openBlockers)}
         duplicateCloseDisabled={propertySaving}
         hasUnsavedStatus={overlays.has('typeStatus')} onDuplicateClosed={reflectDuplicateClosure}
         onCreateBlockedIssue={opener => setBlockedIssueCreation({ issue: savedRelationIssue, opener })}
-        onDraftChange={trackRelationDraft} onReviewSchedule={openRelationScheduleReview} />
-      <section className="issue-related-section issue-linked-documents" aria-label="연결된 문서">
+        onDraftChange={trackRelationDraft} onReviewSchedule={openRelationScheduleReview} onContentChange={setRelationContent} /></div>
+      {showDocuments && <section ref={documentSection} className="issue-related-section issue-linked-documents" aria-label="연결된 문서">
         <div className="issue-linked-documents-heading">
           <h3><FileText size={16} aria-hidden="true" /> 연결된 문서 <span>{linkedDocuments.length}</span></h3>
           <button ref={linkedDocumentOpener} className="btn" type="button" aria-haspopup="dialog"
@@ -1714,25 +1774,27 @@ function IssuePanelContent(props: IssuePanelProps) {
           </div>;
         })}
         <ResourceLinkPicker kind="document" items={availableDocuments} projects={data.projects} busy={linking} onLink={linkDocument} />
-      </section>
+      </section>}
       {bodyOnlyReferences.length > 0 && <section className="issue-related-section issue-linked-documents" aria-label="본문에서 이 업무를 참조한 문서">
         <h3><Link2 size={16} aria-hidden="true" /> 본문에서 이 업무를 참조한 문서 <span>{bodyOnlyReferences.length}</span></h3>
         {bodyOnlyReferences.map(({ document }) => <div key={document.id}>{linkedDocumentRow(document)}</div>)}
       </section>}
       <AtlassianLinks targetType="issue" targetId={issue.id} actorId={props.actorId} notify={notify} />
-      <IssueGitlabActivity key={gitlabActivityId} issueId={issue.id} issueKey={issue.key} issueVersion={issue.version} links={gitlabLinks} refresh={refresh} notify={notify}
+      <div ref={gitlabSection} hidden={!showGitlab}><IssueGitlabActivity key={gitlabActivityId} issueId={issue.id} issueKey={issue.key} issueVersion={issue.version} links={gitlabLinks} refresh={refresh} notify={notify}
         data={data} projectId={issue.projectId} actorId={props.actorId} openIssue={openIssue}
         gitlabActivitySelection={gitlabActivitySelection} gitlabActivityId={gitlabActivityId} gitlabActivityFocusRef={gitlabActivityFocusRef}
         onCopyActivityLink={onCopyGitlabActivityLink}
         commentActions={{ disabled: commenting || Boolean(commentRequestId), add: appendGitlabActivityToComment }}
         disabled={saving || dependencyBusy} onDraftChange={trackGitlabDraft} isCurrentStatusSuggestion={isCurrentGitlabStatusSuggestion}
-        canPrepareStatusSuggestion={canPrepareGitlabStatusSuggestion} onPrepareStatusSuggestion={prepareGitlabStatusSuggestion} />
-      <IssueAutomationHistory issueId={issue.id} issueVersion={issue.version} links={gitlabLinks} users={data.users} refresh={refresh}
-        canPrepareStatus={canPrepareAutomationStatus} onPrepareStatus={prepareAutomationStatus} />
-      <section className="issue-related-section"><Attachments resourceType="issue" resourceId={issueId} actorId={props.actorId} notify={notify} onChanged={refresh}/></section>
-      <section className="issue-related-section issue-comments">
-        <h3 ref={commentsHeading} tabIndex={-1} aria-describedby={missingFocusedComment ? 'issue-comment-unavailable' : undefined}>
-          <MessageSquare size={16} /> 댓글 <span>{comments.length}</span>
+        canPrepareStatusSuggestion={canPrepareGitlabStatusSuggestion} onPrepareStatusSuggestion={prepareGitlabStatusSuggestion} /></div>
+      <div hidden={!automationContent}><IssueAutomationHistory issueId={issue.id} issueVersion={issue.version} links={gitlabLinks} users={data.users} refresh={refresh}
+        canPrepareStatus={canPrepareAutomationStatus} onPrepareStatus={prepareAutomationStatus} onContentChange={setAutomationContent} /></div>
+      <section className="issue-related-section" hidden={!showAttachments}><Attachments resourceType="issue" resourceId={issueId} actorId={props.actorId} notify={notify}
+        onChanged={refresh} onContentChange={setAttachmentContent} controlsRef={attachmentControls} /></section>
+      <IssueActivityTabs value={tab} onChange={setTab} panels={{ comments: <section className="issue-comments">
+        <h3 ref={commentsHeading} tabIndex={-1} aria-describedby={missingFocusedComment ? 'issue-comment-unavailable' : undefined}
+          className="m-0 mb-3 flex items-center gap-2 text-sm font-semibold text-fg-secondary">
+          <MessageSquare size={16} aria-hidden="true" /> 댓글 <span className="text-2xs font-normal text-fg-tertiary">{comments.length}</span>
         </h3>
         {missingFocusedComment && <p id="issue-comment-unavailable" className="issue-section-empty">댓글을 찾을 수 없습니다.</p>}
         {loadingComments ? <p className="issue-section-empty">댓글을 불러오는 중…</p> : comments.length === 0 ? <p className="issue-section-empty">논의와 결정사항을 남겨주세요.</p> : comments.map(comment => {
@@ -1763,32 +1825,33 @@ function IssuePanelContent(props: IssuePanelProps) {
           <div className="issue-comment-submit"><button className="btn" disabled={!commentDraft.body.trim() || commenting} type="submit"><Plus size={14} />
             {commenting ? '등록 중…' : commentRequestId ? '등록 결과 다시 확인' : '댓글 등록'}</button></div>
         </form>
-      </section>
-      <section className="issue-danger-zone">{deleteConfirm ? <><p><strong>{issue.key} 업무를 휴지통으로 옮길까요?</strong><br /><span>휴지통에서 업무를 복원할 수 있습니다. 이미 기록한 작업 시간은 프로젝트 보고서에 남습니다.{(dirty || commentDraft.body.trim() || commentEditing.dirty) && ' 저장하지 않은 편집과 보내지 않은 댓글은 사라집니다.'}</span></p><div><button className="btn btn-ghost" onClick={() => setDeleteConfirm(false)} disabled={saving}>취소</button><button className="btn issue-btn-danger" onClick={deleteIssue} disabled={saving || commenting || Boolean(commentEditing.operation)}>휴지통으로 이동</button></div></> : <button className="btn btn-ghost" onClick={() => setDeleteConfirm(true)}><Trash2 size={14} /> 업무 삭제</button>}</section>
-    </> : tab === 'worklogs' ? <IssueWorklogs issueId={issue.id} actorId={props.actorId} users={data.users}
-      notify={notify} onChanged={refresh} onDraftChange={trackChildDraft}/>
-    : tab === 'reservations' ? <TimeReservations issue={issue} actorId={props.actorId} users={data.users} restoreGeneration={data.restoreGeneration}
-      notify={notify} onDraftChange={trackChildDraft} onChanged={refresh} />
-    : tab === 'source' ? <>
-      <JiraDeadlineRecovery issueId={issue.id} issueVersion={issue.version} actorId={props.actorId}
-        blockedReason={deadlineRecoveryBlocked} onPendingChange={trackJiraDeadlinePending}
-        onObserved={() => refresh()} />
-      <SourceOrigins resourceType="issue" resourceId={issue.id} />
-    </> : <>
-      <IssueChangeHistory issueId={issue.id} issueVersion={issue.version} />
-      <section className="issue-activity-list" aria-label="Donefac 변경 이력">
-        <h3 className="issue-history-heading">Donefac 변경 이력</h3>
-        {activities.length ? activities.map(activity => {
-          const user = data.users.find(candidate => candidate.id === activity.actorId);
-          return <article key={activity.id}>
-            <span className="issue-activity-dot"><Check size={12} aria-hidden="true" /></span>
-            <div><p><strong>{user?.name || '시스템'}</strong> · {activity.detail || activity.action}</p>
-              <time dateTime={activity.createdAt}>{new Date(activity.createdAt).toLocaleString('ko-KR')}</time></div>
-          </article>;
-        }) : <p>아직 Donefac 변경 이력이 없습니다.</p>}
-      </section>
-      <IssueJiraStatusHistory issueId={issue.id} />
-    </>}</div>
+      </section>,
+      history: <>
+        <IssueChangeHistory issueId={issue.id} issueVersion={issue.version} />
+        <section className="issue-activity-list" aria-label="Donefac 변경 이력">
+          <h3 className="issue-history-heading">Donefac 변경 이력</h3>
+          {activities.length ? activities.map(activity => {
+            const user = data.users.find(candidate => candidate.id === activity.actorId);
+            return <article key={activity.id}>
+              <span className="issue-activity-dot"><Check size={12} aria-hidden="true" /></span>
+              <div><p><strong>{user?.name || '시스템'}</strong> · {activity.detail || activity.action}</p>
+                <time dateTime={activity.createdAt}>{new Date(activity.createdAt).toLocaleString('ko-KR')}</time></div>
+            </article>;
+          }) : <p>아직 Donefac 변경 이력이 없습니다.</p>}
+        </section>
+        <IssueJiraStatusHistory issueId={issue.id} />
+      </>,
+      worklogs: <IssueWorklogs issueId={issue.id} actorId={props.actorId} users={data.users}
+        notify={notify} onChanged={refresh} onDraftChange={trackWorklogDraft}/>,
+      reservations: <TimeReservations issue={issue} actorId={props.actorId} users={data.users} restoreGeneration={data.restoreGeneration}
+        notify={notify} onDraftChange={trackReservationDraft} onChanged={refresh} />,
+      source: <>
+        <JiraDeadlineRecovery issueId={issue.id} issueVersion={issue.version} actorId={props.actorId}
+          blockedReason={deadlineRecoveryBlocked} onPendingChange={trackJiraDeadlinePending}
+          onObserved={() => refresh()} />
+        <SourceOrigins resourceType="issue" resourceId={issue.id} />
+      </>,
+    }} /></div>
     </div>
     {!compact && propertiesVisible && <div className="w-65 shrink-0 overflow-y-auto border-l border-border-subtle">{propertiesPanel}</div>}
     </div>

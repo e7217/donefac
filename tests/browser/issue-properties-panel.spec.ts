@@ -120,7 +120,7 @@ test.describe('issue properties panel', () => {
       await expect(panel.getByRole('region', { name: '업무 속성', exact: true })).toHaveCount(0);
       const box = await panel.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
-      expect(box!.width).toBeLessThanOrEqual(360);
+      expect(box!.width).toBeLessThanOrEqual(361); // the slide-in transform leaves sub-pixel widths
       const expand = panel.getByRole('button', { name: '속성 펴기', exact: true });
       await expect(expand).toHaveAttribute('aria-expanded', 'false');
       await expand.click();

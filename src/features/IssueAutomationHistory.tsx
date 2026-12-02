@@ -19,6 +19,8 @@ type Props = Pick<FeatureProps, 'refresh'> & {
   users: readonly User[];
   canPrepareStatus: (run: AutomationRun) => boolean;
   onPrepareStatus: (run: AutomationRun) => void;
+  /** Reports whether there are runs or an error to show. */
+  onContentChange?: (hasContent: boolean) => void;
 };
 
 function sourceUrl(run: AutomationRun, links: readonly GitlabLink[]): URL | null {
@@ -37,7 +39,7 @@ function sourceUrl(run: AutomationRun, links: readonly GitlabLink[]): URL | null
   return url.pathname.endsWith(suffix) ? url : null;
 }
 
-export function IssueAutomationHistory({ issueId, issueVersion, links, users, refresh, canPrepareStatus, onPrepareStatus }: Props) {
+export function IssueAutomationHistory({ issueId, issueVersion, links, users, refresh, canPrepareStatus, onPrepareStatus, onContentChange }: Props) {
   const [history, setHistory] = useState<IssueAutomationRunPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -78,6 +80,8 @@ export function IssueAutomationHistory({ issueId, issueVersion, links, users, re
   }, [issueVersion, load]);
 
   const current = history?.issueVersion === issueVersion && !loading && !error;
+  const hasContent = Boolean(history?.items.length) || Boolean(error);
+  useEffect(() => { onContentChange?.(hasContent); }, [hasContent, onContentChange]);
   return <section className="issue-related-section issue-automation-history" aria-label="GitLab 상태 자동화 기록" aria-busy={loading}>
     <div className="issue-automation-heading">
       <h3><Workflow size={16} aria-hidden="true" />GitLab 상태 자동화 기록</h3>
