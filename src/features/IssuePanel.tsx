@@ -1,8 +1,8 @@
 'use client';
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
-import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, Save, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
-import { type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
+import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Clock3, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
+import { type AttachmentHead, type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueDescriptionFormat, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError, patch, post, relativeTime, remove } from '../lib/api';
 import { allowedNextStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
 import { IssueTypeIcon } from './Issues';
@@ -25,7 +25,8 @@ import { IssueWorklogs } from './IssueWorklogs';
 import { TimeReservations } from './TimeReservations';
 import { IssueGitlabActivity } from './IssueGitlabActivity';
 import { gitlabCommentReferenceKey } from './GitlabActivity';
-import { IssueDescriptionEditor } from './IssueDescriptionEditor';
+import { IssueBodyEditor } from './IssueBodyEditor';
+import { issueBodyDraftKey, readIssueBodyDraft, settleIssueBodyDraft, writeIssueBodyDraft } from './issue-body-draft';
 import { IssueScheduleSaveReview } from './IssueScheduleSaveReview';
 import { IssueAutomationHistory } from './IssueAutomationHistory';
 import { IssueChangeHistory } from './IssueChangeHistory';
@@ -52,6 +53,7 @@ import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
 import { createIssueSaveQueue, IssueSaveConflictError, type IssueFieldChange, type IssueFieldGroup, type IssueSaveQueue } from './issue-autosave';
 import { IssuePropertiesPanel, IssueSummaryChips, statusChangeRequirements, type IssueStatusRequest } from './IssuePropertiesPanel';
 import { readPropertiesCollapsed, writePropertiesCollapsed } from './issue-properties-preference';
+import { Button } from '@/src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import './issues.css';
 import './issue-decision-source.css';
@@ -105,8 +107,36 @@ type IssuePanelProps = FeatureProps & {
 };
 
 function textChanged(left: Issue, right: Issue) {
-  return left.title.trim() !== right.title.trim() || left.description !== right.description ||
-    (left.descriptionFormat ?? 'plain') !== (right.descriptionFormat ?? 'plain');
+  const changed = changedText(left, right);
+  return changed.title || changed.body;
+}
+
+const formatOf = (issue: Pick<Issue, 'descriptionFormat'>): IssueDescriptionFormat => issue.descriptionFormat ?? 'plain';
+function changedText(current: Issue, base: Issue) {
+  return { title: current.title.trim() !== base.title.trim(),
+    body: current.description !== base.description || formatOf(current) !== formatOf(base) };
+}
+
+/** Title and body edits save on their own once typing pauses this long. */
+const TEXT_AUTOSAVE_DELAY_MS = 1_000;
+type TextGroup = 'title' | 'body';
+type SentText = { title?: string; body?: { description: string; descriptionFormat: IssueDescriptionFormat } };
+type TextFailure = { message: string; uncertain: boolean };
+type TextSaveState = { saving: boolean; failure: TextFailure | null; savedAt: string | null };
+
+/** Opens a title and body that this browser kept but the server does not have yet. */
+function restoreIssueText(issue: Issue | undefined, key: string): { draft: Issue | undefined; restored: boolean; stale: boolean } {
+  const storage = browserStorage();
+  if (!issue || !storage) return { draft: issue, restored: false, stale: false };
+  settleIssueBodyDraft(storage, key, issue);
+  const stored = readIssueBodyDraft(storage, key);
+  if (!stored) return { draft: issue, restored: false, stale: false };
+  return {
+    draft: { ...issue, title: stored.title, description: stored.description, descriptionFormat: stored.descriptionFormat },
+    restored: true,
+    // A newer server copy may hold someone else's text; let the person choose instead of saving over it.
+    stale: stored.baseVersion !== issue.version,
+  };
 }
 
 /** Shows a property change before the server confirms it. */
@@ -188,8 +218,26 @@ function IssuePanelContent(props: IssuePanelProps) {
     });
     return { linkedDocuments, linkedDocumentIds, availableDocuments };
   }, [data.documents, data.resourceLinks, issueId]);
-  const [draft, setDraft] = useState<Issue | undefined>(issue);
+  const bodyDraftKey = issueBodyDraftKey(props.actorId, issueId, data.restoreGeneration);
+  const [openedText] = useState(() => restoreIssueText(issue, bodyDraftKey));
+  // `draft` holds the title and body being edited; `baseDraft` is the server copy those edits start from.
+  const [draft, setDraft] = useState<Issue | undefined>(openedText.draft);
   const [baseDraft, setBaseDraft] = useState<Issue | undefined>(issue);
+  const draftRef = useRef(openedText.draft);
+  const baseRef = useRef(issue);
+  const [conflict, setConflict] = useState(openedText.stale);
+  const conflictRef = useRef(openedText.stale);
+  const [restoredNotice, setRestoredNotice] = useState(openedText.restored);
+  const [textSave, setTextSave] = useState<TextSaveState>({ saving: false, failure: null, savedAt: null });
+  const textFailureRef = useRef<TextFailure | null>(null);
+  /** Values queued for the server and not yet confirmed, per text group. */
+  const sentText = useRef<SentText>({});
+  const textTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [bodyUploading, setBodyUploading] = useState(false);
+  const bodyUploadingRef = useRef(false);
+  /** Remounts the body editor when the server body changes under an unedited draft. */
+  const [bodyEditorRevision, setBodyEditorRevision] = useState(0);
+  const textAutosave = useRef<{ flush(): void; leaveNotice(): string | null; unsaved(): boolean } | null>(null);
   const [rejectedGitlabStatusToken, setRejectedGitlabStatusToken] = useState<string | null>(null);
   // Latest server copy known to this panel: a save response can be newer than the workspace snapshot.
   const [savedIssue, setSavedIssue] = useState<Issue | null>(null);
@@ -203,17 +251,15 @@ function IssuePanelContent(props: IssuePanelProps) {
   const changeSequence = useRef(0);
   const saveQueue = useRef<IssueSaveQueue | null>(null);
   const propertyState = useRef({ saving: false, failed: false, uncertain: false });
-  const textGroups = useRef(new Set<IssueFieldGroup>());
-  const [textUncertain, setTextUncertain] = useState(false);
   const [statusRequest, setStatusRequest] = useState<IssueStatusRequest | null>(null);
   const [collapsedPreference, setCollapsedPreference] = useState(() => readPropertiesCollapsed(browserStorage()));
   const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Math.min(1200, window.innerWidth) < PROPERTIES_COLUMN_MIN_WIDTH);
   const [compactExpanded, setCompactExpanded] = useState(false);
   const propertiesVisible = compact ? compactExpanded : !collapsedPreference;
-  useEffect(() => () => saveQueue.current?.dispose(), []);
+  useEffect(() => () => { clearTimeout(textTimer.current); saveQueue.current?.dispose(); }, []);
   useLayoutEffect(() => {
     const failed = [...failures.values()];
-    propertyState.current = { saving: savingCounts.size > 0, failed: failed.length > 0 || textUncertain, uncertain: failed.some(value => value.uncertain) || textUncertain };
+    propertyState.current = { saving: savingCounts.size > 0, failed: failed.length > 0, uncertain: failed.some(value => value.uncertain) };
   });
   const [comments, setComments] = useState<IssueCommentView[]>([]);
   const commentEditing = useCommentEditing({
@@ -244,7 +290,6 @@ function IssuePanelContent(props: IssuePanelProps) {
   const savingRef = useRef(false);
   const [scheduleSaveReview, setScheduleSaveReview] = useState<ScheduleSaveReview | null>(null);
   const [dateReviewBusy, setDateReviewBusy] = useState(false);
-  const saveButton = useRef<HTMLButtonElement>(null);
   const scheduleSaveReturnFocus = useRef(false);
   const closeScheduleSaveReview = useCallback((restoreFocus = true) => {
     scheduleSaveReturnFocus.current = restoreFocus;
@@ -253,7 +298,6 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [commenting, setCommenting] = useState(false);
   const commentingRef = useRef(false);
   const [error, setError] = useState<IssueEditError | null>(null);
-  const [conflict, setConflict] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
   const [childCreation, setChildCreation] = useState<Pick<Issue, 'id' | 'key' | 'title' | 'projectId' | 'version'> | null>(null);
   const childCreationTrigger = useRef<HTMLButtonElement>(null);
@@ -410,9 +454,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [linking, setLinking] = useState(false);
   const [linkNotice, setLinkNotice] = useState<{ message: string; reload?: boolean } | null>(null);
   const linkingRef = useRef(false);
-  const [loadedVersion, setLoadedVersion] = useState(issue?.version);
   const dirty = Boolean(draft && baseDraft && textChanged(draft, baseDraft));
-  const dirtyRef = useRef(false);
   const childDraft = useRef<ChildDraft | null>(null);
   const gitlabDraft = useRef<ChildDraft | null>(null);
   const gitlabLinks = useMemo(() => data.gitlabLinks.filter(link => link.issueId === issueId), [data.gitlabLinks, issueId]);
@@ -451,33 +493,206 @@ function IssuePanelContent(props: IssuePanelProps) {
     window.addEventListener('donefac:focus-issue-comment', focusCommentTab);
     return () => window.removeEventListener('donefac:focus-issue-comment', focusCommentTab);
   }, [issueId, switchTab]);
-  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
-  if (loadedVersion !== issue?.version) {
-    setLoadedVersion(issue?.version);
-    if (!dirty) { setDraft(issue); setBaseDraft(issue); setError(null); setConflict(false); setDeleteConfirm(false); }
-    else if (issue && baseDraft && issue.version > baseDraft.version) {
-      // Property saves and other people's property edits move the version; only a text change conflicts with the open draft.
-      if (textChanged(issue, baseDraft)) setConflict(true);
-      else {
-        setBaseDraft(issue);
-        setDraft(current => current && { ...issue, title: current.title, description: current.description, descriptionFormat: current.descriptionFormat });
-      }
+  function applyText(nextDraft: Issue, nextBase: Issue) {
+    draftRef.current = nextDraft; baseRef.current = nextBase;
+    setDraft(nextDraft); setBaseDraft(nextBase);
+  }
+  function setTextConflict(value: boolean) {
+    conflictRef.current = value;
+    setConflict(value);
+  }
+  function setTextFailure(failure: TextFailure | null) {
+    textFailureRef.current = failure;
+    setTextSave(state => state.failure === failure ? state : { ...state, failure });
+  }
+  function updateTextSaving() {
+    const saving = sentText.current.title !== undefined || sentText.current.body !== undefined;
+    setTextSave(state => state.saving === saving ? state : { ...state, saving });
+  }
+  /** Keeps the unsaved title and body in this browser before any request, and drops them once the server has them. */
+  function persistTextDraft() {
+    const storage = browserStorage();
+    const current = draftRef.current; const base = baseRef.current;
+    if (!storage || !current || !base) return;
+    const changed = changedText(current, base);
+    writeIssueBodyDraft(storage, bodyDraftKey, {
+      title: changed.title ? current.title.trim() : base.title,
+      description: changed.body ? current.description : base.description,
+      descriptionFormat: changed.body ? formatOf(current) : formatOf(base),
+      baseVersion: base.version, requestId: null, savedAt: new Date().toISOString(),
+    });
+    if (!changed.title && !changed.body) settleIssueBodyDraft(storage, bodyDraftKey, base);
+  }
+  /**
+   * A newer server copy arrived (own save, property save, refresh). Text the person has not edited follows it;
+   * edited text stays, unless someone else changed the same text, which asks the person to choose.
+   */
+  function adoptServerText(newer: Issue) {
+    const base = baseRef.current; const current = draftRef.current;
+    if (!base || !current || newer.version <= base.version || conflictRef.current) return;
+    const sent = sentText.current;
+    const changed = changedText(current, base);
+    const bodyEdited = changed.body || bodyUploadingRef.current;
+    const foreignTitle = newer.title !== base.title && newer.title !== sent.title;
+    const foreignBody = (newer.description !== base.description || formatOf(newer) !== formatOf(base)) &&
+      !(sent.body && newer.description === sent.body.description && formatOf(newer) === sent.body.descriptionFormat);
+    if ((foreignTitle && changed.title) || (foreignBody && bodyEdited)) {
+      setTextConflict(true);
+      return;
+    }
+    applyText({
+      ...newer,
+      title: changed.title ? current.title : newer.title,
+      description: bodyEdited ? current.description : newer.description,
+      descriptionFormat: bodyEdited ? current.descriptionFormat : newer.descriptionFormat,
+    }, newer);
+    if (foreignBody) setBodyEditorRevision(revision => revision + 1);
+    persistTextDraft();
+  }
+  function scheduleTextSave() {
+    clearTimeout(textTimer.current);
+    textTimer.current = setTimeout(flushText, TEXT_AUTOSAVE_DELAY_MS);
+  }
+  function editText(change: Partial<Pick<Issue, 'title' | 'description' | 'descriptionFormat'>>) {
+    const current = draftRef.current; const base = baseRef.current;
+    if (!current || !base) return;
+    applyText({ ...current, ...change }, base);
+    persistTextDraft();
+    scheduleTextSave();
+  }
+  /** Sends whatever title or body differs from the server copy, one request per group at a time. */
+  function flushText() {
+    clearTimeout(textTimer.current);
+    textTimer.current = undefined;
+    const current = draftRef.current; const base = baseRef.current;
+    if (!current || !base || conflictRef.current) return;
+    persistTextDraft();
+    const sent = sentText.current;
+    const title = current.title.trim();
+    if (sent.title === undefined && title && title !== base.title) sendText('title', { title }, title);
+    // An image still uploading would be missing from the Markdown; the end of the upload saves again.
+    if (sent.body === undefined && !bodyUploadingRef.current && changedText(current, base).body) {
+      const body = { description: current.description, descriptionFormat: formatOf(current) };
+      sendText('body', body, body);
     }
   }
-  const confirmDiscard = useCallback(() => {
-    if (savingRef.current) { notify('저장이 끝난 후 이동해주세요.', 'error'); return false; }
-    if (!dirtyRef.current && !unstoredComment.current) return true;
-    const pending = unstoredComment.current ? '저장하지 않은 업무 변경사항이나 보관하지 못한 댓글이 있습니다.' : '저장하지 않은 업무 변경사항이 있습니다.';
-    if (!window.confirm(`${pending} 내용을 버리고 최신 버전을 불러올까요?`)) return false;
-    dirtyRef.current = false;
-    return true;
-  }, [notify]);
+  function sendText(group: TextGroup, patch: Record<string, unknown>, value: string | NonNullable<SentText['body']>) {
+    sentText.current = { ...sentText.current, [group]: value };
+    if (!textFailureRef.current?.uncertain) setTextFailure(null);
+    updateTextSaving();
+    const settle = () => {
+      const next = { ...sentText.current };
+      delete next[group];
+      sentText.current = next;
+      updateTextSaving();
+    };
+    issueSaveQueue().enqueue({ group, patch }).then(() => {
+      settle();
+      setTextFailure(null);
+      setTextSave(state => ({ ...state, savedAt: new Date().toISOString() }));
+      void refresh().catch(() => undefined);
+      flushText();
+    }, async err => {
+      settle();
+      if (err instanceof IssueSaveConflictError || (err instanceof ApiError && err.status === 409)) {
+        setTextConflict(true);
+        setTextFailure(null);
+        await refresh().catch(() => undefined);
+        return;
+      }
+      setTextFailure({ message: errorMessage(err), uncertain: false });
+    });
+  }
+  function retryText() {
+    const failure = textFailureRef.current;
+    if (!failure) return;
+    setTextFailure(null);
+    if (failure.uncertain) void saveQueue.current?.retry();
+    else flushText();
+  }
+  function changeBodyUploading(uploading: boolean) {
+    bodyUploadingRef.current = uploading;
+    setBodyUploading(uploading);
+    if (!uploading) flushText();
+  }
+  /** The person keeps their text: it is saved over the newest server copy. */
+  async function overwriteWithMyText() {
+    if (!draftRef.current) return;
+    try {
+      const latest = await latestIssue();
+      rememberSaved(latest);
+      const current = draftRef.current;
+      applyText({ ...latest, title: current.title, description: current.description, descriptionFormat: current.descriptionFormat }, latest);
+      setTextConflict(false);
+      flushText();
+    } catch (err) { setTextFailure({ message: errorMessage(err), uncertain: false }); }
+  }
+  /** The person drops their text for the newest server copy. */
+  async function showLatestText() {
+    try {
+      const latest = await latestIssue();
+      rememberSaved(latest);
+      clearTimeout(textTimer.current);
+      applyText(latest, latest);
+      setTextConflict(false);
+      setTextFailure(null);
+      setRestoredNotice(false);
+      setBodyEditorRevision(revision => revision + 1);
+      persistTextDraft();
+    } catch (err) { setTextFailure({ message: errorMessage(err), uncertain: false }); }
+  }
+  /** Saves now and says what would still be unsaved if the panel closed. */
+  function textLeaveNotice() {
+    flushText();
+    if (bodyUploadingRef.current) return '본문에 넣을 이미지를 올리는 중입니다. 지금 이동하면 올리던 이미지는 본문에 들어가지 않습니다.';
+    const current = draftRef.current; const base = baseRef.current;
+    const unsaved = conflictRef.current || textFailureRef.current || (current && base && textChanged(current, base) &&
+      sentText.current.title === undefined && sentText.current.body === undefined);
+    if (unsaved) return '저장하지 못한 제목·본문이 있습니다. 이 브라우저에 보관한 내용은 다시 열 때 복원합니다.';
+    if (sentText.current.title !== undefined || sentText.current.body !== undefined) {
+      return '제목·본문을 저장하는 중입니다. 저장하지 못하면 이 브라우저에 보관한 내용을 다시 열 때 복원합니다.';
+    }
+    return null;
+  }
+  async function uploadBodyImage(file: File) {
+    const attachment = await api<AttachmentHead>(`/attachments?${new URLSearchParams({
+      resourceType: 'issue', resourceId: issueId, filename: file.name || `clipboard-image.${file.type.slice(6)}`,
+    })}`, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream', 'X-File-Type': file.type, 'X-Actor-Id': props.actorId } });
+    return { attachmentId: attachment.id, filename: attachment.filename };
+  }
+  const [, setStatusClock] = useState(0);
+  useEffect(() => {
+    // Keeps "마지막 저장 · n분 전" current while the panel stays open.
+    if (!textSave.savedAt) return;
+    const timer = setInterval(() => setStatusClock(tick => tick + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [textSave.savedAt]);
+  useLayoutEffect(() => {
+    textAutosave.current = {
+      flush: flushText,
+      leaveNotice: textLeaveNotice,
+      unsaved: () => Boolean(bodyUploadingRef.current || conflictRef.current || textFailureRef.current ||
+        sentText.current.title !== undefined || sentText.current.body !== undefined ||
+        (draftRef.current && baseRef.current && textChanged(draftRef.current, baseRef.current))),
+    };
+  });
+  const serverVersion = serverIssue?.version;
+  useLayoutEffect(() => {
+    if (serverIssueRef.current) adoptServerText(serverIssueRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when a newer server copy appears
+  }, [serverVersion]);
+  useEffect(() => {
+    if (openedText.restored && !openedText.stale) scheduleTextSave();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saves a restored draft once after opening
+  }, []);
   const closePanel = useCallback(() => { onClose(); }, [onClose]);
   const navigateIssue = (id: string) => { if (id !== issueId) openIssue(id); };
   const navigateDocument = (id: string) => { openDocument(id); };
   useEffect(() => {
     const navigate = (event: Event) => {
       if (event.defaultPrevented) return;
+      // Leaving saves the title and body at once; what is still unconfirmed is named in the confirmation.
+      const textNotice = textAutosave.current?.leaveNotice() ?? null;
       const childDrafts = [childDraft.current, gitlabDraft.current];
       const documentGuard = linkedDocumentGuard.current;
       const followUpGuard = teamFollowUpGuard.current;
@@ -498,27 +713,26 @@ function IssuePanelContent(props: IssuePanelProps) {
       if (properties.failed && !properties.uncertain) childNames.push('저장하지 못한 속성');
       const moveGuard = projectMoveGuard.current;
       const moveDiscard = moveGuard.uncertain ? '이동 결과를 아직 확인하지 못했습니다. 다른 화면으로 이동할까요?' : '작성 중인 프로젝트 이동 설정을 버릴까요?';
-      const hasUnsavedFields = dirtyRef.current || unstoredComment.current;
-      if (moveGuard.dirty && !hasUnsavedFields && !childNames.length && !window.confirm(moveDiscard)) {
+      const hasUnsavedFields = unstoredComment.current;
+      if (moveGuard.dirty && !hasUnsavedFields && !childNames.length && !textNotice && !window.confirm(moveDiscard)) {
         event.preventDefault();
         return;
       }
-      if (moveGuard.dirty && (hasUnsavedFields || childNames.length)) childNames.push(moveGuard.uncertain ? '프로젝트 이동 결과 확인' : '프로젝트 이동 설정');
-      if (hasUnsavedFields || childNames.length || documentGuard.uncertain || followUpGuard.outcomeUnknown || properties.uncertain) {
+      if (moveGuard.dirty && (hasUnsavedFields || childNames.length || textNotice)) childNames.push(moveGuard.uncertain ? '프로젝트 이동 결과 확인' : '프로젝트 이동 설정');
+      if (hasUnsavedFields || childNames.length || documentGuard.uncertain || followUpGuard.outcomeUnknown || properties.uncertain || textNotice) {
         const hasUnsavedInput = hasUnsavedFields || childNames.length > 0;
-        const unsavedNames = [...(dirtyRef.current ? ['업무 변경사항'] : []), ...(unstoredComment.current ? ['보관하지 못한 댓글'] : []), ...childNames];
-        const draftMessage = `저장하지 않은 ${unsavedNames.join('·')}이 있습니다. 내용을 버리고 이동할까요?`;
+        const unsavedNames = [...(unstoredComment.current ? ['보관하지 못한 댓글'] : []), ...childNames];
+        const draftMessage = unsavedNames.length ? `저장하지 않은 ${unsavedNames.join('·')}이 있습니다. 내용을 버리고 이동할까요?` : '이동할까요?';
         const unconfirmedSave = properties.uncertain ? '업무 변경이 이미 저장됐을 수 있습니다.' : documentGuard.uncertain ? '연결 문서가 이미 저장됐을 수 있습니다.'
           : followUpGuard.outcomeUnknown ? '프로젝트 간 일정이 이미 저장됐을 수 있습니다.' : '';
         const message = unconfirmedSave ? `${unconfirmedSave} ${hasUnsavedInput ? draftMessage : '저장 결과 확인을 닫고 이동할까요?'}` : draftMessage;
-        if (!window.confirm(message)) event.preventDefault();
+        // The title and body stay in this browser's draft, so they are restored rather than discarded.
+        if (!window.confirm(textNotice ? `${textNotice} ${message}` : message)) event.preventDefault();
         else afterAcceptedNavigation(event, () => {
           for (const value of childDrafts) value?.discard();
           setDependencyEditor(null);
-          dirtyRef.current = false;
-          setDraft(issue); setBaseDraft(issue);
           if (unstoredComment.current) storeCommentDraft(emptyCommentDraft());
-          setError(null); setConflict(false);
+          setError(null);
         });
       }
       if (rowScheduleEdit) afterAcceptedNavigation(event, () => closeRowScheduleEdit(false));
@@ -530,7 +744,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     };
     const leave = (event: BeforeUnloadEvent) => {
       const properties = propertyState.current;
-      if (!dirtyRef.current && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
+      if (!textAutosave.current?.unsaved() && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
           !isCommentEditPending() && !hasCommentEditDraft() && !childDraft.current && !gitlabDraft.current && !dependencyDraftRef.current && !dependencyBusyRef.current &&
           !rowScheduleGuard.current.dirty && !rowScheduleGuard.current.pending && !teamFollowUpGuard.current.dirty && !teamFollowUpGuard.current.pending &&
           !teamFollowUpGuard.current.outcomeUnknown && !projectMoveGuard.current.dirty && !projectMoveGuard.current.pending &&
@@ -539,7 +753,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     };
     window.addEventListener('donefac:navigate', navigate); window.addEventListener('beforeunload', leave);
     return () => { window.removeEventListener('donefac:navigate', navigate); window.removeEventListener('beforeunload', leave); };
-  }, [issue, notify, tab, projectMove, rowScheduleEdit, teamFollowUp, linkedDocumentCreation, closeProjectMove, closeRowScheduleEdit, closeTeamFollowUp,
+  }, [notify, tab, projectMove, rowScheduleEdit, teamFollowUp, linkedDocumentCreation, closeProjectMove, closeRowScheduleEdit, closeTeamFollowUp,
     closeLinkedDocumentCreation, scheduleSaveReview, closeScheduleSaveReview, discardCommentEdit, hasCommentEditDraft, isCommentEditPending, storeCommentDraft]);
   useEffect(() => {
     let activeRequest: AbortController | undefined;
@@ -574,8 +788,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   useLayoutEffect(() => {
     if (saving || nestedModalOpen || previewDocumentId || !scheduleSaveReturnFocus.current) return;
     scheduleSaveReturnFocus.current = false;
-    const target = saveButton.current && !saveButton.current.disabled ? saveButton.current : closeButton.current;
-    target?.focus({ preventScroll: true });
+    closeButton.current?.focus({ preventScroll: true });
   }, [saving, nestedModalOpen, previewDocumentId]);
   const previousReviewButton = useRef<HTMLButtonElement>(null);
   const nextReviewButton = useRef<HTMLButtonElement>(null);
@@ -781,11 +994,8 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
     return null;
   }
-  function update(key: 'title' | 'description' | 'descriptionFormat', value: string) {
-    setDraft(previous => previous ? { ...previous, [key]: value } : previous);
-  }
   function canPrepareStatus(fromStatus: string, toStatus: string) {
-    return Boolean(issue && serverIssue && !conflict && !saving && !dependencyBusy && !commenting &&
+    return Boolean(issue && serverIssue && !saving && !dependencyBusy && !commenting &&
       !overlays.has('typeStatus') && !savingCounts.has('typeStatus') &&
       fromStatus === serverIssue.status && toStatus !== serverIssue.status && nextStatuses.some(status => status.id === toStatus));
   }
@@ -840,6 +1050,8 @@ function IssuePanelContent(props: IssuePanelProps) {
     return latest;
   }
   function rememberSaved(saved: Issue) {
+    // A queue made right after this save must start from it, before the next render updates the ref.
+    if (!serverIssueRef.current || saved.version > serverIssueRef.current.version) serverIssueRef.current = saved;
     setSavedIssue(previous => !previous || saved.version > previous.version ? saved : previous);
   }
   /** One request at a time per issue. A fresh queue starts from the latest issue this panel has seen. */
@@ -853,11 +1065,11 @@ function IssuePanelContent(props: IssuePanelProps) {
       restoreGeneration: () => data.restoreGeneration,
       send: sendIssueSave,
       latest: latestIssue,
-      onSaved: rememberSaved,
+      onSaved: saved => { rememberSaved(saved); adoptServerText(saved); },
       onConflict: () => undefined,
       onUncertain: change => {
-        if (textGroups.current.has(change.group)) {
-          savingRef.current = false; setSaving(false); setTextUncertain(true);
+        if (change.group === 'title' || change.group === 'body') {
+          setTextFailure({ message: '저장 결과를 확인하지 못했습니다. 다시 시도하면 같은 요청으로 확인합니다.', uncertain: true });
           return;
         }
         setFailures(previous => new Map(previous).set(change.group, { message: '저장 결과를 확인하지 못했습니다. 다시 시도하면 같은 요청으로 확인합니다.', change, uncertain: true }));
@@ -968,62 +1180,9 @@ function IssuePanelContent(props: IssuePanelProps) {
     if (compact) { setCompactExpanded(value => !value); return; }
     setCollapsedPreference(value => { writePropertiesCollapsed(browserStorage(), !value); return !value; });
   }
-  function submitIssue(event: FormEvent) {
-    event.preventDefault();
-    saveText();
-  }
-  /** Temporary title/body save until autosave replaces it; properties save on their own. */
-  function saveText() {
-    if (!draft || !baseDraft || conflict || savingRef.current || dependencyBusyRef.current || childDraft.current?.pending) return;
-    const changes: IssueFieldChange[] = [];
-    if (draft.title.trim() !== baseDraft.title.trim()) changes.push({ group: 'title', patch: { title: draft.title.trim() } });
-    if (draft.description !== baseDraft.description || (draft.descriptionFormat ?? 'plain') !== (baseDraft.descriptionFormat ?? 'plain')) {
-      changes.push({ group: 'body', patch: { description: draft.description, descriptionFormat: draft.descriptionFormat ?? 'plain' } });
-    }
-    if (!changes.length) return;
-    for (const change of changes) textGroups.current.add(change.group);
-    savingRef.current = true;
-    setSaving(true);
-    setError(null);
-    setTextUncertain(false);
-    const queue = issueSaveQueue();
-    void Promise.all(changes.map(change => queue.enqueue(change))).then(async results => {
-      const updated = results.at(-1)!;
-      setDraft(updated); setBaseDraft(updated); setConflict(false); dirtyRef.current = false;
-      setTextUncertain(false);
-      try {
-        await refresh();
-        notify(`${updated.key} 변경사항을 저장했습니다.`);
-      } catch {
-        setError({ message: '업무를 저장했습니다. 목록을 새로고침해 최신 내용을 확인해 주세요.' });
-      }
-    }, async err => {
-      setTextUncertain(false);
-      setError({ message: errorMessage(err) });
-      if (err instanceof IssueSaveConflictError || (err instanceof ApiError && err.status === 409)) { setConflict(true); await refresh().catch(() => undefined); }
-    }).finally(() => {
-      for (const change of changes) textGroups.current.delete(change.group);
-      savingRef.current = false;
-      setSaving(false);
-    });
-  }
-  function retryText() {
-    if (!textUncertain) return;
-    setTextUncertain(false);
-    savingRef.current = true;
-    setSaving(true);
-    void saveQueue.current?.retry();
-  }
   function reflectDuplicateClosure(updated: Issue) {
     if (updated.version <= serverIssue!.version) return;
     rememberSaved(updated);
-  }
-  async function reloadLatest() {
-    const hadUnsaved = dirtyRef.current;
-    if (!confirmDiscard()) return;
-    savingRef.current = true; setSaving(true);
-    try { const latest = await latestIssue(); setDraft(latest); setBaseDraft(latest); rememberSaved(latest); if (unstoredComment.current) storeCommentDraft(emptyCommentDraft()); setConflict(false); setError(null); dirtyRef.current = false; await refresh(); }
-    catch (err) { dirtyRef.current = hadUnsaved; setError({ message: errorMessage(err) }); } finally { savingRef.current = false; setSaving(false); }
   }
   async function deleteIssue() {
     if (gitlabDraft.current?.pending) { notify('GitLab 연결 변경이 끝난 뒤 업무를 휴지통으로 옮겨 주세요.', 'error'); return; }
@@ -1032,7 +1191,11 @@ function IssuePanelContent(props: IssuePanelProps) {
     try {
       await remove(`/issues/${issueId}?expectedVersion=${serverIssue?.version ?? issue.version}`);
       window.dispatchEvent(new Event('donefac:trash-changed'));
-      dirtyRef.current = false;
+      // The issue is gone; its unsaved title and body go with it instead of blocking the close.
+      clearTimeout(textTimer.current);
+      if (baseRef.current) draftRef.current = baseRef.current;
+      conflictRef.current = false; textFailureRef.current = null; sentText.current = {};
+      try { browserStorage()?.removeItem(bodyDraftKey); } catch { /* nothing kept */ }
       storeCommentDraft(emptyCommentDraft());
       discardCommentEdit();
       try {
@@ -1296,7 +1459,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const statusFailure = failures.get('typeStatus');
   const failedGroups = new Map([...failures].map(([group, failure]) => [group, failure.message]));
   const savingGroups = new Set(savingCounts.keys());
-  const propertiesDisabled = conflict || dependencyBusy || dateReviewBusy;
+  const propertiesDisabled = dependencyBusy || dateReviewBusy;
   const scheduleActions = <>
     <div className="issue-date-actions">
       <button ref={rowScheduleOpener} className="btn" type="button" aria-haspopup="dialog" disabled={dependencyBusy || commenting}
@@ -1398,28 +1561,48 @@ function IssuePanelContent(props: IssuePanelProps) {
       </div>
     </div>
     <div className="issue-panel-content">{compact && propertiesPanel}{tab === 'details' ? <>
-      {(conflict || issue.version > draft.version) && <div className="issue-conflict-banner" role="alert"><div><strong>다른 변경사항이 있습니다</strong><p>작성 중인 내용은 유지됩니다. 편집 시작 버전은 {draft.version}, 현재 버전은 {issue.version}입니다. 최신 내용을 확인한 뒤 다시 편집하세요.</p></div><button className="btn" onClick={reloadLatest} disabled={saving}>최신 버전 불러오기</button></div>}
-      <form className="issue-detail-form" onSubmit={submitIssue} aria-busy={saving}><fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <label className="issue-form-label">제목<input aria-label="제목" className="field issue-title-input" value={draft.title} onChange={e => update('title', e.target.value)} maxLength={300} required /></label>
-        <IssueDescriptionEditor value={draft.description} format={draft.descriptionFormat ?? 'plain'} disabled={saving} initialPreview
-          migratedDocuments={data.confluenceMigrationOrigins && draft.description === issue.description &&
-            (draft.descriptionFormat ?? 'plain') === (issue.descriptionFormat ?? 'plain') ? {
-              origins: data.confluenceMigrationOrigins,
-              open: async ({ documentId, sectionId }, signal) => {
-                if (!data.documents.some(document => document.id === documentId)) await refresh();
-                if (!signal.aborted) openDocument(documentId, sectionId);
-              },
-            } : undefined}
-          onChange={value => update('description', value)} onFormatChange={format => update('descriptionFormat', format)} />
+      {conflict && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <strong className="text-sm font-semibold text-warning-fg">다른 사람의 변경사항이 있습니다</strong>
+          <p className="m-0 mt-0.5 text-sm text-fg-secondary">내가 쓴 제목·본문은 그대로 남아 있고 아직 저장하지 않았습니다. 최신 내용을 보거나 내 내용으로 덮어써 주세요.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" onClick={() => void showLatestText()}>최신 내용 보기</Button>
+          <Button type="button" size="sm" onClick={() => void overwriteWithMyText()}>내 내용으로 덮어쓰기</Button>
+        </div>
+      </div>}
+      {restoredNotice && <div role="note" className="mb-4 flex items-center justify-between gap-2 rounded-md border border-info-border bg-info-subtle px-3 py-1.5">
+        <p className="m-0 text-sm text-info-fg">저장하지 않은 본문을 복원했습니다</p>
+        <Button type="button" size="icon-sm" variant="ghost" aria-label="복원 알림 닫기" title="복원 알림 닫기"
+          onClick={() => setRestoredNotice(false)}><X aria-hidden="true" /></Button>
+      </div>}
+      <div className="issue-detail-form">
+        <label className="issue-form-label">제목<input aria-label="제목" className="field issue-title-input" value={draft.title} maxLength={300}
+          onChange={event => editText({ title: event.target.value })} onBlur={flushText}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); flushText(); } }} /></label>
+        {!draft.title.trim() && <p className="-mt-3 mb-0 text-sm text-danger-fg" role="alert">제목을 입력하면 저장합니다.</p>}
+        <IssueBodyEditor key={`${issue.id}:${props.actorId}:${bodyEditorRevision}`} value={draft.description} format={formatOf(draft)} disabled={saving}
+          onChange={change => editText(change)} onBlur={flushText} onUploadingChange={changeBodyUploading} uploadImage={uploadBodyImage}
+          openMigratedDocument={data.confluenceMigrationOrigins ? {
+            origins: data.confluenceMigrationOrigins,
+            open: async ({ documentId, sectionId }, signal) => {
+              if (!data.documents.some(document => document.id === documentId)) await refresh();
+              if (!signal.aborted) openDocument(documentId, sectionId);
+            },
+          } : undefined} />
         {error && <div className="issue-form-error">
           <div role="alert">{error.message}</div>
         </div>}
-        {textUncertain && <div className="issue-form-error">
-          <div role="alert">제목·설명 저장 결과를 확인하지 못했습니다.</div>
-          <button className="btn" type="button" onClick={retryText}><RotateCcw size={14} aria-hidden="true" />다시 시도</button>
-        </div>}
-        <div className="issue-save-row"><span className="muted">편집 버전 {draft.version}{dirty ? ' · 저장하지 않은 변경사항' : ` · ${relativeTime(issue.updatedAt)} 수정`}</span><button ref={saveButton} className="btn btn-primary" type="submit" disabled={saving || dependencyBusy || conflict || !dirty}><Save size={15} />{saving ? '저장 중…' : '변경사항 저장'}</button></div>
-      </fieldset></form>
+        <div role="status" className="-mt-2 flex min-h-7 flex-wrap items-center gap-2 text-xs text-fg-tertiary">
+          {textSave.failure ? <>
+            <span className="text-danger-fg">저장하지 못했습니다</span>
+            <span className="text-fg-tertiary">{textSave.failure.message}</span>
+            <Button type="button" size="sm" variant="outline" onClick={retryText}><RotateCcw aria-hidden="true" />다시 시도</Button>
+          </> : textSave.saving ? '저장 중…'
+            : bodyUploading ? '이미지를 올린 뒤 저장합니다'
+            : textSave.savedAt ? `마지막 저장 · ${relativeTime(textSave.savedAt)}` : null}
+        </div>
+      </div>
       {linkedMilestones.length > 0 && <section className="issue-related-section" aria-label="연결된 이정표">
         <h3><Flag size={16} aria-hidden="true" />연결된 이정표 <span>{linkedMilestones.length}</span></h3>
         <ul className="issue-milestone-list" role="list">
@@ -1485,7 +1668,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       </section>
       <IssueRelations issue={savedRelationIssue} data={data} actorId={props.actorId} openIssue={navigateIssue} refresh={refresh} notify={notify}
         refreshKey={relationsRefreshKey} disabled={saving || dependencyBusy} controlsRef={relationControls} highlightOpenBlockers={Boolean(statusFailure?.openBlockers)}
-        duplicateCloseDisabled={conflict || propertySaving}
+        duplicateCloseDisabled={propertySaving}
         hasUnsavedStatus={overlays.has('typeStatus')} onDuplicateClosed={reflectDuplicateClosure}
         onCreateBlockedIssue={opener => setBlockedIssueCreation({ issue: savedRelationIssue, opener })}
         onDraftChange={trackRelationDraft} onReviewSchedule={openRelationScheduleReview} />

@@ -141,9 +141,11 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
   const [slash, setSlash] = useState<{ query: string; index: number; top: number; left: number } | null>(null);
   const [linkDraft, setLinkDraft] = useState<string | null>(null);
   const [linkStatus, setLinkStatus] = useState<LinkStatus>(null);
+  const [uploadsSettled, setUploadsSettled] = useState(0);
   const synced = useRef<Synced>({ value, format });
   const lastEmitted = useRef<string | null>(null);
   const wrapper = useRef<HTMLDivElement>(null);
+  const sourceBox = useRef<HTMLDivElement>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const uploads = useRef(new Map<string, { file: File; preview: string }>());
   const results = useRef(new Map<string, UploadResult>());
@@ -249,10 +251,13 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     } : null,
   });
 
-  // Loads a value from outside (another tab's save, latest version) unless the user is typing in the editor.
+  // Loads a value from outside (another tab's save, latest version) unless the user is typing in the editor
+  // or an image is still uploading (its placeholder would be lost). Blur and the end of uploads check again.
   function syncFromProps() {
     if (value === synced.current.value && format === synced.current.format) return;
+    if (inFlight.current.size) return;
     if (mode === 'rich' && editor?.isFocused) return;
+    if (mode === 'source' && sourceBox.current?.contains(document.activeElement)) return;
     if (!isIssueMarkdownEditable(value, format)) {
       synced.current = { value, format };
       setMode('source');
@@ -264,7 +269,7 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     synced.current = { value, format };
     setMode('rich');
   }
-  useEffect(() => { latest.current?.syncFromProps(); }, [value, format, editor]);
+  useEffect(() => { latest.current?.syncFromProps(); }, [value, format, editor, uploadsSettled]);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.isEditable === disabled) editor.setEditable(!disabled, false);
@@ -288,6 +293,8 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     if (active) inFlight.current.add(uploadId); else inFlight.current.delete(uploadId);
     const after = inFlight.current.size;
     if ((before === 0) !== (after === 0)) reportUploading(after > 0);
+    // Check for a value that arrived during the upload once the parent has rendered the final Markdown.
+    if (before > 0 && after === 0 && !disposed.current) setUploadsSettled(count => count + 1);
   }
 
   function updateUpload(uploadId: string, attrs: Record<string, unknown>): boolean {
@@ -400,6 +407,8 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
   function slashKey(event: KeyboardEvent): boolean {
     const current = slashRef.current;
     const items = slashItemsRef.current;
+    // ProseMirror swallows Escape; leaving the editor instead lets a second Escape close the issue panel.
+    if (!current && event.key === 'Escape' && !event.isComposing && editor) { editor.commands.blur(); return true; }
     if (!current) return false;
     if (event.key === 'Escape') { setSlash(null); return true; }
     if (!items.length) return false;
@@ -488,7 +497,9 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
   });
 
   if (mode === 'source') {
-    return <div className="flex flex-col gap-2">
+    return <div ref={sourceBox} className="flex flex-col gap-2" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { onBlur?.(); latest.current?.syncFromProps(); }
+    }}>
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-info-border bg-info-subtle px-3 py-2" role="note">
         <p className="m-0 min-w-0 flex-1 text-sm text-info-fg">{ISSUE_BODY_SOURCE_NOTICE}</p>
         <Button type="button" size="sm" variant="outline" disabled={disabled || !editor} onClick={switchToRich}>서식 편집기로 바꾸기</Button>

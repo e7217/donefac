@@ -202,7 +202,9 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
   const [templateLabels, setTemplateLabels] = useState<{ text: string; labels: string[] }>();
   const [templateFieldIdsByProject, setTemplateFieldIdsByProject] = useState<Record<string, string[]>>({});
   const [reporterId, setReporterId] = useState<Issue['reporterId']>();
-  const [descriptionFormat, setDescriptionFormat] = useState<IssueDescriptionFormat>(cloneIssue?.descriptionFormat ?? 'plain');
+  const [descriptionFormat, setDescriptionFormat] = useState<IssueDescriptionFormat>(
+    // New issues are Markdown; a clone keeps its source's format and a comment's text stays plain.
+    cloneIssue ? cloneIssue.descriptionFormat ?? 'plain' : sourceComment ? 'plain' : 'markdown');
   const [selectedProject, setSelectedProject] = useState(() => {
     if (gitlabFollowUp) return gitlabFollowUp.source.projectId;
     if (cycleBoardCreation) return projectId;

@@ -81,6 +81,31 @@ test.describe('issue body editor', () => {
     }
   });
 
+  test('checklist input rule after a bullet list stays in the rich editor', async ({ page, request }) => {
+    const { project, headers, issue } = await setup(page, request, '');
+    try {
+      const details = await openIssue(page, project.id, issue);
+      const editor = details.getByRole('textbox', { name: '본문', exact: true });
+      await editor.click();
+      await page.keyboard.type('- 항목');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('[ ] 할 일');
+      await expect(editor.locator('ul[data-type="taskList"] li > div')).toHaveText('할 일');
+      await expect(editor.locator('ul:not([data-type]) > li')).toHaveText('항목');
+      await expect.poll(async () => (await savedIssue(request, issue.id))?.description, { timeout: 15_000 }).toBe('- 항목\n\n* [ ] 할 일');
+
+      await page.reload();
+      const reopened = page.getByRole('dialog', { name: issue.title, exact: true });
+      const reopenedEditor = reopened.getByRole('textbox', { name: '본문', exact: true });
+      await expect(reopenedEditor.locator('ul[data-type="taskList"] li > div')).toHaveText('할 일');
+      await expect(reopenedEditor.locator('ul:not([data-type]) > li')).toHaveText('항목');
+      await expect(reopened.getByText(notice, { exact: true })).toHaveCount(0);
+    } finally {
+      await cleanup(request, headers, issue.id);
+    }
+  });
+
   test('defers autosave until pasted image upload finishes', async ({ page, request }) => {
     const { project, headers, issue } = await setup(page, request, '앞 글', 'markdown');
     const patches = issuePatches(page, issue.id);
