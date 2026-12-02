@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Dependency, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { waitIssueSaved } from './issue-detail-helpers';
 
 async function snapshot(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -35,16 +36,25 @@ test('360px 티켓 상세에서 선후행 업무를 검색해 연결·편집·�
     const current = await makeIssue(project.id, `${prefix} 구현 작업`, 4);
     const foreign = await makeIssue(otherProject.id, `${prefix} 다른 프로젝트 업무`, 1);
     await page.goto(`/#/${project.id}/issues?issue=${current.id}`);
-    const details = page.getByRole('dialog', { name: current.title, exact: true });
+    await expect(page.getByRole('dialog', { name: current.title, exact: true })).toBeVisible();
+    // The dialog's name follows the saved title, so it is found by its title field.
+    const details = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const relationships = details.getByRole('region', { name: '업무 의존성', exact: true });
     const title = details.getByRole('textbox', { name: '제목', exact: true });
     const comment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
     const addPredecessor = relationships.getByRole('button', { name: '선행 업무 추가', exact: true });
 
-    await title.fill('저장하지 않은 업무 제목');
+    // The title saves on its own (keeping the prefix the Gantt search uses); the comment stays an unsent draft while links change.
+    const draftTitle = `${prefix} 저장하지 않은 업무 제목`;
+    await title.fill(draftTitle);
+    await waitIssueSaved(details);
+    const titled = (await snapshot(request)).issues.find(item => item.id === current.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, version: current.version + 1 });
     await comment.fill('보내지 않은 댓글');
     const location = page.url();
-    await addPredecessor.click();
+    // The empty 업무 의존성 section is hidden; the action bar opens the predecessor dialog directly.
+    await expect(relationships).toHaveCount(0);
+    await details.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '의존성 추가', exact: true }).click();
 
     const create = page.getByRole('dialog', { name: '선행·후행 업무 연결', exact: true });
     const search = create.getByRole('searchbox', { name: '연결할 업무 검색', exact: true });
@@ -66,7 +76,7 @@ test('360px 티켓 상세에서 선후행 업무를 검색해 연결·편집·�
     await expect(create).toHaveCount(0);
     await expect(addPredecessor).toBeFocused();
     await expect(relationships.getByText('선행', { exact: true })).toBeVisible();
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
+    await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue('보내지 않은 댓글');
 
     await relationships.getByRole('button', { name: `${prior.key} 연결 수정`, exact: true }).click();
@@ -118,12 +128,12 @@ test('360px 티켓 상세에서 선후행 업무를 검색해 연결·편집·�
     expect(deleteResponse.status(), await deleteResponse.text()).toBe(200);
     expect(new URL(deleteResponse.url()).searchParams.get('expectedVersion')).toBe(String(latest.version));
     await expect(relationships.getByRole('button', { name: `${prior.key} 연결 수정`, exact: true })).toHaveCount(0);
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
+    await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue('보내지 않은 댓글');
     expect(page.url()).toBe(location);
     const saved = await snapshot(request);
     expect(saved.dependencies.find(link => link.id === dependency.id)).toBeUndefined();
-    for (const issue of [prior, current]) {
+    for (const issue of [prior, titled]) {
       expect(saved.issues.find(item => item.id === issue.id)).toMatchObject({
         title: issue.title, startDate: issue.startDate, endDate: issue.endDate, version: issue.version,
       });

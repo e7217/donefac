@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { Comment, Issue, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
 import { statusMeta } from '../../shared/workflow-helpers';
+import { issueProperties, issuePropertyButton, setIssueProperty } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -38,8 +39,6 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     const panel = page.getByRole('dialog', { name: title, exact: true });
     const selectedActor = page.getByLabel('작업자 선택', { exact: true });
     const closeIssue = panel.getByRole('button', { name: '업무 상세 닫기', exact: true });
-    const statusField = panel.getByRole('combobox', { name: '상태', exact: true });
-    const save = panel.getByRole('button', { name: '변경사항 저장', exact: true });
     const commentField = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const trigger = page.getByRole('button', { name: '알림', exact: true });
     const inbox = page.getByRole('dialog', { name: '팀 알림', exact: true });
@@ -59,12 +58,10 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
       await expect(panel).toBeVisible();
     }
     async function changeStatus(status: string) {
-      await statusField.selectOption(status);
       const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${issueId}` &&
         response.request().method() === 'PATCH');
-      await save.click();
+      await setIssueProperty(panel, '상태', statusMeta(workspace, project.id, status).label);
       expect((await json<Issue>(await saved)).status).toBe(status);
-      await expect(save).toBeDisabled();
     }
     async function sendComment() {
       const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/comments' &&
@@ -101,7 +98,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
     await transitionAction.click();
     await expect(page).toHaveURL(route);
-    await expect(statusField).toHaveValue('in_progress');
+    await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName(`상태: ${statusMeta(workspace, project.id, 'in_progress').label}`);
     await expect.poll(async () => (await reporterAlerts()).find(item => item.id === firstTransition!.id)?.readAt).toEqual(expect.any(String));
 
     await closeIssue.click();

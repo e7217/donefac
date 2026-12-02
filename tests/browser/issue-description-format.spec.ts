@@ -7,6 +7,8 @@ async function read<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
   return await response.json() as T;
 }
 
+const sourceNotice = '이 설명은 원문 형식을 보존하기 위해 Markdown으로 편집합니다.';
+
 const markdown = [
   '## 재현 절차', '', '검토 대상', '', '- [x] 설치 확인', '',
   '| 입력 | 기대 값 |', '| --- | --- |', '| A | 정상 |', '',
@@ -36,8 +38,8 @@ test('360px에서 Markdown 설명을 편집·미리보기·저장하고 복제�
     const create = page.getByRole('dialog', { name: '새 업무 만들기', exact: true });
     await create.getByRole('textbox', { name: '업무 제목', exact: true }).fill(sourceTitle);
     const format = create.getByRole('combobox', { name: '설명 서식', exact: true });
-    await expect(format).toHaveValue('plain');
-    await format.selectOption('markdown');
+    // New issues start as Markdown.
+    await expect(format).toHaveValue('markdown');
     const input = create.getByRole('textbox', { name: '설명', exact: true });
     await input.fill(markdown);
     await input.evaluate((element: HTMLTextAreaElement) => {
@@ -68,10 +70,15 @@ test('360px에서 Markdown 설명을 편집·미리보기·저장하고 복제�
     await expect(create).toHaveCount(0);
     await page.goto(`/#/${project.id}/issues?issue=${saved.id}`);
     const details = page.getByRole('dialog', { name: sourceTitle, exact: true });
-    await expect(details.getByRole('region', { name: '설명 미리보기', exact: true }).getByRole('table')).toBeVisible();
+    // Raw HTML and an unsafe link cannot round-trip through the rich editor, so the detail keeps the source as is.
+    const bodySource = details.getByRole('textbox', { name: '본문 Markdown', exact: true });
+    await expect(bodySource).toHaveValue(source);
+    await expect(details.getByText(sourceNotice)).toBeVisible();
+    await expect(details.locator('img, script')).toHaveCount(0);
     expect(await page.locator('body').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(362);
 
-    await details.getByRole('button', { name: '업무 복제', exact: true }).click();
+    await details.getByRole('button', { name: '업무 동작 더 보기', exact: true }).click();
+    await page.getByRole('menuitem', { name: '업무 복제', exact: true }).click();
     const clone = page.getByRole('dialog', { name: '업무 복제', exact: true });
     await clone.getByRole('textbox', { name: '업무 제목', exact: true }).fill(cloneTitle);
     const cloneFormat = clone.getByRole('combobox', { name: '설명 서식', exact: true });
@@ -86,7 +93,7 @@ test('360px에서 Markdown 설명을 편집·미리보기·저장하고 복제�
     expect(copied.description).toBe(source);
     expect(copied.descriptionFormat).toBeUndefined();
     await expect(clone).toHaveCount(0);
-    await expect(details.getByRole('region', { name: '설명 미리보기', exact: true })).toBeVisible();
+    await expect(bodySource).toHaveValue(source);
     expect(externalRequests).toEqual([]);
   } finally {
     for (const id of ids.reverse()) {
@@ -110,26 +117,24 @@ test('기존 평문을 그대로 보여 주고 버전 충돌에서 Markdown 방�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/issues?issue=${old.id}`);
     const details = page.getByRole('dialog', { name: title, exact: true });
-    const format = details.getByRole('combobox', { name: '설명 서식', exact: true });
-    const input = details.getByRole('textbox', { name: '설명', exact: true });
-    await expect(input).toHaveValue(old.description);
-    await expect(format).toHaveValue('plain');
-    await expect(details.getByRole('region', { name: '설명 미리보기', exact: true })).toHaveCount(0);
-    await format.selectOption('markdown');
-    const text = '## 충돌 뒤에도 남아야 하는 설명';
-    await input.fill(text);
-    await details.getByRole('button', { name: '미리보기', exact: true }).click();
+    const body = details.getByRole('textbox', { name: '본문', exact: true });
+    // A plain description is shown as written: "##" stays text, not a heading.
+    await expect(body).toHaveText(old.description);
+    await expect(body.getByRole('heading')).toHaveCount(0);
     const newer = await read<Issue>(await request.patch(`/api/issues/${old.id}`, { headers: { 'X-Actor-Id': peer.id }, data: {
       expectedVersion: old.version, description: '다른 작업자가 고친 원래 평문',
     } }));
+    // My edit autosaves as Markdown against the version I opened, so it meets the colleague's change.
     const pending = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${old.id}` && response.request().method() === 'PATCH');
-    await details.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect((await pending).status()).toBe(409);
-    await expect(details.getByText('다른 변경사항이 있습니다', { exact: true })).toBeVisible();
-    await expect(details.getByRole('heading', { name: '충돌 뒤에도 남아야 하는 설명', exact: true })).toBeVisible();
-    await details.getByRole('button', { name: '편집', exact: true }).click();
-    await expect(input).toHaveValue(text);
-    await expect(format).toHaveValue('markdown');
+    await body.click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('## ');
+    await page.keyboard.insertText('충돌 뒤에도 남아야 하는 설명');
+    const response = await pending;
+    expect(response.status()).toBe(409);
+    expect(response.request().postDataJSON()).toMatchObject({ expectedVersion: old.version, description: '## 충돌 뒤에도 남아야 하는 설명', descriptionFormat: 'markdown' });
+    await expect(details.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' })).toBeVisible();
+    await expect(body.getByRole('heading', { name: '충돌 뒤에도 남아야 하는 설명', exact: true })).toBeVisible();
     const workspace = await read<WorkspaceSnapshot>(await request.get('/api/workspace'));
     expect(workspace.issues.find(issue => issue.id === old.id)).toEqual(newer);
   } finally {

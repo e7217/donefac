@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import type {
   Dependency, Issue, IssueRelation, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, WorkspaceSnapshot,
 } from '../../shared/types';
+import { waitIssueSaved } from './issue-detail-helpers';
 
 async function read<T>(request: APIRequestContext, path: string): Promise<T> {
   const response = await request.get(path);
@@ -91,7 +92,9 @@ test('360px에서 Jira 안쪽 차단 관계의 선행 방향을 확인한 뒤 �
     });
 
     await page.goto(`/#/${projectId}/issues?issue=${blocked.id}`);
-    const panel = page.getByRole('dialog', { name: blocked.title, exact: true });
+    await expect(page.getByRole('dialog', { name: blocked.title, exact: true })).toBeVisible({ timeout: 30_000 });
+    // The dialog's name follows the saved title, so it is found by its title field.
+    const panel = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const relationList = panel.getByRole('region', { name: '업무 관계', exact: true });
@@ -104,7 +107,11 @@ test('360px에서 Jira 안쪽 차단 관계의 선행 방향을 확인한 뒤 �
     await expect(title).toHaveValue(blocked.title, { timeout: 30_000 });
     const draftTitle = `${blockedTitle} 제목 초안`;
     const draftComment = '보내지 않은 이관 후 메모';
+    // The title saves on its own; the comment stays an unsent draft while the schedule link is made.
     await title.fill(draftTitle);
+    await waitIssueSaved(panel);
+    const titled = (await read<WorkspaceSnapshot>(request, '/api/workspace')).issues.find(value => value.id === blocked.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, version: blocked.version + 1 });
     await comment.fill(draftComment);
 
     await trigger.click();
@@ -145,7 +152,7 @@ test('360px에서 Jira 안쪽 차단 관계의 선행 방향을 확인한 뒤 �
     expect(scheduleWrites).toHaveLength(1);
 
     const after = await read<WorkspaceSnapshot>(request, '/api/workspace');
-    for (const issue of [blocked, blocker]) expect(after.issues.find(value => value.id === issue.id)).toEqual(issue);
+    for (const issue of [titled, blocker]) expect(after.issues.find(value => value.id === issue.id)).toEqual(issue);
     expect(after.dependencies.filter(value => [blocked.id, blocker.id].includes(value.predecessorId))).toEqual([dependency]);
     expect(await read<IssueRelation[]>(request, relationPath)).toEqual(relations);
 

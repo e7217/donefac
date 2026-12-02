@@ -27,6 +27,18 @@ export async function issueProperties(panel: Locator) {
 export const issuePropertyButton = (properties: Locator, name: string) =>
   properties.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}: `) });
 
+/** The value button of property `name`, opening "속성 더 보기" when the property is one of the extra ones. */
+export async function revealIssueProperty(panel: Locator, name: string) {
+  const properties = await issueProperties(panel);
+  const button = issuePropertyButton(properties, name);
+  if (!await button.count()) {
+    const more = properties.getByRole('button', { name: '속성 더 보기', exact: true });
+    if (await more.count()) await more.click();
+  }
+  await expect(button).toBeVisible();
+  return button;
+}
+
 /**
  * Opens the property `name`, picks or enters `value`, and waits until the immediate save has
  * been answered and the row shows no saving spinner or failure. Pass '' to clear a date or field.
@@ -36,12 +48,7 @@ export const issuePropertyButton = (properties: Locator, name: string) =>
 export async function setIssueProperty(panel: Locator, name: string, value: string): Promise<void> {
   const page = panel.page();
   const properties = await issueProperties(panel);
-  const button = issuePropertyButton(properties, name);
-  if (!await button.count()) {
-    const more = properties.getByRole('button', { name: '속성 더 보기', exact: true });
-    if (await more.count()) await more.click();
-  }
-  await expect(button).toBeVisible();
+  const button = await revealIssueProperty(panel, name);
   const saved = page.waitForResponse(response => response.request().method() === 'PATCH' &&
     /^\/api\/issues\/[^/]+$/.test(new URL(response.url()).pathname));
   await button.click();

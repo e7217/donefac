@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { revealIssueProperty, setIssueProperty } from './issue-detail-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -58,7 +59,7 @@ test('360px 업무의 요청자를 기본 지정하고 변경한 뒤 내가 요�
     created.push(issue);
     expect(Object.hasOwn(creation.request().postDataJSON(), 'reporterId')).toBe(false);
     expect(issue).toMatchObject({ projectId: first.id, title, reporterId: actor.id, assigneeId: other.id });
-    await expect(details(title).getByRole('combobox', { name: '요청자', exact: true })).toHaveValue(member(actor.id));
+    await expect(await revealIssueProperty(details(title), '요청자')).toHaveAccessibleName(`요청자: ${actor.name}`);
     await close(title);
 
     await page.goto(`/#/${first.id}/mywork`);
@@ -74,16 +75,12 @@ test('360px 업무의 요청자를 기본 지정하고 변경한 뒤 내가 요�
 
     await row(issue).click();
     const ticket = details(title);
-    const reporter = ticket.getByRole('combobox', { name: '요청자', exact: true });
-    const save = ticket.getByRole('button', { name: '변경사항 저장', exact: true });
-    await reporter.selectOption(member(other.id));
     const editing = issueResponse(page, 'PATCH', issue.id);
-    await save.click();
+    await setIssueProperty(ticket, '요청자', other.name);
     const edited = await editing;
     expect(edited.ok(), await edited.text()).toBeTruthy();
     expect(edited.request().postDataJSON()).toMatchObject({ reporterId: other.id, expectedVersion: issue.version });
     const changed = await edited.json() as Issue;
-    await expect(save).toBeDisabled();
     await close(title);
     await expect(modes).toHaveValue('reported');
     await expect(row(issue)).toHaveCount(0);
@@ -95,22 +92,24 @@ test('360px 업무의 요청자를 기본 지정하고 변경한 뒤 내가 요�
     await expect(row(assignedOnly)).toBeVisible();
     await expect(row(foreign)).toHaveCount(0);
     await row(issue).click();
-    await reporter.selectOption({ label: '미지정' });
     const clearing = issueResponse(page, 'PATCH', issue.id);
-    await save.click();
+    await setIssueProperty(ticket, '요청자', '미지정');
     const cleared = await clearing;
     expect(cleared.ok(), await cleared.text()).toBeTruthy();
     expect(cleared.request().postDataJSON()).toMatchObject({ reporterId: null, expectedVersion: changed.version });
-    await expect(save).toBeDisabled();
     await close(title);
     await expect(row(issue)).toHaveCount(0);
     await expect(row(assignedOnly)).toBeVisible();
     expect(await stored(issue.id)).toMatchObject({ reporterId: null, assigneeId: other.id });
 
     await page.goto(`/#/${first.id}/issues?issue=${historical.id}`);
-    const historicalReporter = details(historical.title).getByRole('combobox', { name: '요청자', exact: true });
-    await expect(historicalReporter).toHaveValue('unknown');
-    await expect(historicalReporter.locator('option:checked')).toHaveText('확인되지 않음');
+    const historicalReporter = await revealIssueProperty(details(historical.title), '요청자');
+    await expect(historicalReporter).toHaveAccessibleName('요청자: 확인되지 않음');
+    await historicalReporter.click();
+    const historicalPicker = page.getByRole('dialog', { name: '요청자 선택', exact: true }).getByRole('combobox', { name: '요청자', exact: true });
+    await expect(historicalPicker).toHaveValue('unknown');
+    await expect(historicalPicker.locator('option:checked')).toHaveText('확인되지 않음');
+    await page.keyboard.press('Escape');
     expect(Object.hasOwn((await stored(historical.id))!, 'reporterId')).toBe(false);
   } finally {
     for (const issue of created.reverse()) {
