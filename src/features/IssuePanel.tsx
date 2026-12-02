@@ -67,11 +67,16 @@ type RelationScheduleReview = { relation: IssueRelation; mode: IssueRelationSche
 type IssueDependencyEditor =
   | { otherRole: RelatedIssueDirection; dependency?: Dependency; review?: never }
   | { otherRole?: never; dependency?: never; review: RelationScheduleReview };
-type ChildDraft = { dirty: boolean; pending: boolean; discard: () => void; label: string };
+/** `name` names a save in progress ("작업 시간"); `label` names unsaved input ("작업 시간 기록"). */
+type ChildDraft = { dirty: boolean; pending: boolean; discard: () => void; name: string; label: string };
 type ChildDrafts = Record<'relation' | 'worklog' | 'reservation' | 'gitlab', ChildDraft | null>;
 type RelatedSection = IssueAction | 'gitlab';
 const draftList = (drafts: ChildDrafts) => Object.values(drafts).filter((value): value is ChildDraft => value !== null);
 const childDraftPending = (drafts: ChildDrafts) => draftList(drafts).some(value => value.pending);
+/** Names the saves still running in sections or tabs that may be hidden, e.g. "작업 시간·업무 관계". */
+const pendingDraftNames = (drafts: ChildDrafts) => draftList(drafts).filter(value => value.pending).map(value => value.name).join('·');
+/** Names unsaved input in sections or tabs that may be hidden, e.g. "작업 시간 기록". */
+const dirtyDraftLabels = (drafts: ChildDrafts) => draftList(drafts).filter(value => value.dirty).map(value => value.label).join('·');
 type IssueEditError = { message: string; openBlockers?: boolean };
 type IssueScheduleSaveInput = {
   expectedVersion: number;
@@ -311,6 +316,8 @@ function IssuePanelContent(props: IssuePanelProps) {
   const commentingRef = useRef(false);
   const [error, setError] = useState<IssueEditError | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  // Unsaved worklog, reservation, relation or GitLab input, possibly in a hidden tab, named when the confirmation opens.
+  const [deleteDraftLabels, setDeleteDraftLabels] = useState('');
   const deleteCancelButton = useRef<HTMLButtonElement>(null);
   const deleteDialogId = useId();
   useEffect(() => { if (deleteConfirm) deleteCancelButton.current?.focus({ preventScroll: true }); }, [deleteConfirm]);
@@ -478,16 +485,16 @@ function IssuePanelContent(props: IssuePanelProps) {
   const childDrafts = useRef<ChildDrafts>({ relation: null, worklog: null, reservation: null, gitlab: null });
   const gitlabLinks = useMemo(() => data.gitlabLinks.filter(link => link.issueId === issueId), [data.gitlabLinks, issueId]);
   const trackRelationDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDrafts.current.relation = dirty || pending ? { dirty, pending, discard, label: '업무 관계 입력' } : null;
+    childDrafts.current.relation = dirty || pending ? { dirty, pending, discard, name: '업무 관계', label: '업무 관계 입력' } : null;
   }, []);
   const trackWorklogDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDrafts.current.worklog = dirty || pending ? { dirty, pending, discard, label: '작업 시간 기록' } : null;
+    childDrafts.current.worklog = dirty || pending ? { dirty, pending, discard, name: '작업 시간', label: '작업 시간 기록' } : null;
   }, []);
   const trackReservationDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDrafts.current.reservation = dirty || pending ? { dirty, pending, discard, label: '시간 배정 입력' } : null;
+    childDrafts.current.reservation = dirty || pending ? { dirty, pending, discard, name: '시간 배정', label: '시간 배정 입력' } : null;
   }, []);
   const trackGitlabDraft = useCallback((dirty: boolean, pending: boolean, discard: () => void) => {
-    childDrafts.current.gitlab = dirty || pending ? { dirty, pending, discard, label: 'GitLab 연결 입력' } : null;
+    childDrafts.current.gitlab = dirty || pending ? { dirty, pending, discard, name: 'GitLab 연결', label: 'GitLab 연결 입력' } : null;
   }, []);
   useEffect(() => {
     // Every activity tab stays mounted, so the comments tab opens without discarding anything.
@@ -995,9 +1002,13 @@ function IssuePanelContent(props: IssuePanelProps) {
   }
   function projectMoveDraftMessage() {
     const drafts = draftList(childDrafts.current);
+    const pendingNames = pendingDraftNames(childDrafts.current);
+    if (pendingNames) return `${pendingNames} 저장이 끝난 뒤 프로젝트를 이동해 주세요.`;
     if (savingRef.current || propertyState.current.saving || commenting || isCommentEditPending() || linkingRef.current || dependencyBusyRef.current || drafts.some(value => value.pending)) {
       return '현재 작업을 저장한 뒤 프로젝트를 이동해 주세요.';
     }
+    const draftLabels = dirtyDraftLabels(childDrafts.current);
+    if (draftLabels) return `이동을 적용하려면 창을 닫고 작성 중인 ${draftLabels}을 먼저 저장하거나 정리해 주세요.`;
     if (dirty || commentDraft.body.trim() || hasCommentEditDraft() || dependencyDraftRef.current || drafts.some(value => value.dirty)) {
       return '이동을 적용하려면 창을 닫고 저장하지 않은 업무 변경사항이나 작성 중인 댓글·연결을 먼저 정리해 주세요.';
     }
@@ -1194,8 +1205,10 @@ function IssuePanelContent(props: IssuePanelProps) {
     rememberSaved(updated);
   }
   async function deleteIssue() {
-    if (childDrafts.current.gitlab?.pending) { notify('GitLab 연결 변경이 끝난 뒤 업무를 휴지통으로 옮겨 주세요.', 'error'); return; }
-    if (!issue || savingRef.current || commenting || isCommentEditPending() || dependencyBusyRef.current || childDraftPending(childDrafts.current)) return;
+    const pendingNames = pendingDraftNames(childDrafts.current);
+    // The tab or section holding this save may be hidden, so say which one to wait for.
+    if (pendingNames) { notify(`${pendingNames} 저장이 끝난 뒤 업무를 휴지통으로 옮겨 주세요.`, 'error'); return; }
+    if (!issue || savingRef.current || commenting || isCommentEditPending() || dependencyBusyRef.current) return;
     savingRef.current = true; setSaving(true); setError(null);
     try {
       await remove(`/issues/${issueId}?expectedVersion=${serverIssue?.version ?? issue.version}`);
@@ -1382,7 +1395,9 @@ function IssuePanelContent(props: IssuePanelProps) {
     setDependencyEditor({ otherRole, dependency });
   }
   function openRelationScheduleReview(opener: HTMLButtonElement, relation: IssueRelation, mode: IssueRelationScheduleMode, reload: () => Promise<void>) {
-    if (savingRef.current || dependencyBusyRef.current || childDraftPending(childDrafts.current)) return;
+    const pendingNames = pendingDraftNames(childDrafts.current);
+    if (pendingNames) { notify(`${pendingNames} 저장이 끝난 뒤 일정을 검토해 주세요.`, 'error'); return; }
+    if (savingRef.current || dependencyBusyRef.current) return;
     dependencyOpener.current = opener;
     setDependencyEditor({ review: { relation, mode, reload } });
   }
@@ -1568,6 +1583,7 @@ function IssuePanelContent(props: IssuePanelProps) {
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" disabled={saving} onSelect={() => {
               menuActionChosen.current = true;
+              setDeleteDraftLabels(dirtyDraftLabels(childDrafts.current));
               setDeleteConfirm(true);
             }}><Trash2 aria-hidden="true" />휴지통으로 이동</DropdownMenuItem>
           </DropdownMenuContent>
@@ -1602,6 +1618,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         <p id={`${deleteDialogId}-detail`} className="m-0 mt-0.5 text-sm text-fg-secondary">
           휴지통에서 업무를 복원할 수 있습니다. 이미 기록한 작업 시간은 프로젝트 보고서에 남습니다.
           {(dirty || commentDraft.body.trim() || commentEditing.dirty) && ' 저장하지 않은 편집과 보내지 않은 댓글은 사라집니다.'}
+          {deleteDraftLabels && ` 작성 중인 ${deleteDraftLabels}도 사라집니다.`}
         </p>
       </div>
       <div className="flex flex-wrap gap-2">

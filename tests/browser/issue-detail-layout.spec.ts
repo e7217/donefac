@@ -131,6 +131,35 @@ test.describe('issue detail layout', () => {
     }
   });
 
+  test('a draft in a hidden tab is named before moving or trashing', async ({ page, request }) => {
+    const { projects } = await workspace(request);
+    expect(projects.length).toBeGreaterThan(1);
+    const { issue, actor } = await createIssue(request, `숨은 탭 초안 ${randomUUID().slice(0, 8)}`);
+    try {
+      const panel = await openIssue(page, issue, actor.id);
+      const activity = panel.getByRole('tablist', { name: '활동', exact: true });
+      await activity.getByRole('tab', { name: '작업 시간', exact: true }).click();
+      await panel.getByRole('textbox', { name: '작업 기록 내용', exact: true }).fill('숨은 탭에 남은 작업 기록');
+      await activity.getByRole('tab', { name: '댓글', exact: true }).click();
+
+      const more = panel.getByRole('button', { name: '업무 동작 더 보기', exact: true });
+      await more.click();
+      await page.getByRole('menuitem', { name: '프로젝트 이동', exact: true }).click();
+      const move = page.getByRole('dialog', { name: '프로젝트 이동', exact: true });
+      await expect(move.getByRole('status').filter({ hasText: '작업 시간 기록' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(move).toBeHidden();
+
+      await more.click();
+      await page.getByRole('menuitem', { name: '휴지통으로 이동', exact: true }).click();
+      const confirm = panel.getByRole('alertdialog', { name: `${issue.key} 업무를 휴지통으로 옮길까요?`, exact: true });
+      await expect(confirm).toContainText('작성 중인 작업 시간 기록도 사라집니다.');
+      await confirm.getByRole('button', { name: '취소', exact: true }).click();
+    } finally {
+      await removeIssue(request, issue);
+    }
+  });
+
   test('gitlab query opens gitlab section', async ({ page, request }) => {
     const { issue, actor } = await createIssue(request, `GitLab 주소 열기 ${randomUUID().slice(0, 8)}`);
     try {
