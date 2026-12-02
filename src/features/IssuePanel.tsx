@@ -1209,6 +1209,15 @@ function IssuePanelContent(props: IssuePanelProps) {
       if (stale) await refresh().catch(() => undefined);
     } finally { setDateReviewBusy(false); }
   }
+  /**
+   * 날짜 다시 편집 / closing the review saves nothing. A date kept on the row by an earlier failed review
+   * (retried into this review) goes too, so the row shows the saved dates rather than an unsaved one.
+   */
+  function cancelScheduleSaveReview() {
+    const group = scheduleSaveReview?.change.group;
+    closeScheduleSaveReview();
+    if (group && !savingCounts.get(group)) dropOverlay(group);
+  }
   function confirmScheduleSaveReview() {
     const review = scheduleSaveReview;
     if (!review) return;
@@ -1920,7 +1929,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       onClose={onCloseDocumentPreview} onOpenDocument={() => navigateDocument(previewDocument.id)}
       openIssue={id => { if (id === issueId) onCloseDocumentPreview(); else navigateIssue(id); }} openDocument={navigateDocument} />}
     {scheduleSaveReview && <IssueScheduleSaveReview preview={scheduleSaveReview.preview} issues={data.issues} issueId={issueId}
-      busy={dateReviewBusy} staleMessage={scheduleSaveReview.staleMessage} onClose={() => closeScheduleSaveReview()}
+      busy={dateReviewBusy} staleMessage={scheduleSaveReview.staleMessage} onClose={cancelScheduleSaveReview}
       onReviewAgain={() => void reviewDates(scheduleSaveReview.change, true)} onSave={confirmScheduleSaveReview} />}
     {childCreation && <NewIssueModal {...props} parentIssue={childCreation} onClose={closeChildCreation} />}
     {cloneCreation && <NewIssueModal {...props} cloneIssue={cloneCreation} onClose={closeCloneCreation}

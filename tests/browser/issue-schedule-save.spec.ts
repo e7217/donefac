@@ -182,6 +182,31 @@ test('360px 티켓 일반 저장에서 숨은 선행과 프로젝트 간 차단�
     await expect(details.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(title);
     await expect(details.getByRole('textbox', { name: '댓글 내용', exact: true })).toHaveValue(comment);
 
+    // A failed check keeps my date on the row; retrying it opens the review, and 날짜 다시 편집 there
+    // leaves no unsaved date behind.
+    const patches: string[] = [];
+    const countPatch = (sent: import('@playwright/test').Request) => {
+      if (new URL(sent.url()).pathname === issuePath(anchor) && sent.method() === 'PATCH') patches.push(sent.url());
+    };
+    page.on('request', countPatch);
+    await page.route(`**${reviewPath(anchor)}`, route => route.abort('failed'), { times: 1 });
+    await enterDate(page, details, '시작일', startDate);
+    const properties = await issueProperties(details);
+    const failed = properties.getByRole('alert');
+    await expect(failed).toBeVisible();
+    await expect(startButton).toHaveAccessibleName(`시작일: ${startDate}`);
+    const retriedResponse = responseAt(page, reviewPath(anchor), 'POST');
+    await button(properties, '다시 시도').click();
+    expect((await read<SchedulePreview>(await retriedResponse)).warnings.length).toBeGreaterThan(0);
+    await expect(review).toBeVisible();
+    await button(review, '날짜 다시 편집').click();
+    await expect(review).toHaveCount(0);
+    await expect(failed).toHaveCount(0);
+    await expect(startButton).toHaveAccessibleName(`시작일: ${anchor.startDate}`);
+    page.off('request', countPatch);
+    expect(patches).toEqual([]);
+    expect(await live(anchor)).toEqual(titled);
+
     const secondResponse = responseAt(page, reviewPath(anchor), 'POST');
     await enterDate(page, details, '시작일', startDate);
     const second = await read<SchedulePreview>(await secondResponse);
@@ -196,7 +221,7 @@ test('360px 티켓 일반 저장에서 숨은 선행과 프로젝트 간 차단�
     await read(rejected, 409);
     expect(await live(anchor)).toEqual(titled);
     // The stale review is reported on the date row; trying again reviews the latest schedule.
-    const properties = await issueProperties(details);
+    await issueProperties(details);
     const stale = properties.getByRole('alert').filter({ hasText: '일정 검토 이후 업무가 바뀌었습니다' });
     await expect(stale).toBeVisible();
 
