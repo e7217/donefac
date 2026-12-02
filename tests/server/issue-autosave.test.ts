@@ -224,3 +224,18 @@ test('typeStatus rebase keeps keys the user did not touch at their latest value'
   assert.deepEqual(h.bodies[1].customFields, { x: 5, y: 2 });
   assert.equal(h.bodies[1].status, 'done');
 });
+
+test('typeStatus rebase with unchanged customFields does not revert another user\'s custom change', () => {
+  const base = makeIssue({ customFields: { x: 1, y: 1 } as Issue['customFields'] });
+  const latest = makeIssue({ customFields: { x: 1, y: 2 } as Issue['customFields'], version: 2 });
+  const result = rebaseChange(base, latest, { group: 'typeStatus', patch: { status: 'done', customFields: { x: 1, y: 1 } } });
+  assert.deepEqual(result, { kind: 'rebased', change: { group: 'typeStatus', patch: { status: 'done', customFields: { x: 1, y: 2 } } } });
+});
+
+test('typeStatus rebase without customFields in the patch is left alone; custom group without map does not throw', () => {
+  const base = makeIssue(); const latest = makeIssue({ title: 'x', version: 2 });
+  assert.deepEqual(rebaseChange(base, latest, { group: 'typeStatus', patch: { status: 'done' } }),
+    { kind: 'rebased', change: { group: 'typeStatus', patch: { status: 'done' } } });
+  const result = rebaseChange(base, latest, { group: 'custom:k', patch: {} });
+  assert.equal(result.kind, 'rebased');
+});
