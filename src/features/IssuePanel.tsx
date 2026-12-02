@@ -25,7 +25,6 @@ import { IssueWorklogs } from './IssueWorklogs';
 import { TimeReservations } from './TimeReservations';
 import { IssueGitlabActivity } from './IssueGitlabActivity';
 import { gitlabCommentReferenceKey } from './GitlabActivity';
-import { IssueBodyEditor } from './IssueBodyEditor';
 import { issueBodyDraftKey, readIssueBodyDraft, settleIssueBodyDraft, writeIssueBodyDraft } from './issue-body-draft';
 import { IssueScheduleSaveReview } from './IssueScheduleSaveReview';
 import { IssueAutomationHistory } from './IssueAutomationHistory';
@@ -62,6 +61,19 @@ import './issue-decision-source.css';
 import './issue-review.css';
 
 const DocumentDecisionRevision = lazy(() => import('./DocumentBlocks').then(module => ({ default: module.DocumentDecisionRevision })));
+// TipTap/ProseMirror stay out of the workspace bundle; the body editor loads when an issue opens.
+const IssueBodyEditor = lazy(() => import('./IssueBodyEditor').then(module => ({ default: module.IssueBodyEditor })));
+/**
+ * Stands in for the body while the editor code loads. It takes no input, so nothing typed can be lost and no
+ * placeholder is saved; the title, the restored draft and autosave live in the panel and keep working.
+ */
+function IssueBodyLoading() {
+  return <div role="status" className="flex min-h-32 flex-col gap-2 rounded-md border border-border-subtle bg-surface-1 p-3" aria-busy="true" aria-label="본문 편집기를 불러오는 중">
+    <span className="h-3 w-2/3 animate-pulse rounded-sm bg-layer-1" />
+    <span className="h-3 w-1/2 animate-pulse rounded-sm bg-layer-1" />
+    <span className="h-3 w-3/5 animate-pulse rounded-sm bg-layer-1" />
+  </div>;
+}
 const ISSUE_COMMENT_LENGTH_LIMIT = 10_000;
 type RelationScheduleReview = { relation: IssueRelation; mode: IssueRelationScheduleMode; reload: () => Promise<void> };
 type IssueDependencyEditor =
@@ -1786,7 +1798,7 @@ function IssuePanelContent(props: IssuePanelProps) {
           onChange={event => editText({ title: event.target.value })} onBlur={flushText}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); flushText(); } }} /></label>
         {!draft.title.trim() && <p className="-mt-3 mb-0 text-sm text-danger-fg" role="alert">제목을 입력하면 저장합니다.</p>}
-        <IssueBodyEditor key={`${issue.id}:${props.actorId}:${bodyEditorRevision}`} value={draft.description} format={formatOf(draft)} disabled={saving}
+        <Suspense fallback={<IssueBodyLoading />}><IssueBodyEditor key={`${issue.id}:${props.actorId}:${bodyEditorRevision}`} value={draft.description} format={formatOf(draft)} disabled={saving}
           onChange={change => editText(change)} onBlur={flushText} onUploadingChange={changeBodyUploading} uploadImage={uploadBodyImage}
           openMigratedDocument={data.confluenceMigrationOrigins ? {
             origins: data.confluenceMigrationOrigins,
@@ -1794,7 +1806,7 @@ function IssuePanelContent(props: IssuePanelProps) {
               if (!data.documents.some(document => document.id === documentId)) await refresh();
               if (!signal.aborted) openDocument(documentId, sectionId);
             },
-          } : undefined} />
+          } : undefined} /></Suspense>
         {error && <div className="issue-form-error">
           <div role="alert">{error.message}</div>
         </div>}

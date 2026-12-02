@@ -255,6 +255,35 @@ test.describe('issue body autosave', () => {
     }
   });
 
+  test('while the body editor code loads, the title still saves and the body is neither lost nor saved', async ({ page, request }) => {
+    const { issue } = await setup(page, request, { description: '불러오기 전 본문', descriptionFormat: 'markdown' });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/src\/features\/IssueBodyEditor\.tsx(\?|$)/u, async route => { await held; await route.fallback(); });
+    try {
+      const patches = recordPatches(page, issue);
+      await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
+      const panel = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
+      const loading = panel.getByRole('status', { name: '본문 편집기를 불러오는 중', exact: true });
+      await expect(loading).toBeVisible();
+      await expect(body(panel)).toHaveCount(0);
+      const myTitle = `${issue.title} 불러오는 중 수정`;
+      await panel.getByRole('textbox', { name: '제목', exact: true }).fill(myTitle);
+      await expect.poll(async () => (await live(request, issue.id)).title, { timeout: 10_000 }).toBe(myTitle);
+
+      release();
+      await expect(body(panel)).toHaveText('불러오기 전 본문');
+      await expect(loading).toHaveCount(0);
+      await page.waitForTimeout(1_500);
+      expect(patches.map(({ body: sent }) => Object.keys(sent).filter(key => key === 'title' || key === 'description'))).toEqual([['title']]);
+      expect((await live(request, issue.id)).description).toBe('불러오기 전 본문');
+    } finally {
+      release();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await removeIssue(request, issue);
+    }
+  });
+
   test('closing while saving asks for confirmation', async ({ page, request }) => {
     const { issue } = await setup(page, request, { description: '', descriptionFormat: 'markdown' });
     let release!: () => void;
