@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, Project, SchedulePasteApplyResult, SchedulePastePreview, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
 
 const manualPreview = '/api/schedule/manual-preview';
 const manualApply = '/api/schedule/manual-apply';
@@ -378,6 +379,11 @@ test('360px 프로젝트 간트의 날짜 초안을 티켓 일정 편집에서 �
     await expect(secondTicket).toBeVisible();
     await openSibling(secondTicket, first).click();
     await expect(firstTicket).toBeVisible();
+    // At 360px the dates and "일정과 연결 편집" live in the folded properties list.
+    const firstProperties = await issueProperties(firstTicket);
+    // The Gantt draft is not shown as the ticket's dates: the ticket shows what is saved.
+    await expect(issuePropertyButton(firstProperties, '시작일')).toHaveAccessibleName(`시작일: ${first.startDate}`);
+    await expect(issuePropertyButton(firstProperties, '종료일')).toHaveAccessibleName(`종료일: ${first.endDate}`);
     await schedule.click();
     await expect(inherited).toBeVisible();
     await expect(editorStart).toHaveValue(firstDraft.startDate);
@@ -390,16 +396,12 @@ test('360px 프로젝트 간트의 날짜 초안을 티켓 일정 편집에서 �
     await Promise.all([discardEditor, closeEditor.click()]);
     await expect(editor).toHaveCount(0);
     await expect(schedule).toBeFocused();
-
-    const ticketEnd = firstTicket.getByLabel('종료일', { exact: true });
-    await ticketEnd.fill(date(28));
+    // The discarded editor input stays discarded: reopening starts again from the Gantt draft.
     await schedule.click();
-    await expect(editorEnd).toHaveValue(date(28));
-    await expect(editorStart).toHaveValue(first.startDate!);
-    await expect(inherited).toHaveCount(0);
+    await expect(inherited).toBeVisible();
+    await expect(editorEnd).toHaveValue(firstDraft.endDate);
     await closeEditor.click();
     await expect(editor).toHaveCount(0);
-    await ticketEnd.fill(first.endDate!);
     await button(firstTicket, '업무 상세 닫기').click();
     await expect(firstTicket).toHaveCount(0);
     await expect(chart.start(first)).toHaveValue(firstDraft.startDate);
@@ -411,13 +413,21 @@ test('360px 프로젝트 간트의 날짜 초안을 티켓 일정 편집에서 �
     expect(before.dependencies.filter(edge => edge.successorId === first.id)).toEqual([]);
 
     await firstOpener.click();
-    const title = firstTicket.getByLabel('제목', { exact: true });
-    const comment = firstTicket.getByLabel('댓글 내용', { exact: true });
+    // The title edit autosaves and renames the dialog, so the ticket is found by its title field from here on.
+    const ticket = issueDialog(page);
+    await expect(ticket).toHaveAccessibleName(first.title);
+    const ticketSchedule = button(ticket, '일정과 연결 편집');
+    const title = ticket.getByLabel('제목', { exact: true });
+    const comment = ticket.getByLabel('댓글 내용', { exact: true });
     const titleDraft = `${first.title} 제목 초안`;
     const commentDraft = '일정과 연결을 저장하는 동안 보존할 댓글';
     await title.fill(titleDraft);
     await comment.fill(commentDraft);
-    await schedule.click();
+    await waitIssueSaved(ticket);
+    const titled = (await workspace(request)).issues.find(issue => issue.id === first.id)!;
+    expect(titled).toMatchObject({ title: titleDraft, version: first.version + 1, startDate: first.startDate, endDate: first.endDate });
+    const ticketProperties = await issueProperties(ticket);
+    await ticketSchedule.click();
     await expect(inherited).toBeVisible();
     await expect(editorStart).toHaveValue(firstDraft.startDate);
     await expect(editorEnd).toHaveValue(firstDraft.endDate);
@@ -431,7 +441,7 @@ test('360px 프로젝트 간트의 날짜 초안을 티켓 일정 편집에서 �
     await button(editor, '변경 미리보기').click();
     const planned = await previewing;
     expect(planned.request().postDataJSON()).toMatchObject({
-      projectId: data.first.id, issue: { id: first.id, expectedVersion: first.version }, changes: firstDraft,
+      projectId: data.first.id, issue: { id: first.id, expectedVersion: titled.version }, changes: firstDraft,
       dependency: { action: 'add', type: 'FS', direction: 'predecessor', relatedIssue: { id: predecessor.id, expectedVersion: predecessor.version } },
     });
     const preview = await json<SchedulePastePreview>(planned);
@@ -440,23 +450,25 @@ test('360px 프로젝트 간트의 날짜 초안을 티켓 일정 편집에서 �
     const applying = nextPost(page, rowApply);
     await button(editor, '일정과 연결 적용').click();
     const applied = await json<SchedulePasteApplyResult>(await applying);
-    expect(applied).toMatchObject({ updated: [{ id: first.id, version: first.version + 1, title: first.title, ...firstDraft }], dependencyChanges: 1 });
+    expect(applied).toMatchObject({ updated: [{ id: first.id, version: titled.version + 1, title: titleDraft, ...firstDraft }], dependencyChanges: 1 });
     await expect(editor).toHaveCount(0);
-    await expect(schedule).toBeFocused();
-    await expect(firstTicket.getByLabel('시작일', { exact: true })).toHaveValue(firstDraft.startDate);
-    await expect(ticketEnd).toHaveValue(firstDraft.endDate);
+    await expect(ticketSchedule).toBeFocused();
+    await expect(issuePropertyButton(ticketProperties, '시작일')).toHaveAccessibleName(`시작일: ${firstDraft.startDate}`);
+    await expect(issuePropertyButton(ticketProperties, '종료일')).toHaveAccessibleName(`종료일: ${firstDraft.endDate}`);
     await expect(title).toHaveValue(titleDraft);
     await expect(comment).toHaveValue(commentDraft);
     const after = await workspace(request);
     expect(after.issues.find(issue => issue.id === second.id)).toEqual(second);
     expect(after.dependencies.filter(edge => edge.successorId === first.id)).toMatchObject([{ predecessorId: predecessor.id, successorId: first.id, type: 'FS', lagDays: 0 }]);
 
-    const discardTicket = page.waitForEvent('dialog', { timeout: 5000 }).then(async confirmation => {
-      expect(confirmation.message()).toContain('업무 변경사항');
-      await confirmation.accept();
-    });
-    await Promise.all([discardTicket, button(firstTicket, '업무 상세 닫기').click()]);
-    await expect(firstTicket).toHaveCount(0);
+    // The title is saved and the comment draft is kept in this browser, so closing asks nothing.
+    const unexpected: string[] = [];
+    const recordUnexpected = (confirmation: Dialog) => { unexpected.push(confirmation.message()); void confirmation.dismiss(); };
+    page.on('dialog', recordUnexpected);
+    await button(ticket, '업무 상세 닫기').click();
+    await expect(ticket).toHaveCount(0);
+    page.off('dialog', recordUnexpected);
+    expect(unexpected).toEqual([]);
     await expect(search).toHaveValue(`${data.prefix} 검토 대상`);
     await expect(chart.start(first)).toHaveValue(firstDraft.startDate);
     await expect(chart.end(first)).toHaveValue(firstDraft.endDate);

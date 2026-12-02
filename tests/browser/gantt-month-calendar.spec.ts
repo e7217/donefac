@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, Milestone, Project, ScheduleRowEditInput, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -228,23 +229,39 @@ test('팀 간트의 티켓에서 연결된 이정표를 열고 날짜 초안과 
     const draft = g.row(other).getByLabel(`${other.key} 종료일`, { exact: true });
     await draft.fill('2031-03-10');
     await g.row(linked).getByRole('button', { name: new RegExp(linked.title) }).first().click();
-    const drawer = page.getByRole('dialog', { name: linked.title, exact: true });
-    await expect(drawer).toBeVisible();
+    // Found by its title field: the dialog's name follows the saved title, which changes below.
+    const drawer = issueDialog(page);
+    await expect(drawer).toHaveAccessibleName(linked.title);
     const ticketUrl = page.url();
     const milestoneLink = drawer.getByRole('link', { name: `${milestone.title} 간트에서 보기`, exact: true });
     const title = drawer.getByLabel('제목', { exact: true });
-    await title.fill('저장하지 않은 제목');
+    // Titles autosave; leaving flushes the edit, and the held save keeps it unconfirmed while the confirmation is up.
+    let releaseSave = () => {};
+    const heldSave = new Promise<void>(resolve => { releaseSave = resolve; });
+    const issuePath = `/api/issues/${linked.id}`;
+    const issueApi = (url: URL) => url.pathname === issuePath;
+    await page.route(issueApi, async route => {
+      if (route.request().method() === 'PATCH') await heldSave;
+      await route.continue();
+    });
+    const editedTitle = `${linked.title} 저장 중인 제목`;
+    await title.fill(editedTitle);
     const declined = page.waitForEvent('dialog').then(async confirmation => {
       const message = confirmation.message();
       await confirmation.dismiss();
       return message;
     });
     await milestoneLink.click();
-    expect(await declined).toContain('저장하지 않은 업무');
+    expect(await declined).toContain('제목·본문을 저장하는 중');
     await expect(page).toHaveURL(ticketUrl);
-    await expect(title).toHaveValue('저장하지 않은 제목');
+    await expect(title).toHaveValue(editedTitle);
+    // Released, the route passes later saves straight through.
+    releaseSave();
+    await waitIssueSaved(drawer);
 
     await title.fill(linked.title);
+    await waitIssueSaved(drawer);
+    await expect(drawer).toHaveAccessibleName(linked.title);
     await milestoneLink.click();
     await expect(drawer).toHaveCount(0);
     const milestoneUrl = new URL(page.url());

@@ -124,7 +124,9 @@ test('360px 진행 차단 보고서에서 공유 보기와 원인을 전환하�
       response.request().method() === 'DELETE');
     await confirm.getByRole('button', { name: '업무 관계 해제', exact: true }).click();
     expect((await removed).ok()).toBe(true);
-    await expect(relations.getByText('연결된 업무 관계가 없습니다.', { exact: true })).toBeVisible();
+    // The relation section shows only while the issue has relations, so removing the last one hides it.
+    await expect(relations.getByRole('button', { name: `${crossProject.key} 관계 해제`, exact: true })).toHaveCount(0);
+    await expect(relations).toBeHidden();
     await detail.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(detail).toHaveCount(0);
     await expect(page).toHaveURL(beforeOpen);

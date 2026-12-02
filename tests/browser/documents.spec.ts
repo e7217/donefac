@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { test as base, expect, type APIRequestContext, type Dialog, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Dialog, type Page, type Route } from '@playwright/test';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 
 const richParagraph = (text: string): RichContent => ({
   type: 'doc',
@@ -893,7 +894,9 @@ test('360px에서 다른 프로젝트 연결 업무를 열고 돌아와도 문�
 
     page.on('dialog', handleDialog);
     await linkedIssue.click();
-    const drawer = page.getByRole('dialog', { name: issue.title, exact: true });
+    // Found by its title field: the dialog's name follows the saved title, which changes below.
+    const drawer = issueDialog(page);
+    await expect(drawer).toHaveAccessibleName(issue.title);
     const ticketTitle = drawer.getByRole('textbox', { name: '제목', exact: true });
     const ticketComment = drawer.getByRole('textbox', { name: '댓글 내용', exact: true });
     const closeTicket = drawer.getByRole('button', { name: '업무 상세 닫기', exact: true });
@@ -908,13 +911,23 @@ test('360px에서 다른 프로젝트 연결 업무를 열고 돌아와도 문�
     expect(prompts).toEqual([]);
 
     // The ticket still has its own confirmation, even though the document stays mounted.
-    const localTicketTitle = '아직 저장하지 않은 연결 업무 제목';
+    // Titles autosave, so an unsaved ticket title is one whose save was turned down.
+    const issuePath = `/api/issues/${issue.id}`;
+    const rejectTitle = async (route: Route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '합성 저장 거절' }) });
+    };
+    const issueApi = (url: URL) => url.pathname === issuePath;
+    await page.route(issueApi, rejectTitle);
+    // Keeps the original title, so the document's linked-issue row still finds it once this title is saved.
+    const localTicketTitle = `${issue.title} 아직 저장하지 않은 제목`;
     const localTicketComment = '아직 보내지 않은 연결 업무의 댓글';
     await ticketTitle.fill(localTicketTitle);
     await ticketComment.fill(localTicketComment);
+    await expect(issueSaveStatus(drawer)).toHaveText(/^저장하지 못했습니다/);
     await page.goBack();
     await expect.poll(() => prompts.length).toBe(1);
-    expect(prompts[0]).toContain('저장하지 않은 업무 변경사항');
+    expect(prompts[0]).toContain('제목·본문');
     await expect.poll(currentRoute).toEqual({ path: routePath, parameters: { section: sectionId, issue: issue.id } });
     await expect(ticketTitle).toHaveValue(localTicketTitle);
     await expect(ticketComment).toHaveValue(localTicketComment);
@@ -926,11 +939,17 @@ test('360px에서 다른 프로젝트 연결 업무를 열고 돌아와도 문�
     await expect.poll(currentRoute).toEqual({ path: routePath, parameters: { section: sectionId } });
     await expect(linkedIssue).toBeFocused();
     expect(prompts).toHaveLength(2);
-    expect(prompts[1]).toContain('저장하지 않은 업무 변경사항');
+    expect(prompts[1]).toContain('제목·본문');
+    // The turned-down title was kept in this browser, so reopening restores it rather than dropping it; it then saves.
+    await page.unroute(issueApi, rejectTitle);
+    expect((await requests.get('/api/workspace').then(response => response.json()) as WorkspaceSnapshot)
+      .issues.find(value => value.id === issue!.id)?.title).toBe(issue.title);
     await page.goForward();
     await expect.poll(currentRoute).toEqual({ path: routePath, parameters: { section: sectionId, issue: issue.id } });
-    await expect(ticketTitle).toHaveValue(issue.title);
+    await expect(ticketTitle).toHaveValue(localTicketTitle);
     await expect(ticketComment).toHaveValue(localTicketComment);
+    await waitIssueSaved(drawer);
+    await expect(drawer).toHaveAccessibleName(localTicketTitle);
     await drawer.getByRole('button', { name: document.title, exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect.poll(currentRoute).toEqual({ path: routePath, parameters: { section: sectionId } });

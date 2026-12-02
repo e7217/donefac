@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator } from '@playwright/test';
 import type { DocPage, DocumentIssueLinkResult, DocumentSelectionCommentResult, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog } from './issue-detail-helpers';
 
 const boldText = '허용 오차';
 const italicText = '두 번 확인합니다.';
@@ -136,7 +137,9 @@ test('360px에서 반복 문장 중 표에 있는 발췌를 저장본에서 정�
     await ticketPage.getByRole('button', { name: '보드', exact: true }).click();
     await ticketPage.getByRole('textbox', { name: '업무 검색', exact: true }).fill(issueTitle);
     await ticketPage.locator(`.issue-board-card[data-issue-id="${issue.id}"]`).click();
-    const ticket = ticketPage.getByRole('dialog', { name: issueTitle, exact: true });
+    // The dialog's name follows the saved title, and the title edit below autosaves, so find it by its title field.
+    const ticket = issueDialog(ticketPage);
+    await expect(ticket).toHaveAccessibleName(issueTitle);
     const titleDraft = `${issueTitle} 저장하지 않은 제목`;
     const commentDraft = '저장본을 확인하는 동안 유지할 댓글';
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
