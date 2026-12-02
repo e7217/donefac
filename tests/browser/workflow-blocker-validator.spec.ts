@@ -34,11 +34,12 @@ async function chooseStatus(page: Page, issue: Issue, label: string) {
   return pending;
 }
 
-/** Accepts the next leave confirmation and checks that it names the status save that was turned down. */
-function acceptFailedPropertyLeave(page: Page) {
-  page.once('dialog', confirmation => {
-    expect(confirmation.message()).toContain('저장하지 못한 속성');
-    void confirmation.accept();
+/** Accepts the next leave confirmation and gives its message (it should name the status save that was turned down). */
+function acceptLeave(page: Page) {
+  return page.waitForEvent('dialog').then(async confirmation => {
+    const message = confirmation.message();
+    await confirmation.accept();
+    return message;
   });
 }
 
@@ -147,8 +148,9 @@ test('워크플로 전이에서 열린 차단 업무를 해결해야 보드와 �
     await expect(targetRelations.getByText('이 업무가 차단됨', { exact: true })).toBeVisible();
     await expect(targetRelations.getByText('열린 차단 업무', { exact: true })).toBeVisible();
     await expect(targetRelations.getByText(pendingLabel)).toBeVisible();
-    acceptFailedPropertyLeave(page);
+    const leavingTarget = acceptLeave(page);
     await button(targetRelations, `${source.key} 업무 열기`).click();
+    expect(await leavingTarget).toContain('저장하지 못한 속성');
 
     const sourcePanel = dialog(page, source);
     await expect(sourcePanel).toBeVisible();
@@ -269,8 +271,9 @@ test('워크플로 전이에서 열린 하위 업무를 완료한 뒤 상위 업
     await expect(await status(parentPanel)).toHaveAccessibleName('상태: 완료');
     expect((await readWorkspace(request)).issues.find(value => value.id === parent.id)).toEqual(parent);
 
-    acceptFailedPropertyLeave(page);
+    const leavingParent = acceptLeave(page);
     await parentPanel.getByRole('region', { name: '하위 업무', exact: true }).getByRole('button').filter({ hasText: child.title }).click();
+    expect(await leavingParent).toContain('저장하지 못한 속성');
     const childPanel = dialog(page, child);
     await expect(childPanel).toBeVisible();
     await setIssueProperty(childPanel, '상태', '완료');
