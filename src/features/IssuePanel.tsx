@@ -308,8 +308,11 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [scheduleSaveReview, setScheduleSaveReview] = useState<ScheduleSaveReview | null>(null);
   const [dateReviewBusy, setDateReviewBusy] = useState(false);
   const scheduleSaveReturnFocus = useRef(false);
+  // The control in the panel that started the review (a date or status picker), focused again when the review closes.
+  const scheduleSaveOpener = useRef<HTMLElement | null>(null);
   const closeScheduleSaveReview = useCallback((restoreFocus = true) => {
     scheduleSaveReturnFocus.current = restoreFocus;
+    if (!restoreFocus) scheduleSaveOpener.current = null;
     setScheduleSaveReview(null);
   }, []);
   const [commenting, setCommenting] = useState(false);
@@ -804,7 +807,10 @@ function IssuePanelContent(props: IssuePanelProps) {
   useLayoutEffect(() => {
     if (saving || nestedModalOpen || previewDocumentId || !scheduleSaveReturnFocus.current) return;
     scheduleSaveReturnFocus.current = false;
-    closeButton.current?.focus({ preventScroll: true });
+    const opener = scheduleSaveOpener.current;
+    scheduleSaveOpener.current = null;
+    const target = opener?.isConnected && !opener.closest('[inert]') && !(opener as HTMLButtonElement).disabled ? opener : closeButton.current;
+    target?.focus({ preventScroll: true });
   }, [saving, nestedModalOpen, previewDocumentId]);
   const previousReviewButton = useRef<HTMLButtonElement>(null);
   const nextReviewButton = useRef<HTMLButtonElement>(null);
@@ -1147,11 +1153,21 @@ function IssuePanelContent(props: IssuePanelProps) {
     const status = typeof change.patch.status === 'string' && change.patch.status !== serverIssueRef.current!.status ? { status: change.patch.status } : {};
     return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, dueDate: next.dueDate ?? null, ...status };
   }
+  /** The panel control a date change came from: the focused control, or the trigger of the picker that holds focus. */
+  function reviewFocusOrigin() {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    const popover = active.closest<HTMLElement>('[data-slot="popover-content"]');
+    const origin = popover?.id ? document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popover.id)}"]`) : active;
+    return origin && issuePanel.current?.contains(origin) ? origin : null;
+  }
   /** Date changes go through the same schedule review the old save button used, then save with the reviewed preview id. */
   async function reviewDates(change: IssueFieldChange, reviewAgain = false) {
     const patch = withoutPreview(change.patch);
     const dates: IssueFieldChange = { group: change.group, patch };
     const input = datesInput(dates);
+    // Read before the pickers are disabled for the review request, which moves focus away.
+    const origin = reviewFocusOrigin();
     setDateReviewBusy(true);
     try {
       const preview = await post<SchedulePreview>(`/issues/${issueId}/schedule-save-preview`, input);
@@ -1160,13 +1176,21 @@ function IssuePanelContent(props: IssuePanelProps) {
         throw new Error('일정 검토 결과를 불러오지 못했습니다. 다시 시도해 주세요.');
       }
       if (reviewAgain || preview.warnings.length || preview.teamBlockerWarnings?.length || preview.blocking?.length) {
+        if (origin) scheduleSaveOpener.current = origin;
         setScheduleSaveReview({ preview, input, change: dates });
         return;
       }
       await commitProperty({ group: change.group, patch: { ...patch, schedulePreviewId: preview.previewId } });
     } catch (err) {
       if (scheduleSaveReview) closeScheduleSaveReview();
-      setFailures(previous => new Map(previous).set(change.group, { message: errorMessage(err), change: dates, uncertain: false }));
+      // The review was asked for a version someone else has replaced. Load the newer copy, so 되돌리기 shows
+      // the latest dates and 다시 시도 reviews my date against it instead of repeating the stale request.
+      const stale = err instanceof ApiError && err.status === 409;
+      setFailures(previous => new Map(previous).set(change.group, {
+        message: stale ? '다른 사람이 먼저 업무를 바꿨습니다. 다시 시도하면 최신 업무에 내 날짜를 다시 검토하고, 되돌리면 최신 날짜를 봅니다.' : errorMessage(err),
+        change: dates, uncertain: false,
+      }));
+      if (stale) await refresh().catch(() => undefined);
     } finally { setDateReviewBusy(false); }
   }
   function confirmScheduleSaveReview() {
