@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Issue, Project, SavedView, SavedViewState, WorkspaceSnapshot } from '../../shared/types';
+import { setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 const viewport = { width: 360, height: 820 };
 const button = (scope: Locator | Page, name: string) => scope.getByRole('button', { name, exact: true });
@@ -97,40 +98,48 @@ test('360px 공유 목록에서 업무 상태와 초안을 보호하면서 표�
     });
 
     await open(first).click();
-    const firstPanel = drawer(page, first);
+    await expect(drawer(page, first)).toBeVisible();
+    // The dialog's name follows the saved title, so it is found by its title field.
+    const firstPanel = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     await expectPosition(firstPanel, 4, 1);
     await expect(previous(firstPanel)).toBeDisabled();
     await expect(next(firstPanel)).toHaveAttribute('title', second.key);
     await f.discard(removed.id);
-    await firstPanel.getByLabel('상태', { exact: true }).selectOption('in_progress');
     const patchPath = `/api/issues/${first.id}`;
     const saved = waitForMutation(page, 'PATCH', patchPath);
-    await button(firstPanel, '변경사항 저장').click();
+    await setIssueProperty(firstPanel, '상태', '진행 중');
     expect(await json<Issue>(await saved)).toMatchObject({ status: 'in_progress', version: first.version + 1 });
-    await expect(button(firstPanel, '변경사항 저장')).toBeDisabled();
     await expect(open(first)).toHaveCount(0);
     await expectPosition(firstPanel, 3, 1);
 
     const firstHash = hash(page);
     const title = firstPanel.getByLabel('제목', { exact: true });
     const comment = firstPanel.getByLabel('댓글 내용', { exact: true });
-    await title.fill('작성 중인 업무 제목');
+    // Leaving right after typing saves the title at once and asks while that save is still open.
     await comment.fill('작성 중인 업무 댓글');
+    await title.fill('작성 중인 업무 제목');
+    const titleSaved = waitForMutation(page, 'PATCH', patchPath);
     const cancelled = page.waitForEvent('dialog').then(async dialog => {
-      expect(dialog.message()).toMatch(/저장하지 않은/);
+      expect(dialog.message()).toContain('제목·본문을 저장하는 중');
       await dialog.dismiss();
     });
     await next(firstPanel).click();
     await cancelled;
+    expect(await json<Issue>(await titleSaved)).toMatchObject({ title: '작성 중인 업무 제목', version: first.version + 2 });
     await expect(title).toHaveValue('작성 중인 업무 제목');
     await expect(comment).toHaveValue('작성 중인 업무 댓글');
     await expect.poll(() => hash(page)).toBe(firstHash);
 
-    const discarded = page.waitForEvent('dialog').then(dialog => dialog.accept());
+    // Once saved, only the comment draft is left, and it is kept in this browser: moving on asks nothing.
+    await waitIssueSaved(firstPanel);
+    const unexpected: string[] = [];
+    const noPrompt = (dialog: Dialog) => { unexpected.push(dialog.message()); void dialog.dismiss(); };
+    page.on('dialog', noPrompt);
     await next(firstPanel).click();
-    await discarded;
     const secondPanel = drawer(page, second);
     await expectPosition(secondPanel, 3, 2);
+    page.off('dialog', noPrompt);
+    expect(unexpected).toEqual([]);
     await expect(next(secondPanel)).toBeFocused();
     await expect(next(secondPanel)).toHaveAttribute('title', last.key);
 
@@ -181,7 +190,7 @@ test('360px 공유 목록에서 업무 상태와 초안을 보호하면서 표�
     await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true })).toHaveValue(view.id);
     expect(await elementIds(rows)).toEqual([second.id, last.id]);
     await expect(page.getByRole('heading', { name: '업무', exact: true })).toBeFocused();
-    expect(mutations).toEqual([patchPath, '/api/comments']);
+    expect(mutations).toEqual([patchPath, patchPath, '/api/comments']);
 
     await page.goto(`/${detailHash}`);
     await page.reload();
