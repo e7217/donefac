@@ -123,6 +123,26 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
   }
   const finish = (job: Job) => { const index = jobs.indexOf(job); if (index >= 0) jobs.splice(index, 1); };
 
+  /**
+   * The confirmed copy moved to a server copy this queue did not save (after a 409). Every change still
+   * waiting was made against `previous`, so it is rebased onto `latest` or dropped as a conflict, the same
+   * as if it had met the 409 itself; otherwise it would be sent with the new version and overwrite unchecked.
+   */
+  function recheckWaiting(previous: Issue, latest: Issue, current: Job) {
+    for (const waiting of [...jobs]) {
+      if (waiting === current) continue;
+      const verdict = rebaseChange(previous, latest, { group: waiting.change.group, patch: waiting.patch });
+      if (verdict.kind === 'conflict') {
+        finish(waiting);
+        options.onConflict(verdict.groups, waiting.change);
+        waiting.reject(new IssueSaveConflictError(verdict.groups));
+      } else {
+        waiting.patch = verdict.change.patch;
+        waiting.body = undefined;
+      }
+    }
+  }
+
   async function attempt(job: Job): Promise<void> {
     const body = job.body ?? buildBody(job);
     job.body = body;
@@ -134,15 +154,19 @@ export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQ
       if (err instanceof ApiError && err.status === 409 && !job.rebased) {
         let latest: Issue;
         try { latest = await options.latest(); } catch (latestError) { finish(job); job.reject(latestError); return; }
-        const verdict = rebaseChange(confirmed(), latest, job.change);
+        const previous = confirmed();
+        const verdict = rebaseChange(previous, latest, job.change);
+        known = latest;
         if (verdict.kind === 'conflict') {
-          known = latest;
           finish(job);
           options.onConflict(verdict.groups, job.change);
           job.reject(new IssueSaveConflictError(verdict.groups));
+          // The waiting changes were made against `previous` too; check them against what someone else changed.
+          recheckWaiting(previous, latest, job);
           return;
         }
-        known = latest; job.rebased = true; job.body = undefined; job.patch = verdict.change.patch;
+        recheckWaiting(previous, latest, job);
+        job.rebased = true; job.body = undefined; job.patch = verdict.change.patch;
         return attempt(job);
       }
       if (isUncertain(err)) { paused = job; options.onUncertain(job.change); return; }

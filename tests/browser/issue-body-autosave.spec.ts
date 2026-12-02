@@ -48,10 +48,10 @@ function recordPatches(page: Page, issue: Issue) {
 const saveStatus = (panel: Locator) => panel.getByRole('status').filter({ hasText: /^(저장 중…|마지막 저장|저장하지 못했습니다)/ });
 const body = (panel: Locator) => panel.getByRole('textbox', { name: '본문', exact: true });
 
-async function peerEdit(request: APIRequestContext, issueId: string, actorId: string, description: string) {
+async function peerEdit(request: APIRequestContext, issueId: string, actorId: string, description: string, title?: string) {
   const current = await live(request, issueId);
   return read<Issue>(await request.patch(`/api/issues/${issueId}`, { headers: { 'X-Actor-Id': actorId },
-    data: { expectedVersion: current.version, description, descriptionFormat: 'markdown' } }));
+    data: { expectedVersion: current.version, description, descriptionFormat: 'markdown', ...(title ? { title } : {}) } }));
 }
 
 test.describe('issue body autosave', () => {
@@ -224,6 +224,61 @@ test.describe('issue body autosave', () => {
       expect((await live(request, issue.id)).description).toBe('닫기 전 저장');
     } finally {
       release();
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await removeIssue(request, issue);
+    }
+  });
+
+  test('overwriting with my body keeps a colleague\'s new title', async ({ page, request }) => {
+    const { issue, peer } = await setup(page, request, { description: '원래 본문', descriptionFormat: 'markdown' });
+    try {
+      const panel = await openIssue(page, issue);
+      await expect(body(panel)).toHaveText('원래 본문');
+      const peerTitle = `${issue.title} 동료 제목`;
+      await peerEdit(request, issue.id, peer.id, '동료 본문', peerTitle);
+
+      await body(panel).getByText('원래 본문', { exact: true }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' 내 글');
+      const banner = panel.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' });
+      await expect(banner).toBeVisible({ timeout: 10_000 });
+      await banner.getByRole('button', { name: '내 내용으로 덮어쓰기', exact: true }).click();
+      await expect(banner).toHaveCount(0);
+      await expect.poll(async () => (await live(request, issue.id)).description).toBe('원래 본문 내 글');
+      expect((await live(request, issue.id)).title).toBe(peerTitle);
+      await expect(panel.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(peerTitle);
+    } finally {
+      await removeIssue(request, issue);
+    }
+  });
+
+  test('an unconfirmed body save does not trap the panel', async ({ page, request }) => {
+    const { issue } = await setup(page, request, { description: '', descriptionFormat: 'markdown' });
+    let abort = true;
+    await page.route(`**/api/issues/${issue.id}`, async route => {
+      if (route.request().method() !== 'PATCH' || !abort) return route.fallback();
+      await route.abort('connectionreset');
+    });
+    try {
+      const panel = await openIssue(page, issue);
+      await body(panel).click();
+      await page.keyboard.type('확인 못 한 본문');
+      await expect(saveStatus(panel)).toHaveText(/^저장하지 못했습니다/, { timeout: 10_000 });
+      // A property change waits behind the unconfirmed body save instead of spinning forever.
+      const properties = panel.getByRole('region', { name: '업무 속성', exact: true });
+      await properties.getByRole('button', { name: '우선순위: 보통', exact: true }).click();
+      await page.getByRole('dialog', { name: '우선순위 선택', exact: true }).getByRole('button', { name: '높음', exact: true }).click();
+      await expect(properties.getByRole('img', { name: '우선순위 저장 대기 중', exact: true })).toBeVisible();
+      await expect(properties.getByLabel('우선순위 저장 중', { exact: true })).toHaveCount(0);
+
+      const asked: string[] = [];
+      page.once('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(); });
+      await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
+      await expect(panel).toHaveCount(0);
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain('저장하지 못한 제목·본문');
+    } finally {
+      abort = false;
       await page.unrouteAll({ behavior: 'ignoreErrors' });
       await removeIssue(request, issue);
     }

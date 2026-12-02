@@ -239,3 +239,42 @@ test('typeStatus rebase without customFields in the patch is left alone; custom 
   assert.deepEqual(rebaseChange(base, latest, { group: 'custom:k', patch: {} }),
     { kind: 'rebased', change: { group: 'custom:k', patch: {} } });
 });
+
+test('a change waiting behind a 409 is checked against the latest copy, not sent over it', async () => {
+  // Title and body are queued together; the title meets a 409 and latest also carries a colleague's body.
+  for (const titleConflicts of [false, true]) {
+    const latestIssue = makeIssue({ description: 'peer body', version: 2, ...(titleConflicts ? { title: 'peer title' } : {}) });
+    const h = harness({
+      send: async (body, call) => {
+        if (call === 1) throw new ApiError(409, 'conflict');
+        return makeIssue({ ...latestIssue, ...(body as object), version: (body.expectedVersion as number) + 1 } as Partial<Issue>);
+      },
+      latest: async () => latestIssue,
+    });
+    const title = h.queue.enqueue({ group: 'title', patch: { title: 'my title' } });
+    const bodyChange: IssueFieldChange = { group: 'body', patch: { description: 'my body', descriptionFormat: 'markdown' } };
+    const body = h.queue.enqueue(bodyChange);
+    if (titleConflicts) await assert.rejects(title); else await title;
+    await assert.rejects(body);
+    assert.equal(h.bodies.some(sent => sent.description === 'my body'), false);
+    assert.deepEqual(h.conflicts.map(conflict => conflict.groups), [...(titleConflicts ? [['title']] : []), ['body']]);
+    assert.equal(h.conflicts.at(-1)?.change, bodyChange);
+    assert.equal(h.queue.pending(), 0);
+  }
+});
+
+test('a waiting change on another field is rebased after an earlier 409 and still sends', async () => {
+  const latestIssue = makeIssue({ description: 'peer body', version: 2 });
+  const h = harness({
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(409, 'conflict');
+      return makeIssue({ ...latestIssue, ...(body as object), version: (body.expectedVersion as number) + 1 } as Partial<Issue>);
+    },
+    latest: async () => latestIssue,
+  });
+  const title = h.queue.enqueue({ group: 'title', patch: { title: 'my title' } });
+  const priority = h.queue.enqueue({ group: 'priority', patch: { priority: 'high' } });
+  await title; await priority;
+  assert.deepEqual(h.bodies.map(sent => sent.expectedVersion), [1, 2, 3]);
+  assert.equal(h.conflicts.length, 0);
+});

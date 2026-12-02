@@ -9,6 +9,8 @@ export interface IssueBodyDraft {
   baseVersion: number;
   requestId: string | null;
   savedAt: string;
+  /** Which fields the person edited; the others only copy the server text the draft started from. */
+  edited?: { title: boolean; body: boolean };
 }
 
 export function issueBodyDraftKey(actorId: string, issueId: string, restoreGeneration: string | undefined): string {
@@ -26,8 +28,11 @@ export function readIssueBodyDraft(storage: Storage, key: string): IssueBodyDraf
         (v.descriptionFormat !== 'plain' && v.descriptionFormat !== 'markdown') ||
         typeof v.baseVersion !== 'number' || !Number.isSafeInteger(v.baseVersion) || v.baseVersion < 1 ||
         (v.requestId !== null && typeof v.requestId !== 'string') || typeof v.savedAt !== 'string') return null;
+    const edited = v.edited as { title?: unknown; body?: unknown } | null | undefined;
+    if (edited !== undefined && (!edited || typeof edited !== 'object' || typeof edited.title !== 'boolean' || typeof edited.body !== 'boolean')) return null;
     return { title: v.title, description: v.description, descriptionFormat: v.descriptionFormat,
-      baseVersion: v.baseVersion, requestId: v.requestId, savedAt: v.savedAt };
+      baseVersion: v.baseVersion, requestId: v.requestId, savedAt: v.savedAt,
+      ...(edited ? { edited: { title: edited.title as boolean, body: edited.body as boolean } } : {}) };
   } catch { return null; }
 }
 

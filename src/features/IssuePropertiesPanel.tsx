@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
-import { Check, ChevronDown, ChevronUp, Loader2, RotateCcw, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Clock3, Loader2, RotateCcw, Undo2 } from 'lucide-react';
 import { PRIORITY, type CustomFieldDefinition, type CustomFieldValue, type Issue, type IssueRequiredField, type PlanningKind, type WorkspaceSnapshot } from '../../shared/types';
 import { allowedNextStatuses, requiredFieldsFor, statusMeta } from '../../shared/workflow-helpers';
 import { fieldApplies, fieldValueLabel, hasCustomValue, issueTypeMeta, projectIssueSchema, requiredFieldLabels, visibleIssueFieldIds } from '../../shared/issue-schema';
@@ -25,6 +25,8 @@ export interface IssuePropertiesPanelProps {
   compact: boolean;
   save(change: IssueFieldChange): Promise<void>;
   savingGroups: ReadonlySet<IssueFieldGroup>;
+  /** Changes held behind an earlier save whose result is not confirmed yet. */
+  waitingGroups?: ReadonlySet<IssueFieldGroup>;
   failedGroups: ReadonlyMap<IssueFieldGroup, string>;
   onRetry(group: IssueFieldGroup): void;
   scheduleActions: ReactNode;
@@ -388,11 +390,14 @@ export function IssueSummaryChips({ issue, data, save, statusRequest, onStatusRe
 function Row({ label, group, props, children, after }: { label: string; group?: IssueFieldGroup; props: IssuePropertiesPanelProps; children: ReactNode; after?: ReactNode }) {
   const failure = group ? props.failedGroups.get(group) : undefined;
   const saving = group ? props.savingGroups.has(group) && !failure : false;
+  const waiting = group ? Boolean(props.waitingGroups?.has(group)) && !failure : false;
   return <div className="flex flex-col gap-1">
     <div className="flex min-h-8 items-center gap-2">
       <span className="w-24 shrink-0 truncate text-sm text-fg-tertiary">{label}</span>
       <div className="min-w-0 flex-1">{children}</div>
       {saving && <Loader2 className="size-3.5 shrink-0 animate-spin text-fg-tertiary" aria-label={`${label} 저장 중`} />}
+      {waiting && <span className="inline-flex shrink-0 text-fg-tertiary" role="img" aria-label={`${label} 저장 대기 중`}
+        title="앞선 제목·본문 저장 결과를 확인한 뒤 저장합니다"><Clock3 className="size-3.5" aria-hidden="true" /></span>}
     </div>
     {failure && group && <div className="ml-26 flex flex-col gap-1 rounded-md border border-danger-border bg-danger-subtle px-2 py-1.5">
       <p className="m-0 text-xs text-danger-fg" role="alert">{failure}</p>

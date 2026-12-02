@@ -131,8 +131,12 @@ function restoreIssueText(issue: Issue | undefined, key: string): { draft: Issue
   settleIssueBodyDraft(storage, key, issue);
   const stored = readIssueBodyDraft(storage, key);
   if (!stored) return { draft: issue, restored: false, stale: false };
+  // Older drafts did not say which fields were edited; keeping both never loses the person's text.
+  const edited = stored.edited ?? { title: true, body: true };
   return {
-    draft: { ...issue, title: stored.title, description: stored.description, descriptionFormat: stored.descriptionFormat },
+    // Fields the person did not edit follow the server, so a colleague's newer text is not restored over.
+    draft: { ...issue, ...(edited.title ? { title: stored.title } : {}),
+      ...(edited.body ? { description: stored.description, descriptionFormat: stored.descriptionFormat } : {}) },
     restored: true,
     // A newer server copy may hold someone else's text; let the person choose instead of saving over it.
     stale: stored.baseVersion !== issue.version,
@@ -259,7 +263,9 @@ function IssuePanelContent(props: IssuePanelProps) {
   useEffect(() => () => { clearTimeout(textTimer.current); saveQueue.current?.dispose(); }, []);
   useLayoutEffect(() => {
     const failed = [...failures.values()];
-    propertyState.current = { saving: savingCounts.size > 0, failed: failed.length > 0, uncertain: failed.some(value => value.uncertain) };
+    // A text save whose result is unknown holds the queue: property saves behind it wait rather than run.
+    const textUncertain = Boolean(textFailureRef.current?.uncertain);
+    propertyState.current = { saving: savingCounts.size > 0, failed: failed.length > 0, uncertain: failed.some(value => value.uncertain) || textUncertain };
   });
   const [comments, setComments] = useState<IssueCommentView[]>([]);
   const commentEditing = useCommentEditing({
@@ -519,7 +525,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       title: changed.title ? current.title.trim() : base.title,
       description: changed.body ? current.description : base.description,
       descriptionFormat: changed.body ? formatOf(current) : formatOf(base),
-      baseVersion: base.version, requestId: null, savedAt: new Date().toISOString(),
+      baseVersion: base.version, requestId: null, savedAt: new Date().toISOString(), edited: changed,
     });
     if (!changed.title && !changed.body) settleIssueBodyDraft(storage, bodyDraftKey, base);
   }
@@ -621,8 +627,12 @@ function IssuePanelContent(props: IssuePanelProps) {
     try {
       const latest = await latestIssue();
       rememberSaved(latest);
-      const current = draftRef.current;
-      applyText({ ...latest, title: current.title, description: current.description, descriptionFormat: current.descriptionFormat }, latest);
+      const current = draftRef.current; const base = baseRef.current;
+      // Only the fields I edited go over the latest copy; a colleague's change to another field stays.
+      const edited = base ? changedText(current, base) : { title: true, body: true };
+      applyText({ ...latest, ...(edited.title ? { title: current.title } : {}),
+        ...(edited.body ? { description: current.description, descriptionFormat: current.descriptionFormat } : {}) }, latest);
+      if (!edited.body) setBodyEditorRevision(revision => revision + 1);
       setTextConflict(false);
       flushText();
     } catch (err) { setTextFailure({ message: errorMessage(err), uncertain: false }); }
@@ -1458,7 +1468,9 @@ function IssuePanelContent(props: IssuePanelProps) {
     : reviewBusy && !jiraDeadlinePending ? '현재 업무 저장이 끝난 뒤 복구해 주세요.' : null;
   const statusFailure = failures.get('typeStatus');
   const failedGroups = new Map([...failures].map(([group, failure]) => [group, failure.message]));
-  const savingGroups = new Set(savingCounts.keys());
+  const queueHeld = Boolean(textSave.failure?.uncertain);
+  const savingGroups = queueHeld ? new Set<IssueFieldGroup>() : new Set(savingCounts.keys());
+  const waitingGroups = queueHeld ? new Set(savingCounts.keys()) : undefined;
   const propertiesDisabled = dependencyBusy || dateReviewBusy;
   const scheduleActions = <>
     <div className="issue-date-actions">
@@ -1478,7 +1490,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     </div>}
   </>;
   const propertiesPanel = <IssuePropertiesPanel issue={displayIssue} data={data} collapsed={!propertiesVisible} compact={compact}
-    save={saveProperty} savingGroups={savingGroups} failedGroups={failedGroups} onRetry={retryProperty} onDiscard={discardProperty}
+    save={saveProperty} savingGroups={savingGroups} waitingGroups={waitingGroups} failedGroups={failedGroups} onRetry={retryProperty} onDiscard={discardProperty}
     scheduleActions={scheduleActions} disabled={propertiesDisabled}
     statusFailureAction={statusFailure?.openBlockers && <button className="btn issue-transition-blocker-action" type="button"
       onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</button>}

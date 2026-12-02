@@ -84,3 +84,15 @@ test('clear by actor removes only that actor\'s drafts', () => {
   assert.equal(storage.length, 1);
   assert.equal(storage.getItem('donefac:actor'), 'actor-a');
 });
+
+test('keeps which fields were edited', () => {
+  const storage = memoryStorage();
+  const key = issueBodyDraftKey('actor-a', 'issue-a', 'gen');
+  const edited = { ...draft, edited: { title: false, body: true } };
+  assert.equal(writeIssueBodyDraft(storage, key, edited), true);
+  assert.deepEqual(readIssueBodyDraft(storage, key), edited);
+  for (const flags of [null, 'yes', { title: true }, { title: 'no', body: true }]) {
+    storage.setItem(key, JSON.stringify({ ...draft, edited: flags }));
+    assert.equal(readIssueBodyDraft(storage, key), null, JSON.stringify(flags));
+  }
+});
