@@ -1,0 +1,159 @@
+import type { Issue } from '../../shared/types';
+import { ApiError } from '../lib/api';
+
+export type IssueFieldGroup = 'title' | 'body' | 'typeStatus' | 'priority' | 'assigneeId' | 'reporterId' | 'collaboratorIds' |
+  'dates' | 'estimate' | 'plannedEffortMinutes' | 'parentId' | 'cycleId' | 'moduleId' | 'releaseId' | 'labels' | `custom:${string}`;
+
+/** `body` carries {description, descriptionFormat}; `typeStatus` {type?, status?, customFields?}; `dates` {startDate?, endDate?, dueDate?, schedulePreviewId?}. */
+export interface IssueFieldChange { group: IssueFieldGroup; patch: Record<string, unknown> }
+
+export interface IssueSaveQueue {
+  enqueue(change: IssueFieldChange): Promise<Issue>;
+  pending(): number;
+  retry(): Promise<Issue | null>;
+  dispose(): void;
+}
+
+export class IssueSaveConflictError extends Error {
+  constructor(public groups: IssueFieldGroup[]) { super('다른 변경과 충돌해 저장하지 않았습니다.'); }
+}
+
+const sameValue = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+const sortedList = (value: unknown) => Array.isArray(value) ? [...value].sort() : value;
+
+export function changedGroups(base: Issue, latest: Issue): Set<IssueFieldGroup> {
+  const groups = new Set<IssueFieldGroup>();
+  const differs = (...fields: (keyof Issue)[]) => fields.some(field => !sameValue(base[field], latest[field]));
+  if (differs('title')) groups.add('title');
+  if (!sameValue(base.description, latest.description) ||
+      (base.descriptionFormat ?? 'plain') !== (latest.descriptionFormat ?? 'plain')) groups.add('body');
+  if (differs('type', 'status')) groups.add('typeStatus');
+  if (differs('priority')) groups.add('priority');
+  if (differs('assigneeId')) groups.add('assigneeId');
+  if (differs('reporterId')) groups.add('reporterId');
+  if (!sameValue(sortedList(base.collaboratorIds), sortedList(latest.collaboratorIds))) groups.add('collaboratorIds');
+  if (differs('startDate', 'endDate', 'dueDate')) groups.add('dates');
+  if (differs('estimate')) groups.add('estimate');
+  if (differs('plannedEffortMinutes')) groups.add('plannedEffortMinutes');
+  if (differs('parentId')) groups.add('parentId');
+  if (differs('cycleId')) groups.add('cycleId');
+  if (differs('moduleId')) groups.add('moduleId');
+  if (differs('releaseId')) groups.add('releaseId');
+  if (!sameValue(sortedList(base.labels), sortedList(latest.labels))) groups.add('labels');
+  const before = base.customFields ?? {}; const after = latest.customFields ?? {};
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (!sameValue(sortedList(before[key]), sortedList(after[key]))) groups.add(`custom:${key}`);
+  }
+  return groups;
+}
+
+export function rebaseChange(base: Issue, latest: Issue, change: IssueFieldChange): { kind: 'rebased' } | { kind: 'conflict'; groups: IssueFieldGroup[] } {
+  return changedGroups(base, latest).has(change.group) ? { kind: 'conflict', groups: [change.group] } : { kind: 'rebased' };
+}
+
+export interface IssueSaveQueueOptions {
+  issueId: string;
+  actorId: string;
+  base: () => Issue;
+  restoreGeneration: () => string | undefined;
+  send: (body: string) => Promise<Issue>;
+  latest: () => Promise<Issue>;
+  onSaved: (issue: Issue) => void;
+  onConflict: (groups: IssueFieldGroup[], change: IssueFieldChange) => void;
+  onUncertain: (change: IssueFieldChange) => void;
+  newRequestId: () => string;
+}
+
+interface Job {
+  change: IssueFieldChange;
+  resolve: (issue: Issue) => void;
+  reject: (error: unknown) => void;
+  promise: Promise<Issue>;
+  /** Set once a send may have reached the server, so a retry resends the identical request. */
+  body?: string;
+  rebased: boolean;
+}
+
+const isUncertain = (err: unknown) => !(err instanceof ApiError) || err.status >= 500;
+
+export function createIssueSaveQueue(options: IssueSaveQueueOptions): IssueSaveQueue {
+  const jobs: Job[] = [];
+  let known: Issue | null = null;
+  let running = false;
+  let paused: Job | null = null;
+  let disposed = false;
+
+  const confirmed = () => known ??= options.base();
+
+  function buildBody(job: Job) {
+    const generation = options.restoreGeneration();
+    return JSON.stringify({
+      expectedVersion: confirmed().version, ...job.change.patch,
+      ...(generation ? { requestId: options.newRequestId(), expectedRestoreGeneration: generation } : {}),
+    });
+  }
+  const finish = (job: Job) => { const index = jobs.indexOf(job); if (index >= 0) jobs.splice(index, 1); };
+
+  async function attempt(job: Job): Promise<void> {
+    const body = job.body ?? buildBody(job);
+    job.body = body;
+    let saved: Issue;
+    try {
+      saved = await options.send(body);
+    } catch (err) {
+      if (disposed) { finish(job); job.reject(err); return; }
+      if (err instanceof ApiError && err.status === 409 && !job.rebased) {
+        let latest: Issue;
+        try { latest = await options.latest(); } catch (latestError) { finish(job); job.reject(latestError); return; }
+        const verdict = rebaseChange(confirmed(), latest, job.change);
+        if (verdict.kind === 'conflict') {
+          known = latest;
+          finish(job);
+          options.onConflict(verdict.groups, job.change);
+          job.reject(new IssueSaveConflictError(verdict.groups));
+          return;
+        }
+        known = latest; job.rebased = true; job.body = undefined;
+        return attempt(job);
+      }
+      if (isUncertain(err)) { paused = job; options.onUncertain(job.change); return; }
+      finish(job); job.reject(err);
+      return;
+    }
+    known = saved;
+    finish(job);
+    options.onSaved(saved);
+    job.resolve(saved);
+  }
+
+  async function run() {
+    if (running) return;
+    running = true;
+    try {
+      while (jobs.length && !paused && !disposed) await attempt(jobs[0]);
+    } finally { running = false; }
+  }
+
+  return {
+    enqueue(change) {
+      let resolve!: Job['resolve']; let reject!: Job['reject'];
+      const promise = new Promise<Issue>((res, rej) => { resolve = res; reject = rej; });
+      if (disposed) { reject(new Error('저장 대기열이 닫혔습니다.')); return promise; }
+      jobs.push({ change, resolve, reject, promise, rebased: false });
+      void run();
+      return promise;
+    },
+    pending: () => jobs.length,
+    retry() {
+      const job = paused;
+      if (!job || disposed) return Promise.resolve(null);
+      paused = null;
+      void run();
+      return job.promise;
+    },
+    dispose() {
+      disposed = true; paused = null;
+      for (const job of jobs.splice(0)) job.reject(new Error('저장 대기열이 닫혔습니다.'));
+    },
+  };
+}

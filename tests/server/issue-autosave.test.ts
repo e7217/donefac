@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Issue } from '../../shared/types.js';
+import { ApiError } from '../../src/lib/api.js';
+import {
+  changedGroups, createIssueSaveQueue, rebaseChange,
+  type IssueFieldChange, type IssueFieldGroup,
+} from '../../src/features/issue-autosave.js';
+
+function makeIssue(overrides: Partial<Issue> = {}): Issue {
+  return {
+    id: 'issue-1', key: 'T-1', projectId: 'p1', title: 'Title', description: 'body', descriptionFormat: 'plain',
+    type: 'task', status: 'todo', priority: 'medium', assigneeId: null, reporterId: null,
+    collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null,
+    estimate: null, cycle: null, module: null, release: null, plannedEffortMinutes: null,
+    cycleId: null, moduleId: null, releaseId: null, customFields: {},
+    version: 1, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', completedAt: null,
+    ...overrides,
+  } as Issue;
+}
+
+const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+function harness(opts: {
+  base?: Issue; generation?: string;
+  send: (body: Record<string, unknown>, call: number) => Promise<Issue>;
+  latest?: () => Promise<Issue>;
+}) {
+  const base = opts.base ?? makeIssue();
+  const bodies: Record<string, unknown>[] = [];
+  const saved: Issue[] = [];
+  const conflicts: { groups: IssueFieldGroup[]; change: IssueFieldChange }[] = [];
+  const uncertain: IssueFieldChange[] = [];
+  let ids = 0;
+  const queue = createIssueSaveQueue({
+    issueId: base.id, actorId: 'u1',
+    base: () => base,
+    restoreGeneration: () => opts.generation,
+    send: async raw => { const body = JSON.parse(raw); bodies.push(body); return opts.send(body, bodies.length); },
+    latest: opts.latest ?? (async () => { throw new Error('latest not expected'); }),
+    onSaved: issue => saved.push(issue),
+    onConflict: (groups, change) => conflicts.push({ groups, change }),
+    onUncertain: change => uncertain.push(change),
+    newRequestId: () => `req-${++ids}`,
+  });
+  return { queue, bodies, saved, conflicts, uncertain };
+}
+
+test('serializes back-to-back changes using the previous response version', async () => {
+  let inFlight = 0; let maxInFlight = 0;
+  const h = harness({
+    send: async (body, call) => {
+      inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+      await tick(); inFlight--;
+      return makeIssue({ ...(body as object), version: (body.expectedVersion as number) + 1 } as Partial<Issue>);
+    },
+  });
+  const first = h.queue.enqueue({ group: 'priority', patch: { priority: 'high' } });
+  const second = h.queue.enqueue({ group: 'assigneeId', patch: { assigneeId: 'u2' } });
+  assert.equal(h.queue.pending(), 2);
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(h.bodies.length, 2);
+  assert.equal(maxInFlight, 1);
+  assert.equal(h.bodies[0].expectedVersion, 1);
+  assert.equal(h.bodies[1].expectedVersion, 2);
+  assert.deepEqual(h.bodies[1], { expectedVersion: 2, assigneeId: 'u2' });
+  assert.equal(a.version, 2);
+  assert.equal(b.version, 3);
+  assert.equal(h.saved.at(-1)?.version, 3);
+  assert.equal(h.queue.pending(), 0);
+});
+
+test('409 on a different field rebases onto latest and resends', async () => {
+  const latestIssue = makeIssue({ title: 'Renamed elsewhere', version: 2 });
+  const h = harness({
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(409, 'conflict');
+      return makeIssue({ title: 'Renamed elsewhere', priority: 'high', version: 3 });
+    },
+    latest: async () => latestIssue,
+  });
+  const result = await h.queue.enqueue({ group: 'priority', patch: { priority: 'high' } });
+  assert.equal(h.bodies.length, 2);
+  assert.equal(h.bodies[1].expectedVersion, 2);
+  assert.equal(h.bodies[1].priority, 'high');
+  assert.equal('title' in h.bodies[1], false);
+  assert.equal(h.conflicts.length, 0);
+  assert.equal(result.version, 3);
+  assert.equal(h.saved.at(-1)?.version, 3);
+});
+
+test('409 on the same field reports conflict and does not resend', async () => {
+  const h = harness({
+    send: async () => { throw new ApiError(409, 'conflict'); },
+    latest: async () => makeIssue({ description: 'someone else', version: 2 }),
+  });
+  const change: IssueFieldChange = { group: 'body', patch: { description: 'mine', descriptionFormat: 'plain' } };
+  await assert.rejects(h.queue.enqueue(change));
+  assert.equal(h.bodies.length, 1);
+  assert.equal(h.conflicts.length, 1);
+  assert.deepEqual(h.conflicts[0].groups, ['body']);
+  assert.equal(h.conflicts[0].change, change);
+  assert.equal(h.queue.pending(), 0);
+});
+
+test('a conflicted change is dropped and the next queued change still sends', async () => {
+  const h = harness({
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(409, 'conflict');
+      return makeIssue({ version: 3, priority: 'low' });
+    },
+    latest: async () => makeIssue({ title: 'changed', version: 2 }),
+  });
+  const first = h.queue.enqueue({ group: 'title', patch: { title: 'mine' } });
+  const second = h.queue.enqueue({ group: 'priority', patch: { priority: 'low' } });
+  await assert.rejects(first);
+  await second;
+  assert.equal(h.bodies.length, 2);
+  assert.equal(h.bodies[1].expectedVersion, 2);
+  assert.equal(h.conflicts.length, 1);
+});
+
+test('custom fields conflict per key, lists as a whole', () => {
+  const base = makeIssue({ customFields: { a: 1, b: 1 } as Issue['customFields'] });
+  const latest = makeIssue({ customFields: { a: 2, b: 1 } as Issue['customFields'], version: 2 });
+  assert.deepEqual([...changedGroups(base, latest)], ['custom:a']);
+  assert.deepEqual(rebaseChange(base, latest, { group: 'custom:b', patch: { customFields: { b: 5 } } }), { kind: 'rebased' });
+  assert.deepEqual(rebaseChange(base, latest, { group: 'custom:a', patch: { customFields: { a: 5 } } }), { kind: 'conflict', groups: ['custom:a'] });
+
+  const withLabel = makeIssue({ labels: ['x'], version: 2 });
+  assert.deepEqual(rebaseChange(makeIssue(), withLabel, { group: 'labels', patch: { labels: ['y'] } }), { kind: 'conflict', groups: ['labels'] });
+  const withCollab = makeIssue({ collaboratorIds: ['u9'], version: 2 });
+  assert.deepEqual(rebaseChange(makeIssue(), withCollab, { group: 'collaboratorIds', patch: { collaboratorIds: ['u3'] } }), { kind: 'conflict', groups: ['collaboratorIds'] });
+});
+
+test('changedGroups maps paired fields to one group', () => {
+  const base = makeIssue();
+  assert.deepEqual([...changedGroups(base, makeIssue({ descriptionFormat: 'markdown' }))], ['body']);
+  assert.deepEqual([...changedGroups(base, makeIssue({ status: 'done' }))], ['typeStatus']);
+  assert.deepEqual([...changedGroups(base, makeIssue({ type: 'bug' }))], ['typeStatus']);
+  assert.deepEqual([...changedGroups(base, makeIssue({ endDate: '2026-02-01' }))], ['dates']);
+  assert.deepEqual([...changedGroups(base, makeIssue({ cycleId: 'c1' }))], ['cycleId']);
+  assert.deepEqual([...changedGroups(base, makeIssue({ version: 5 }))], []);
+});
+
+test('lost response is retried with the same requestId', async () => {
+  const h = harness({
+    generation: 'g1',
+    send: async (body, call) => {
+      if (call === 1) throw new TypeError('network');
+      return makeIssue({ priority: 'high', version: 2 });
+    },
+  });
+  const change: IssueFieldChange = { group: 'priority', patch: { priority: 'high' } };
+  const pendingResult = h.queue.enqueue(change);
+  await tick(); await tick();
+  assert.equal(h.uncertain.length, 1);
+  assert.equal(h.uncertain[0], change);
+  assert.equal(h.bodies[0].requestId, 'req-1');
+  assert.equal(h.bodies[0].expectedRestoreGeneration, 'g1');
+  const retried = await h.queue.retry();
+  assert.equal(retried?.version, 2);
+  assert.deepEqual(h.bodies[1], h.bodies[0]);
+  assert.equal((await pendingResult).version, 2);
+  assert.equal(h.queue.pending(), 0);
+  assert.equal(await h.queue.retry(), null);
+});
+
+test('uncertain failure pauses later changes until retry', async () => {
+  const h = harness({
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(503, 'unavailable');
+      return makeIssue({ version: (body.expectedVersion as number) + 1 });
+    },
+  });
+  const first = h.queue.enqueue({ group: 'priority', patch: { priority: 'high' } });
+  const second = h.queue.enqueue({ group: 'estimate', patch: { estimate: 3 } });
+  await tick(); await tick();
+  assert.equal(h.bodies.length, 1);
+  assert.equal(h.queue.pending(), 2);
+  assert.equal(h.bodies[0].requestId, undefined);
+  await h.queue.retry();
+  await Promise.all([first, second]);
+  assert.equal(h.bodies.length, 3);
+  assert.equal(h.bodies[2].expectedVersion, 2);
+});
+
+test('definite 4xx failure rejects the change and continues', async () => {
+  const h = harness({
+    send: async (body, call) => {
+      if (call === 1) throw new ApiError(400, 'bad');
+      return makeIssue({ version: 2 });
+    },
+  });
+  const first = h.queue.enqueue({ group: 'priority', patch: { priority: 'bogus' } });
+  const second = h.queue.enqueue({ group: 'estimate', patch: { estimate: 3 } });
+  await assert.rejects(first, (err: unknown) => err instanceof ApiError && err.status === 400);
+  await second;
+  assert.equal(h.uncertain.length, 0);
+  assert.equal(h.bodies[1].expectedVersion, 1);
+});
