@@ -66,15 +66,14 @@ export function rebaseChange(base: Issue, latest: Issue, change: IssueFieldChang
   const touched: IssueFieldGroup[] = [change.group];
   const ownKeys = ownCustomKeys(base, change);
   for (const key of ownKeys) if (!touched.includes(`custom:${key}`)) touched.push(`custom:${key}`);
-  const group = change.group;
-  const conflicts = touched.filter(group => changed.has(group));
+  const conflicts = touched.filter(candidate => changed.has(candidate));
   if (conflicts.length) return { kind: 'conflict', groups: conflicts };
   const mine = change.patch.customFields;
   const hasMap = !!mine && typeof mine === 'object' && !Array.isArray(mine);
-  if (!hasMap && !group.startsWith('custom:')) return { kind: 'rebased', change };
+  if (!hasMap) return { kind: 'rebased', change };
   // customFields is replaced wholesale by the server, so keep every key the user did not change at its latest value.
   const merged: CustomFields = { ...(latest.customFields ?? {}) };
-  const own = (hasMap ? mine : {}) as CustomFields;
+  const own = mine as CustomFields;
   for (const key of ownKeys) { if (key in own) merged[key] = own[key]; else delete merged[key]; }
   return { kind: 'rebased', change: { ...change, patch: { ...change.patch, customFields: merged } } };
 }

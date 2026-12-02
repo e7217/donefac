@@ -236,6 +236,6 @@ test('typeStatus rebase without customFields in the patch is left alone; custom 
   const base = makeIssue(); const latest = makeIssue({ title: 'x', version: 2 });
   assert.deepEqual(rebaseChange(base, latest, { group: 'typeStatus', patch: { status: 'done' } }),
     { kind: 'rebased', change: { group: 'typeStatus', patch: { status: 'done' } } });
-  const result = rebaseChange(base, latest, { group: 'custom:k', patch: {} });
-  assert.equal(result.kind, 'rebased');
+  assert.deepEqual(rebaseChange(base, latest, { group: 'custom:k', patch: {} }),
+    { kind: 'rebased', change: { group: 'custom:k', patch: {} } });
 });
