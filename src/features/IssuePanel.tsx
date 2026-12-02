@@ -134,14 +134,20 @@ type TextGroup = 'title' | 'body';
 type SentText = { title?: string; body?: { description: string; descriptionFormat: IssueDescriptionFormat } };
 type TextFailure = { message: string; uncertain: boolean };
 type TextSaveState = { saving: boolean; failure: TextFailure | null; savedAt: string | null };
+/** Which of my title and body met someone else's change; only those wait for the person's choice. */
+type TextConflict = { title: boolean; body: boolean };
+const NO_TEXT_CONFLICT: TextConflict = { title: false, body: false };
+const hasTextConflict = (value: TextConflict) => value.title || value.body;
 
 /** Opens a title and body that this browser kept but the server does not have yet. */
-function restoreIssueText(issue: Issue | undefined, key: string): { draft: Issue | undefined; restored: boolean; stale: boolean } {
+function restoreIssueText(issue: Issue | undefined, key: string): {
+  draft: Issue | undefined; restored: boolean; stale: boolean; conflict: TextConflict; baseVersion?: number;
+} {
   const storage = browserStorage();
-  if (!issue || !storage) return { draft: issue, restored: false, stale: false };
+  if (!issue || !storage) return { draft: issue, restored: false, stale: false, conflict: NO_TEXT_CONFLICT };
   settleIssueBodyDraft(storage, key, issue);
   const stored = readIssueBodyDraft(storage, key);
-  if (!stored) return { draft: issue, restored: false, stale: false };
+  if (!stored) return { draft: issue, restored: false, stale: false, conflict: NO_TEXT_CONFLICT };
   // Older drafts did not say which fields were edited; keeping both never loses the person's text.
   const edited = stored.edited ?? { title: true, body: true };
   return {
@@ -151,6 +157,8 @@ function restoreIssueText(issue: Issue | undefined, key: string): { draft: Issue
     restored: true,
     // A newer server copy may hold someone else's text; let the person choose instead of saving over it.
     stale: stored.baseVersion !== issue.version,
+    conflict: stored.baseVersion !== issue.version ? edited : NO_TEXT_CONFLICT,
+    baseVersion: stored.baseVersion,
   };
 }
 
@@ -240,8 +248,10 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [baseDraft, setBaseDraft] = useState<Issue | undefined>(issue);
   const draftRef = useRef(openedText.draft);
   const baseRef = useRef(issue);
-  const [conflict, setConflict] = useState(openedText.stale);
-  const conflictRef = useRef(openedText.stale);
+  const [conflict, setConflict] = useState<TextConflict>(openedText.conflict);
+  const conflictRef = useRef<TextConflict>(openedText.conflict);
+  /** Version my conflicting text started from; the browser draft keeps it so reopening still asks before saving. */
+  const conflictBaseVersion = useRef<number | null>(hasTextConflict(openedText.conflict) ? openedText.baseVersion ?? null : null);
   const [restoredNotice, setRestoredNotice] = useState(openedText.restored);
   const [textSave, setTextSave] = useState<TextSaveState>({ saving: false, failure: null, savedAt: null });
   const textFailureRef = useRef<TextFailure | null>(null);
@@ -513,7 +523,9 @@ function IssuePanelContent(props: IssuePanelProps) {
     draftRef.current = nextDraft; baseRef.current = nextBase;
     setDraft(nextDraft); setBaseDraft(nextBase);
   }
-  function setTextConflict(value: boolean) {
+  function setTextConflict(value: TextConflict) {
+    if (!hasTextConflict(value)) conflictBaseVersion.current = null;
+    else if (conflictBaseVersion.current === null) conflictBaseVersion.current = baseRef.current?.version ?? null;
     conflictRef.current = value;
     setConflict(value);
   }
@@ -535,34 +547,41 @@ function IssuePanelContent(props: IssuePanelProps) {
       title: changed.title ? current.title.trim() : base.title,
       description: changed.body ? current.description : base.description,
       descriptionFormat: changed.body ? formatOf(current) : formatOf(base),
-      baseVersion: base.version, requestId: null, savedAt: new Date().toISOString(), edited: changed,
+      baseVersion: conflictBaseVersion.current ?? base.version, requestId: null, savedAt: new Date().toISOString(), edited: changed,
     });
     if (!changed.title && !changed.body) settleIssueBodyDraft(storage, bodyDraftKey, base);
   }
+  /** Which of my edited title and body someone else changed between `base` and `newer` (my own saves excluded). */
+  function foreignTextChanges(base: Issue, newer: Issue) {
+    const sent = sentText.current;
+    return {
+      title: newer.title !== base.title && newer.title !== sent.title,
+      body: (newer.description !== base.description || formatOf(newer) !== formatOf(base)) &&
+        !(sent.body && newer.description === sent.body.description && formatOf(newer) === sent.body.descriptionFormat),
+    };
+  }
   /**
    * A newer server copy arrived (own save, property save, refresh). Text the person has not edited follows it;
-   * edited text stays, unless someone else changed the same text, which asks the person to choose.
+   * edited text stays. A field someone else changed under my edit waits for the person's choice; the other
+   * field keeps following the server and saving.
    */
   function adoptServerText(newer: Issue) {
     const base = baseRef.current; const current = draftRef.current;
-    if (!base || !current || newer.version <= base.version || conflictRef.current) return;
-    const sent = sentText.current;
+    if (!base || !current || newer.version <= base.version) return;
+    const held = conflictRef.current;
     const changed = changedText(current, base);
-    const bodyEdited = changed.body || bodyUploadingRef.current;
-    const foreignTitle = newer.title !== base.title && newer.title !== sent.title;
-    const foreignBody = (newer.description !== base.description || formatOf(newer) !== formatOf(base)) &&
-      !(sent.body && newer.description === sent.body.description && formatOf(newer) === sent.body.descriptionFormat);
-    if ((foreignTitle && changed.title) || (foreignBody && bodyEdited)) {
-      setTextConflict(true);
-      return;
-    }
+    const keepTitle = changed.title || held.title;
+    const keepBody = changed.body || bodyUploadingRef.current || held.body;
+    const foreign = foreignTextChanges(base, newer);
+    const next = { title: held.title || (foreign.title && keepTitle), body: held.body || (foreign.body && keepBody) };
+    if (next.title !== held.title || next.body !== held.body) setTextConflict(next);
     applyText({
       ...newer,
-      title: changed.title ? current.title : newer.title,
-      description: bodyEdited ? current.description : newer.description,
-      descriptionFormat: bodyEdited ? current.descriptionFormat : newer.descriptionFormat,
+      title: keepTitle ? current.title : newer.title,
+      description: keepBody ? current.description : newer.description,
+      descriptionFormat: keepBody ? current.descriptionFormat : newer.descriptionFormat,
     }, newer);
-    if (foreignBody) setBodyEditorRevision(revision => revision + 1);
+    if (foreign.body && !keepBody) setBodyEditorRevision(revision => revision + 1);
     persistTextDraft();
   }
   function scheduleTextSave() {
@@ -581,13 +600,15 @@ function IssuePanelContent(props: IssuePanelProps) {
     clearTimeout(textTimer.current);
     textTimer.current = undefined;
     const current = draftRef.current; const base = baseRef.current;
-    if (!current || !base || conflictRef.current) return;
+    if (!current || !base) return;
     persistTextDraft();
     const sent = sentText.current;
+    const held = conflictRef.current;
     const title = current.title.trim();
-    if (sent.title === undefined && title && title !== base.title) sendText('title', { title }, title);
+    // A field waiting for the person's choice is not saved; the other one still is.
+    if (!held.title && sent.title === undefined && title && title !== base.title) sendText('title', { title }, title);
     // An image still uploading would be missing from the Markdown; the end of the upload saves again.
-    if (sent.body === undefined && !bodyUploadingRef.current && changedText(current, base).body) {
+    if (!held.body && sent.body === undefined && !bodyUploadingRef.current && changedText(current, base).body) {
       const body = { description: current.description, descriptionFormat: formatOf(current) };
       sendText('body', body, body);
     }
@@ -611,7 +632,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     }, async err => {
       settle();
       if (err instanceof IssueSaveConflictError || (err instanceof ApiError && err.status === 409)) {
-        setTextConflict(true);
+        setTextConflict({ ...conflictRef.current, [group]: true });
         setTextFailure(null);
         await refresh().catch(() => undefined);
         return;
@@ -643,22 +664,34 @@ function IssuePanelContent(props: IssuePanelProps) {
       applyText({ ...latest, ...(edited.title ? { title: current.title } : {}),
         ...(edited.body ? { description: current.description, descriptionFormat: current.descriptionFormat } : {}) }, latest);
       if (!edited.body) setBodyEditorRevision(revision => revision + 1);
-      setTextConflict(false);
+      setTextConflict(NO_TEXT_CONFLICT);
       flushText();
     } catch (err) { setTextFailure({ message: errorMessage(err), uncertain: false }); }
   }
-  /** The person drops their text for the newest server copy. */
+  /** The person drops their conflicting text for the newest server copy; an edit that did not conflict stays and saves. */
   async function showLatestText() {
     try {
       const latest = await latestIssue();
       rememberSaved(latest);
-      clearTimeout(textTimer.current);
-      applyText(latest, latest);
-      setTextConflict(false);
+      const current = draftRef.current; const base = baseRef.current;
+      if (!current || !base) return;
+      const held = conflictRef.current;
+      const changed = changedText(current, base);
+      const keepTitle = !held.title && (changed.title || sentText.current.title !== undefined);
+      const keepBody = !held.body && (changed.body || bodyUploadingRef.current || sentText.current.body !== undefined);
+      // The kept field may have met another change since; it then waits for a choice in turn.
+      const foreign = latest.version > base.version ? foreignTextChanges(base, latest) : NO_TEXT_CONFLICT;
+      applyText({ ...latest,
+        ...(keepTitle ? { title: current.title } : {}),
+        ...(keepBody ? { description: current.description, descriptionFormat: current.descriptionFormat } : {}) }, latest);
+      setTextConflict(NO_TEXT_CONFLICT);
+      const next = { title: keepTitle && foreign.title, body: keepBody && foreign.body };
+      if (hasTextConflict(next)) { conflictBaseVersion.current = base.version; setTextConflict(next); }
       setTextFailure(null);
-      setRestoredNotice(false);
-      setBodyEditorRevision(revision => revision + 1);
+      if (!keepTitle && !keepBody) setRestoredNotice(false);
+      if (!keepBody) setBodyEditorRevision(revision => revision + 1);
       persistTextDraft();
+      if (keepTitle || keepBody) scheduleTextSave(); else clearTimeout(textTimer.current);
     } catch (err) { setTextFailure({ message: errorMessage(err), uncertain: false }); }
   }
   /** Saves now and says what would still be unsaved if the panel closed. */
@@ -666,7 +699,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     flushText();
     if (bodyUploadingRef.current) return '본문에 넣을 이미지를 올리는 중입니다. 지금 이동하면 올리던 이미지는 본문에 들어가지 않습니다.';
     const current = draftRef.current; const base = baseRef.current;
-    const unsaved = conflictRef.current || textFailureRef.current || (current && base && textChanged(current, base) &&
+    const unsaved = hasTextConflict(conflictRef.current) || textFailureRef.current || (current && base && textChanged(current, base) &&
       sentText.current.title === undefined && sentText.current.body === undefined);
     if (unsaved) return '저장하지 못한 제목·본문이 있습니다. 이 브라우저에 보관한 내용은 다시 열 때 복원합니다.';
     if (sentText.current.title !== undefined || sentText.current.body !== undefined) {
@@ -691,7 +724,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     textAutosave.current = {
       flush: flushText,
       leaveNotice: textLeaveNotice,
-      unsaved: () => Boolean(bodyUploadingRef.current || conflictRef.current || textFailureRef.current ||
+      unsaved: () => Boolean(bodyUploadingRef.current || hasTextConflict(conflictRef.current) || textFailureRef.current ||
         sentText.current.title !== undefined || sentText.current.body !== undefined ||
         (draftRef.current && baseRef.current && textChanged(draftRef.current, baseRef.current))),
     };
@@ -1298,7 +1331,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       // The issue is gone; its unsaved title and body go with it instead of blocking the close.
       clearTimeout(textTimer.current);
       if (baseRef.current) draftRef.current = baseRef.current;
-      conflictRef.current = false; textFailureRef.current = null; sentText.current = {};
+      conflictRef.current = NO_TEXT_CONFLICT; textFailureRef.current = null; sentText.current = {};
       try { browserStorage()?.removeItem(bodyDraftKey); } catch { /* nothing kept */ }
       storeCommentDraft(emptyCommentDraft());
       discardCommentEdit();
@@ -1733,10 +1766,10 @@ function IssuePanelContent(props: IssuePanelProps) {
         onClick={() => navigateIssue(createdClone.id)}>{createdClone.key} 복제 업무 열기<ArrowRight size={14} aria-hidden="true" /></button>}
     </div>
     <div className="issue-panel-content">{compact && propertiesPanel}
-      {conflict && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
+      {hasTextConflict(conflict) && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <strong className="text-sm font-semibold text-warning-fg">다른 사람의 변경사항이 있습니다</strong>
-          <p className="m-0 mt-0.5 text-sm text-fg-secondary">내가 쓴 제목·본문은 그대로 남아 있고 아직 저장하지 않았습니다. 최신 내용을 보거나 내 내용으로 덮어써 주세요.</p>
+          <p className="m-0 mt-0.5 text-sm text-fg-secondary">내가 쓴 {conflict.title && conflict.body ? '제목·본문' : conflict.title ? '제목' : '본문'}은 그대로 남아 있고 아직 저장하지 않았습니다. 최신 내용을 보거나 내 내용으로 덮어써 주세요.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" onClick={() => void showLatestText()}>최신 내용 보기</Button>

@@ -188,6 +188,73 @@ test.describe('issue body autosave', () => {
     }
   });
 
+  test('a title edit keeps saving during a body conflict and survives showing the latest body', async ({ page, request }) => {
+    const { issue, peer } = await setup(page, request, { description: '원래 본문', descriptionFormat: 'markdown' });
+    try {
+      const panel = await openIssue(page, issue);
+      const title = panel.getByRole('textbox', { name: '제목', exact: true });
+      await expect(body(panel)).toHaveText('원래 본문');
+      await peerEdit(request, issue.id, peer.id, '동료 본문');
+
+      await body(panel).getByText('원래 본문', { exact: true }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' 내 추가');
+      const banner = panel.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' });
+      await expect(banner).toBeVisible({ timeout: 10_000 });
+      await expect(banner).toContainText('내가 쓴 본문은 그대로 남아 있고');
+
+      const myTitle = `${issue.title} 내 제목`;
+      await title.fill(myTitle);
+      // The title did not conflict, so it saves while the body waits for my choice.
+      await expect.poll(async () => (await live(request, issue.id)).title, { timeout: 10_000 }).toBe(myTitle);
+      await expect(banner).toBeVisible();
+      await expect(body(panel)).toHaveText('원래 본문 내 추가');
+      expect((await live(request, issue.id)).description).toBe('동료 본문');
+
+      await banner.getByRole('button', { name: '최신 내용 보기', exact: true }).click();
+      await expect(banner).toHaveCount(0);
+      await expect(body(panel)).toHaveText('동료 본문');
+      await expect(title).toHaveValue(myTitle);
+      await page.waitForTimeout(1_500);
+      expect(await live(request, issue.id)).toMatchObject({ title: myTitle, description: '동료 본문' });
+
+      // Reopening restores nothing over the saved copy.
+      await page.reload();
+      const reopened = await openIssue(page, { ...issue, title: myTitle });
+      await expect(reopened.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(myTitle);
+      await expect(body(reopened)).toHaveText('동료 본문');
+      await expect(reopened.getByText(restoredNotice, { exact: true })).toHaveCount(0);
+    } finally {
+      await removeIssue(request, issue);
+    }
+  });
+
+  test('an unsaved title edit is kept when the latest body is shown', async ({ page, request }) => {
+    const { issue, peer } = await setup(page, request, { description: '원래 본문', descriptionFormat: 'markdown' });
+    try {
+      const panel = await openIssue(page, issue);
+      const title = panel.getByRole('textbox', { name: '제목', exact: true });
+      await expect(body(panel)).toHaveText('원래 본문');
+      await peerEdit(request, issue.id, peer.id, '동료 본문');
+      await body(panel).getByText('원래 본문', { exact: true }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' 내 추가');
+      const banner = panel.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' });
+      await expect(banner).toBeVisible({ timeout: 10_000 });
+      // Choose right after typing the title, before its autosave runs.
+      const myTitle = `${issue.title} 바로 고친 제목`;
+      await title.fill(myTitle);
+      await banner.getByRole('button', { name: '최신 내용 보기', exact: true }).click();
+      await expect(banner).toHaveCount(0);
+      await expect(body(panel)).toHaveText('동료 본문');
+      await expect(title).toHaveValue(myTitle);
+      await expect.poll(async () => (await live(request, issue.id)).title, { timeout: 10_000 }).toBe(myTitle);
+      expect((await live(request, issue.id)).description).toBe('동료 본문');
+    } finally {
+      await removeIssue(request, issue);
+    }
+  });
+
   test('closing while saving asks for confirmation', async ({ page, request }) => {
     const { issue } = await setup(page, request, { description: '', descriptionFormat: 'markdown' });
     let release!: () => void;

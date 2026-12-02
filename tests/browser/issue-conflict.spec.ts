@@ -36,8 +36,10 @@ test('미저장 업무 편집은 외부 변경·댓글 새로고침에도 유지
     await panel.getByRole('button', { name: '댓글 등록', exact: true }).click();
     await expect(panel.getByText('댓글 등록으로 새 작업공간 정보를 불러옵니다.', { exact: true })).toBeVisible();
     await expect(title).toHaveValue('내가 작성 중인 제목');
-    await expect(body).toHaveText('편집 시작 내용');
+    // Only the conflicting title waits; the body I did not edit follows the colleague's.
+    await expect(body).toHaveText('다른 작업자가 저장한 설명');
     await expect(banner).toBeVisible();
+    await expect(banner).toContainText('내가 쓴 제목은 그대로 남아 있고');
     const after = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     expect(after.issues.find(issue => issue.id === created.id)).toMatchObject({ title: '다른 작업자가 저장한 제목', description: '다른 작업자가 저장한 설명' });
 
