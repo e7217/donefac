@@ -263,19 +263,41 @@ test('댓글 저장으로 갱신된 티켓에서 동료 날짜와 날짜 초안�
     const failure = properties.getByRole('alert').filter({ hasText: '다른 사람이 먼저 업무를 바꿨습니다' });
     await expect(failure).toBeVisible();
     expect(sentReviews).toMatchObject([{ expectedVersion: titled.version, startDate: edited.startDate, endDate: original.endDate }]);
-    await expectDate(properties, '시작일', remote.startDate);
+    // The row keeps the date I entered while the failure is shown; the rest follows the loaded copy.
+    await expectDate(properties, '시작일', edited.startDate);
     await expectDate(properties, '종료일', remote.endDate);
     await expect(details.getByRole('textbox', { name: '본문', exact: true })).toHaveText(remote.description);
     expect((await readSchedule(request, anchor)).issue).toEqual(remote);
 
-    // Trying again reviews my start date against the latest copy and keeps the colleague's end date.
+    // 되돌리기 drops my date and shows the colleague's; nothing is sent.
+    const patches: string[] = [];
+    page.on('request', sent => { if (new URL(sent.url()).pathname === issuePath(anchor) && sent.method() === 'PATCH') patches.push(sent.url()); });
+    await button(properties, '되돌리기').click();
+    await expect(failure).toHaveCount(0);
+    await expectDate(properties, '시작일', remote.startDate);
+    await expectDate(properties, '종료일', remote.endDate);
+    expect(patches).toEqual([]);
+    expect(sentReviews).toHaveLength(1);
+
+    // Another unseen change, and my date again: this time 다시 시도 reviews it against the latest copy.
+    const latest = await json<Issue>(await request.patch(issuePath(anchor), {
+      headers: { 'X-Actor-Id': fixture.peer.id },
+      data: { expectedVersion: remote.version, description: '동료가 다시 고친 설명' },
+    }));
+    await issuePropertyButton(properties, '시작일').click();
+    await picker.getByLabel('시작일', { exact: true }).fill(edited.startDate);
+    await button(picker, '적용').click();
+    await expect(failure).toBeVisible();
+    expect(sentReviews[1]).toMatchObject({ expectedVersion: remote.version, startDate: edited.startDate, endDate: remote.endDate });
+    await expectDate(properties, '시작일', edited.startDate);
+    await expect(details.getByRole('textbox', { name: '본문', exact: true })).toHaveText(latest.description);
     const saved = page.waitForResponse(response => new URL(response.url()).pathname === issuePath(anchor) && response.request().method() === 'PATCH');
     await button(properties, '다시 시도').click();
     const saveResponse = await saved;
-    expect(saveResponse.request().postDataJSON()).toMatchObject({ expectedVersion: remote.version, startDate: edited.startDate, schedulePreviewId: expect.any(String) });
-    expect(sentReviews[1]).toMatchObject({ expectedVersion: remote.version, startDate: edited.startDate, endDate: remote.endDate });
+    expect(saveResponse.request().postDataJSON()).toMatchObject({ expectedVersion: latest.version, startDate: edited.startDate, schedulePreviewId: expect.any(String) });
+    expect(sentReviews[2]).toMatchObject({ expectedVersion: latest.version, startDate: edited.startDate, endDate: remote.endDate });
     const result = await json<Issue>(saveResponse);
-    expect(result).toMatchObject({ id: anchor.id, version: remote.version + 1, title: draftTitle, description: remote.description,
+    expect(result).toMatchObject({ id: anchor.id, version: latest.version + 1, title: draftTitle, description: latest.description,
       startDate: edited.startDate, endDate: remote.endDate, dueDate: original.dueDate });
     await expect(failure).toHaveCount(0);
     await expectDate(properties, '시작일', edited.startDate);

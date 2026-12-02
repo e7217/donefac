@@ -1199,6 +1199,9 @@ function IssuePanelContent(props: IssuePanelProps) {
       // The review was asked for a version someone else has replaced. Load the newer copy, so 되돌리기 shows
       // the latest dates and 다시 시도 reviews my date against it instead of repeating the stale request.
       const stale = err instanceof ApiError && err.status === 409;
+      // Keep showing the date I entered while the failure is up; 되돌리기 drops it for the saved dates.
+      overlayTokens.current.set(change.group, ++changeSequence.current);
+      setOverlays(previous => new Map(previous).set(change.group, dates));
       setFailures(previous => new Map(previous).set(change.group, {
         message: stale ? '다른 사람이 먼저 업무를 바꿨습니다. 다시 시도하면 최신 업무에 내 날짜를 다시 검토하고, 되돌리면 최신 날짜를 봅니다.' : errorMessage(err),
         change: dates, uncertain: false,

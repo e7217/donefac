@@ -255,9 +255,16 @@ test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상�
     // Date and status are separate saves now: the date goes through the schedule review,
     // and the status change then fills in the automatic due date on the server.
     const startDate = '2027-03-10';
+    // A schedule check that fails keeps showing the entered date with 다시 시도, instead of dropping it.
+    await page.route(`**${reviewPath(issue)}`, route => route.abort('failed'), { times: 1 });
+    await enterDate(page, details, '시작일', startDate);
+    const properties = await issueProperties(details);
+    await expect(properties.getByRole('alert')).toBeVisible();
+    await expect(await revealIssueProperty(details, '시작일')).toHaveAccessibleName(`시작일: ${startDate}`);
+    expect((await workspace(request)).issues.find(value => value.id === issue.id)?.startDate).toBeNull();
     const previewResponse = responseAt(page, reviewPath(issue), 'POST');
     const datedResponse = responseAt(page, issuePath(issue), 'PATCH');
-    await enterDate(page, details, '시작일', startDate);
+    await button(properties, '다시 시도').click();
     const preview = await read<SchedulePreview>(await previewResponse);
     expect(preview.warnings).toEqual([]);
     expect(preview.changes).toMatchObject([{ id: issue.id, toStart: startDate }]);
@@ -275,7 +282,7 @@ test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상�
     const expectedDue = createCalendarMath(calendar).shift(reservationLocalDateTime(updated.updatedAt).slice(0, 10), days);
     expect(updated).toMatchObject({ title: changedTitle, startDate, status: 'in_progress', dueDate: expectedDue, version: datedIssue.version + 1 });
     await expect(await revealIssueProperty(details, '목표 마감일')).toHaveAccessibleName(`목표 마감일: ${expectedDue}`);
-    expect(sentReviews).toHaveLength(1);
+    expect(sentReviews).toHaveLength(2);
     await expect(page.getByRole('dialog', { name: '일정 변경 검토', exact: true })).toHaveCount(0);
   } finally {
     if (created) await removeIssue(request, created);
