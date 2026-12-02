@@ -1158,3 +1158,42 @@ test('날짜 초안을 연결 편집으로 넘길 때 다른 작업자가 저장
     expect((await workspace(request)).issues.find(issue => issue.id === anchor.id)).toEqual(applied.updated[0]);
   } finally { await data.close(); }
 });
+
+test('티켓 제목 자동 저장 뒤에 연 일정 편집은 간트 날짜 초안을 최신 업무로 이어 쓴다', async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const data = await fixture(request);
+  try {
+    const first = await data.issue(data.first, '제목 자동 저장 후 일정 편집', date(23), date(26));
+    const chart = await openChart(page, data.first, data.actor.id, `${data.prefix} 제목 자동 저장`, '');
+    const firstTicket = page.getByRole('dialog', { name: first.title, exact: true });
+    const editor = page.getByRole('dialog', { name: '업무 일정과 연결 편집', exact: true });
+    const draft = { startDate: date(24), endDate: date(29) };
+    await chart.start(first).fill(draft.startDate);
+    await chart.end(first).fill(draft.endDate);
+    await chart.row(first).locator('.gantt-issue-name').click();
+    await expect(firstTicket).toBeVisible();
+    const titleSaved = page.waitForResponse(response => response.request().method() === 'PATCH' &&
+      new URL(response.url()).pathname === `/api/issues/${first.id}`);
+    await firstTicket.getByLabel('제목', { exact: true }).fill(`${first.title} 고침`);
+    const saved = await json<Issue>(await titleSaved);
+    expect(saved).toMatchObject({ version: first.version + 1, startDate: first.startDate, endDate: first.endDate });
+    // The ticket is named after the saved title.
+    const renamedTicket = page.getByRole('dialog', { name: `${first.title} 고침`, exact: true });
+    await expect(renamedTicket.getByText(/^마지막 저장 · /u)).toBeVisible();
+
+    await button(renamedTicket, '속성 펴기').click();
+    await button(renamedTicket, '일정과 연결 편집').click();
+    await expect(editor.getByText('간트에 입력한 날짜 초안을 불러왔습니다.', { exact: true })).toBeVisible();
+    await expect(editor.getByText('업무가 변경됐습니다. 미리보기에서 저장된 날짜와 입력한 날짜를 비교해 주세요.', { exact: true })).toHaveCount(0);
+    await expect(editor.getByLabel('시작일', { exact: true })).toHaveValue(draft.startDate);
+    await expect(editor.getByLabel('종료일', { exact: true })).toHaveValue(draft.endDate);
+    const previewing = nextPost(page, rowPreview);
+    await button(editor, '변경 미리보기').click();
+    expect((await previewing).request().postDataJSON()).toMatchObject({ issue: { id: first.id, expectedVersion: saved.version }, changes: draft });
+    const applying = nextPost(page, rowApply);
+    await button(editor, '일정과 연결 적용').click();
+    expect(await json<SchedulePasteApplyResult>(await applying)).toMatchObject({
+      updated: [{ id: first.id, version: saved.version + 1, title: `${first.title} 고침`, ...draft }],
+    });
+  } finally { await data.close(); }
+});

@@ -927,8 +927,11 @@ function IssuePanelContent(props: IssuePanelProps) {
       if (draftStart !== startDate) initialDates.startDate = draftStart;
       if (draftEnd !== endDate) initialDates.endDate = draftEnd;
       if (Object.keys(initialDates).length) {
+        // A newer copy with the same dates (such as this ticket's own title or body autosave) does not make the draft stale.
+        const datesUnchanged = startDate === savedRelationIssue.startDate && endDate === savedRelationIssue.endDate &&
+          version <= savedRelationIssue.version;
         setRowScheduleEdit({ issue: savedRelationIssue, initialDates, ganttDateDraft,
-          initialDateDraft: { version, startDate, endDate, dueDate: savedRelationIssue.dueDate } });
+          initialDateDraft: { version: datesUnchanged ? savedRelationIssue.version : version, startDate, endDate, dueDate: savedRelationIssue.dueDate } });
         return;
       }
     }
