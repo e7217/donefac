@@ -19,7 +19,7 @@ import { cn } from '@/src/lib/utils';
 import { api } from '../lib/api';
 import { attachmentFileUrl, isInlineAttachmentImage, MAX_ATTACHMENT_BYTES } from './Attachments';
 import { clipboardImageFiles, trackClipboardImagePosition } from './document-clipboard-image';
-import { issueBodyExtensions } from './issue-body-extensions';
+import { isSavedIssueImageSrc, issueBodyExtensions } from './issue-body-extensions';
 import { IssueBodyUploadContext } from './IssueBodyImageView';
 import { IssueDescriptionEditor, safeLink, type IssueDescriptionEditorProps } from './IssueDescriptionEditor';
 import './issue-body-editor.css';
@@ -38,7 +38,6 @@ export interface IssueBodyEditorProps {
 export const ISSUE_BODY_PLACEHOLDER = '설명을 입력하세요';
 export const ISSUE_BODY_SOURCE_NOTICE = '이 설명은 원문 형식을 보존하기 위해 Markdown으로 편집합니다.';
 const extensions = issueBodyExtensions({ placeholder: ISSUE_BODY_PLACEHOLDER });
-const savedImage = /^\/api\/attachment(?:s\/[0-9a-f-]{36}\/content|-versions\/[0-9a-f-]{36}\/download)\?inline=1$/;
 
 let nextUploadNumber = 0;
 
@@ -54,7 +53,7 @@ function contentFor(value: string, format: IssueDescriptionFormat): RichContent 
 function savedContent(node: RichContent): RichContent | null {
   if (node.type === 'image') {
     const src = node.attrs?.src;
-    return !node.attrs?.uploadState && typeof src === 'string' && (inlineAttachmentIdFromUrl(src) || savedImage.test(src)) ? node : null;
+    return !node.attrs?.uploadState && isSavedIssueImageSrc(src) ? node : null;
   }
   if (!node.content) return node;
   const content = node.content.map(savedContent).filter((child): child is RichContent => child !== null);
@@ -62,6 +61,38 @@ function savedContent(node: RichContent): RichContent | null {
     return { ...node, content: [{ type: 'paragraph' }] };
   }
   return { ...node, content };
+}
+
+/**
+ * Pasted or dropped HTML may carry images the body cannot store (other sites, previews of uploads in progress).
+ * Web images become links so nothing silently disappears; local-only sources keep their alt text.
+ */
+function keepForeignImagesAsLinks(html: string): { html: string; linked: number; dropped: number } {
+  if (!html.includes('<img')) return { html, linked: 0, dropped: 0 };
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  let linked = 0;
+  let dropped = 0;
+  for (const image of Array.from(parsed.body.querySelectorAll('img'))) {
+    const src = image.getAttribute('src') ?? '';
+    if (isSavedIssueImageSrc(src)) continue;
+    const alt = image.getAttribute('alt')?.trim() ?? '';
+    const href = /^https?:\/\//iu.test(src.trim()) ? safeLink(src) : undefined;
+    if (href) {
+      // Inside an existing link the link already keeps the address; only the caption is needed.
+      if (image.closest('a')) image.replaceWith(parsed.createTextNode(alt || href));
+      else {
+        const link = parsed.createElement('a');
+        link.href = href;
+        link.textContent = alt || href;
+        image.replaceWith(link);
+      }
+      linked += 1;
+    } else {
+      image.replaceWith(parsed.createTextNode(alt));
+      dropped += 1;
+    }
+  }
+  return { html: parsed.body.innerHTML, linked, dropped };
 }
 
 function exportMarkdown(editor: Editor): string {
@@ -123,6 +154,7 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     emit(instance: Editor): void; updateSlash(instance: Editor): void; reconcileOrphans(): void; blur(): void; syncFromProps(): void;
     startUploads(files: File[]): void; slashKey(event: KeyboardEvent): boolean; openLink(href: string): Promise<void>;
     retryUpload(uploadId: string): void; removeUpload(uploadId: string): void; uploadingChanged(uploading: boolean): void;
+    notify(message: string): void;
   } | null>(null);
   const slashRef = useRef(slash);
   useEffect(() => { slashRef.current = slash; }, [slash]);
@@ -177,6 +209,13 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
         if (target) view.dispatch(view.state.tr.setSelection(TextSelection.near(view.state.doc.resolve(target.pos))));
         latest.current?.startUploads(files);
         return true;
+      },
+      transformPastedHTML: html => {
+        const result = keepForeignImagesAsLinks(html);
+        if (result.linked || result.dropped) latest.current?.notify(result.dropped
+          ? '이 이미지는 본문에 저장할 수 없어 넣지 않았습니다. 이미지 파일을 붙여넣거나 끌어다 놓아 주세요.'
+          : '다른 곳의 이미지는 본문에 링크로 넣었습니다. 이미지로 넣으려면 파일을 붙여넣거나 끌어다 놓아 주세요.');
+        return result.html;
       },
       handleKeyDown: (_view, event) => latest.current?.slashKey(event) ?? false,
       handleDOMEvents: {
@@ -443,6 +482,7 @@ export function IssueBodyEditor(props: IssueBodyEditorProps): JSX.Element {
     latest.current = {
       emit, updateSlash, reconcileOrphans, syncFromProps, startUploads, slashKey, openLink, retryUpload, removeUpload,
       uploadingChanged: onUploadingChange,
+      notify: (text: string) => setMessage(text),
       blur: () => { setSlash(null); onBlur?.(); syncFromProps(); },
     };
   });

@@ -11,6 +11,12 @@ import { IssueBodyImageView } from './IssueBodyImageView';
 export const ISSUE_BODY_HEADING_LEVELS = [1, 2, 3] as const;
 export type IssueBodyImageState = 'uploading' | 'error';
 
+const savedImageSrc = /^\/api\/attachment(?:s\/[0-9a-f-]{36}\/content|-versions\/[0-9a-f-]{36}\/download)\?inline=1$/iu;
+/** Only inline issue attachments are stored as images in issue Markdown. */
+export function isSavedIssueImageSrc(src: unknown): boolean {
+  return typeof src === 'string' && savedImageSrc.test(src);
+}
+
 /** Image node that can also stand for a pasted file whose upload is still running or has failed. */
 export const IssueBodyImage = Image.extend({
   addAttributes() {
@@ -25,6 +31,10 @@ export const IssueBodyImage = Image.extend({
           : attributes.uploadState === 'error' ? { 'data-upload-error': '' } : {},
       },
     };
+  },
+  parseHTML() {
+    // Anything else never reaches the schema; the editor turns it into a link before parsing (see IssueBodyEditor).
+    return [{ tag: 'img[src]', getAttrs: element => isSavedIssueImageSrc(element.getAttribute('src')) ? {} : false }];
   },
   addNodeView() {
     return ReactNodeViewRenderer(IssueBodyImageView);

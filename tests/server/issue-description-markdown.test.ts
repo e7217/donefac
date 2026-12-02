@@ -44,3 +44,26 @@ test('non-canonical markdown is not editable in the rich editor', () => {
 test('plain descriptions are always editable', () => {
   assert.equal(isIssueMarkdownEditable('* 그대로', 'plain'), true);
 });
+test('adjacent lists stay separate lists through Markdown', () => {
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+  const items = (type: 'listItem' | 'taskItem', texts: string[]) => texts.map(text =>
+    type === 'taskItem' ? { type, attrs: { checked: text === '끝남' }, content: [paragraph(text)] } : { type, content: [paragraph(text)] });
+  const bullet = (...texts: string[]) => ({ type: 'bulletList', content: items('listItem', texts) });
+  const ordered = (...texts: string[]) => ({ type: 'orderedList', attrs: { start: 1 }, content: items('listItem', texts) });
+  const task = (...texts: string[]) => ({ type: 'taskList', content: items('taskItem', texts) });
+  const cases = [
+    { name: 'bullet → task', blocks: [bullet('항목'), task('할 일')], markdown: '- 항목\n\n* [ ] 할 일' },
+    { name: 'task → bullet', blocks: [task('끝남'), bullet('항목')], markdown: '- [x] 끝남\n\n* 항목' },
+    { name: 'bullet → bullet', blocks: [bullet('하나'), bullet('둘')], markdown: '- 하나\n\n* 둘' },
+    { name: 'ordered → ordered', blocks: [ordered('첫째', '둘째'), ordered('셋째')], markdown: '1. 첫째\n1. 둘째\n\n1) 셋째' },
+    { name: 'three bullet lists', blocks: [bullet('a'), bullet('b'), bullet('c')], markdown: '- a\n\n* b\n\n- c' },
+  ];
+  for (const { name, blocks, markdown } of cases) {
+    const content = { type: 'doc', content: blocks };
+    assert.equal(issueContentToMarkdown(content), markdown, name);
+    assert.deepEqual(issueMarkdownToContent(markdown, 'markdown'), content, name);
+    assert.equal(isIssueMarkdownEditable(markdown, 'markdown'), true, name);
+  }
+  // A lone list keeps the canonical marker, so other bullet characters still open in source mode.
+  assert.equal(isIssueMarkdownEditable('* 별표 목록', 'markdown'), false);
+});
