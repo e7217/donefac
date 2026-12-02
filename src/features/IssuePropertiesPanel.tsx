@@ -15,8 +15,10 @@ import { IssueReporterSelect } from './IssueReporterSelect';
 import { PLAN_ID_FIELDS, PlanningSelect } from './PlanningSelectors';
 import type { IssueFieldChange, IssueFieldGroup } from './issue-autosave';
 
-/** A status change requested from outside the picker (GitLab suggestion, automation run) that needs required fields. */
-/** `carried` holds the required-field values of an earlier step for the same status that the server turned down. */
+/**
+ * A status change requested from outside the picker (GitLab suggestion, automation run) that needs required fields.
+ * `carried` holds the required-field values of an earlier step for the same status that the server turned down.
+ */
 export interface IssueStatusRequest { id: number; status: string; patch?: Record<string, unknown>; carried?: Record<string, unknown> }
 
 export interface IssuePropertiesPanelProps {
