@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, GitMerge, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
-import { type AttachmentHead, type AutomationRun, type Comment, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueDescriptionFormat, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
+import { type AttachmentHead, type AutomationRun, type Comment, type CustomFieldValue, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueDescriptionFormat, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError, patch, post, relativeTime, remove } from '../lib/api';
 import { allowedNextStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
 import { IssueTypeIcon } from './Issues';
@@ -1127,15 +1127,45 @@ function IssuePanelContent(props: IssuePanelProps) {
     overlayTokens.current.delete(group);
     setOverlays(previous => { const next = new Map(previous); next.delete(group); return next; });
   }
+  /**
+   * The server replaces customFields wholesale, and the panel shows values whose save failed (a conflict keeps
+   * my value on screen while the server holds a colleague's). So the map sent is the server copy, plus the keys
+   * this change edits, plus the keys of saves still on their way — never a failed value someone else replaced.
+   */
+  function withServerCustomFields(change: IssueFieldChange): IssueFieldChange {
+    const mine = change.patch.customFields;
+    if (!mine || typeof mine !== 'object' || Array.isArray(mine)) return change;
+    if (change.group !== 'typeStatus' && !change.group.startsWith('custom:')) return change;
+    const server = serverIssueRef.current!;
+    const editedValues = (reference: Issue, edit: IssueFieldChange): [string, CustomFieldValue][] => {
+      const values = (edit.patch.customFields ?? {}) as Record<string, CustomFieldValue>;
+      if (edit.group.startsWith('custom:')) {
+        const key = edit.group.slice('custom:'.length);
+        return [[key, values[key] ?? null]];
+      }
+      const before = reference.customFields ?? {};
+      return Object.entries(values).filter(([key, value]) => JSON.stringify(value ?? null) !== JSON.stringify(before[key] ?? null));
+    };
+    const shown = [...overlays.values()].reduce(applyPropertyChange, server);
+    const merged: Record<string, CustomFieldValue> = { ...(server.customFields ?? {}) };
+    for (const [group, overlay] of overlays) {
+      const failure = failures.get(group);
+      if (group === change.group || (failure && !failure.uncertain)) continue;
+      for (const [key, value] of editedValues(server, overlay)) merged[key] = value;
+    }
+    for (const [key, value] of editedValues(shown, change)) merged[key] = value;
+    return { ...change, patch: { ...change.patch, customFields: merged } };
+  }
   async function commitProperty(change: IssueFieldChange) {
     const { group } = change;
     const token = ++changeSequence.current;
+    const sent = withServerCustomFields(change);
     overlayTokens.current.set(group, token);
     setOverlays(previous => new Map(previous).set(group, change));
     setFailures(previous => { const next = new Map(previous); next.delete(group); return next; });
     countSaving(group, 1);
     try {
-      await issueSaveQueue().enqueue(change);
+      await issueSaveQueue().enqueue(sent);
       if (overlayTokens.current.get(group) === token) dropOverlay(group);
       void refresh().catch(() => undefined);
     } catch (err) {

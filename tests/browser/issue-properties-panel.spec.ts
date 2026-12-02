@@ -194,6 +194,51 @@ test.describe('issue properties panel', () => {
     }
   });
 
+  test('a custom field save after a conflict on another field keeps the colleague\'s value', async ({ page, request }) => {
+    const suffix = randomUUID().slice(0, 8);
+    const project = await read<Project>(await request.post('/api/projects', { data: {
+      key: `C${suffix.toUpperCase()}`, name: `사용자 필드 충돌 ${suffix}`, color: '#578ca9',
+    } }), 201);
+    const { users: [actor] } = await workspace(request);
+    const schemaPath = `/api/projects/${project.id}/issue-schema`;
+    const textField = (id: string, name: string): CustomFieldDefinition => ({
+      id, name, kind: 'text', description: '', required: false, issueTypes: [], options: [], archived: false,
+    });
+    let issue: Issue | undefined;
+    try {
+      const schema = await read<ProjectIssueSchema>(await request.get(schemaPath));
+      await read(await request.patch(schemaPath, { data: {
+        ...schema, fields: [textField('impact', '영향 범위'), textField('cause', '원인')], expectedVersion: schema.version,
+      } }));
+      issue = await read<Issue>(await request.post('/api/issues', { data: { projectId: project.id, title: `사용자 필드 충돌 ${suffix}` } }), 201);
+      const patches = recordPatches(page, issue);
+      const panel = await openIssue(page, issue, actor.id);
+      const properties = panel.getByRole('region', { name: '업무 속성', exact: true });
+      await properties.getByRole('button', { name: '속성 더 보기', exact: true }).click();
+      await properties.getByRole('button', { name: '원인: 미지정', exact: true }).click();
+      await page.getByRole('dialog', { name: '원인 선택', exact: true }).getByLabel('원인', { exact: true }).fill('내가 적은 원인');
+      // A colleague fills 원인 while I am typing mine.
+      await read(await request.patch(issuePath(issue), { data: { expectedVersion: issue.version, customFields: { cause: '동료가 찾은 원인' } } }));
+      await page.getByRole('dialog', { name: '원인 선택', exact: true }).getByRole('button', { name: '적용', exact: true }).click();
+      await expect(properties.getByRole('alert')).toContainText('다른 사람이 먼저 이 속성을 바꿨습니다');
+      // My failed value stays on screen until I retry or discard it.
+      await expect(properties.getByRole('button', { name: '원인: 내가 적은 원인', exact: true })).toBeVisible();
+
+      await properties.getByRole('button', { name: '영향 범위: 미지정', exact: true }).click();
+      await page.getByRole('dialog', { name: '영향 범위 선택', exact: true }).getByLabel('영향 범위', { exact: true }).fill('결제 화면');
+      const saved = patchResponse(page, issue);
+      await page.getByRole('dialog', { name: '영향 범위 선택', exact: true }).getByRole('button', { name: '적용', exact: true }).click();
+      expect((await saved).status()).toBe(200);
+      expect(patches.at(-1)!.customFields).toEqual({ cause: '동료가 찾은 원인', impact: '결제 화면' });
+      expect((await live(request, issue)).customFields).toEqual({ cause: '동료가 찾은 원인', impact: '결제 화면' });
+      await properties.getByRole('button', { name: '되돌리기', exact: true }).click();
+      await expect(properties.getByRole('button', { name: '원인: 동료가 찾은 원인', exact: true })).toBeVisible();
+    } finally {
+      if (issue) await removeIssue(request, issue);
+      await request.delete(`/api/projects/${project.id}`);
+    }
+  });
+
   test('date change with warnings opens schedule review', async ({ page, request }) => {
     const { projects: [project], users: [actor] } = await workspace(request);
     const suffix = randomUUID().slice(0, 8);
