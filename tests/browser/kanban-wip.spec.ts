@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Request } from '@playwright/test';
 import type { Issue, Project, ProjectWorkflow } from '../../shared/types';
+import { setIssueProperty } from './issue-detail-helpers';
 
 test.use({ viewport: { width: 360, height: 820 } });
 
@@ -46,11 +47,12 @@ test('360px 보드 한도는 필터에서 숨긴 하위 업무를 포함하고 �
     await expect(progress).toBeVisible();
   }
 
+  const statusLabels: Record<string, string> = { todo: '할 일', in_progress: '진행 중', review: '검토', done: '완료' };
   async function changeStatus(issue: Issue, status: string) {
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
-    await panel.getByLabel('상태', { exact: true }).selectOption(status);
+    // The status saves as soon as it is picked.
     const changed = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${issue.id}` && response.request().method() === 'PATCH');
-    await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await setIssueProperty(panel, '상태', statusLabels[status]);
     const response = await changed;
     expect(response.status(), await response.text()).toBe(200);
     expect((await response.json() as Issue).status).toBe(status);

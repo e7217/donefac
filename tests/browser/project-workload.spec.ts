@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { calendarDate, calendarDay, createCalendarMath, defaultWorkCalendar } from '../../shared/calendar';
 import type { Issue, ProjectWorkloadCapacity, ProjectWorkloadResult, TeamWorkloadCapacity, WorkspaceSnapshot } from '../../shared/types';
+import { revealIssueProperty } from './issue-detail-helpers';
 
 const capacityDraft = ({ defaultDailyMinutes, members, exceptions }: ProjectWorkloadCapacity) => ({ defaultDailyMinutes, members, exceptions });
 
@@ -39,13 +40,20 @@ test('간트에서 계획 시간을 편집하고 가용 시간을 저장한 뒤 
     await workload.getByRole('button', { name:new RegExp(title) }).click();
     const details = page.getByRole('dialog', { name:title, exact:true });
     await expect(details).toBeVisible();
-    const minutes = details.getByLabel('계획 작업 시간 (분)', {exact:true});
+    // Planned effort is a property: it is set in its picker and saved at once.
+    await expect(await revealIssueProperty(details, '예상 소요')).toHaveAccessibleName('예상 소요: 8포인트');
+    const effort = await revealIssueProperty(details, '계획 작업 시간');
+    await expect(effort).toHaveAccessibleName('계획 작업 시간: 미정');
+    await effort.click();
+    const picker = page.getByRole('dialog', { name:'계획 작업 시간 선택', exact:true });
+    const minutes = picker.getByLabel('계획 작업 시간 (분)', {exact:true});
     await expect(minutes).toHaveValue('');
-    await expect(details.getByLabel('예상 소요 (포인트)', {exact:true})).toHaveValue('8');
     await minutes.fill('150');
     const issueSaved = page.waitForResponse(value => value.request().method() === 'PATCH' && new URL(value.url()).pathname === `/api/issues/${issueId}`);
-    await details.getByRole('button', { name:'변경사항 저장',exact:true }).click();
+    await picker.getByRole('button', { name:'적용',exact:true }).click();
     const savedResponse = await issueSaved;
+    expect(savedResponse.request().postDataJSON()).toMatchObject({ plannedEffortMinutes:150 });
+    await expect(effort).toHaveAccessibleName('계획 작업 시간: 150분');
     expect(savedResponse.status(), await savedResponse.text()).toBe(200);
     const saved = await savedResponse.json() as Issue;
     expect({effort:saved.plannedEffortMinutes,points:saved.estimate}).toEqual({effort:150,points:8});
