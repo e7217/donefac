@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Request } from '@playwright/test';
 import type { GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const repositoryId = 42;
@@ -142,7 +143,7 @@ test('360px 티켓과 개발 화면에서 GitLab 테스트 요약과 실패한 �
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    const ticket = issueDialog(page);
     const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
     const row = gitlab.getByRole('region', { name: '파이프라인', exact: true }).locator('[data-gitlab-kind="pipeline"]');
     const open = row.getByRole('button', { name: '테스트 결과 확인', exact: true });
@@ -151,8 +152,12 @@ test('360px 티켓과 개발 화면에서 GitLab 테스트 요약과 실패한 �
     expect(remoteCalls).toHaveLength(0);
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
-    await title.fill('저장하지 않은 검토 제목');
+    // The title saves on its own now; the comment stays an unsent draft through the GitLab reads.
+    await title.fill('저장한 검토 제목');
+    await waitIssueSaved(ticket);
     await comment.fill('보내지 않은 검사 메모');
+    const titled = (await workspace()).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 검토 제목', version: issue.version + 1 });
     await open.press('Enter');
     const report = row.getByRole('region', { name: 'GitLab 테스트 결과', exact: true });
     const totals = report.getByRole('group', { name: '전체 테스트', exact: true });
@@ -183,7 +188,7 @@ test('360px 티켓과 개발 화면에서 GitLab 테스트 요약과 실패한 �
     await expect(failedTests.getByRole('link', { name: 'GitLab 원본 파이프라인 열기', exact: true })).toHaveAttribute('href', pipelineUrl);
     expect(await failedTests.evaluate(element => element.getBoundingClientRect().width)).toBeLessThanOrEqual(360);
     expect(calls).toEqual([summaryCall, failedTestsCall]);
-    await expect(title).toHaveValue('저장하지 않은 검토 제목');
+    await expect(title).toHaveValue('저장한 검토 제목');
     await expect(comment).toHaveValue('보내지 않은 검사 메모');
 
     failedTestsEmpty = true;
@@ -213,7 +218,7 @@ test('360px 티켓과 개발 화면에서 GitLab 테스트 요약과 실패한 �
     await retry.click();
     await expect(report).toContainText('GitLab에서 확인한 테스트가 없습니다.');
     await expect(report).not.toContainText(suiteName);
-    await expect(title).toHaveValue('저장하지 않은 검토 제목');
+    await expect(title).toHaveValue('저장한 검토 제목');
     await expect(comment).toHaveValue('보내지 않은 검사 메모');
     await row.getByRole('button', { name: '테스트 결과 닫기', exact: true }).press('Enter');
     await expect(report).toHaveCount(0);
@@ -262,7 +267,7 @@ test('360px 티켓과 개발 화면에서 GitLab 테스트 요약과 실패한 �
       ...failedTestsComplete, ...failedTestsIncomplete, ...incomplete]
       .map(path => ({ path, query: path === failedTestReportPath ? failedTestQuery : '', method: 'GET', token: readToken })));
     const final = await workspace();
-    expect(final.issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect(final.issues.find(item => item.id === issue.id)).toEqual(titled);
     expect(final.gitlabLinks.find(item => item.id === link.id)).toMatchObject({ state: 'success', updatedAt: changedAt });
   } finally {
     try {

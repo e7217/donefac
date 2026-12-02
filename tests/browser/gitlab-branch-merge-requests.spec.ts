@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test } from '@playwright/test';
 import type { GitlabBranchMergeRequestAttachment, GitlabBranchMergeRequests, GitlabLink, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 test('360px 티켓에서 브랜치의 MR을 확인하고 새 MR 화면을 열거나 기존 MR을 연결한다', async ({ page, request, context }) => {
   test.setTimeout(60_000);
@@ -76,19 +77,23 @@ test('360px 티켓에서 브랜치의 MR을 확인하고 새 MR 화면을 열거
     } });
     expect(attached.status(), await attached.text()).toBe(201);
     const link = await attached.json() as GitlabLink;
-    const attachedWorkspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+    let attachedWorkspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     const readPath = `${linksRoute}/${encodeURIComponent(link.id)}/branch-merge-requests`;
     const start = calls.length;
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const toggle = gitlab.getByRole('button', { name: '브랜치 MR 확인', exact: true });
     await expect(toggle).toBeVisible();
     expect(calls).toHaveLength(start);
-    await title.fill('저장 전 제목 초안');
+    // The title saves on its own now; the comment stays an unsent draft through the MR checks.
+    await title.fill('저장한 제목');
+    await waitIssueSaved(panel);
     await comment.fill('전송 전 검토 댓글');
+    attachedWorkspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+    expect(attachedWorkspace.issues.find(item => item.id === issue.id)).toMatchObject({ title: '저장한 제목', version: issue.version + 1 });
     const initialRead = page.waitForResponse(response => new URL(response.url()).pathname === readPath);
     await toggle.click();
     const checked = await initialRead;
@@ -122,8 +127,8 @@ test('360px 티켓에서 브랜치의 MR을 확인하고 새 MR 화면을 열거
     await lookup.getByRole('button', { name: '대상 브랜치 확인', exact: true }).click();
     await assertLaunch(customBranch);
     await lookup.getByRole('button', { name: 'MR 제목 복사', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`[${issue.key}] ${issue.title}`);
-    await expect(title).toHaveValue('저장 전 제목 초안');
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`[${issue.key}] 저장한 제목`);
+    await expect(title).toHaveValue('저장한 제목');
     await expect(comment).toHaveValue('전송 전 검토 댓글');
     const current = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     expect(current.gitlabLinks.filter(item => item.issueId === issue.id)).toEqual([link]);
@@ -179,7 +184,7 @@ test('360px 티켓에서 브랜치의 MR을 확인하고 새 MR 화면을 열거
     await expect(lookup.getByText('티켓에 연결됨', { exact: true })).toBeVisible();
     await expect(attachMergeRequest).toHaveCount(0);
     await expect(gitlab.getByRole('region', { name: 'MR', exact: true }).getByRole('button', { name: 'MR 검토 확인', exact: true })).toBeVisible();
-    await expect(title).toHaveValue('저장 전 제목 초안');
+    await expect(title).toHaveValue('저장한 제목');
     await expect(comment).toHaveValue('전송 전 검토 댓글');
     const saved = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     const savedMergeRequests = saved.gitlabLinks.filter(item => item.issueId === issue.id && item.kind === 'merge_request');

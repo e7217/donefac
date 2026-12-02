@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton, openActivityTab, setIssueProperty } from './issue-detail-helpers';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'UTC' });
@@ -85,18 +86,14 @@ test('Jira XML 상태 변경과 Donefac 편집을 업무 이력에서 확인한�
     });
     await page.goto(`/#/${projectId}/issues?issue=${issue.id}`);
     const dialog = page.getByRole('dialog', { name: title, exact: true });
-    const status = dialog.getByLabel('상태', { exact: true });
-    await expect(status).toHaveValue(issue.status);
-    await status.selectOption(other.status);
-    const saving = page.waitForResponse(response =>
-      response.url().endsWith(`/api/issues/${issue.id}`) && response.request().method() === 'PATCH');
-    await dialog.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    const saved = await saving;
-    expect(saved.ok(), await saved.text()).toBe(true);
-    await expect(dialog.getByRole('button', { name: '변경사항 저장', exact: true })).toBeDisabled();
+    const statuses = workspace.workflows?.find(workflow => workflow.projectId === projectId)?.statuses ?? [];
+    const statusLabel = (id: string) => statuses.find(status => status.id === id)?.label ?? id;
+    await expect(issuePropertyButton(await issueProperties(dialog), '상태')).toHaveAccessibleName(`상태: ${statusLabel(issue.status)}`);
+    // The status saves at once; the Jira history is still not read until its tab is opened.
+    await setIssueProperty(dialog, '상태', statusLabel(other.status));
     expect(historyRequests).toHaveLength(0);
 
-    await dialog.getByRole('button', { name: '변경 이력', exact: true }).click();
+    await openActivityTab(dialog, '변경 이력');
     const local = dialog.getByRole('region', { name: 'Donefac 변경 이력', exact: true });
     await expect(local).toContainText(`${issue.key}:`);
     await expect(local).toContainText('status');
@@ -134,7 +131,7 @@ test('Jira XML 상태 변경과 Donefac 편집을 업무 이력에서 확인한�
     await previous.click();
     await expect(entries).toHaveCount(50);
 
-    await dialog.getByRole('button', { name: '원본 기록', exact: true }).click();
+    await openActivityTab(dialog, '원본 기록');
     const origin = dialog.getByRole('region', { name: '원본 이관 기록', exact: true });
     await origin.getByLabel('원본 이관 기록 종류', { exact: true }).selectOption('history');
     await expect(origin.getByRole('button').filter({ hasText: '원본 600 ·' })).toBeVisible();
@@ -143,7 +140,7 @@ test('Jira XML 상태 변경과 Donefac 편집을 업무 이력에서 확인한�
     const otherDialog = page.getByRole('dialog', { name: otherTitle, exact: true });
     const loadingOther = page.waitForResponse(response =>
       new URL(response.url()).pathname === `/api/issues/${other.id}/jira-status-history`);
-    await otherDialog.getByRole('button', { name: '변경 이력', exact: true }).click();
+    await openActivityTab(otherDialog, '변경 이력');
     const loadedOther = await loadingOther;
     expect(loadedOther.ok(), await loadedOther.text()).toBe(true);
     await expect(otherDialog.getByRole('region', { name: 'Jira 상태 변경 이력', exact: true })).toHaveCount(0);
