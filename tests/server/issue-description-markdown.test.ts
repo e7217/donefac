@@ -12,6 +12,19 @@ test('plain text round-trips literally', () => {
   assert.equal(issueContentToMarkdown(content), markdown);
   assert.equal(documentPlainText(content).replace(/\n+/g, '\n').trim(), plain);
 });
+test('plain text keeps indentation, trailing spaces and blank lines', () => {
+  const visible = (value: string) => value.replaceAll('\u00a0', ' ');
+  for (const plain of ['intro\n\n    indented code\n    more', '  lead space\n\ttab', 'trail  \nnext', 'a\n\n\n\nb']) {
+    const content = issueMarkdownToContent(plain, 'plain');
+    assert.equal(content.content?.some(node => node.type === 'codeBlock'), false);
+    assert.equal(issueContentToMarkdown(content), plainTextToIssueMarkdown(plain));
+    const lines = (value: string) => visible(value).split('\n').filter(line => line.trim());
+    assert.deepEqual(lines(documentPlainText(content)), lines(plain.replaceAll('\t', '    ')));
+  }
+});
+test('three or more newlines keep their blank lines as empty paragraphs', () => {
+  assert.equal(issueMarkdownToContent('a\n\n\n\nb', 'plain').content?.length, 4);
+});
 test('canonical markdown round-trips unchanged', () => {
   for (const md of ['# 제목\n\n본문 **굵게** *기울임* ~~취소~~ `코드` [링크](https://example.invalid/)',
     '- 하나\n- 둘\n\n1. 첫째\n1. 둘째', '- [ ] 할 일\n- [x] 끝남', '> 인용', '```ts\nconst a = 1;\n```', '---',
