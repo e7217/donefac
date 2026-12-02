@@ -1,0 +1,33 @@
+/* ProseMirror renders the issue body DOM itself, so its typography lives here (tokens only). */
+.issue-body-prose { outline: 0; min-height: 120px; font-size: var(--text-md); line-height: 1.75; color: var(--fg-primary); word-break: break-word; white-space: pre-wrap; }
+.issue-body-prose > *:first-child { margin-top: 0; }
+.issue-body-prose > *:last-child { margin-bottom: 0; }
+.issue-body-prose p { margin: .5em 0; }
+.issue-body-prose h1 { font-size: var(--text-2xl); font-weight: var(--font-weight-bold); line-height: 1.4; margin: 1.2em 0 .5em; }
+.issue-body-prose h2 { font-size: var(--text-xl); font-weight: var(--font-weight-semibold); line-height: 1.45; margin: 1.1em 0 .5em; }
+.issue-body-prose h3 { font-size: var(--text-lg); font-weight: var(--font-weight-semibold); line-height: 1.5; margin: 1em 0 .4em; }
+.issue-body-prose strong { font-weight: var(--font-weight-semibold); }
+.issue-body-prose a { color: var(--brand-fg); text-decoration: underline; text-decoration-color: var(--brand-border); text-underline-offset: 3px; }
+.issue-body-prose ul { list-style: disc; padding-left: 22px; margin: 8px 0; }
+.issue-body-prose ol { list-style: decimal; padding-left: 22px; margin: 8px 0; }
+.issue-body-prose li p { margin: 2px 0; }
+.issue-body-prose ul[data-type="taskList"] { list-style: none; padding: 0; }
+.issue-body-prose ul[data-type="taskList"] li { display: flex; gap: 8px; }
+.issue-body-prose ul[data-type="taskList"] li > label { padding-top: 3px; user-select: none; flex-shrink: 0; }
+.issue-body-prose ul[data-type="taskList"] li > label input { accent-color: var(--brand); cursor: pointer; }
+.issue-body-prose ul[data-type="taskList"] li > div { flex: 1; min-width: 0; }
+.issue-body-prose ul[data-type="taskList"] li[data-checked="true"] > div > p { color: var(--fg-tertiary); text-decoration: line-through; }
+.issue-body-prose blockquote { border-left: 3px solid var(--border-strong); padding: 4px 14px; color: var(--fg-secondary); margin: 12px 0; }
+.issue-body-prose blockquote p { margin: 0; }
+.issue-body-prose code { background: var(--bg-layer-2); padding: 1px 5px; border-radius: var(--radius-sm); font-size: var(--text-sm); }
+.issue-body-prose pre { background: var(--bg-layer-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, monospace; overflow-x: auto; line-height: 1.6; margin: 12px 0; white-space: pre; }
+.issue-body-prose pre code { background: none; padding: 0; }
+.issue-body-prose hr { border: 0; border-top: 1px solid var(--border-subtle); margin: 18px 0; }
+.issue-body-prose .tableWrapper { overflow-x: auto; margin: 12px 0; }
+.issue-body-prose table { border-collapse: collapse; width: 100%; margin: 0; }
+.issue-body-prose th, .issue-body-prose td { border: 1px solid var(--border-default); padding: 6px 10px; vertical-align: top; min-width: 70px; position: relative; font-size: var(--text-sm); }
+.issue-body-prose th { font-weight: var(--font-weight-semibold); background: var(--bg-layer-1); text-align: left; }
+.issue-body-prose td > p, .issue-body-prose th > p { margin: 0; }
+.issue-body-prose .selectedCell::after { z-index: 2; content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--brand) 12%, transparent); pointer-events: none; }
+.issue-body-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--fg-placeholder); pointer-events: none; }
+.issue-body-prose .ProseMirror-selectednode { outline: 2px solid var(--focus-ring); }

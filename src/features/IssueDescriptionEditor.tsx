@@ -8,11 +8,14 @@ import type { IssueDescriptionFormat } from '../../shared/types';
 import { MigratedDescriptionLink, MigratedDescriptionLinks, type MigratedDocumentLinks } from './MigratedDescriptionLinks';
 import './issue-description-editor.css';
 
-type Props = {
+export type IssueDescriptionEditorProps = {
   value: string;
   format: IssueDescriptionFormat;
   onChange: (value: string) => void;
-  onFormatChange: (format: IssueDescriptionFormat) => void;
+  /** Without it the editor is the raw Markdown source mode: no plain/Markdown choice. */
+  onFormatChange?: (format: IssueDescriptionFormat) => void;
+  /** Accessible name of the source textarea. */
+  sourceLabel?: string;
   disabled?: boolean;
   name?: string;
   initialPreview?: boolean;
@@ -37,7 +40,7 @@ function displayText(value: string) {
     });
 }
 
-function safeLink(value: string) {
+export function safeLink(value: string) {
   const href = value.trim();
   if (/[\\\u0000-\u001f\u007f]/u.test(value) || !href) return undefined;
   if (/^\/(?!\/)/u.test(href)) return href;
@@ -200,7 +203,7 @@ export function ReadonlyIssueDescription({ value, format, inertLinks = false, mi
   </section>;
 }
 
-export function IssueDescriptionEditor({ value, format, onChange, onFormatChange, disabled, name, initialPreview, migratedDocuments }: Props) {
+export function IssueDescriptionEditor({ value, format, onChange, onFormatChange, sourceLabel, disabled, name, initialPreview, migratedDocuments }: IssueDescriptionEditorProps) {
   const uid = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const [view, setView] = useState<'edit' | 'preview'>(initialPreview && format === 'markdown' ? 'preview' : 'edit');
@@ -227,7 +230,7 @@ export function IssueDescriptionEditor({ value, format, onChange, onFormatChange
 
   return <div className="issue-description-editor">
     <div className="issue-description-editor-header">
-      <div className="issue-description-format">
+      {onFormatChange && <div className="issue-description-format">
         <label htmlFor={`${uid}-format`}>설명 서식</label>
         <select id={`${uid}-format`} className="field" value={formatted ? 'markdown' : MINIMUM_FORMAT} disabled={disabled}
           onChange={event => {
@@ -238,14 +241,14 @@ export function IssueDescriptionEditor({ value, format, onChange, onFormatChange
           <option value="plain">일반 텍스트</option>
           <option value="markdown">Markdown</option>
         </select>
-      </div>
+      </div>}
       {formatted && <div className="issue-description-mode" role="group" aria-label="설명 보기">
         <button className="btn btn-ghost" type="button" aria-pressed={!showPreview} disabled={disabled} onClick={() => setView('edit')}>편집</button>
         <button className="btn btn-ghost" type="button" aria-pressed={showPreview} disabled={disabled} onClick={() => setView('preview')}>미리보기</button>
       </div>}
     </div>
     <div className="issue-description-source" hidden={showPreview}>
-      <label htmlFor={`${uid}-source`} className="issue-form-label">설명</label>
+      <label htmlFor={`${uid}-source`} className="issue-form-label">{sourceLabel ?? '설명'}</label>
       {formatted && <div className="issue-description-toolbar" role="group" aria-label="Markdown 서식">
         {tools.map(({ id, label, icon: Icon }) => <button className="btn btn-ghost" type="button" disabled={disabled}
           aria-label={label} title={label} key={id} onMouseDown={event => event.preventDefault()} onClick={() => applyFormat(id)}>
