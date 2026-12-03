@@ -12,7 +12,10 @@ import { api, ApiError } from '../lib/api';
 import { dependencyLabel } from './schedule-utils';
 import { DeliveryBlockerMeetingDraftDialog } from './DeliveryBlockerMeetingDraftDialog';
 import { ISSUE_GITLAB_FILTER_LABELS } from './IssueGitlabSummary';
-import './delivery-blockers-report.css';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
+import { REPORT_CARD, REPORT_ERROR, REPORT_H2 } from './report-styles';
 
 type Scope = { savedViewId: string; reason: DeliveryBlockerReason | ''; releaseId: string };
 type LoadOptions = { offset?: number; revision?: string; openDraft?: boolean };
@@ -194,74 +197,75 @@ export function DeliveryBlockersReport({
     }
   }
 
-  return <div className="delivery-blockers-report">
-    <header className="card delivery-blockers-query">
-      <h2>{title}</h2>
-      <p>{releaseMode ? '릴리스에 연결된 열린 업무의 일정과 차단 원인을 확인하세요.' : '다른 업무에 막혔거나 저장된 간트 일정이 충돌하거나 GitLab 조치가 필요한 업무를 확인하세요.'}</p>
-      <div className={`delivery-blockers-controls${showReleaseFilter ? ' has-release' : ''}`}>
-        {showReleaseFilter && <label>릴리스
-          <select className="field" aria-label="진행 차단 릴리스" value={scope.releaseId}
+  return <div className="grid min-w-0 gap-4 [overflow-wrap:anywhere]">
+    <header className={cn(REPORT_CARD, CARD_PAD)}>
+      <h2 className={REPORT_H2}>{title}</h2>
+      <p className="mt-[0.35rem] mb-4 text-sm text-fg-secondary">{releaseMode ? '릴리스에 연결된 열린 업무의 일정과 차단 원인을 확인하세요.' : '다른 업무에 막혔거나 저장된 간트 일정이 충돌하거나 GitLab 조치가 필요한 업무를 확인하세요.'}</p>
+      <div className={cn('grid grid-cols-[repeat(2,minmax(140px,1fr))_auto] items-end gap-[0.8rem] text-sm max-[620px]:grid-cols-1',
+        showReleaseFilter && 'grid-cols-[repeat(auto-fit,minmax(min(100%,145px),1fr))]')}>
+        {showReleaseFilter && <label className={CONTROL}>릴리스
+          <NativeSelect wrapperClassName={SELECT} aria-label="진행 차단 릴리스" value={scope.releaseId}
             onChange={event => changeRelease(event.target.value)}>
             <option value="">릴리스 제한 없음</option>
             {unavailableRelease && <option value={scope.releaseId}>{page?.release?.name ?? '현재 릴리스 없음'}</option>}
             {releases.map(release => <option key={release.id} value={release.id}>{release.name}{release.status === 'archived' ? ' · 보관됨' : ''}</option>)}
-          </select>
+          </NativeSelect>
         </label>}
-        <label>공유 보기
-          <select className="field" aria-label="진행 차단 공유 보기" value={scope.savedViewId}
+        <label className={CONTROL}>공유 보기
+          <NativeSelect wrapperClassName={SELECT} aria-label="진행 차단 공유 보기" value={scope.savedViewId}
             onChange={event => changeScope({ ...scope, savedViewId: event.target.value })}>
             <option value="">{releaseMode ? '릴리스 연결 업무 전체' : '프로젝트 전체'}</option>
             {unavailableView && <option value={scope.savedViewId}>{page?.savedView?.name ?? '현재 공유 보기 없음'}</option>}
             {views.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label>차단 원인
-          <select className="field" aria-label="진행 차단 원인" value={scope.reason}
+        <label className={CONTROL}>차단 원인
+          <NativeSelect wrapperClassName={SELECT} aria-label="진행 차단 원인" value={scope.reason}
             onChange={event => changeScope({ ...scope, reason: event.target.value as Scope['reason'] })}>
             <option value="">전체 원인</option>
             {reasonOptions.map(reason => <option key={reason} value={reason}>{REASON_LABELS[reason]}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <button type="button" className="btn" disabled={loading} onClick={() => void load(scope)}>
-          <RefreshCw size={15} aria-hidden="true" />진행 차단 새로고침
-        </button>
+        <Button type="button" variant="outline" className="max-[620px]:justify-self-start" disabled={loading} onClick={() => void load(scope)}>
+          <RefreshCw aria-hidden="true" />진행 차단 새로고침
+        </Button>
       </div>
     </header>
 
-    {error && <p className="reports-error" role="alert">{error}</p>}
-    {notice && <p className="delivery-blockers-notice" role="status">{notice}</p>}
-    {loading && <p className="delivery-blockers-notice" role="status">진행 차단을 불러오는 중입니다.</p>}
-    {openingIssue && <p className="delivery-blockers-notice" role="status">업무를 불러오는 중입니다.</p>}
+    {error && <p className={cn(REPORT_ERROR, 'm-0')} role="alert">{error}</p>}
+    {notice && <p className={NOTICE} role="status">{notice}</p>}
+    {loading && <p className={NOTICE} role="status">진행 차단을 불러오는 중입니다.</p>}
+    {openingIssue && <p className={NOTICE} role="status">업무를 불러오는 중입니다.</p>}
     {page && <div aria-busy={loading}>
       {page.release && <ReleaseContext release={page.release} openPlan={onOpenReleasePlan} openGantt={onOpenReleaseGantt} />}
-      <dl className={`delivery-blockers-summary${page.release ? ' has-release' : ''}`} aria-label={`${title} 요약`}>
-        <div className="card"><dt>{affectedLabel}</dt><dd>{numberLabel(page.counts.affected)}개</dd></div>
-        {reasonOptions.map(reason => <div className="card" key={reason}>
-          <dt>{REASON_LABELS[reason]}</dt><dd>{numberLabel(page.counts.reasons[reason] ?? 0)}개</dd>
+      <dl className={cn('m-0 grid grid-cols-4 gap-3 max-[620px]:grid-cols-2', page.release && 'grid-cols-3')} aria-label={`${title} 요약`}>
+        <div className={cn(REPORT_CARD, SUMMARY, 'border-brand-border bg-brand-subtle')}><dt className={DT}>{affectedLabel}</dt><dd className={SUMMARY_VALUE}>{numberLabel(page.counts.affected)}개</dd></div>
+        {reasonOptions.map(reason => <div className={cn(REPORT_CARD, SUMMARY)} key={reason}>
+          <dt className={DT}>{REASON_LABELS[reason]}</dt><dd className={SUMMARY_VALUE}>{numberLabel(page.counts.reasons[reason] ?? 0)}개</dd>
         </div>)}
       </dl>
-      <p className="delivery-blockers-scope">
-        <strong>{page.savedView?.name ?? (page.release ? '릴리스 연결 업무' : '프로젝트 전체')}</strong> · 열린 업무 {numberLabel(page.counts.open)}개 기준 · 조회 <time dateTime={page.generatedAt}>{new Date(page.generatedAt).toLocaleString('ko-KR')}</time>
+      <p className="mt-[0.65rem] mb-[1.15rem] text-sm text-fg-secondary">
+        <strong className="text-fg-primary">{page.savedView?.name ?? (page.release ? '릴리스 연결 업무' : '프로젝트 전체')}</strong> · 열린 업무 {numberLabel(page.counts.open)}개 기준 · 조회 <time dateTime={page.generatedAt}>{new Date(page.generatedAt).toLocaleString('ko-KR')}</time>
       </p>
-      <section className="delivery-blockers-results" aria-labelledby="delivery-blockers-results-heading">
-        <header>
-          <h3 id="delivery-blockers-results-heading" ref={resultsHeading} tabIndex={-1}>{affectedLabel}</h3>
-          <div className="delivery-blockers-results-actions">
-            <span>{page.reason ? REASON_LABELS[page.reason] : '전체 원인'} · {numberLabel(page.total)}개</span>
-            <button className="btn" type="button" aria-disabled={loading || !page.total} onClick={beginDraft}>
-              <FileText size={15} aria-hidden="true" />회의 초안 만들기
-            </button>
+      <section aria-labelledby="delivery-blockers-results-heading">
+        <header className="mb-[0.6rem] flex flex-wrap items-center justify-between gap-[0.55rem]">
+          <h3 id="delivery-blockers-results-heading" ref={resultsHeading} tabIndex={-1} className="m-0 text-md">{affectedLabel}</h3>
+          <div className="flex flex-wrap items-center gap-x-[0.8rem] gap-y-[0.55rem]">
+            <span className="text-sm text-fg-secondary">{page.reason ? REASON_LABELS[page.reason] : '전체 원인'} · {numberLabel(page.total)}개</span>
+            <Button variant="outline" className="aria-disabled:cursor-not-allowed aria-disabled:opacity-65" type="button" aria-disabled={loading || !page.total} onClick={beginDraft}>
+              <FileText aria-hidden="true" />회의 초안 만들기
+            </Button>
           </div>
         </header>
-        {page.items.length > 0 ? <ol className="delivery-blockers-list" role="list" aria-label={`${affectedLabel} 목록`}>
+        {page.items.length > 0 ? <ol className="m-0 grid list-none gap-3 p-0 [&>li]:min-w-0" role="list" aria-label={`${affectedLabel} 목록`}>
           {page.items.map(row => <li key={row.issue.id}><BlockerCard row={row} affectedLabel={affectedLabel} linkBusy={loading || Boolean(openingIssue)} open={open} /></li>)}
-        </ol> : <p className="card delivery-blockers-empty">{releaseMode ? '이 조건에서 준비를 확인할 업무가 없습니다.' : '이 조건에 해당하는 차단 업무가 없습니다.'}</p>}
-        {page.total > page.limit && <nav className="delivery-blockers-pagination" aria-label={`${affectedLabel} 페이지`}>
-          <span role="status">{numberLabel(page.offset + 1)}–{numberLabel(page.offset + page.items.length)} / {numberLabel(page.total)}개</span>
-          <button type="button" className="btn" disabled={loading || !page.offset}
-            onClick={() => changePage(Math.max(0, page.offset - page.limit))}>이전 페이지</button>
-          <button type="button" className="btn" disabled={loading || page.offset + page.limit >= page.total}
-            onClick={() => changePage(page.offset + page.limit)}>다음 페이지</button>
+        </ol> : <p className={cn(REPORT_CARD, CARD_PAD, 'm-0 text-fg-secondary')}>{releaseMode ? '이 조건에서 준비를 확인할 업무가 없습니다.' : '이 조건에 해당하는 차단 업무가 없습니다.'}</p>}
+        {page.total > page.limit && <nav className="mt-3 flex flex-wrap items-center justify-end gap-[0.55rem]" aria-label={`${affectedLabel} 페이지`}>
+          <span role="status" className="me-auto text-sm text-fg-secondary">{numberLabel(page.offset + 1)}–{numberLabel(page.offset + page.items.length)} / {numberLabel(page.total)}개</span>
+          <Button type="button" variant="outline" disabled={loading || !page.offset}
+            onClick={() => changePage(Math.max(0, page.offset - page.limit))}>이전 페이지</Button>
+          <Button type="button" variant="outline" disabled={loading || page.offset + page.limit >= page.total}
+            onClick={() => changePage(page.offset + page.limit)}>다음 페이지</Button>
         </nav>}
       </section>
     </div>}
@@ -278,14 +282,14 @@ function ReleaseContext({ release, openPlan, openGantt }: {
   openGantt?: Props['onOpenReleaseGantt'];
 }) {
   const deadlineLabel = release.deadlineSource === 'endDate' ? '릴리스 종료일' : release.deadline ? '릴리스 목표일' : '릴리스 기한';
-  return <section className="card delivery-blockers-release" aria-label="릴리스 범위">
+  return <section className={cn(REPORT_CARD, 'mt-0 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-[0.6rem] px-4 py-[0.8rem]')} aria-label="릴리스 범위">
     <div>
-      <h3>{release.name}</h3>
-      <p>{deadlineLabel} {release.deadline ? <time dateTime={release.deadline}>{release.deadline}</time> : '미정'}</p>
+      <h3 className="m-0 text-md">{release.name}</h3>
+      <p className="mt-[0.2rem] mb-0 text-sm text-fg-secondary">{deadlineLabel} {release.deadline ? <time dateTime={release.deadline}>{release.deadline}</time> : '미정'}</p>
     </div>
-    {(openPlan || openGantt) && <div className="delivery-blockers-release-actions">
-      {openPlan && <button className="btn" type="button" onClick={() => openPlan(release.id)}><PackageCheck size={15} aria-hidden="true" />릴리스 계획 열기</button>}
-      {openGantt && <button className="btn" type="button" onClick={() => openGantt(release.id)}><CalendarRange size={15} aria-hidden="true" />릴리스 간트 열기</button>}
+    {(openPlan || openGantt) && <div className="flex flex-wrap gap-2">
+      {openPlan && <Button variant="outline" type="button" onClick={() => openPlan(release.id)}><PackageCheck aria-hidden="true" />릴리스 계획 열기</Button>}
+      {openGantt && <Button variant="outline" type="button" onClick={() => openGantt(release.id)}><CalendarRange aria-hidden="true" />릴리스 간트 열기</Button>}
     </div>}
   </section>;
 }
@@ -293,9 +297,9 @@ function ReleaseContext({ release, openPlan, openGantt }: {
 type IssueAction = { linkBusy: boolean; open: (issue: DeliveryBlockerIssue) => void };
 
 function BlockerIssueButton({ issue, linkBusy, open }: IssueAction & { issue: DeliveryBlockerIssue }) {
-  return <button type="button" className="delivery-blockers-issue" aria-label={`${issue.key} ${issue.title} 업무 열기`}
-    aria-disabled={linkBusy} onClick={() => { if (!linkBusy) open(issue); }}>
-    <span className="issue-key">{issue.key}</span><strong>{issue.title}</strong>
+  return <button type="button" className="group inline-flex min-h-7 max-w-full items-baseline gap-[0.45rem] rounded-sm text-left text-brand-fg aria-disabled:cursor-wait aria-disabled:opacity-65"
+    aria-label={`${issue.key} ${issue.title} 업무 열기`} aria-disabled={linkBusy} onClick={() => { if (!linkBusy) open(issue); }}>
+    <span className="issue-key flex-none text-inherit">{issue.key}</span><strong className="min-w-0 [overflow-wrap:anywhere] group-hover:underline">{issue.title}</strong>
   </button>;
 }
 
@@ -303,9 +307,9 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
   const { issue, deadline, blockers, scheduleConflicts, gitlab, gitlabEvidence = [], releaseSchedule } = row;
   const manualPipelines = gitlab.manualPipelines ?? 0;
   const omittedGitlab = deliveryBlockerGitlabCount(gitlab) - gitlabEvidence.length;
-  return <article className="card delivery-blockers-card" aria-label={`${affectedLabel} ${issue.key}`}>
-    <h4><BlockerIssueButton issue={issue} {...action} /></h4>
-    <dl className="delivery-blockers-properties">
+  return <article className={cn(REPORT_CARD, CARD_PAD)} aria-label={`${affectedLabel} ${issue.key}`}>
+    <h4 className="mt-0 mb-[0.6rem] text-md"><BlockerIssueButton issue={issue} {...action} /></h4>
+    <dl className="mt-0 mb-3 grid grid-cols-4 gap-x-3 gap-y-[0.4rem] text-base max-[620px]:grid-cols-2 [&_dd]:m-0 [&_dt]:text-sm [&_dt]:text-fg-secondary">
       <div><dt>상태</dt><dd>{issue.statusLabel}</dd></div>
       <div><dt>담당자</dt><dd>{issue.assigneeName ?? '미지정'}</dd></div>
       <div><dt>우선순위</dt><dd>{PRIORITY[row.priority]}</dd></div>
@@ -313,7 +317,7 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
         <dd>{deadline ? <time dateTime={deadline.value}>{deadline.value}</time> : '미정'}</dd>
       </div>
     </dl>
-    <div className="delivery-blockers-causes">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,225px),1fr))] gap-[0.65rem] [&>section]:min-w-0 [&>section]:rounded-md [&>section]:border [&>section]:border-border-subtle [&>section]:bg-layer-1 [&>section]:px-3 [&>section]:py-[0.6rem] [&>section]:text-sm [&_h5]:mt-0 [&_h5]:mb-[0.35rem] [&_h5]:text-sm [&_h5>span]:ms-[0.2rem] [&_h5>span]:font-medium [&_h5>span]:text-fg-secondary [&_p]:mt-[0.2rem] [&_p]:mb-0 [&_p]:text-fg-secondary [&_ul]:m-0 [&_ul]:grid [&_ul]:list-none [&_ul]:gap-[0.3rem] [&_ul]:p-0">
       {releaseSchedule && <section>
         <h5>릴리스 일정</h5>
         <ul>
@@ -326,7 +330,7 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
         <h5>{REASON_LABELS.issue_block} <span>{numberLabel(blockers.total)}건</span></h5>
         <ul>{blockers.items.map(source => <li key={source.id}>
           <BlockerIssueButton issue={source} {...action} />
-          {source.origin === 'jira' && <small className="delivery-blockers-origin">Jira 이관 관계</small>}
+          {source.origin === 'jira' && <small className="block w-fit rounded-sm bg-info-subtle px-[0.4rem] py-[0.1rem] text-xs text-info-fg">Jira 이관 관계</small>}
         </li>)}</ul>
         {blockers.total > blockers.items.length && <p>앞 {numberLabel(blockers.items.length)}건을 표시합니다.</p>}
       </section>}
@@ -345,7 +349,7 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
           {gitlab.failedPipelines > 0 && <li>실패한 파이프라인 {numberLabel(gitlab.failedPipelines)}건</li>}
           {manualPipelines > 0 && <li>{ISSUE_GITLAB_FILTER_LABELS.manual_pipeline} {numberLabel(manualPipelines)}건</li>}
         </ul>
-        {gitlabEvidence.length > 0 && <ul className="delivery-blockers-gitlab-evidence" aria-label="GitLab 원인 활동">
+        {gitlabEvidence.length > 0 && <ul className="mt-[0.55rem]! gap-[0.55rem]! border-t border-border-subtle pt-[0.45rem]! [&_a]:font-semibold [&_a]:text-brand-fg [&_a]:underline [&_a]:underline-offset-[0.15em] [&_a_svg]:ms-[0.3em] [&_a_svg]:inline [&_a_svg]:align-text-bottom" aria-label="GitLab 원인 활동">
           {gitlabEvidence.map(evidence => {
             const label = deliveryBlockerGitlabLabel(evidence);
             return <li key={evidence.id}>
@@ -361,3 +365,11 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
     </div>
   </article>;
 }
+
+const CARD_PAD = 'min-w-0 px-5 py-[1.15rem] max-[620px]:p-[0.85rem]';
+const CONTROL = 'min-w-0 font-semibold';
+const SELECT = 'mt-[0.35rem] w-full max-w-full';
+const NOTICE = 'm-0 rounded-md bg-brand-subtle px-[0.8rem] py-[0.6rem] text-sm text-fg-secondary';
+const SUMMARY = 'px-4 py-[0.8rem]';
+const DT = 'text-sm text-fg-secondary';
+const SUMMARY_VALUE = 'mt-[0.2rem] mb-0 ml-0 text-2xl font-semibold text-fg-primary';
