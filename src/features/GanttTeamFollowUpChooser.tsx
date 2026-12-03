@@ -36,8 +36,9 @@ export function GanttTeamFollowUpChooser({ source, choices, projects, reviewedId
     });
   }
 
-  /* The opener restores focus itself, and the native <dialog> it replaced never closed on an outside click. */
-  return <GanttReviewDialog onDismiss={onClose} className="gantt-team-follow-up-chooser block w-[min(28rem,calc(100vw-24px))] max-w-none max-h-[calc(100dvh-24px)] rounded-lg p-4 sm:max-w-none"
+  /* Modal like the native <dialog>.showModal() it replaced: the page and any review under it are inert. The opener restores
+     focus itself, and the native dialog never closed on an outside click. */
+  return <GanttReviewDialog modal onDismiss={onClose} className="gantt-team-follow-up-chooser block w-[min(28rem,calc(100vw-24px))] max-w-none max-h-[calc(100dvh-24px)] rounded-lg p-4 sm:max-w-none"
       onOpenAutoFocus={event => { event.preventDefault(); firstChoice.current?.focus({ preventScroll: true }); }}>
       <DialogTitle>{reviewedIds ? '최신 후행 업무 선택' : '후행 업무 선택'}</DialogTitle>
       <DialogDescription className="mt-1.5 text-base text-fg-primary [overflow-wrap:anywhere]"><strong>{source.key}</strong> · {source.title}</DialogDescription>

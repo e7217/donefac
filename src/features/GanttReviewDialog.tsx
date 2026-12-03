@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react';
+import { FocusScope } from 'radix-ui/internal';
 import { Dialog, DialogContent, DialogPortal } from '@/src/components/ui/dialog';
 
 /* Shared utility classes for the Gantt review dialogs (schedule preview, successor and team follow-up review). */
@@ -28,12 +29,20 @@ export const previewDialog = {
  * dialogs they replace left the chart readable while open, and callers compare chart drafts with the review.
  * A full-screen backdrop still blocks pointer input, aria-modal stays on the content, outside clicks never close
  * it, and the caller restores focus. Escape and other dismissals go through `onDismiss`.
+ *
+ * A non-modal Radix dialog does not trap focus, so a trapped, looping FocusScope keeps Tab and programmatic focus
+ * inside the review the way the hand-rolled traps it replaced did. Radix's scope stack pauses it while a nested
+ * dialog or popover above it is open. It never moves focus itself: the caller's `onOpenAutoFocus` still decides.
+ * `modal` restores the old `showModal()` semantics (the rest of the page, including a review under it, is inert).
  */
-export function GanttReviewDialog({ onDismiss, children, ...content }:
-  Omit<ComponentProps<typeof DialogContent>, 'showCloseButton'> & { onDismiss: () => void }) {
-  return <Dialog open modal={false} onOpenChange={open => { if (!open) onDismiss(); }}>
-    <DialogPortal><div data-slot="dialog-overlay" aria-hidden="true" className="fixed inset-0 z-[300] bg-backdrop backdrop-blur-xs" /></DialogPortal>
-    <DialogContent showCloseButton={false} onCloseAutoFocus={event => event.preventDefault()}
-      onInteractOutside={event => event.preventDefault()} {...content}>{children}</DialogContent>
+export function GanttReviewDialog({ onDismiss, modal = false, children, ...content }:
+  Omit<ComponentProps<typeof DialogContent>, 'showCloseButton'> & { onDismiss: () => void; modal?: boolean }) {
+  const dialog = <DialogContent showCloseButton={false} onCloseAutoFocus={event => event.preventDefault()}
+    onInteractOutside={event => event.preventDefault()} {...content}>{children}</DialogContent>;
+  return <Dialog open modal={modal} onOpenChange={open => { if (!open) onDismiss(); }}>
+    {/* A modal DialogContent renders its own overlay; Radix renders none for a non-modal one. */}
+    {!modal && <DialogPortal><div data-slot="dialog-overlay" aria-hidden="true" className="fixed inset-0 z-[300] bg-backdrop backdrop-blur-xs" /></DialogPortal>}
+    {modal ? dialog : <FocusScope.Root asChild trapped loop
+      onMountAutoFocus={event => event.preventDefault()} onUnmountAutoFocus={event => event.preventDefault()}>{dialog}</FocusScope.Root>}
   </Dialog>;
 }
