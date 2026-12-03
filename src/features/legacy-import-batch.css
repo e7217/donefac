@@ -34,12 +34,6 @@
   font-size: var(--text-sm);
 }
 
-.legacy-batch .field {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-}
-
 .legacy-batch-rows {
   display: grid;
   gap: 8px;
@@ -95,9 +89,5 @@
 @media (max-width: 520px) {
   .legacy-batch fieldset {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .legacy-batch .btn {
-    min-height: 40px;
   }
 }

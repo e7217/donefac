@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { isUncertainScheduleResponse } from './schedule-undo';
 import { errorMessage } from './schedule-utils';
 import './jira-deadline-recovery.css';
+import { Button } from '@/src/components/ui/button';
 
 type Feedback =
   | { kind: 'notice' | 'review'; message: string }
@@ -191,24 +192,24 @@ export function JiraDeadlineRecovery({ issueId, issueVersion, actorId, blockedRe
       tabIndex={-1} role={feedback?.kind === 'review' || feedback?.kind === 'verify' ? 'alert' : 'status'}>{status}</p>}
     {canReview && blockedReason && <p id={`${id}-blocked`}>{blockedReason}</p>}
     {busy && <p role="status">마감일을 확인하고 있습니다.</p>}
-    {canReview && !confirming && <button type="button" className="btn" ref={openButton} disabled={busy || Boolean(blockedReason)}
-      aria-describedby={blockedReason ? `${id}-blocked` : undefined} onClick={() => setConfirmation(review.revision)}>Jira 마감일 복구</button>}
+    {canReview && !confirming && <Button type="button" variant="outline" ref={openButton} disabled={busy || Boolean(blockedReason)}
+      aria-describedby={blockedReason ? `${id}-blocked` : undefined} onClick={() => setConfirmation(review.revision)}>Jira 마감일 복구</Button>}
     {canReview && confirming && <div className="jira-deadline-confirm" role="group" aria-label="마감일 복구 확인">
       <p>현재 티켓의 마감일을 {review.sourceDueDate}로 저장할까요?</p>
       <div>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>취소</button>
-        <button type="button" className="btn btn-primary" ref={applyButton} disabled={busy || Boolean(blockedReason)}
-          onClick={() => void apply()}>복구 적용</button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={cancel}>취소</Button>
+        <Button type="button" ref={applyButton} disabled={busy || Boolean(blockedReason)}
+          onClick={() => void apply()}>복구 적용</Button>
       </div>
     </div>}
-    {feedback?.kind === 'review' && <button type="button" className="btn" disabled={busy} onClick={() => void reread()}>마감일 다시 확인</button>}
-    {feedback?.kind === 'verify' && <button type="button" className="btn" disabled={busy} onClick={() => void run(signal => {
+    {feedback?.kind === 'review' && <Button type="button" variant="outline" disabled={busy} onClick={() => void reread()}>마감일 다시 확인</Button>}
+    {feedback?.kind === 'verify' && <Button type="button" variant="outline" disabled={busy} onClick={() => void run(signal => {
       returnFocus.current = 'message';
       return verify(feedback.attempted, signal);
-    })}>복구 결과 다시 확인</button>}
-    {feedback?.kind === 'refresh' && <button type="button" className="btn" disabled={busy} onClick={() => void run(signal => {
+    })}>복구 결과 다시 확인</Button>}
+    {feedback?.kind === 'refresh' && <Button type="button" variant="outline" disabled={busy} onClick={() => void run(signal => {
       returnFocus.current = 'message';
       return reflect(feedback.version, currentMessage, signal);
-    })}>업무 다시 불러오기</button>}
+    })}>업무 다시 불러오기</Button>}
   </section>;
 }
