@@ -16,8 +16,6 @@ import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { cn } from '@/src/lib/utils';
 import { ScheduleDialog } from './ScheduleDialog';
-/* Loads the IssuePanel schedule relation rules (issue-schedule-*), frozen until the shadcn cleanup step. */
-import './issue-schedule-relations.css';
 
 export type DependencyInput = Pick<Dependency, 'predecessorId' | 'successorId' | 'type' | 'lagDays'>;
 export type DependencyPrefill = { predecessorId: string; successorId: string; type?: DependencyType };

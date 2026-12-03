@@ -678,7 +678,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
       const route = acceptedRouteRef.current;
       return !signal.aborted && refreshContextEpoch.current === epoch && route?.view === scope && !route.issueId &&
         (mode === 'manual' || document.visibilityState === 'visible') &&
-        !document.querySelector(`dialog:modal, .modal-backdrop, ${RADIX_DIALOG_SELECTOR}`) && canApply();
+        !document.querySelector(`dialog:modal, ${RADIX_DIALOG_SELECTOR}`) && canApply();
     };
     const revision = workspaceRevisions.current[scope];
     if (!isCurrent() || (mode === 'automatic' && !revision)) return 'skipped';

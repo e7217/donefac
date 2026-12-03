@@ -1,3 +1,0 @@
-/* Frozen until the shadcn cleanup step (issue #2): issues.css also defines .gantt-checkbox-label.
-   The workload panels now use Tailwind utilities from workload-styles.ts. */
-.workload-choices .gantt-checkbox-label { min-width: 0; overflow-wrap: anywhere; cursor: pointer; }

@@ -106,7 +106,7 @@ export function DocumentMarkdownImport({ preview, onPreview, disabled }: {
       onClick={() => void convert()}>{busy === 'preview' && <Loader2 className="animate-spin" aria-hidden="true" />} 미리보기</Button>
       {busy === 'read' && <span role="status">파일 읽는 중…</span>}
     </div>
-    {error && <p className="error-text docs-markdown-message" role="alert">{error}</p>}
+    {error && <p className="docs-markdown-message text-sm text-danger-fg" role="alert">{error}</p>}
     {preview && <section className="docs-markdown-result" aria-labelledby="docs-markdown-preview-title">
       <h3 id="docs-markdown-preview-title">Markdown 미리보기</h3>
       {!!preview.warnings.length && <ul className="docs-markdown-warnings" aria-label="가져오기 확인 사항">

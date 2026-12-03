@@ -1,18 +1,4 @@
 /* Frozen until the cleanup step: CycleBoard (planning-reports) still renders these classes. */
-.issue-bulk-toggle[aria-pressed="true"] {
-  color: var(--brand-fg);
-  background: var(--brand-subtle);
-  border-color: var(--brand-border);
-}
-
-.issue-bulk-select-control {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  cursor: pointer;
-}
 
 /* Selected kanban card while bulk editing (Issues board). */
 .issue-board-card-row[data-bulk-selected='true'] > .issue-board-card {

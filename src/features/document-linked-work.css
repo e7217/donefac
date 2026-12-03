@@ -1,6 +1,5 @@
 .document-linked-work { min-width: 0; }
 .document-linked-work-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.document-linked-work-actions .docs-follow-up-button { margin-top: 0; }
 .document-linked-work-search-count { color: var(--fg-tertiary); font-size: var(--text-xs); line-height: 1.5; }
 .document-linked-work-list { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .document-linked-work-list > li { min-width: 0; }

@@ -1,20 +1,2 @@
 /* Frozen until the cleanup step: Documents.tsx (documents-core) still uses these classes. */
-.document-template-heading-actions,
-.document-template-picker-status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.document-template-heading-actions { justify-content: flex-end; }
-.document-template-picker-status { margin: 10px 0; color: var(--fg-tertiary); font-size: var(--text-sm); }
-.document-template-selection { margin: -6px 0 14px; color: var(--fg-tertiary); font-size: var(--text-sm); }
-.document-template-review { margin: 10px 0 0; }
-.document-template-picker-status .btn { font-size: var(--text-xs); }
 .document-template-error { margin: 12px 0; color: var(--danger-fg); font-size: var(--text-sm); }
-
-@media (max-width: 480px) {
-  .document-template-heading-actions { gap: 4px; }
-  .document-template-heading-actions .btn { font-size: var(--text-xs); }
-}

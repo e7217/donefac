@@ -48,34 +48,3 @@
 .docs-prose [data-donefac-node="documentColumn"] > :last-child {
   margin-bottom: 6px;
 }
-
-.docs-column-layout-tools {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: -13px 0 14px;
-}
-
-.docs-column-layout-tools button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 29px;
-  padding: 2px 8px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-surface-1);
-  color: var(--fg-secondary);
-  font-size: var(--text-xs);
-  text-align: left;
-  cursor: pointer;
-}
-
-.docs-column-layout-tools button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-.docs-column-layout-tools + .docs-table-tools {
-  margin-top: 0;
-}

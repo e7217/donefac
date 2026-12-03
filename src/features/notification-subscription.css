@@ -10,13 +10,6 @@
   flex-shrink: 0;
 }
 
-@media (max-width: 700px) {
-  .issue-heading-actions > .btn {
-    padding: 8px;
-    font-size: var(--text-xs);
-  }
-}
-
 .issue-panel-header .issue-panel-breadcrumb {
   min-width: 0;
 }

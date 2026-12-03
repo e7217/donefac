@@ -4,8 +4,8 @@ import { X } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 
 /*
- * Layering: Dialog overlay/content use z-[300], above the legacy .modal-backdrop (90),
- * .issue-modal-overlay and the issue detail layer; Popover, DropdownMenu and Tooltip use z-[400].
+ * Layering: Dialog overlay/content use z-[300], above the issue detail layer; the global .toast
+ * sits at 350 so notices raised from a dialog stay visible; Popover, DropdownMenu and Tooltip use z-[400].
  * DialogContent sets aria-modal="true" and data-slot="dialog-content": Workspace's open-modal
  * detection (Cmd+K, Escape routing, refresh and discard guards) relies on both.
  */

@@ -20,8 +20,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Toggle } from '@/src/components/ui/toggle';
 import { cn } from '@/src/lib/utils';
 import { detailBox, workloadStyles } from './workload-styles';
-/* Only the frozen `.workload-choices .gantt-checkbox-label` rule is left there until the cleanup step. */
-import './project-workload.css';
 
 const ws = workloadStyles;
 

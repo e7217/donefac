@@ -61,6 +61,7 @@ import { cn } from '@/src/lib/utils';
 import { issueFormError, issueFormLabel, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty, issueWarningBox } from './issue-form-classes';
 import './issues.css';
 import './issue-decision-source.css';
+import './issue-schedule-relations.css';
 
 const sectionHeading = cn(issueRelatedHeading, 'm-0');
 const sectionHeader = 'mb-3 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2';

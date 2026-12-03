@@ -63,7 +63,6 @@
 .docs-save-state { font-size:var(--text-xs); display:flex; align-items:center; color:var(--fg-tertiary); gap:4px; margin-right:6px; white-space:nowrap; }
 .docs-save-state.is-dirty { color:var(--warning-fg); }
 .docs-save-state.is-dirty>span { width:5px; height:5px; border-radius:50%; background:var(--warning); }
-.docs-icon-button { padding:6px!important; display:inline-flex; align-items:center; justify-content:center; min-width:29px; }
 .docs-popover { position:absolute; z-index:15; background:var(--bg-surface-1); border:1px solid var(--border-subtle); border-radius:var(--radius-lg); box-shadow:var(--shadow-md); padding:5px; min-width:170px; }
 .docs-popover button { display:flex; width:100%; text-align:left; border:0; background:transparent; border-radius:var(--radius-sm); padding:9px 10px; font-size:var(--text-xs); color:var(--fg-secondary); cursor:pointer; }
 .docs-popover button:hover { background:var(--bg-layer-1-hover); color:var(--brand-fg); }
@@ -194,10 +193,6 @@
 .docs-welcome-templates button>span { font-size:var(--text-2xl); }
 .docs-welcome-templates strong { display:block; font-size:var(--text-sm); color:var(--fg-secondary); margin-top:14px; font-weight:var(--font-weight-medium); }
 .docs-welcome-templates p { font-size:var(--text-xs); line-height:1.8; color:var(--fg-tertiary); margin-top:6px; }
-.docs-modal-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:24px; }
-.docs-modal-header h2 { font-size:var(--text-2xl); color:var(--fg-primary); font-weight:var(--font-weight-semibold); letter-spacing:-.5px; margin:0; }
-.docs-modal-label { display:flex; flex-direction:column; gap:8px; font-size:var(--text-xs); font-weight:var(--font-weight-medium); color:var(--fg-tertiary); }
-.docs-modal-label input,.docs-modal-label select { font-size:var(--text-sm)!important; min-width:0; width:100%; }
 .docs-template-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:22px 0; }
 .docs-template-grid button { position:relative; display:flex; flex-direction:column; align-items:flex-start; border:1px solid var(--border-subtle); background:var(--bg-surface-1); border-radius:var(--radius-md); text-align:left; padding:13px; cursor:pointer; }
 .docs-template-grid button.is-selected { border-color:var(--brand-border); background:var(--brand-subtle); }
@@ -205,8 +200,6 @@
 .docs-template-grid button strong { font-size:var(--text-sm); color:var(--fg-secondary); font-weight:var(--font-weight-medium); }
 .docs-template-grid button small { display:block; font-size:var(--text-xs); line-height:1.8; color:var(--fg-tertiary); margin-top:5px; }
 .docs-template-grid button>svg { position:absolute; top:13px; right:13px; color:var(--brand); }
-.docs-modal-footer { display:flex; justify-content:flex-end; gap:8px; border-top:1px solid var(--border-subtle); padding-top:19px; margin-top:26px; }
-.docs-modal-footer .btn { font-size:var(--text-xs); }
 .docs-markdown-mode { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:5px; margin-top:20px; }
 .docs-markdown-mode h3,.docs-markdown-result h3 { font-size:var(--text-base); font-weight:var(--font-weight-semibold); color:var(--fg-primary); margin:0; }
 .docs-markdown-import { display:grid; gap:11px; margin:10px 0 18px; min-width:0; }
@@ -221,7 +214,6 @@
 .docs-markdown-preview a { cursor:default; }
 .documents-feature button:not([data-slot]):disabled { opacity:.5; cursor:not-allowed; }
 .documents-feature button:not([data-slot]):focus-visible,.documents-feature input:not([data-slot]):focus-visible,.documents-feature select:not([data-slot]):focus-visible,.documents-feature textarea:not([data-slot]):focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
-.docs-spin { animation:docs-spin 1s linear infinite; }
 .docs-collaboration-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; border:1px solid var(--border-subtle); border-radius:var(--radius-md); padding:9px 11px; margin:0 0 19px; color:var(--fg-tertiary); background:var(--bg-layer-1); font-size:var(--text-xs); }
 .docs-collaboration-bar.offline,.docs-collaboration-bar.recovery,.docs-collaboration-bar.error { color:var(--warning-fg); background:var(--warning-subtle); border-color:var(--warning-border); }
 .docs-collaboration-state,.docs-collaboration-presence { display:flex; align-items:center; gap:6px; }
