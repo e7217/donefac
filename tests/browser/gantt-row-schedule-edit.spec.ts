@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePastePreview, ScheduleRowEditInput, WorkspaceSnapshot } from '../../shared/types';
+import { expectScheduleDialogTabContained } from './schedule-dialog-keyboard';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -84,6 +85,8 @@ test('360px 간트에서 날짜 초안과 기존 연결 방향을 함께 저장�
     const opener = chart.getByRole('button', { name: `${anchor.key} 일정과 연결 편집`, exact: true });
     await opener.click();
     const dialog = page.getByRole('dialog', { name: '업무 일정과 연결 편집', exact: true });
+    await expect(dialog.getByLabel('시작일', { exact: true })).toBeFocused();
+    await expectScheduleDialogTabContained(page, dialog);
     const role = dialog.getByLabel('연결 방향', { exact: true });
     await dialog.getByLabel('선후행 연결 작업', { exact: true }).selectOption('update');
     await dialog.getByLabel('편집할 연결', { exact: true }).selectOption(dependency.id);

@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot } from '../../shared/types';
+import { expectScheduleDialogTabContained } from './schedule-dialog-keyboard';
 
 async function workspace(request: APIRequestContext) {
   return (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
@@ -42,6 +43,8 @@ test('팀 간트 일정 붙여넣기는 같은 일정표에서 수정한 양쪽 
     await page.getByRole('button', { name: '일정 붙여넣기', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
+    await expect(input).toBeFocused();
+    await expectScheduleDialogTabContained(page, dialog);
     const preview = dialog.getByRole('button', { name: '붙여넣기 미리보기', exact: true });
     const apply = dialog.getByRole('button', { name: '검토한 일정 적용', exact: true });
     const targetStart = dateAt(9);

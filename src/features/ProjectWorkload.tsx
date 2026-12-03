@@ -12,7 +12,18 @@ import { WorkloadCapacityEditor } from './WorkloadCapacityEditor';
 import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
 import { WorkloadLevelDialog } from './WorkloadLevelDialog';
 import { WorkloadOverloadList } from './WorkloadOverloadList';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Toggle } from '@/src/components/ui/toggle';
+import { cn } from '@/src/lib/utils';
+import { detailBox, workloadStyles } from './workload-styles';
+/* Only the frozen `.workload-choices .gantt-checkbox-label` rule is left there until the cleanup step. */
 import './project-workload.css';
+
+const ws = workloadStyles;
 
 const PAGE_DAYS = 14;
 const INPUT_PAGE = 12;
@@ -136,17 +147,17 @@ function WorkloadPanel({ data, projectId, actorId, startDate, endDate, refresh, 
     requestAnimationFrame(() => focusWorkloadButton(opener, detailCloseButton.current, levelButton.current, settingsButton.current));
   }
 
-  return <section className="project-workload card" aria-label="담당자별 업무량">
-    <header className="workload-heading">
-      <div><h2><BarChart3 size={17} />담당자별 업무량</h2><p>프로젝트의 완료·취소 전 업무에 입력한 계획 시간을 근무일에 나누어 표시합니다.</p></div>
-      <div className="workload-heading-actions">
-        {Boolean(workload?.overloadedCells) && onScheduleApplied && <button ref={levelButton} className="btn" type="button"
+  return <Card role="region" className={ws.panel} aria-label="담당자별 업무량">
+    <header className={ws.heading}>
+      <div><h2 className={ws.title}><BarChart3 size={17} />담당자별 업무량</h2><p className={ws.lead}>프로젝트의 완료·취소 전 업무에 입력한 계획 시간을 근무일에 나누어 표시합니다.</p></div>
+      <div className={ws.actions}>
+        {Boolean(workload?.overloadedCells) && onScheduleApplied && <Button ref={levelButton} variant="outline" type="button"
           aria-haspopup="dialog" disabled={levelDisabled} onClick={event => openLevel(event.currentTarget)}>
           <CalendarClock size={15} aria-hidden="true" />과부하 일정 조정
-        </button>}
-        <button ref={settingsButton} className="btn" type="button" onClick={() => setEditorOpen(true)} disabled={editorOpen} aria-expanded={editorOpen}>
+        </Button>}
+        <Button ref={settingsButton} variant="outline" type="button" onClick={() => setEditorOpen(true)} disabled={editorOpen} aria-expanded={editorOpen}>
           <SlidersHorizontal size={15} aria-hidden="true" />가용 시간 설정
-        </button>
+        </Button>
       </div>
     </header>
     {levelSelection && onScheduleApplied && <WorkloadLevelDialog projectId={projectId} actorId={actorId} undoScope={undoScope}
@@ -157,21 +168,21 @@ function WorkloadPanel({ data, projectId, actorId, startDate, endDate, refresh, 
       onDraftChange={onDraftChange} onClose={closeLevel} onApplied={onScheduleApplied} />}
     {editorOpen && <WorkloadCapacityEditor route={`/projects/${encodeURIComponent(projectId)}/workload-capacity`} users={data.users} current={capacity} defaultDate={days[0]?.date ?? startDate}
       onSnapshot={setLocalCapacity} onClose={closeEditor} onDraftChange={onDraftChange} refresh={refresh} notify={notify} />}
-    {result.error && <p className="workload-error" role="alert">{result.error}</p>}
+    {result.error && <p className={ws.error} role="alert">{result.error}</p>}
     {workload && <>
-      <div className="workload-summary" aria-label="간트 표시 기간 업무량 요약">
+      <div className={ws.summary} aria-label="간트 표시 기간 업무량 요약">
         <div><small>계획 작업 시간</small><strong>{displayMinutes(workload.totalScheduledMinutes)}</strong></div>
         <div><small>가용 시간</small><strong>{displayMinutes(workload.totalAvailableMinutes)}</strong></div>
-        <div className={workload.overloadedCells ? 'has-overload' : ''}><small>초과한 담당자·일</small><strong>{workload.overloadedCells.toLocaleString('ko-KR')}</strong></div>
+        <div className={workload.overloadedCells ? ws.summaryAlert : undefined}><small>초과한 담당자·일</small><strong>{workload.overloadedCells.toLocaleString('ko-KR')}</strong></div>
         <div><small>입력 확인</small><strong>{incomplete.length.toLocaleString('ko-KR')}개</strong></div>
       </div>
       <WorkloadOverloadList rows={workload.rows} users={usersById} selected={selected} onSelect={selectOverload} />
       {days.length > 0 && <>
-        <div className="workload-period">
+        <div className={ws.period}>
           <small>{startDate} ~ {endDate} · 하루 기본 {displayMinutes(capacity.defaultDailyMinutes)}</small>
-          <div>
-            <button className="btn btn-ghost" aria-label="이전 업무량 기간" disabled={first === 0} type="button" onClick={() => movePage(-PAGE_DAYS)}><ArrowLeft size={15} /></button>
-            <input className="field" type="date" aria-label="업무량 시작일" min={startDate} max={endDate} value={days[0].date} onChange={event => {
+          <div className={ws.periodControls}>
+            <Button variant="ghost" size="icon" aria-label="이전 업무량 기간" disabled={first === 0} type="button" onClick={() => movePage(-PAGE_DAYS)}><ArrowLeft size={15} /></Button>
+            <Input className={ws.periodDate} type="date" aria-label="업무량 시작일" min={startDate} max={endDate} value={days[0].date} onChange={event => {
               const date = event.target.value;
               if (isCalendarDate(date) && date >= startDate && date <= endDate) {
                 setPageStart(date);
@@ -179,90 +190,108 @@ function WorkloadPanel({ data, projectId, actorId, startDate, endDate, refresh, 
                 detailOpener.current = null;
               }
             }} />
-            <button className="btn btn-ghost" aria-label="다음 업무량 기간" disabled={first + PAGE_DAYS >= workload.days.length} type="button" onClick={() => movePage(PAGE_DAYS)}><ArrowRight size={15} /></button>
+            <Button variant="ghost" size="icon" aria-label="다음 업무량 기간" disabled={first + PAGE_DAYS >= workload.days.length} type="button" onClick={() => movePage(PAGE_DAYS)}><ArrowRight size={15} /></Button>
           </div>
         </div>
         <WorkloadTable days={days} rows={workload.rows} first={first} users={usersById} selected={selected} onSelect={selectDay} />
       </>}
-      {selected && focusedDay && <section ref={detailSection} tabIndex={-1} className="workload-detail" aria-label="날짜별 업무 배분">
-        <div className="workload-section-heading">
-          <div><h3>{usersById.get(selected.userId)?.name} · {selected.date}</h3><p>계획 {displayMinutes(focusedDay.scheduledMinutes)} · 가용 {displayMinutes(focusedDay.availableMinutes)}</p></div>
-          <div className="workload-detail-actions">
+      {selected && focusedDay && <section ref={detailSection} tabIndex={-1} className={detailBox} aria-label="날짜별 업무 배분">
+        <div className={ws.sectionHeading}>
+          <div><h3>{usersById.get(selected.userId)?.name} · {selected.date}</h3><p className={ws.lead}>계획 {displayMinutes(focusedDay.scheduledMinutes)} · 가용 {displayMinutes(focusedDay.availableMinutes)}</p></div>
+          <div className={ws.actions}>
             {focusedDay.scheduledMinutes > focusedDay.availableMinutes && onScheduleApplied &&
-              <button className="btn" type="button" aria-haspopup="dialog" disabled={levelDisabled}
+              <Button variant="outline" type="button" aria-haspopup="dialog" disabled={levelDisabled}
                 onClick={event => openLevel(event.currentTarget, selected.userId)}>
                 <CalendarClock size={15} aria-hidden="true" />이 담당자 일정 조정
-              </button>}
-            <button ref={detailCloseButton} className="issue-icon-button" type="button" aria-label="업무 배분 닫기" onClick={closeDetails}><X size={16} /></button>
+              </Button>}
+            <Button ref={detailCloseButton} variant="ghost" size="icon" type="button" aria-label="업무 배분 닫기" onClick={closeDetails}><X size={16} /></Button>
           </div>
         </div>
-        {focusedDay.allocations.length === 0 && <p className="workload-empty">배분된 작업 시간이 없습니다.</p>}
-        <ul className="workload-items">
+        {focusedDay.allocations.length === 0 && <p className={ws.empty}>배분된 작업 시간이 없습니다.</p>}
+        <ul className={ws.items}>
           {focusedDay.allocations.map(allocation => {
             const issue = issuesById.get(allocation.issueId);
             return issue && <li key={issue.id}><WorkloadIssueLink issue={issue} openIssue={openIssue} /><span>{displayMinutes(allocation.minutes)}</span></li>;
           })}
         </ul>
       </section>}
-      {incomplete.length > 0 && <section className="workload-incomplete" aria-label="업무량 입력 확인">
-        <div className="workload-section-heading"><div><h3>입력 확인</h3><p>일정이나 계획 작업 시간을 확인할 업무 {incomplete.length.toLocaleString('ko-KR')}개</p></div></div>
-        <ul className="workload-items">
+      {incomplete.length > 0 && <section className={ws.box} aria-label="업무량 입력 확인">
+        <div className={ws.sectionHeading}><div><h3>입력 확인</h3><p className={ws.lead}>일정이나 계획 작업 시간을 확인할 업무 {incomplete.length.toLocaleString('ko-KR')}개</p></div></div>
+        <ul className={ws.items}>
           {incomplete.slice(missingOffset, missingOffset + INPUT_PAGE).map(value => {
             const issue = issuesById.get(value.issueId);
             return issue && <li key={issue.id}><WorkloadIssueLink issue={issue} openIssue={openIssue} /><span>{value.reasons.map(reason => WORKLOAD_INCOMPLETE_REASONS[reason]).join(' · ')}</span></li>;
           })}
         </ul>
-        {incomplete.length > INPUT_PAGE && <div className="workload-page-actions">
+        {incomplete.length > INPUT_PAGE && <div className={ws.pageActions}>
           <span>{missingOffset + 1}~{Math.min(missingOffset + INPUT_PAGE, incomplete.length)} / {incomplete.length.toLocaleString('ko-KR')}</span>
-          <button className="btn btn-ghost" type="button" disabled={missingOffset === 0} onClick={() => setMissingPage(missingOffset / INPUT_PAGE - 1)}>이전 업무</button>
-          <button className="btn btn-ghost" type="button" disabled={missingOffset + INPUT_PAGE >= incomplete.length} onClick={() => setMissingPage(missingOffset / INPUT_PAGE + 1)}>다음 업무</button>
+          <Button variant="ghost" type="button" disabled={missingOffset === 0} onClick={() => setMissingPage(missingOffset / INPUT_PAGE - 1)}>이전 업무</Button>
+          <Button variant="ghost" type="button" disabled={missingOffset + INPUT_PAGE >= incomplete.length} onClick={() => setMissingPage(missingOffset / INPUT_PAGE + 1)}>다음 업무</Button>
         </div>}
       </section>}
     </>}
-  </section>;
+  </Card>;
 }
 
-export function WorkloadTable({ days, rows, first = 0, users, selected, onSelect }: {
+
+export function WorkloadTable({ days, rows, first = 0, users, selected, onSelect, stickyHeader = false }: {
   days: ProjectWorkloadResult['days'];
   rows: ProjectWorkloadResult['rows'];
   first?: number;
   users: ReadonlyMap<string, User>;
   selected: WorkloadSelection | null;
   onSelect: (selection: WorkloadSelection | null, opener: HTMLButtonElement) => void;
+  stickyHeader?: boolean;
 }) {
   const cellDescription = useId();
-  return <div className="workload-scroll" role="region" aria-label="업무량 표 가로 스크롤" tabIndex={0}>
-    <table className="workload-table" aria-label="일별 계획 작업 시간과 가용 시간">
-      <thead><tr><th scope="col">담당자</th>{days.map(day => <th scope="col" key={day.date} className={day.working ? '' : 'is-nonworking'}>
-        <time dateTime={day.date} title={day.date}>{shortDate(day.date)} <span>{weekday(day.date)}</span></time>
-      </th>)}</tr></thead>
-      <tbody>{rows.map((row, rowIndex) => {
+  /* Separate borders keep the sticky first column and header outlined while the grid scrolls. */
+  const border = 'border-r border-b border-border-subtle last:border-r-0';
+  const firstColumn = 'sticky left-0 z-1 h-auto min-w-24 max-w-[145px] bg-layer-1 px-2.5 py-1.5 max-[600px]:min-w-[75px] max-[600px]:max-w-[108px]';
+  const head = cn(border, 'h-auto min-w-[91px] bg-layer-1 px-2 py-1.5 text-sm font-semibold text-fg-tertiary', stickyHeader && 'sticky top-0 z-2');
+  return <div className={cn('min-w-0 max-w-full overflow-auto rounded-md border border-border-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+    stickyHeader && 'max-h-[min(48vh,420px)]')} role="region" aria-label="업무량 표 가로 스크롤" tabIndex={0}>
+    <Table className="border-separate border-spacing-0 text-left text-sm" containerClassName="overflow-visible" aria-label="일별 계획 작업 시간과 가용 시간">
+      <TableHeader className="[&_tr]:border-0"><TableRow className="hover:bg-transparent"><TableHead scope="col" className={cn(head, firstColumn, stickyHeader && 'z-3')}>담당자</TableHead>
+        {days.map(day => <TableHead scope="col" key={day.date} className={head}>
+          <time dateTime={day.date} title={day.date}>{shortDate(day.date)} <span className="ml-0.5 text-2xs font-normal">{weekday(day.date)}</span></time>
+        </TableHead>)}</TableRow></TableHeader>
+      <TableBody className="[&>tr:last-child>*]:border-b-0">{rows.map((row, rowIndex) => {
         const user = users.get(row.userId);
         if (!user) return null;
-        return <tr key={row.userId}><th scope="row"><strong title={user.name}>{user.name}</strong><small>{row.overloadedDays > 0 ? `초과 ${row.overloadedDays}일` : '초과 없음'}</small></th>
+        return <TableRow key={row.userId} className="border-0 hover:bg-transparent"><TableHead scope="row" className={cn(border, firstColumn, 'font-normal text-fg-primary [&>*]:block [&>*]:truncate')}>
+          <strong title={user.name} className="font-semibold">{user.name}</strong><small className="text-2xs text-fg-tertiary">{row.overloadedDays > 0 ? `초과 ${row.overloadedDays}일` : '초과 없음'}</small></TableHead>
           {row.days.slice(first, first + days.length).map((day, index) => {
             const overload = day.scheduledMinutes > day.availableMinutes;
             const isSelected = selected?.userId === row.userId && selected?.date === day.date;
             const label = `${day.date} ${user.name} 업무량`;
             const descriptionId = `${cellDescription}-${rowIndex}-${index}`;
-            return <td key={day.date} className={days[index].working ? '' : 'is-nonworking'}>
-              <button type="button" className={`workload-cell${overload ? ' is-overloaded' : ''}`} aria-pressed={isSelected} aria-label={label}
+            return <TableCell key={day.date} className={cn(border, 'p-0', !days[index].working && 'bg-layer-1')}>
+              {/* `is-overloaded` is a marker the workload specs read. */}
+              <Toggle pressed={isSelected} aria-label={label} className={cn(workloadCell, overload && cn('is-overloaded', overloadedCell))}
                 aria-describedby={`${descriptionId}-planned ${descriptionId}-available`}
                 data-scheduled-minutes={day.scheduledMinutes} data-available-minutes={day.availableMinutes}
                 onClick={event => onSelect(isSelected ? null : { userId: row.userId, date: day.date }, event.currentTarget)}>
-                <strong id={`${descriptionId}-planned`}>{displayMinutes(day.scheduledMinutes)}</strong><small id={`${descriptionId}-available`}>{overload ? '초과 · ' : ''}가용 {displayMinutes(day.availableMinutes)}</small>
-              </button>
-            </td>;
-          })}</tr>;
-      })}</tbody>
-    </table>
-    {rows.length === 0 && <p className="workload-empty">등록된 팀원이 없습니다.</p>}
+                <strong id={`${descriptionId}-planned`} className="block font-semibold">{displayMinutes(day.scheduledMinutes)}</strong>
+                <small id={`${descriptionId}-available`} className={cn('mt-0.5 block text-2xs', overload ? 'text-danger-fg' : 'text-fg-tertiary')}>{overload ? '초과 · ' : ''}가용 {displayMinutes(day.availableMinutes)}</small>
+              </Toggle>
+            </TableCell>;
+          })}</TableRow>;
+      })}</TableBody>
+    </Table>
+    {rows.length === 0 && <p className={cn(ws.empty, 'px-2.5 pt-2 pb-3')}>등록된 팀원이 없습니다.</p>}
   </div>;
 }
 
+/* Heat-map cells: a pressed cell gets an inset brand ring instead of the Toggle's selected fill, so the overload tint stays readable. */
+const workloadCell = 'block h-auto min-h-[45px] w-full min-w-[91px] whitespace-nowrap rounded-none px-2 py-1.5 text-left text-sm font-normal text-fg-primary hover:bg-transparent hover:text-fg-primary hover:shadow-[inset_0_0_0_1px_var(--brand)] focus-visible:ring-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand data-[state=on]:bg-transparent data-[state=on]:text-fg-primary data-[state=on]:shadow-[inset_0_0_0_2px_var(--brand)]';
+const overloadedCell = 'bg-danger-subtle text-danger-fg hover:bg-danger-subtle hover:text-danger-fg data-[state=on]:bg-danger-subtle data-[state=on]:text-danger-fg';
+
 export function WorkloadIssueLink({ issue, openIssue }: { issue: Pick<Issue, 'id' | 'key' | 'title'>; openIssue: FeatureProps['openIssue'] }) {
-  return <button className="workload-issue" type="button" onClick={() => openIssue(issue.id)}><span>{issue.key}</span><strong>{issue.title}</strong></button>;
+  return <Button variant="link" className={issueLinkButton} type="button" onClick={() => openIssue(issue.id)}><span>{issue.key}</span><strong className="font-semibold text-fg-primary">{issue.title}</strong></Button>;
 }
+
+/* An issue key and title that opens the issue; it wraps instead of truncating. */
+export const issueLinkButton = 'h-auto min-w-0 flex-wrap items-baseline justify-start gap-x-1.5 gap-y-0.5 whitespace-normal px-0 py-0.5 text-left text-sm font-normal [overflow-wrap:anywhere] hover:no-underline hover:[&>strong]:underline';
 
 type Day = ProjectWorkloadResult['rows'][number]['days'][number];
 
@@ -298,12 +327,12 @@ export function WorkloadPreviewSummary({ data, projectId, startDate, endDate, pr
     try { return projection(input, preview); }
     catch (cause) { return { error: errorMessage(cause) } as const; }
   }, [input, preview]);
-  return <section className="workload-preview" aria-label="일정 미리보기 업무량 비교">
+  return <section className={previewBox} aria-label="일정 미리보기 업무량 비교">
     {'error' in estimate ? <p>업무량 미리보기를 표시할 수 없습니다. {estimate.error}</p> : estimate.stale ? <p>업무나 달력이 변경되었습니다. 일정을 다시 미리 보면 업무량을 비교할 수 있습니다.</p> : <>
       <strong>일정 미리보기 · 초과 {estimate.current.overloadedCells} → {estimate.projected.overloadedCells} 담당자·일</strong>
       <p>{startDate} ~ {endDate} · 계획 / 가용 시간</p>
       {estimate.days.length === 0 && <p>표시 기간에 담당자별 계획 시간 변경이 없습니다.</p>}
-      {estimate.days.length > 0 && <ul>{estimate.days.slice(0, 6).map(({ userId, previous, day }) => <li key={`${userId}:${day.date}`}>
+      {estimate.days.length > 0 && <ul className="my-1 list-none p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:justify-between [&>li]:gap-x-2 [&>li]:gap-y-0.5 [&>li]:border-t [&>li]:border-border-subtle [&>li]:py-1 [&_strong]:font-semibold">{estimate.days.slice(0, 6).map(({ userId, previous, day }) => <li key={`${userId}:${day.date}`}>
         <span>{data.users.find(user => user.id === userId)?.name ?? userId} · {day.date}</span><strong>{showDay(previous)} → {showDay(day)}</strong>
       </li>)}</ul>}
       {estimate.days.length > 6 && <small>변경된 담당자·일 {estimate.days.length}개 중 6개 표시</small>}
@@ -315,6 +344,8 @@ export function GanttWorkloadPreviewSummary({ allProjects = false, projectId, ..
   if (!allProjects) return <WorkloadPreviewSummary {...props} projectId={projectId} />;
   return <TeamGanttWorkloadPreview {...props} />;
 }
+
+const previewBox = 'my-2 rounded-md border border-border-subtle bg-layer-1 px-3 py-2 text-sm text-fg-primary [&_p]:my-1';
 
 function TeamGanttWorkloadPreview({ data, startDate, endDate, preview }: Omit<SummaryProps, 'projectId'>) {
   const [projectId, setProjectId] = useState('');
@@ -337,17 +368,17 @@ function TeamGanttWorkloadPreview({ data, startDate, endDate, preview }: Omit<Su
   const selected = projects?.find(({ project }) => project.id === projectId) ?? projects?.[0];
   const scoped = useMemo(() => selected ? { ...preview, changes: selected.changes } : null, [preview, selected]);
 
-  if (!projects) return <section className="workload-preview" aria-label="일정 미리보기 업무량 비교">
+  if (!projects) return <section className={previewBox} aria-label="일정 미리보기 업무량 비교">
     <p>업무나 프로젝트가 변경되었습니다. 일정을 다시 미리 보면 업무량을 비교할 수 있습니다.</p>
   </section>;
   if (!selected || !scoped) return null;
   const { project } = selected;
-  return <div className="workload-preview-projects">
-    {projects.length > 1 ? <label className="workload-preview-project-filter">업무량 비교 프로젝트
-      <select className="field" value={project.id} onChange={event => setProjectId(event.currentTarget.value)}>
+  return <div className="my-2 text-sm">
+    {projects.length > 1 ? <label className="flex flex-wrap items-center gap-x-2 gap-y-1">업무량 비교 프로젝트
+      <NativeSelect wrapperClassName="max-w-full" className="truncate" value={project.id} onChange={event => setProjectId(event.currentTarget.value)}>
         {projects.map(({ project }) => <option value={project.id} key={project.id}>{project.key} · {project.name}</option>)}
-      </select>
-    </label> : <strong>업무량 비교 · {project.key} · {project.name}</strong>}
+      </NativeSelect>
+    </label> : <strong className="[overflow-wrap:anywhere]">업무량 비교 · {project.key} · {project.name}</strong>}
     <WorkloadPreviewSummary data={data} projectId={project.id} startDate={startDate} endDate={endDate} preview={scoped} />
   </div>;
 }
