@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { FeatureProps, User, UserEmailChangeResult, WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import './workspace-member-email.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
 
 type Props = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
   user: User;
@@ -16,24 +18,15 @@ type Recovery = { kind: 'request'; actorId: string; body: string } | { kind: 're
 const reviewReasons = new Set(['member_changed', 'workspace_changed', 'request_conflict', 'member_unavailable']);
 
 export function WorkspaceMemberEmailDialog({ user, restoreGeneration, actorId, refresh, notify, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const actionButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
-  const titleId = useId();
   const [base, setBase] = useState({ user, restoreGeneration });
   const [email, setEmail] = useState(user.email);
   const [recovery, setRecovery] = useState<Recovery | null>(restoreGeneration ? null : { kind: 'review' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dirty = email.trim().toLowerCase() !== base.user.email;
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    return () => { if (element.open) element.close(); };
-  }, []);
 
   useEffect(() => {
     if (!busy) (recovery ? actionButton : emailInput).current?.focus();
@@ -141,20 +134,25 @@ export function WorkspaceMemberEmailDialog({ user, restoreGeneration, actorId, r
   const action = recovery?.kind === 'request' ? '변경 결과 다시 확인' : recovery?.kind === 'refresh' ? '팀원 목록 다시 불러오기'
     : recovery?.kind === 'review' ? '현재 팀원 정보 다시 확인' : '이메일 저장';
   const currentEmail = recovery?.kind === 'review' ? recovery.currentEmail : base.user.email;
-  return <dialog ref={dialog} className="modal-card workspace-member-email-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <form onSubmit={submit}>
-      <h2 id={titleId}>팀원 이메일 변경</h2>
-      <p><strong>{base.user.name}</strong>{currentEmail && <> · 현재 이메일 <span>{currentEmail}</span></>}</p>
-      <label className="form-label">새 이메일<input ref={emailInput} type="email" className="field" maxLength={254} required
-        value={email} disabled={busy || Boolean(recovery)} onChange={event => setEmail(event.target.value)}/></label>
-      {error && <p className="workspace-member-email-error" role="alert">{error}</p>}
-      <div className="modal-actions">
-        <button type="button" className="btn" onClick={close} disabled={busy}>취소</button>
-        <button ref={actionButton} type="submit" className="btn btn-primary" disabled={busy || !actorId || (!recovery && !dirty)}>
-          {busy ? '처리 중…' : action}
-        </button>
-      </div>
-    </form>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className="w-[min(470px,calc(100%-32px))] max-w-none gap-0 p-6 [overflow-wrap:anywhere] max-[680px]:p-5"
+      aria-describedby={undefined}
+      onOpenAutoFocus={event => { event.preventDefault(); (recovery ? actionButton : emailInput).current?.focus(); }}
+      onEscapeKeyDown={event => { event.preventDefault(); close(); }}
+      onInteractOutside={event => event.preventDefault()}>
+      <form onSubmit={submit} className="grid gap-4">
+        <DialogTitle className="text-xl">팀원 이메일 변경</DialogTitle>
+        <p className="m-0 text-sm text-fg-tertiary"><strong className="text-fg-primary">{base.user.name}</strong>{currentEmail && <> · 현재 이메일 <span>{currentEmail}</span></>}</p>
+        <label className="grid gap-1.5 text-xs font-medium text-fg-tertiary">새 이메일<Input ref={emailInput} type="email" maxLength={254} required
+          value={email} disabled={busy || Boolean(recovery)} onChange={event => setEmail(event.target.value)}/></label>
+        {error && <p className="m-0 text-sm text-danger-fg" role="alert">{error}</p>}
+        <DialogFooter className="mt-2 flex-wrap">
+          <Button type="button" variant="outline" onClick={close} disabled={busy}>취소</Button>
+          <Button ref={actionButton} type="submit" disabled={busy || !actorId || (!recovery && !dirty)}>
+            {busy ? '처리 중…' : action}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

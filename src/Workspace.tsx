@@ -49,7 +49,13 @@ import { WorkspaceSidebar } from './components/navigation/WorkspaceSidebar';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar';
 import { activeNavTab, navGroupOf, navTab, NAV_GROUPS, type NavGroupId, type NavTabId } from './components/navigation/nav-groups';
 import TeamNotifications from './features/TeamNotifications';
-import './features/workspace-search.css';
+import { cn } from './lib/utils';
+import { Badge } from './components/ui/badge';
+import { Button } from './components/ui/button';
+import { Card } from './components/ui/card';
+import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
+import { NativeSelect } from './components/ui/native-select';
+import { searchIssueKey, searchResultLabel, searchResultLabels, searchResultPath } from './features/search-result-styles';
 const Development = lazy(() => import('./features/Development').then(module => ({default:module.Development})));
 const Planning = lazy(() => import('./features/Planning').then(module => ({default: module.Planning})));
 const CycleBoard = lazy(() => import('./features/CycleBoard').then(module => ({default: module.CycleBoard})));
@@ -700,7 +706,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           setSearchOpen(value => !value);
         }
       }
-      if (event.key === 'Escape' && !document.querySelector('.project-creation-dialog:modal')) {
+      if (event.key === 'Escape' && !document.querySelector('.project-creation-dialog')) {
         setSearchOpen(false);
         setSidebarOpen(false);
       }
@@ -1512,7 +1518,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
     }
   };
 
-  if (!data) return <div className="loading-screen"><div className="brand-mark"><Command size={26}/></div><h1>Donefac</h1>{failure ? <><p className="error-text">{failure}</p><button className="btn btn-primary" onClick={() => refresh().catch(e => setFailure(e.message))}>다시 연결</button><p className="muted">API 서버가 실행 중인지 확인해주세요.</p></> : <><LoaderCircle className="spin"/><p className="muted">팀의 업무 공간을 불러오는 중입니다</p></>}</div>;
+  if (!data) return <div className="loading-screen"><div className="brand-mark"><Command size={26}/></div><h1>Donefac</h1>{failure ? <><p className="text-sm text-danger-fg">{failure}</p><Button onClick={() => refresh().catch(e => setFailure(e.message))}>다시 연결</Button><p className="text-xs text-fg-tertiary">API 서버가 실행 중인지 확인해주세요.</p></> : <><LoaderCircle className="animate-spin"/><p className="text-xs text-fg-tertiary">팀의 업무 공간을 불러오는 중입니다</p></>}</div>;
   const project = data.projects.find(p => p.id === projectId) || data.projects[0];
   const actor = data.users.find(u => u.id === actorId);
   const props: FeatureProps = { data, projectId, actorId, refresh, notify, openIssue, openDocument };
@@ -1561,8 +1567,8 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined}/><Breadcrumbs crumbs={breadcrumbs}/></div><div className="topbar-actions">
         <PublicationInboxButton actorId={actorId} onClick={() => navigate('publication')}/>
         {actorId && <TeamNotifications actorId={actorId} users={data.users} onOpen={openNotification}/>}
-        <button className="icon-btn" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></button>
-        <div className="actor-picker"><span className="avatar" style={{background: actor?.color}}>{actor?.name.slice(0,1)}</span><label className="sr-only" htmlFor="actor-select">작업자 선택</label><select id="actor-select" value={actorId} onChange={e => {
+        <Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></Button>
+        <div className="flex items-center gap-1.5 border-l border-border-subtle pl-4.5 max-[680px]:gap-1 max-[680px]:border-l-0 max-[680px]:pl-1"><span className="avatar" style={{background: actor?.color}}>{actor?.name.slice(0,1)}</span><label className="sr-only" htmlFor="actor-select">작업자 선택</label><NativeSelect id="actor-select" size="sm" className="max-w-[110px] border-transparent bg-transparent hover:border-input max-[680px]:max-w-[84px]" value={actorId} onChange={e => {
           if(!dispatchWorkspaceNavigation())return;
           publicationOpenRequest.current++;notificationOpenRequest.current++;
           setPublicationReturnFocus(null);
@@ -1570,7 +1576,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           setCommentFocus(focus => focus?.actorId === null ? focus : null);
           actorRef.current = e.target.value;
           setActorId(e.target.value);setActor(e.target.value);localStorage.setItem('donefac.actor',e.target.value);
-        }}>{data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></div>
+        }}>{data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</NativeSelect></div>
       </div></header>
       {currentGroup && currentTab && <SectionTabs group={currentGroup} activeTab={currentTab} onSelect={openNavTab}
         isDisabled={tab => Boolean(tab.requiresProject && !project)}
@@ -1579,7 +1585,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         tabIndex={teamBoard || view === 'teamoverview' || view === 'issues' || view === 'gantt' || view === 'search' || view === 'favorites' || view === 'mywork' ? -1 : undefined}>
         <IssueStatusRecovery key={JSON.stringify([actorId, data.restoreGeneration])} {...props} />
         {view === 'overview' && <Overview {...props} navigate={navigate}/>}
-        {view === 'teamoverview' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>팀 개요를 불러오는 중입니다.</p></div>}>
+        {view === 'teamoverview' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>팀 개요를 불러오는 중입니다.</p></div>}>
           <TeamOverview {...props} filters={teamOverviewFilters} openPublication={openPublication}
             onFiltersChange={filters => requestRoute({projectId,view,documentId:null,issueId,teamOverviewFilters:filters})}
             openProject={(id, destination) => navigate(destination,id)} onOpenIssueSchedule={openIssueSchedule}
@@ -1587,7 +1593,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             openGitlabActivity={(id, memberId) => requestRoute({ projectId: id, view: 'development', documentId: null, issueId: null,
               gitlabActivityFilters: { ...DEFAULT_GITLAB_ACTIVITY_FILTERS, memberId: memberId || undefined } })}/>
         </Suspense>}
-        {teamBoard && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>전체 프로젝트 보드를 불러오는 중입니다.</p></div>}>
+        {teamBoard && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>전체 프로젝트 보드를 불러오는 중입니다.</p></div>}>
           <TeamBoard {...props} filters={teamBoardFilters} onFiltersChange={changeTeamBoardFilters} onOpenGantt={openTeamGanttFromBoard} onOpenBoardIssue={openIssue}
             onOpenIssueForReview={openIssueForReview}
             refreshBoard={refreshBoard} issueOverlayOpen={boardIssueFocus}/>
@@ -1595,7 +1601,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         {view === 'mywork' && <MyWork key={actorId} data={data} actorId={actorId} openIssue={openIssue} refresh={refresh} notify={notify}
           subscriptions={issueSubscriptions} onOpenIssueForReview={openIssueForReview}/>}
         {view === 'favorites' && <FavoritesPage data={data} openIssue={openIssue} openDocument={openDocument} refresh={refresh}/>}
-        {view === 'search' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>검색을 불러오는 중입니다.</p></div>}>
+        {view === 'search' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>검색을 불러오는 중입니다.</p></div>}>
           <WorkspaceSearch data={data} filters={searchFilters} onChange={changeSearchFilters} refresh={refresh} openIssue={openSearchIssue} openDocument={openDocument}/>
         </Suspense>}
         {view === 'issues' && <Issues {...props} savedViewId={savedViewId} refreshIssues={refreshIssues} issueOverlayOpen={Boolean(issueId)}
@@ -1605,13 +1611,13 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           onChangeSavedView={id => requestRoute({projectId,view:'issues',documentId:null,issueId,savedViewId:id})}
           onOpenGantt={id => requestRoute({projectId,view:'gantt',documentId:null,issueId:null,savedViewId:id})}
           onOpenFieldBreakdown={id => requestRoute({projectId,view:'reports',documentId:null,issueId:null,fieldBreakdownScope:{savedViewId:id}})}/>}
-        {view === 'intake' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>업무 접수를 불러오는 중입니다.</p></div>}>
+        {view === 'intake' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>업무 접수를 불러오는 중입니다.</p></div>}>
           <IssueIntake {...props} composeFromLink={intakeRoute.compose} selectedRequestId={intakeRoute.requestId}
             onChangeRequest={changeIntakeRequest} onCloseCompose={closeIntakeCompose}
             onCopySubmissionLink={() => copyIntakeLink()} onCopyRequestLink={copyIntakeLink}
             issueOverlayOpen={Boolean(issueId)} onOpenLinkedIssue={openIntakeIssue} />
         </Suspense>}
-        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>사이클 계획을 불러오는 중입니다.</p></div>}>
+        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>사이클 계획을 불러오는 중입니다.</p></div>}>
           <CycleBoard key={`${projectId}:${actorId}`} {...props} initialCycleId={planningId} onChangeCycle={id => openPlanIn('backlog', id)}
             filters={cycleFilters} onFiltersChange={changeCycleFilters} onOpenIssueSchedule={openPlannedIssueSchedule}
             onOpenIssueForReview={openIssueForReview}
@@ -1632,7 +1638,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           }}
           onChangeGanttView={id => requestRoute({projectId,view:'gantt',documentId:null,issueId,planningId,savedViewId:id,ganttMilestoneId,ganttTimelineLink})}
           onOpenSavedIssueView={id => requestRoute({projectId,view:'issues',documentId:null,issueId:null,savedViewId:id})}/>}
-        {view === 'planning' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>프로젝트 계획을 불러오는 중입니다.</p></div>}>
+        {view === 'planning' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>프로젝트 계획을 불러오는 중입니다.</p></div>}>
           <Planning {...props} initialPlanningId={planningId} onOpenGantt={id => openPlanIn('gantt',id)}
             completionRecordId={completionRecordId} onOpenCycleRetrospective={openCycleRetrospective}
             onOpenCompletionRecord={openCycleCompletionRecord}
@@ -1641,7 +1647,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             onSelectPlanning={selectPlanning} onOpenIssueSchedule={openPlannedIssueSchedule}
             onOpenCycleBoard={id => openPlanIn('backlog', id)} onOpenReleaseReadiness={openReleaseReadiness} />
         </Suspense>}
-        {view === 'reports' && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>보고서를 불러오는 중입니다.</p></div>}>
+        {view === 'reports' && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>보고서를 불러오는 중입니다.</p></div>}>
           <Reports {...props} snapshotId={reportId} initialBlockerScope={blockerScope} decisionFollowUpScope={decisionFollowUpScope}
             onChangeBlockerScope={changeBlockerScope} onOpenReleasePlan={id => openPlanIn('planning', id)} onOpenReleaseGantt={id => openPlanIn('gantt', id)}
             onChangeDecisionFollowUpScope={changeDecisionFollowUpScope} onOpenIssueSchedule={openFollowUpSchedule} fieldBreakdownScope={fieldBreakdownScope}
@@ -1649,7 +1655,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             onOpenSavedIssueView={id => requestRoute({projectId,view:'issues',documentId:null,issueId:null,savedViewId:id})}
             issueOverlayOpen={reportIssueOpen}/>
         </Suspense>}
-        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
+        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
           commentFocus={activeCommentFocus?.targetType === 'document' && activeCommentFocus.targetId === documentId ? activeCommentFocus : undefined}
           reading={documentReading} onChangeReading={changeDocumentReading}
           onCopyCommentLink={copyDocumentCommentLink} onOpenIssueSchedule={openFollowUpSchedule} onOpenIssueForReview={openIssueForReview}
@@ -1658,7 +1664,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             const current = acceptedRouteRef.current;
             if (current?.view === 'documents') requestRoute({...current, documentLabel:label});
           }}/></Suspense>}
-        {view === 'publication' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>검토함을 불러오는 중입니다.</p></div>}><DocumentPublicationLibrary {...props} tab={publicationTab} criteria={publicationCriteria}
+        {view === 'publication' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>검토함을 불러오는 중입니다.</p></div>}><DocumentPublicationLibrary {...props} tab={publicationTab} criteria={publicationCriteria}
           onTabChange={changePublicationTab} onCriteriaChange={changePublicationCriteria}
           onOpenPublication={(id, kind, revisionId) => { void openPublication(id, kind, revisionId, true); }}
           returnFocus={publicationReturnFocus?.actorId === actorId ? publicationReturnFocus.target : undefined}/></Suspense>}
@@ -1666,8 +1672,8 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           deploymentView={gitlabDeploymentView} onChangeDeploymentView={changeGitlabDeploymentView}
           onChangeActivityFilters={changeGitlabActivityFilters} onOpenIssueForReview={openIssueForReview} />}
         {view === 'settings' && <WorkspaceSettings key={actorId} {...props} section={settingsSection} onSectionChange={changeSettingsSection}/>}
-        {view === 'trash' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>휴지통을 불러오는 중입니다.</p></div>}><Trash key={actorId} {...props}/></Suspense>}
-        {!project && view !== 'trash' && view !== 'teamoverview' && view !== 'search' && view !== 'favorites' && <div className="empty-state"><FolderPlus/><h2>첫 프로젝트를 만들어보세요</h2><button className="btn btn-primary" onClick={() => setProjectModal(true)}>프로젝트 만들기</button></div>}
+        {view === 'trash' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>휴지통을 불러오는 중입니다.</p></div>}><Trash key={actorId} {...props}/></Suspense>}
+        {!project && view !== 'trash' && view !== 'teamoverview' && view !== 'search' && view !== 'favorites' && <div className="empty-state"><FolderPlus/><h2>첫 프로젝트를 만들어보세요</h2><Button onClick={() => setProjectModal(true)}>프로젝트 만들기</Button></div>}
       </main>
     </SidebarInset>
     {openedIssue && <IssuePanel key={`${openedIssue.id}:${actorId}`} {...props} projectId={openedIssue.projectId} documentOverlay={documentIssueOpen} modalFocus={boardIssueFocus || contextualIssueOpen || Boolean(reviewPosition)}
@@ -1685,7 +1691,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         requestAnimationFrame(() => workspaceMain.current?.querySelector<HTMLElement>('.overview-page h1')?.focus());
         return true;
       }}/>}
-    {toast && <div role="status" className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check size={18}/> : <Bell size={18}/>}<span>{toast.message}</span><button onClick={() => setToast(null)} className="icon-btn" aria-label="알림 닫기"><X size={15}/></button></div>}
+    {toast && <div role="status" className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check size={18}/> : <Bell size={18}/>}<span>{toast.message}</span><Button variant="ghost" size="icon-sm" onClick={() => setToast(null)} className="text-fg-tertiary" aria-label="알림 닫기"><X size={15}/></Button></div>}
   </SidebarProvider></FavoritesProvider>;
 }
 
@@ -1741,10 +1747,10 @@ function PublicationInboxButton({actorId,onClick}:{actorId:string;onClick:()=>vo
     };
   }, [actorId]);
   const count = actorId === summary?.actorId ? summary.count : null;
-  return <button type="button" className="icon-btn publication-inbox-button" aria-label="검토함·발행본"
+  return <Button type="button" variant="ghost" size="icon" className="publication-inbox-button text-fg-tertiary" aria-label="검토함·발행본"
     aria-description={count === null ? undefined : `배정된 검토 ${count}개`} title="검토함·발행본" onClick={onClick}>
     <Inbox size={18} />{count !== null && count > 0 && <span className="publication-inbox-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
-  </button>;
+  </Button>;
 }
 
 function Overview(props: FeatureProps & {navigate: (view: View) => void}) {
@@ -1762,18 +1768,35 @@ function Overview(props: FeatureProps & {navigate: (view: View) => void}) {
   const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
   const recentIds = new Set([...issues.map(i => i.id), ...documents.map(d => d.id), projectId]);
   const activities = data.activities.filter(a => recentIds.has(a.resourceId)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,8);
-  return <div className="page overview-page"><div className="page-heading"><div><div className="eyebrow">PROJECT OVERVIEW</div><h1 tabIndex={-1}>{project.name}</h1><p>{project.description || '팀의 목표를 업무와 문서로 연결하는 공간입니다.'}</p></div><button className="btn btn-primary" onClick={() => navigate('issues')}><Plus size={16}/>업무 관리</button></div>
+  return <div className="page overview-page"><div className="page-heading"><div><div className="eyebrow">PROJECT OVERVIEW</div><h1 tabIndex={-1}>{project.name}</h1><p>{project.description || '팀의 목표를 업무와 문서로 연결하는 공간입니다.'}</p></div><Button className="max-[680px]:px-2.5 max-[680px]:text-xs" onClick={() => navigate('issues')}><Plus size={16}/>업무 관리</Button></div>
     <div className="project-summary-strip"><span className="project-key">{project.key}</span><span>{data.users.length}명의 팀원</span><span className="summary-separator"/><span>{documents.length}개의 문서</span><div className="team-avatars">{data.users.slice(0,5).map(u => <span key={u.id} className="avatar" style={{background:u.color}} title={u.name}>{u.name.slice(0,1)}</span>)}</div></div>
-    <div className="metric-grid"><Metric label="전체 업무" value={issues.length} icon={<ListTodo/>} caption={`${completed}개 완료`}/><Metric label="진행 중" value={active.length} icon={<CircleDot/>} caption="개발 · 검토 중인 업무"/><Metric label="일정 초과" value={overdue.length} icon={<SquareChartGantt/>} caption={overdue.length ? '일정을 확인해주세요' : '차근차근 진행하고 있어요'} warning={overdue.length > 0}/><Metric label="프로젝트 문서" value={documents.length} icon={<BookOpen/>} caption="팀의 지식이 쌓이고 있어요"/></div>
-    <div className="overview-grid"><section className="card progress-card"><div className="card-heading"><h2>프로젝트 진행 현황</h2><button className="text-link" onClick={() => navigate('issues')}>전체 업무 <ArrowUpRight size={15}/></button></div><div className="progress-headline"><strong>{percent}<small>%</small></strong><span>{tracked.length}개 업무 중 {completed}개 완료 · 취소 제외</span></div><div className="segmented-progress">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => {const count = tracked.filter(i => i.status === meta.id).length;return count ? <span key={meta.id} title={`${meta.label} ${count}개`} style={{width:`${count / tracked.length * 100}%`,background:meta.color}}/> : null;})}</div><div className="status-breakdown">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => <div key={meta.id}><span className="status-dot" style={{background:meta.color}}/><span>{meta.label}</span><strong>{issues.filter(i => i.status === meta.id).length}</strong></div>)}</div></section>
-      <section className="card schedule-card"><div className="card-heading"><h2>함께 보는 일정</h2><SquareChartGantt size={18}/></div><div className="schedule-illustration"><div><span>계획</span><i/><i/><i/></div><div><span>개발</span><i/><i/><i/></div><div><span>검증</span><i/><i/><i/></div></div><h3>업무를 일정에 연결해보세요</h3><p>날짜를 직접 입력하고, 업무 간 선후행 관계를 한눈에 확인하세요.</p><button className="btn btn-secondary" onClick={() => navigate('gantt')}>간트에서 일정 보기 <ArrowUpRight size={15}/></button></section>
-      <section className="card overview-work"><div className="card-heading"><h2>지금 진행하는 업무 <span className="count-pill">{active.length}</span></h2><button className="text-link" onClick={() => navigate('issues')}>전체 보기 <ArrowUpRight size={15}/></button></div>{active.length ? active.slice(0,6).map(issue => <button key={issue.id} className="overview-issue" onClick={() => openIssue(issue.id)}><span className="status-ring" style={{color:statusMeta(data,issue.projectId,issue.status).color}}/><span className="issue-key">{issue.key}</span><span className="overview-issue-title">{issue.title}</span><span className="badge" style={{color:statusMeta(data,issue.projectId,issue.status).color}}>{statusMeta(data,issue.projectId,issue.status).label}</span></button>) : <div className="compact-empty">진행 중인 업무가 없습니다. 새 업무를 시작해보세요.</div>}</section>
-      <section className="card overview-docs"><div className="card-heading"><h2>최근 문서</h2><button className="text-link" onClick={() => navigate('documents')}>문서 공간 <ArrowUpRight size={15}/></button></div>{[...documents].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0,4).map(doc => <button key={doc.id} className="document-summary" onClick={() => openDocument(doc.id)}><span className="document-summary-icon">{doc.icon || '📄'}</span><div><strong>{doc.title || '제목 없는 문서'}</strong><span>{relativeTime(doc.updatedAt)} · v{doc.version}</span></div><ChevronRight size={15}/></button>)}{!documents.length && <div className="compact-empty">첫 번째 프로젝트 문서를 만들어보세요.</div>}</section>
-      <section className="card activity-card"><div className="card-heading"><h2>팀의 최근 활동</h2><span className="muted">업무와 문서의 변경 이력</span></div>{activities.map(activity => {const user = data.users.find(u => u.id === activity.actorId); return <div className="activity-row" key={activity.id}><span className="avatar" style={{background:user?.color}}>{user?.name.slice(0,1) || '팀'}</span><div><strong>{user?.name || '팀원'}</strong> <span>{activity.detail || activity.action}</span></div><time>{relativeTime(activity.createdAt)}</time></div>;})}{!activities.length && <div className="compact-empty">새로운 활동이 여기에 표시됩니다.</div>}</section>
+    <div className="mb-5.5 grid grid-cols-4 gap-4 max-[1150px]:gap-2.5 max-[900px]:grid-cols-2"><Metric label="전체 업무" value={issues.length} icon={<ListTodo/>} caption={`${completed}개 완료`}/><Metric label="진행 중" value={active.length} icon={<CircleDot/>} caption="개발 · 검토 중인 업무"/><Metric label="일정 초과" value={overdue.length} icon={<SquareChartGantt/>} caption={overdue.length ? '일정을 확인해주세요' : '차근차근 진행하고 있어요'} warning={overdue.length > 0}/><Metric label="프로젝트 문서" value={documents.length} icon={<BookOpen/>} caption="팀의 지식이 쌓이고 있어요"/></div>
+    <div className="overview-grid"><OverviewCard className="progress-card"><OverviewCardHeading><h2 className={overviewCardTitle}>프로젝트 진행 현황</h2><Button variant="link" className={overviewLink} onClick={() => navigate('issues')}>전체 업무 <ArrowUpRight size={15}/></Button></OverviewCardHeading><div className="progress-headline"><strong>{percent}<small>%</small></strong><span>{tracked.length}개 업무 중 {completed}개 완료 · 취소 제외</span></div><div className="segmented-progress">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => {const count = tracked.filter(i => i.status === meta.id).length;return count ? <span key={meta.id} title={`${meta.label} ${count}개`} style={{width:`${count / tracked.length * 100}%`,background:meta.color}}/> : null;})}</div><div className="status-breakdown">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => <div key={meta.id}><span className="status-dot" style={{background:meta.color}}/><span>{meta.label}</span><strong>{issues.filter(i => i.status === meta.id).length}</strong></div>)}</div></OverviewCard>
+      <OverviewCard className="schedule-card"><OverviewCardHeading><h2 className={overviewCardTitle}>함께 보는 일정</h2><SquareChartGantt size={18} className="text-fg-placeholder"/></OverviewCardHeading><div className="schedule-illustration"><div><span>계획</span><i/><i/><i/></div><div><span>개발</span><i/><i/><i/></div><div><span>검증</span><i/><i/><i/></div></div><h3>업무를 일정에 연결해보세요</h3><p>날짜를 직접 입력하고, 업무 간 선후행 관계를 한눈에 확인하세요.</p><Button variant="secondary" className="ml-5.5 self-start" onClick={() => navigate('gantt')}>간트에서 일정 보기 <ArrowUpRight size={15}/></Button></OverviewCard>
+      <OverviewCard className="overview-work"><OverviewCardHeading><h2 className={overviewCardTitle}>지금 진행하는 업무 <Badge>{active.length}</Badge></h2><Button variant="link" className={overviewLink} onClick={() => navigate('issues')}>전체 보기 <ArrowUpRight size={15}/></Button></OverviewCardHeading>{active.length ? active.slice(0,6).map(issue => <button key={issue.id} className="overview-issue" onClick={() => openIssue(issue.id)}><span className="status-ring" style={{color:statusMeta(data,issue.projectId,issue.status).color}}/><span className="issue-key">{issue.key}</span><span className="overview-issue-title">{issue.title}</span><Badge className="max-[680px]:hidden" style={{color:statusMeta(data,issue.projectId,issue.status).color}}>{statusMeta(data,issue.projectId,issue.status).label}</Badge></button>) : <div className="compact-empty">진행 중인 업무가 없습니다. 새 업무를 시작해보세요.</div>}</OverviewCard>
+      <OverviewCard className="overview-docs"><OverviewCardHeading><h2 className={overviewCardTitle}>최근 문서</h2><Button variant="link" className={overviewLink} onClick={() => navigate('documents')}>문서 공간 <ArrowUpRight size={15}/></Button></OverviewCardHeading>{[...documents].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0,4).map(doc => <button key={doc.id} className="document-summary" onClick={() => openDocument(doc.id)}><span className="document-summary-icon">{doc.icon || '📄'}</span><div><strong>{doc.title || '제목 없는 문서'}</strong><span>{relativeTime(doc.updatedAt)} · v{doc.version}</span></div><ChevronRight size={15}/></button>)}{!documents.length && <div className="compact-empty">첫 번째 프로젝트 문서를 만들어보세요.</div>}</OverviewCard>
+      <OverviewCard className="activity-card"><OverviewCardHeading><h2 className={overviewCardTitle}>팀의 최근 활동</h2><span className="text-xs text-fg-tertiary">업무와 문서의 변경 이력</span></OverviewCardHeading>{activities.map(activity => {const user = data.users.find(u => u.id === activity.actorId); return <div className="activity-row" key={activity.id}><span className="avatar" style={{background:user?.color}}>{user?.name.slice(0,1) || '팀'}</span><div><strong>{user?.name || '팀원'}</strong> <span>{activity.detail || activity.action}</span></div><time>{relativeTime(activity.createdAt)}</time></div>;})}{!activities.length && <div className="compact-empty">새로운 활동이 여기에 표시됩니다.</div>}</OverviewCard>
     </div></div>;
 }
 
-function Metric({label,value,icon,caption,warning=false}:{label:string;value:number;icon:React.ReactNode;caption:string;warning?:boolean}) {return <div className={`metric-card ${warning ? 'warning' : ''}`}><div className="metric-top"><span>{label}</span><span className="metric-icon">{icon}</span></div><strong>{value}<small>개</small></strong><p>{caption}</p></div>;}
+/* Overview cards keep their layout marker classes (progress-card, overview-work, …) from globals.css for the inner content. */
+const overviewCardTitle = 'm-0 flex items-center gap-2';
+const overviewLink = 'h-auto gap-1 p-0 text-xs text-fg-tertiary hover:text-brand-fg hover:no-underline';
+function OverviewCard({ className, children }: { className: string; children: React.ReactNode }) {
+  return <Card className={cn('gap-0 py-0', className)}>{children}</Card>;
+}
+function OverviewCardHeading({ children }: { children: React.ReactNode }) {
+  return <div className="flex items-center justify-between gap-2.5 px-5.5 py-5 max-[1150px]:p-4.5">{children}</div>;
+}
+
+function Metric({label,value,icon,caption,warning=false}:{label:string;value:number;icon:React.ReactNode;caption:string;warning?:boolean}) {
+  return <Card className="gap-0 rounded-lg px-5 py-4.5 shadow-none max-[1150px]:p-4 max-[680px]:p-3.5">
+    <div className="flex items-center justify-between text-xs text-fg-tertiary"><span>{label}</span>
+      <span className={cn('flex size-7 items-center justify-center rounded-md [&_svg]:size-[15px]', warning ? 'bg-warning-subtle text-warning' : 'bg-layer-1 text-fg-placeholder')}>{icon}</span></div>
+    <strong className={cn('mt-2 block text-3xl leading-[1.4] font-semibold tracking-[-1px]', warning ? 'text-warning-fg' : 'text-fg-primary')}>{value}<small className="ml-1.5 text-xs font-normal tracking-normal text-fg-tertiary">개</small></strong>
+    <p className="mt-2 mb-0 text-xs text-fg-tertiary">{caption}</p>
+  </Card>;
+}
 
 function SearchDialog({ data, refresh, openIssue, openDocument, onClose, onShowAll }: Pick<FeatureProps, 'data' | 'refresh'> & {
   openIssue: (id: string, commentId?: string) => void;
@@ -1787,8 +1810,15 @@ function SearchDialog({ data, refresh, openIssue, openDocument, onClose, onShowA
   const issues = searchQuickIssues(data, query, lookup.matches);
   const projectNames = new Map(data.projects.map(project => [project.id, project.name]));
   const docs = searchQuickDocuments(data, query, lookup.matches);
-  return <div className="modal-backdrop" onMouseDown={event => event.target === event.currentTarget && onClose()}>
-    <div className="search-dialog" role="dialog" aria-modal="true" aria-label="통합 검색">
+  /* The search-* classes are globals.css shell markers (.search-result is also read by specs and development.css). */
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="top-[12vh] w-[640px] max-w-[calc(100%-40px)] translate-y-0 gap-0 overflow-hidden rounded-xl p-0 sm:max-w-[640px] max-[680px]:top-[7vh] max-[680px]:max-w-[calc(100%-24px)]"
+      onKeyDown={event => {
+        // Ctrl/⌘+K toggles quick search; the workspace shortcut ignores it while a dialog is open.
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); event.stopPropagation(); onClose(); }
+      }}>
+      <DialogTitle className="sr-only">통합 검색</DialogTitle>
       <form className="search-input-wrap" onSubmit={event => {
         event.preventDefault();
         onShowAll(normalizeWorkspaceSearchInput(query));
@@ -1796,21 +1826,21 @@ function SearchDialog({ data, refresh, openIssue, openDocument, onClose, onShowA
         <Search size={21} aria-hidden="true"/>
         <input autoFocus value={query} maxLength={WORKSPACE_SEARCH_INPUT_LIMIT} onChange={event => setQuery(event.target.value)}
           aria-label="통합 검색어" placeholder="업무 번호, 제목, 본문, 원본 주소"/>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="검색 닫기"><X size={19}/></button>
+        <Button type="button" variant="ghost" size="icon" className="text-fg-tertiary" onClick={onClose} aria-label="검색 닫기"><X size={19}/></Button>
       </form>
       <div className="search-results">
         {!trimmed ? <div className="search-intro"><Command size={30}/><h3>팀의 업무와 지식을 찾아보세요</h3><p>모든 프로젝트의 티켓과 문서를 검색합니다.</p></div> : <>
           {issues.length > 0 && <div className="search-label">업무</div>}
           {issues.map(({issue, matchedAliases, matchedGitlab, commentId}) => <button type="button" className="search-result search-result-issue" key={issue.id}
             aria-label={commentId ? `${issue.key} ${issue.title} 댓글 열기` : undefined} onClick={() => openIssue(issue.id, commentId)}>
-            <CircleDot size={17} style={{color:statusMeta(data, issue.projectId, issue.status).color}} aria-hidden="true"/>
-            <span className="search-result-issue-content">
-              <span className="search-result-issue-title"><span className="workspace-search-issue-key">{issue.key}</span><span>{issue.title}</span></span>
-              <span className="workspace-search-result-path">{projectNames.get(issue.projectId) ?? '프로젝트'}</span>
-              {(matchedAliases || matchedGitlab || lookup.label) && <span className="workspace-search-result-labels">
-                {matchedAliases?.map(alias => <span key={`${alias.source}:${alias.key}`} className="workspace-search-label">{issueSearchAliasLabel(alias)}</span>)}
-                {matchedGitlab && <span className="workspace-search-label">{matchedGitlab}</span>}
-                {lookup.label && <span className="workspace-search-label">{lookup.label}</span>}
+            <CircleDot size={17} className="flex-none" style={{color:statusMeta(data, issue.projectId, issue.status).color}} aria-hidden="true"/>
+            <span className={quickResultContent}>
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"><span className={searchIssueKey}>{issue.key}</span><span>{issue.title}</span></span>
+              <span className={searchResultPath}>{projectNames.get(issue.projectId) ?? '프로젝트'}</span>
+              {(matchedAliases || matchedGitlab || lookup.label) && <span className={searchResultLabels}>
+                {matchedAliases?.map(alias => <span key={`${alias.source}:${alias.key}`} className={searchResultLabel}>{issueSearchAliasLabel(alias)}</span>)}
+                {matchedGitlab && <span className={searchResultLabel}>{matchedGitlab}</span>}
+                {lookup.label && <span className={searchResultLabel}>{lookup.label}</span>}
               </span>}
             </span>
             <ChevronRight size={15} aria-hidden="true"/>
@@ -1819,22 +1849,24 @@ function SearchDialog({ data, refresh, openIssue, openDocument, onClose, onShowA
           {docs.map(({ document: doc, sectionId, commentId }) => <button type="button" className="search-result" key={doc.id}
             aria-label={commentId ? `${doc.title} 댓글 열기` : undefined} onClick={() => openDocument(doc.id, sectionId, commentId)}>
             <BookOpen size={17} aria-hidden="true"/>
-            <span className="search-result-issue-content">
+            <span className={quickResultContent}>
               <span>{doc.title}</span>
-              {lookup.label && <span className="workspace-search-result-labels"><span className="workspace-search-label">{lookup.label}</span></span>}
+              {lookup.label && <span className={searchResultLabels}><span className={searchResultLabel}>{lookup.label}</span></span>}
             </span>
             <ChevronRight size={15} aria-hidden="true"/>
           </button>)}
           {lookup.pending && <div className="empty-state" role="status"><p>원본 주소를 찾는 중…</p></div>}
           {lookup.failed && <div className="empty-state"><p role="alert">원본 주소를 확인하지 못했습니다.</p>
-            <button className="btn" type="button" onClick={lookup.retry}>다시 검색</button></div>}
+            <Button variant="outline" type="button" onClick={lookup.retry}>다시 검색</Button></div>}
           {!lookup.pending && !lookup.failed && !issues.length && !docs.length && <div className="empty-state"><Search/><p>빠른 검색 결과가 없습니다.</p></div>}
         </>}
       </div>
       <div className="search-footer">
-        <button type="submit" form="workspace-quick-search" className="btn">전체 검색 결과</button>
+        <Button type="submit" variant="outline" form="workspace-quick-search">전체 검색 결과</Button>
         <kbd>ESC 닫기</kbd>
       </div>
-    </div>
-  </div>;
+    </DialogContent>
+  </Dialog>;
 }
+/* Beats the globals.css `.search-result>span:nth-last-child(2)` nowrap ellipsis so long titles and labels wrap. */
+const quickResultContent = 'grid gap-0.75 whitespace-normal! [overflow-wrap:anywhere]';
