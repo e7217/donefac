@@ -4,7 +4,15 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check, Link2, Search } from 'lucide-react';
 import type { Project, WorkspaceSnapshot } from '../../shared/types';
 import { issueSearchAliasLabel, searchIssueCandidates } from '../../shared/workspace-search';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
 import './resource-link-picker.css';
+
+const filterLabelClass = 'grid min-w-0 flex-[1_1_115px] gap-1 text-xs font-semibold text-fg-secondary';
+/* A search result: an aria-pressed row that the confirm button below links. */
+const resultRowClass = 'h-auto min-h-10 w-full justify-between gap-2 rounded-md border border-border-default bg-surface-1 px-2 py-[5px] text-start font-normal whitespace-normal text-fg-primary hover:bg-layer-1-hover hover:text-fg-primary data-[state=on]:border-brand-border data-[state=on]:bg-selected data-[state=on]:text-fg-primary disabled:opacity-65 [&>span]:grid [&>span]:min-w-0 [&>span]:gap-0.5 [&>span]:[overflow-wrap:anywhere] [&>svg]:text-brand-fg';
 
 export type ResourceLinkCandidate = {
   id: string;
@@ -117,62 +125,62 @@ export function ResourceLinkPicker({ kind, items, projects, issueAliases, busy =
 
   return (
     <section className="resource-link-picker" aria-label={`연결할 ${label} 선택`} aria-busy={disabled}>
-      <div className="resource-link-filters">
-        <label>
+      <div className="flex flex-wrap gap-2">
+        <label className={`${filterLabelClass} flex-[2_1_136px]`}>
           <span>연결할 {label} 검색</span>
-          <span className="resource-link-search">
-            <Search size={15} aria-hidden="true" />
-            <input ref={search} className="field" type="search" value={query} disabled={disabled}
+          <span className="relative block">
+            <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[9px] -translate-y-1/2 text-fg-tertiary" />
+            <Input ref={search} className="pl-[29px]" type="search" value={query} disabled={disabled}
               placeholder={documentPicker ? '제목 또는 상위 문서' : '번호·이전 키·제목'}
               onChange={event => { setQuery(event.target.value); resetResults(); }}
               onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} />
           </span>
         </label>
-        <label>
+        <label className={filterLabelClass}>
           <span>{documentPicker ? '문서 공간' : '업무 프로젝트'}</span>
-          <select className="field" value={activeScope} disabled={disabled}
+          <NativeSelect wrapperClassName="w-full" value={activeScope} disabled={disabled}
             onChange={event => { setScope(event.target.value); resetResults(); }}>
-            <option value={ALL_SCOPES}>{documentPicker ? '모든 공간' : '모든 프로젝트'}</option>
-            {documentPicker && <option value={COMMON_SCOPE}>팀 공통 문서</option>}
+            <NativeSelectOption value={ALL_SCOPES}>{documentPicker ? '모든 공간' : '모든 프로젝트'}</NativeSelectOption>
+            {documentPicker && <NativeSelectOption value={COMMON_SCOPE}>팀 공통 문서</NativeSelectOption>}
             {scopeOptions.map(project => (
-              <option value={projectScope(project.id)} key={project.id}>{project.key} · {project.name}</option>
+              <NativeSelectOption value={projectScope(project.id)} key={project.id}>{project.key} · {project.name}</NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <p className="resource-link-result-status" role="status">{resultStatus}</p>
       {visible.length > 0 && <ul className="resource-link-results" aria-label={`${label} 검색 결과`} role="list">
         {visible.map(item => (
           <li key={item.id}>
-            <button type="button" aria-pressed={item.id === selectedId} disabled={disabled}
-              onClick={() => { setSelectedId(item.id === selectedId ? null : item.id); setError(''); }}>
+            <Toggle type="button" className={resultRowClass} pressed={item.id === selectedId} disabled={disabled}
+              onPressedChange={pressed => { setSelectedId(pressed ? item.id : null); setError(''); }}>
               <span>
                 <strong>{item.key && <><span>{item.key}</span>{' · '}</>}{item.title}</strong>
                 <small>{item.meta}</small>
                 {item.matchedAliases.map(alias => <small key={`${alias.source}:${alias.key}`}>{issueSearchAliasLabel(alias)}</small>)}
               </span>
-              {item.id === selectedId && <Check size={15} aria-hidden="true" />}
-            </button>
+              {item.id === selectedId && <Check className="size-[15px]" aria-hidden="true" />}
+            </Toggle>
           </li>
         ))}
       </ul>}
-      {lastPage > 0 && <nav className="resource-link-pages" aria-label={`${label} 검색 결과 페이지`}>
-        <button className="btn btn-ghost" type="button" aria-label={`${label} 이전 페이지`} disabled={disabled || currentPage === 0}
-          onClick={() => setPage(currentPage - 1)}><ArrowLeft size={15} aria-hidden="true" />이전</button>
-        <button className="btn btn-ghost" type="button" aria-label={`${label} 다음 페이지`} disabled={disabled || currentPage === lastPage}
-          onClick={() => setPage(currentPage + 1)}>다음<ArrowRight size={15} aria-hidden="true" /></button>
+      {lastPage > 0 && <nav className="flex items-center justify-between gap-2" aria-label={`${label} 검색 결과 페이지`}>
+        <Button variant="ghost" type="button" aria-label={`${label} 이전 페이지`} disabled={disabled || currentPage === 0}
+          onClick={() => setPage(currentPage - 1)}><ArrowLeft aria-hidden="true" />이전</Button>
+        <Button variant="ghost" type="button" aria-label={`${label} 다음 페이지`} disabled={disabled || currentPage === lastPage}
+          onClick={() => setPage(currentPage + 1)}>다음<ArrowRight aria-hidden="true" /></Button>
       </nav>}
       {error && <p className="resource-link-error" role="alert">{error}</p>}
-      <div className="resource-link-confirm">
+      <div className="flex flex-wrap items-center gap-2">
         {selected && <div className="resource-link-selection">
           <small>선택한 {label}</small>
           <strong>{selected.key && `${selected.key} · `}{selected.title}</strong>
           <small>{selected.meta}</small>
           {selected.matchedAliases.map(alias => <small key={`${alias.source}:${alias.key}`}>{issueSearchAliasLabel(alias)}</small>)}
         </div>}
-        <button className="btn btn-primary" type="button" disabled={disabled || !selected} onClick={event => void confirmLink(event)}>
-          <Link2 size={14} aria-hidden="true" />{disabled && selected ? '연결 중…' : `${label} 연결`}
-        </button>
+        <Button className="ms-auto" type="button" disabled={disabled || !selected} onClick={event => void confirmLink(event)}>
+          <Link2 aria-hidden="true" />{disabled && selected ? '연결 중…' : `${label} 연결`}
+        </Button>
       </div>
     </section>
   );

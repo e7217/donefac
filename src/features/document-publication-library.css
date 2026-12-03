@@ -31,11 +31,6 @@
   color: var(--fg-secondary);
 }
 
-.document-publication-library .btn {
-  min-height: 38px;
-  font-size: var(--text-sm);
-}
-
 .publication-library-tabs {
   display: flex;
   gap: 6px;
@@ -70,84 +65,6 @@
   background: var(--bg-layer-2);
   font-size: var(--text-sm);
   text-align: center;
-}
-
-.publication-library-filters {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 18px;
-  margin: 23px 0;
-}
-
-.publication-library-scope,
-.publication-library-search {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  min-width: 0;
-}
-
-.publication-library-scope {
-  flex: 1 1 400px;
-}
-
-.publication-library-search {
-  flex: 1 1 330px;
-  max-width: 480px;
-}
-
-.publication-library-filters label {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--font-weight-semibold);
-}
-
-.publication-library-scope label {
-  flex: 1 1 170px;
-  max-width: 300px;
-}
-
-.publication-library-search label {
-  flex: 1;
-}
-
-.publication-library-filters .field {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  font-size: var(--text-sm);
-}
-
-.publication-library-search label > span {
-  position: relative;
-}
-
-.publication-library-search input {
-  padding-left: 34px;
-}
-
-.publication-library-search label > span > svg {
-  position: absolute;
-  top: 12px;
-  left: 11px;
-  color: var(--fg-tertiary);
-  pointer-events: none;
-}
-
-.publication-library-search > .btn {
-  min-height: 40px;
-}
-
-.publication-library-results {
-  min-width: 0;
-  padding: 24px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-surface-1);
 }
 
 .publication-library-result-heading {
@@ -398,26 +315,6 @@
     gap: 6px;
     padding: 12px;
     font-size: var(--text-sm);
-  }
-
-  .publication-library-scope,
-  .publication-library-search {
-    flex: 1 1 100%;
-    width: 100%;
-    max-width: none;
-  }
-
-  .publication-library-scope {
-    flex-wrap: wrap;
-  }
-
-  .publication-library-scope label {
-    flex: 1 1 100%;
-    max-width: none;
-  }
-
-  .publication-library-results {
-    padding: 17px;
   }
 
   .publication-library-columns {

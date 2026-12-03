@@ -4,7 +4,12 @@ import { Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState
 import { Check, Download, File, History, ImageIcon, Link2, Loader2, Paperclip, Plus, RefreshCw, Trash2, UploadCloud, X } from 'lucide-react';
 import type { AttachmentHead, AttachmentVersion } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
 import './attachments.css';
+
+/* Inline text actions under a file name (versions, new version, insert into the body). */
+const insertActionClass = 'h-auto gap-[3px] px-0 py-0.5 text-xs font-normal text-brand-fg hover:text-brand hover:no-underline';
+const iconActionClass = 'text-fg-tertiary hover:text-brand';
 
 export type AttachmentsProps = {
   resourceType: 'issue' | 'document';
@@ -298,14 +303,14 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
   }), [readOnly]);
 
   return <section className="attachments-feature" aria-label="첨부파일">
-    <div className="attachments-heading"><h3><Paperclip size={14} /> 첨부파일 <span>{attachments.length}</span></h3><button className="attachments-refresh" type="button" title="첨부파일 새로고침" aria-label="첨부파일 새로고침" disabled={loading || busy} onClick={() => void refreshAttachments()}><RefreshCw size={12} className={loading ? 'attachments-spin' : ''} /></button></div>
+    <div className="attachments-heading"><h3><Paperclip size={14} /> 첨부파일 <span>{attachments.length}</span></h3><Button variant="ghost" size="icon-xs" className={iconActionClass} type="button" title="첨부파일 새로고침" aria-label="첨부파일 새로고침" disabled={loading || busy} onClick={() => void refreshAttachments()}><RefreshCw className={loading ? 'size-3 animate-spin' : 'size-3'} aria-hidden="true" /></Button></div>
     {!readOnly && <><div className={`attachments-dropzone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-busy' : ''}`}
       onDragEnter={event => { if (!event.dataTransfer.types.includes('Files')) return; event.preventDefault(); dragDepthRef.current++; setDragging(true); }}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files')) { event.preventDefault(); event.dataTransfer.dropEffect = busy ? 'none' : 'copy'; } }}
       onDragLeave={event => { event.preventDefault(); dragDepthRef.current = Math.max(0, dragDepthRef.current - 1); if (!dragDepthRef.current) setDragging(false); }}
       onDrop={event => { event.preventDefault(); dragDepthRef.current = 0; setDragging(false); if (!busy) void addFiles(event.dataTransfer.files); }}>
       <input ref={inputRef} type="file" multiple className="attachments-input" aria-label="첨부할 파일 선택" disabled={busy} onChange={event => { if (event.target.files) void addFiles(event.target.files); }} />
-      <UploadCloud size={20} /><p>{uploading ? '파일을 업로드하고 있어요' : '파일을 끌어놓거나 선택하세요'}</p><span>파일당 최대 20 MB</span><button ref={pickButtonRef} className="btn btn-ghost" type="button" disabled={busy} onClick={() => inputRef.current?.click()}><Plus size={12} /> 파일 선택</button>
+      <UploadCloud size={20} /><p>{uploading ? '파일을 업로드하고 있어요' : '파일을 끌어놓거나 선택하세요'}</p><span>파일당 최대 20 MB</span><Button ref={pickButtonRef} variant="ghost" size="xs" className="mt-2 h-7" type="button" disabled={busy} onClick={() => inputRef.current?.click()}><Plus className="size-3" aria-hidden="true" /> 파일 선택</Button>
     </div>
     <input ref={versionInputRef} type="file" className="attachments-input" aria-label="새 버전 파일 선택" tabIndex={-1}
       disabled={busy} onChange={event => {
@@ -315,9 +320,9 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
         if (file && attachment) void addFiles([file], attachment);
       }} /></>}
 
-    {activeUploads.length > 0 && <div className="attachments-upload-list" aria-live="polite">{activeUploads.map(item => <div className={`attachments-upload ${item.status === 'error' ? 'has-error' : ''}`} key={item.id}><div><span>{item.filename}</span>{item.status === 'uploading' ? <span>{item.percent < 100 ? `${item.percent}%` : '저장 중…'}</span> : item.status === 'queued' ? <span>대기 중</span> : <button type="button" title="오류 닫기" aria-label={`${item.filename} 업로드 오류 닫기`} onClick={() => setUploads(previous => previous.filter(upload => upload.id !== item.id))}><X size={12} /></button>}</div>{item.status === 'uploading' && <div className="attachments-progress" role="progressbar" aria-label={`${item.filename} 업로드 진행률`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.percent}><span style={{ width: `${item.percent}%` }} /></div>}{item.error && <p role="alert">{item.error}</p>}</div>)}</div>}
-    {loadError && <div className="attachments-error" role="alert"><p>{loadError}</p><button type="button" disabled={busy} onClick={() => void refreshAttachments()}>다시 불러오기</button></div>}
-    {loading && !attachments.length && <p className="attachments-empty"><Loader2 size={12} className="attachments-spin" /> 첨부파일을 불러오는 중…</p>}
+    {activeUploads.length > 0 && <div className="attachments-upload-list" aria-live="polite">{activeUploads.map(item => <div className={`attachments-upload ${item.status === 'error' ? 'has-error' : ''}`} key={item.id}><div><span>{item.filename}</span>{item.status === 'uploading' ? <span>{item.percent < 100 ? `${item.percent}%` : '저장 중…'}</span> : item.status === 'queued' ? <span>대기 중</span> : <Button variant="ghost" size="icon-xs" className="text-danger-fg hover:bg-danger-subtle hover:text-danger-fg" type="button" title="오류 닫기" aria-label={`${item.filename} 업로드 오류 닫기`} onClick={() => setUploads(previous => previous.filter(upload => upload.id !== item.id))}><X className="size-3" aria-hidden="true" /></Button>}</div>{item.status === 'uploading' && <div className="attachments-progress" role="progressbar" aria-label={`${item.filename} 업로드 진행률`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={item.percent}><span style={{ width: `${item.percent}%` }} /></div>}{item.error && <p role="alert">{item.error}</p>}</div>)}</div>}
+    {loadError && <div className="attachments-error" role="alert"><p>{loadError}</p><Button variant="link" size="xs" className="h-auto px-0 pt-1 pb-0 text-xs font-normal text-danger-fg underline" type="button" disabled={busy} onClick={() => void refreshAttachments()}>다시 불러오기</Button></div>}
+    {loading && !attachments.length && <p className="attachments-empty"><Loader2 size={12} className="animate-spin" aria-hidden="true" /> 첨부파일을 불러오는 중…</p>}
     {!loading && !loadError && !attachments.length && <p className="attachments-empty">아직 첨부된 파일이 없어요.</p>}
     <div className="attachments-list">{attachments.map(attachment => {
       const image = isInlineAttachmentImage(attachment.mimeType);
@@ -330,26 +335,26 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
           <a href={downloadUrl} download={attachment.filename} title={attachment.filename}>{attachment.filename}</a>
           <span>{fileSize(attachment.size)} · {new Date(attachment.createdAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}</span>
           <div className="attachment-actions">
-            {attachment.hasVersionHistory && <button className="attachment-insert" type="button" aria-label={`${attachment.filename} 버전`} aria-expanded={!!history}
-              disabled={busy || loading} onClick={() => toggleVersions(attachment)}><History size={12} />버전 {attachment.versionCount}</button>}
-            {!readOnly && <button className="attachment-insert" type="button" aria-label={`${attachment.filename} 새 버전 업로드`}
-              disabled={busy || loading} onClick={() => selectVersionFile(attachment)}><Plus size={12} />새 버전</button>}
-            {image && onInsertImage && <button type="button" className="attachment-insert" onClick={() => onInsertImage(attachmentFileUrl(currentVersionId, true))}><Plus size={10} />본문에 삽입</button>}
-            {onInsertFileLink && <button className="attachment-insert" type="button" aria-label={`${attachment.filename} 본문에 링크 삽입`}
+            {attachment.hasVersionHistory && <Button variant="link" size="xs" className={insertActionClass} type="button" aria-label={`${attachment.filename} 버전`} aria-expanded={!!history}
+              disabled={busy || loading} onClick={() => toggleVersions(attachment)}><History className="size-3" aria-hidden="true" />버전 {attachment.versionCount}</Button>}
+            {!readOnly && <Button variant="link" size="xs" className={insertActionClass} type="button" aria-label={`${attachment.filename} 새 버전 업로드`}
+              disabled={busy || loading} onClick={() => selectVersionFile(attachment)}><Plus className="size-3" aria-hidden="true" />새 버전</Button>}
+            {image && onInsertImage && <Button variant="link" size="xs" type="button" className={insertActionClass} onClick={() => onInsertImage(attachmentFileUrl(currentVersionId, true))}><Plus className="size-2.5" aria-hidden="true" />본문에 삽입</Button>}
+            {onInsertFileLink && <Button variant="link" size="xs" className={insertActionClass} type="button" aria-label={`${attachment.filename} 본문에 링크 삽입`}
               disabled={busy || loading} onMouseDown={event => event.preventDefault()}
               onClick={() => onInsertFileLink({ filename: attachment.filename, href: downloadUrl })}>
-              <Link2 size={12} aria-hidden="true" />본문에 링크 삽입
-            </button>}
+              <Link2 className="size-3" aria-hidden="true" />본문에 링크 삽입
+            </Button>}
           </div>
         </div>
-        <a className="attachment-action" href={downloadUrl} download={attachment.filename} aria-label={`${attachment.filename} 다운로드`} title="다운로드"><Download size={13} /></a>
-        {!readOnly && <button className="attachment-action attachment-delete" type="button" aria-label={`${attachment.filename} 삭제`} title="모든 버전을 휴지통으로 이동"
-          disabled={busy || loading} onClick={() => void deleteFile(attachment)}>{deleting === attachment.id ? <Loader2 size={13} className="attachments-spin" /> : <Trash2 size={13} />}</button>}
+        <Button asChild variant="ghost" size="icon-xs" className={iconActionClass}><a href={downloadUrl} download={attachment.filename} aria-label={`${attachment.filename} 다운로드`} title="다운로드"><Download className="size-[13px]" aria-hidden="true" /></a></Button>
+        {!readOnly && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary hover:bg-danger-subtle hover:text-danger-fg" type="button" aria-label={`${attachment.filename} 삭제`} title="모든 버전을 휴지통으로 이동"
+          disabled={busy || loading} onClick={() => void deleteFile(attachment)}>{deleting === attachment.id ? <Loader2 className="size-[13px] animate-spin" aria-hidden="true" /> : <Trash2 className="size-[13px]" aria-hidden="true" />}</Button>}
       </article>
       {history && <section className="attachment-history" aria-label={`${attachment.filename} 보존 버전`}>
         <div className="attachment-history-heading">
           <strong>보존한 파일 버전</strong>
-          <button className="btn btn-ghost" type="button" disabled={history.loading || busy} onClick={() => void refreshAttachments()}>다시 확인</button>
+          <Button variant="ghost" size="xs" type="button" disabled={history.loading || busy} onClick={() => void refreshAttachments()}>다시 확인</Button>
         </div>
         {history.loading && <p role="status">버전 목록을 불러오는 중…</p>}
         {history.error && <p className="attachment-history-error" role="alert">{history.error}</p>}
@@ -361,20 +366,20 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
               <small>{version.id === currentVersionId ? '최신 버전' : '이전 버전'}
                 {version.sourceImportId ? ' · 이관한 원본 버전' : ''} · {fileSize(version.size)} · {new Date(version.createdAt).toLocaleString('ko-KR')}</small>
             </div>
-            {onInsertFileLink && <button className="attachment-insert" type="button" aria-label={`${attachment.filename} 버전 ${version.versionLabel} 본문에 링크 삽입`}
+            {onInsertFileLink && <Button variant="link" size="xs" className={insertActionClass} type="button" aria-label={`${attachment.filename} 버전 ${version.versionLabel} 본문에 링크 삽입`}
               disabled={busy || history.loading} onMouseDown={event => event.preventDefault()}
               onClick={() => onInsertFileLink({ filename: version.filename, href: attachmentFileUrl(version.id) })}>
-              <Link2 size={12} aria-hidden="true" />본문에 링크 삽입
-            </button>}
-            <a className="btn btn-ghost" href={`/api/attachment-versions/${encodeURIComponent(version.id)}/download`} download={version.filename}
-              aria-label={`${attachment.filename} 버전 ${version.versionLabel} 다운로드`}><Download size={13} />다운로드</a>
+              <Link2 className="size-3" aria-hidden="true" />본문에 링크 삽입
+            </Button>}
+            <Button asChild variant="ghost" size="xs"><a href={`/api/attachment-versions/${encodeURIComponent(version.id)}/download`} download={version.filename}
+              aria-label={`${attachment.filename} 버전 ${version.versionLabel} 다운로드`}><Download className="size-[13px]" aria-hidden="true" />다운로드</a></Button>
           </li>)}
         </ul>}
         {history.versions.length > VERSIONS_PER_PAGE && <div className="attachment-history-pagination">
           <span>{history.offset + 1}–{Math.min(history.offset + VERSIONS_PER_PAGE, history.versions.length)} / {history.versions.length}</span>
-          <button className="btn btn-ghost" type="button" disabled={!history.offset} onClick={() => setVersions({ ...history, offset: history.offset - VERSIONS_PER_PAGE })}>이전 버전 페이지</button>
-          <button className="btn btn-ghost" type="button" disabled={history.offset + VERSIONS_PER_PAGE >= history.versions.length}
-            onClick={() => setVersions({ ...history, offset: history.offset + VERSIONS_PER_PAGE })}>다음 버전 페이지</button>
+          <Button variant="ghost" size="xs" type="button" disabled={!history.offset} onClick={() => setVersions({ ...history, offset: history.offset - VERSIONS_PER_PAGE })}>이전 버전 페이지</Button>
+          <Button variant="ghost" size="xs" type="button" disabled={history.offset + VERSIONS_PER_PAGE >= history.versions.length}
+            onClick={() => setVersions({ ...history, offset: history.offset + VERSIONS_PER_PAGE })}>다음 버전 페이지</Button>
         </div>}
       </section>}</Fragment>;
     })}</div>

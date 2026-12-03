@@ -22,7 +22,14 @@ import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, isDocumentPreservedByNavigation } from '../lib/navigation';
 import { DocumentBlocksProvider, ReadonlyDocumentContent } from './DocumentBlocks';
 import { DocumentComparisonContent } from './DocumentHistory';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
 import './document-publication.css';
+
+const noteClass = 'min-h-[84px] font-normal';
+/* Review and request actions fill the row on narrow screens. */
+const actionButtonClass = 'max-[600px]:flex-[1_1_100%]';
 
 export interface DocumentPublicationProps {
   data: WorkspaceSnapshot;
@@ -603,29 +610,30 @@ function PublicationDialog({
             </h2>
             <p>{page.title}</p>
           </div>
-          <button
+          <Button
             ref={closeButton}
             type="button"
-            className="icon-btn"
+            variant="ghost"
+            size="icon"
             aria-label="검토·발행 닫기"
             onClick={close}
           >
-            <X size={20} />
-          </button>
+            <X className="size-5" aria-hidden="true" />
+          </Button>
         </header>
         <div className="document-publication-content">
           <div className="document-publication-toolbar">
             <span>현재 편집기에 열린 저장 버전 {page.version}</span>
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
               aria-label="검토·발행 최신 정보"
               disabled={loading || Boolean(busy)}
               onClick={() => void load(true)}
             >
-              <RefreshCw size={14} />
+              <RefreshCw aria-hidden="true" />
               {loading ? '불러오는 중…' : '최신 정보'}
-            </button>
+            </Button>
           </div>
           {error && (
             <p className="document-publication-error" role="alert">
@@ -686,25 +694,25 @@ function PublicationDialog({
                         </div>
                       )}
                       <div className="document-publication-snapshot-actions">
-                        <button
+                        <Button
                           type="button"
-                          className="btn"
+                          variant="outline"
                           disabled={Boolean(busy) || Boolean(snapshotLoading) || loading}
                           onClick={() => void loadSnapshot('review')}
                         >
                           검토본 불러오기
-                        </button>
-                        {view.published && <button
+                        </Button>
+                        {view.published && <Button
                           ref={comparisonButton}
                           type="button"
-                          className="btn"
+                          variant="outline"
                           disabled={actionsDisabled}
                           aria-disabled={comparisonLoading || undefined}
                           aria-expanded={Boolean(comparison)}
                           onClick={() => void loadComparison()}
                         >
-                          <GitCompareArrows size={15} aria-hidden="true" />발행본과 비교
-                        </button>}
+                          <GitCompareArrows aria-hidden="true" />발행본과 비교
+                        </Button>}
                       </div>
                     </>
                   ) : (
@@ -733,14 +741,14 @@ function PublicationDialog({
                       {view.published.approvals ? (
                         <ReviewParticipants published participants={view.published.approvals.map(approval => ({ reviewerId: approval.byId, approval }))} person={person} />
                       ) : view.published.note && <p className="document-publication-note">{view.published.note}</p>}
-                      <button
+                      <Button
                         type="button"
-                        className="btn"
+                        variant="outline"
                         disabled={Boolean(busy) || Boolean(snapshotLoading) || loading}
                         onClick={() => void loadSnapshot('published')}
                       >
                         발행본 불러오기
-                      </button>
+                      </Button>
                     </>
                   ) : (
                     <p>아직 발행한 저장본이 없습니다.</p>
@@ -756,7 +764,7 @@ function PublicationDialog({
               {comparison && <section className="document-publication-comparison" aria-label="발행본과 검토본 비교">
                 <header>
                   <h3 ref={comparisonHeading} tabIndex={-1}>발행본과 검토본 비교</h3>
-                  <button type="button" className="btn" onClick={closeComparison}>비교 닫기</button>
+                  <Button type="button" variant="outline" onClick={closeComparison}>비교 닫기</Button>
                 </header>
                 <DocumentComparisonContent
                   key={`${comparison.published.id}:${comparison.review.id}`}
@@ -775,8 +783,8 @@ function PublicationDialog({
                   <fieldset disabled={actionsDisabled}>
                     <label>
                       검토 결과 메모
-                      <textarea
-                        className="field"
+                      <Textarea
+                        className={noteClass}
                         aria-label="검토 결과 메모"
                         value={resultNote}
                         onChange={(event) => updateInputs({ resultNote: event.target.value })}
@@ -786,23 +794,24 @@ function PublicationDialog({
                       />
                     </label>
                     <div className="document-publication-actions">
-                      <button
+                      <Button
                         type="button"
-                        className="btn"
+                        variant="outline"
+                        className={actionButtonClass}
                         disabled={!reviewLoaded || !resultNote.trim()}
                         onClick={() => void transition('request_changes')}
                       >
                         수정 요청 보내기
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
-                        className="btn btn-primary"
+                        className={actionButtonClass}
                         disabled={!reviewLoaded}
                         onClick={() => void transition(reviewParticipants ? 'approve' : 'publish')}
                       >
-                        <CheckCircle2 size={15} />
+                        <CheckCircle2 aria-hidden="true" />
                         {reviewParticipants ? '승인' : '검토본 발행'}
-                      </button>
+                      </Button>
                     </div>
                     {!reviewLoaded && (
                       <p className="document-publication-help">
@@ -816,7 +825,7 @@ function PublicationDialog({
                 <section className="document-publication-review-actions" aria-label="작성한 검토 결과 메모">
                   <label>
                     작성한 검토 결과 메모
-                    <textarea className="field" value={resultNote} readOnly rows={3} />
+                    <Textarea className={noteClass} value={resultNote} readOnly rows={3} />
                   </label>
                 </section>
               )}
@@ -824,14 +833,14 @@ function PublicationDialog({
               {view.review && isRequester && (
                 <div className="document-publication-withdraw">
                   <span>본인이 요청한 검토입니다.</span>
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-ghost"
+                    variant="ghost"
                     disabled={actionsDisabled}
                     onClick={() => void transition('withdraw')}
                   >
                     검토 요청 철회
-                  </button>
+                  </Button>
                 </div>
               )}
               {view.review && !isReviewer && !isRequester && (
@@ -863,43 +872,44 @@ function PublicationDialog({
                           <div className="document-publication-reviewer-field" key={key}>
                             <label>
                               {label}
-                              <select
-                                className="field"
+                              <NativeSelect
+                                wrapperClassName="w-full"
+                                className="font-normal"
                                 aria-label={label}
                                 data-reviewer-field={key}
                                 value={reviewerId}
                                 onChange={(event) => updateReviewer(key, event.target.value)}
                               >
-                                <option value="">다른 팀원을 선택하세요</option>
+                                <NativeSelectOption value="">다른 팀원을 선택하세요</NativeSelectOption>
                                 {reviewerId && !availableReviewerIds.has(reviewerId) && (
-                                  <option value={reviewerId}>현재 목록에 없는 팀원</option>
+                                  <NativeSelectOption value={reviewerId}>현재 목록에 없는 팀원</NativeSelectOption>
                                 )}
                                 {users.map((user) => (
-                                  <option key={user.id} value={user.id} disabled={user.id !== reviewerId && reviewerIds.includes(user.id)}>
+                                  <NativeSelectOption key={user.id} value={user.id} disabled={user.id !== reviewerId && reviewerIds.includes(user.id)}>
                                     {user.name}
-                                  </option>
+                                  </NativeSelectOption>
                                 ))}
-                              </select>
+                              </NativeSelect>
                             </label>
                             {index > 0 && (
-                              <button type="button" className="btn btn-ghost" aria-label={`${label} 삭제`} onClick={() => removeReviewer(index)}>
-                                <X size={15} aria-hidden="true" />
-                              </button>
+                              <Button type="button" variant="ghost" size="icon" aria-label={`${label} 삭제`} onClick={() => removeReviewer(index)}>
+                                <X aria-hidden="true" />
+                              </Button>
                             )}
                           </div>
                         );
                       })}
                       {canAddReviewer && (
-                        <button type="button" className="btn btn-ghost document-publication-add-reviewer" onClick={addReviewer}>
-                          <Plus size={15} aria-hidden="true" />
+                        <Button type="button" variant="ghost" className="justify-self-start" onClick={addReviewer}>
+                          <Plus aria-hidden="true" />
                           검토자 추가
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <label>
                       검토 요청 메모 <span>(선택)</span>
-                      <textarea
-                        className="field"
+                      <Textarea
+                        className={noteClass}
                         aria-label="검토 요청 메모"
                         value={requestNote}
                         onChange={(event) => updateInputs({ requestNote: event.target.value })}
@@ -909,15 +919,15 @@ function PublicationDialog({
                       />
                     </label>
                     <div className="document-publication-actions">
-                      <button
+                      <Button
                         type="button"
-                        className="btn btn-primary"
+                        className={actionButtonClass}
                         disabled={!reviewerSelectionValid}
                         onClick={() => void transition('request')}
                       >
-                        <Send size={15} />
+                        <Send aria-hidden="true" />
                         검토 요청 보내기
-                      </button>
+                      </Button>
                     </div>
                   </fieldset>
                 </section>
@@ -978,9 +988,9 @@ function PublicationDialog({
           <span>
             {busy ? '검토 상태를 저장하는 중…' : '검토·발행은 저장된 문서 버전을 기준으로 진행합니다.'}
           </span>
-          <button type="button" className="btn" onClick={close}>
+          <Button type="button" variant="outline" className="max-[600px]:ml-auto" onClick={close}>
             닫기
-          </button>
+          </Button>
         </footer>
       </section>
     </div>,
