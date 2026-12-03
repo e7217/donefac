@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { ArrowRight, CalendarDays, Check, MoveHorizontal, RefreshCw, X } from 'lucide-react';
 import type {
   FeatureProps,
@@ -13,7 +12,13 @@ import type {
 import { PLANNING_META } from '../../shared/planning-helpers';
 import { api, ApiError } from '../lib/api';
 import { scheduleUndoHeaders } from './schedule-undo';
-import './plan-schedule-shift.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { cn } from '@/src/lib/utils';
+import { ScheduleDialog } from './ScheduleDialog';
 
 export interface PlanScheduleShiftDialogProps {
   plan: PlanningItem;
@@ -68,7 +73,7 @@ function ShiftDialog({
   const [clock, setClock] = useState(() => Date.now());
   const [issuePage, setIssuePage] = useState(0);
   const [skippedPage, setSkippedPage] = useState(0);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const daysInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
   const busyRef = useRef(false);
@@ -107,8 +112,8 @@ function ShiftDialog({
   useEffect(() => () => onDraftChange(DRAFT_ID, false, false), [onDraftChange]);
   useEffect(() => {
     mounted.current = true;
+    /* The days input takes focus in onOpenAutoFocus, once the portalled dialog has mounted. */
     const previous = document.activeElement;
-    daysInput.current?.focus({ preventScroll: true });
     return () => {
       mounted.current = false;
       request.current?.abort();
@@ -135,43 +140,6 @@ function ShiftDialog({
     onClose();
   }, [notify, onClose, onDraftChange, retry]);
 
-  useEffect(() => {
-    const keyboard = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialog.current) return;
-      const elements = [
-        ...dialog.current.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
-        ),
-      ].filter((element) => !element.matches(':disabled') && element.getClientRects().length > 0);
-      const first = elements[0],
-        last = elements.at(-1);
-      if (!first) {
-        event.preventDefault();
-        dialog.current.focus();
-      } else if (
-        event.shiftKey &&
-        (document.activeElement === first || !dialog.current.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        last?.focus();
-      } else if (
-        !event.shiftKey &&
-        (document.activeElement === last || !dialog.current.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', keyboard, true);
-    return () => document.removeEventListener('keydown', keyboard, true);
-  }, [close]);
 
   function update(next: Inputs) {
     if (busyRef.current || applied || retry) return;
@@ -327,44 +295,43 @@ function ShiftDialog({
     }
   }
 
-  if (typeof document === 'undefined') return null;
-  return createPortal(
-    <div
-      className="plan-shift-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) close();
+  /* A press on the backdrop closes it through the same guard as Escape and the close buttons. */
+  return (
+    <ScheduleDialog
+      ref={dialog}
+      onDismiss={close}
+      aria-describedby={`${titleId}-plan`}
+      className="w-[min(940px,100%)] max-h-[calc(100dvh-56px)] overflow-hidden text-base max-[600px]:max-h-[calc(100dvh-20px)] max-[600px]:max-w-[calc(100%-20px)] max-[600px]:rounded-xl"
+      onPointerDownOutside={(event) => {
+        if ((event.detail.originalEvent.target as Element | null)?.closest('[data-slot=dialog-overlay]')) close();
+      }}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        daysInput.current?.focus({ preventScroll: true });
       }}
     >
-      <section
-        className="plan-shift-dialog"
-        ref={dialog}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-      >
-        <header className="plan-shift-header">
-          <div>
-            <h2 id={titleId}>
+        <header className={cn(edge, 'border-b border-border-subtle')}>
+          <div className="min-w-0">
+            <DialogTitle className="flex items-center gap-2.5 text-xl font-semibold max-[600px]:gap-1.5 max-[600px]:text-lg">
               <MoveHorizontal size={21} aria-hidden="true" />
               계획 일정 함께 이동
-            </h2>
-            <p>
+            </DialogTitle>
+            <p id={`${titleId}-plan`} className="mt-1.5 text-sm text-fg-secondary [overflow-wrap:anywhere]">
               {PLANNING_META[plan.kind].label} · {plan.name} · 버전 {plan.version}
             </p>
           </div>
-          <button type="button" className="icon-btn" aria-label="계획 이동 닫기" onClick={close}>
+          <Button type="button" variant="ghost" size="icon" aria-label="계획 이동 닫기" onClick={close}>
             <X size={20} />
-          </button>
+          </Button>
         </header>
-        <div className="plan-shift-content">
+        <div className="grid min-h-0 gap-5 overflow-y-auto overscroll-contain px-6 py-6 max-[600px]:px-4 max-[600px]:py-4.5">
           <form onSubmit={preview} aria-label="계획 일정 이동 조건">
-            <fieldset disabled={Boolean(pending) || Boolean(applied) || Boolean(retry)}>
-              <label className="plan-shift-days-label">
+            <fieldset disabled={Boolean(pending) || Boolean(applied) || Boolean(retry)} className="m-0 min-w-0 border-0 p-0">
+              <label className="grid max-w-[220px] gap-1.5 text-sm font-semibold max-[600px]:max-w-none">
                 이동 일수
-                <input
+                <Input
                   ref={daysInput}
-                  className="field"
+                  className="font-normal"
                   type="number"
                   aria-label="계획 이동 일수"
                   value={inputs.days}
@@ -375,84 +342,82 @@ function ShiftDialog({
                   required
                 />
               </label>
-              <p className="plan-shift-help">
+              <p className={cn(help, 'mt-2.5')}>
                 양수는 뒤로, 음수는 앞으로 이동합니다. 0을 제외한 최대 3,650일을 입력하세요.
               </p>
-              <label className="plan-shift-checkbox">
-                <input
-                  type="checkbox"
+              <label className={checkboxLabel}>
+                <Checkbox
                   aria-label="계획 이동에 근무일 사용"
                   checked={inputs.workingDays}
-                  onChange={(event) => update({ ...inputs, workingDays: event.target.checked })}
+                  onCheckedChange={(checked) => update({ ...inputs, workingDays: checked === true })}
                 />
                 프로젝트 업무 달력의 근무일로 이동
               </label>
-              <label className="plan-shift-checkbox">
-                <input
-                  type="checkbox"
+              <label className={checkboxLabel}>
+                <Checkbox
                   aria-label="연결된 업무도 함께 이동"
                   checked={inputs.includeLinked}
-                  onChange={(event) => update({ ...inputs, includeLinked: event.target.checked })}
+                  onCheckedChange={(checked) => update({ ...inputs, includeLinked: checked === true })}
                 />
                 연결된 업무도 함께 이동
               </label>
-              <div className="plan-shift-condition-actions">
-                <span>
+              <div className="mt-5.5 flex flex-wrap items-center justify-between gap-3">
+                <span className="text-sm text-fg-secondary">
                   {inputs.workingDays ? '근무일 기준' : '달력일 기준'} ·{' '}
                   {inputs.includeLinked ? '연결 업무 포함' : '계획 기간만'}
                 </span>
-                <button type="submit" className="btn btn-primary" disabled={!validDays}>
+                <Button type="submit" className="max-[600px]:w-full" disabled={!validDays}>
                   <CalendarDays size={15} aria-hidden="true" />
                   {pending === 'preview' ? '미리보기 계산 중…' : '계획 이동 미리보기'}
-                </button>
+                </Button>
               </div>
             </fieldset>
           </form>
 
           {error && (
-            <p className="plan-shift-error" role="alert">
+            <p className={cn(notice, 'bg-danger-subtle text-danger-fg')} role="alert">
               {error}
             </p>
           )}
           {retry && !applied && (
-            <div className="plan-shift-recovery">
-              <p>
+            <div className={cn(notice, 'bg-warning-subtle text-warning-fg')}>
+              <p className="mb-3">
                 같은 미리보기의 처리 결과를 확인합니다. 중복 이동하지 않습니다. 적용 결과를 확인할 때까지
                 이동 조건과 새 미리보기는 잠시 잠겨 있습니다.
               </p>
-              <button
+              <Button
                 type="button"
-                className="btn"
+                variant="outline"
                 disabled={Boolean(pending)}
                 onClick={() => void apply(retry.previewId, retry.inputs, true)}
               >
                 계획 이동 적용 결과 다시 확인
-              </button>
+              </Button>
             </div>
           )}
           {applied && (
-            <div className="plan-shift-success" role="status">
+            <div className={cn(notice, 'bg-success-subtle text-success-fg')} role="status">
               <strong>계획 일정이 적용되었습니다.</strong>
-              <p>계획 기간과 업무 {applied.updated.length}개의 변경 결과를 받았습니다.</p>
+              <p className="mt-1.5 mb-3">계획 기간과 업무 {applied.updated.length}개의 변경 결과를 받았습니다.</p>
               {error && (
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  variant="outline"
                   disabled={Boolean(pending)}
                   onClick={() => void retryReflection()}
                 >
                   계획 이동 화면 반영 다시 시도
-                </button>
+                </Button>
               )}
               <Messages title="적용 후 일정 경고" messages={applied.warnings} tone="warning" />
             </div>
           )}
 
           {result && (
-            <section className="plan-shift-preview" aria-label="계획 이동 미리보기 결과">
+            <section className="grid min-w-0 gap-4.5 border-t border-border-subtle pt-5" aria-label="계획 이동 미리보기 결과">
               <header>
-                <h3>{result.plan.name} 이동안</h3>
-                <span>
+                <h3 className="mb-1 text-lg font-semibold [overflow-wrap:anywhere]">{result.plan.name} 이동안</h3>
+                <span className="text-sm text-fg-secondary">
                   {review.inputs.workingDays ? '근무일' : '달력일'}{' '}
                   {Number(review.inputs.days) > 0 ? '+' : ''}
                   {Number(review.inputs.days)}일 ·{' '}
@@ -460,7 +425,7 @@ function ShiftDialog({
                 </span>
               </header>
               {!applied && (changedInputs || !approved || changedPlan || expired) && (
-                <p className="plan-shift-warning" role="status">
+                <p className={cn(notice, 'bg-warning-subtle text-warning-fg')} role="status">
                   {changedInputs
                     ? '입력 조건이 바뀌어 이전 미리보기를 표시합니다.'
                     : changedPlan
@@ -471,17 +436,17 @@ function ShiftDialog({
                   새 미리보기로 변경을 확인하세요.
                 </p>
               )}
-              <div className="plan-shift-table-scroll">
-                <table aria-label="계획 기간 변경 비교">
-                  <thead>
-                    <tr>
-                      <th>날짜</th>
-                      <th>현재</th>
-                      <th />
-                      <th>이동 후</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+              <div className={tableScroll}>
+                <Table aria-label="계획 기간 변경 비교" className={table} containerClassName="overflow-visible">
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className={head}>날짜</TableHead>
+                      <TableHead className={head}>현재</TableHead>
+                      <TableHead className={head} />
+                      <TableHead className={head}>이동 후</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {(
                       [
                         ['startDate', '시작일'],
@@ -489,26 +454,24 @@ function ShiftDialog({
                         ['targetDate', '목표일'],
                       ] as const
                     ).map(([field, label]) => (
-                      <tr key={field}>
-                        <th scope="row">{label}</th>
-                        <td>{dateLabel(result.plan.from[field])}</td>
-                        <td>
+                      <TableRow key={field} className="hover:bg-transparent">
+                        <TableHead scope="row" className={rowHead}>{label}</TableHead>
+                        <TableCell className={cell}>{dateLabel(result.plan.from[field])}</TableCell>
+                        <TableCell className={cell}>
                           <ArrowRight size={14} aria-hidden="true" />
-                        </td>
-                        <td
-                          className={
-                            result.plan.from[field] !== result.plan.to[field] ? 'is-changed' : ''
-                          }
+                        </TableCell>
+                        <TableCell
+                          className={cn(cell, result.plan.from[field] !== result.plan.to[field] && changed)}
                         >
                           {dateLabel(result.plan.to[field])}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
               {result.expiresAt && (
-                <p className="plan-shift-help">
+                <p className={help}>
                   유효 시간: {new Date(result.expiresAt).toLocaleString('ko-KR')}까지 · 계획 버전{' '}
                   {result.plan.version} 기준
                 </p>
@@ -516,45 +479,45 @@ function ShiftDialog({
               <Messages title="이동을 막는 조건" messages={result.blocking} tone="error" />
               <Messages title="일정·의존성 경고" messages={result.warnings} tone="warning" />
               {!hasChanges && !result.blocking.length && (
-                <p className="plan-shift-help">변경할 날짜가 없습니다. 미정 날짜는 그대로 유지됩니다.</p>
+                <p className={help}>변경할 날짜가 없습니다. 미정 날짜는 그대로 유지됩니다.</p>
               )}
 
-              <section className="plan-shift-issues" aria-label="함께 이동할 업무">
-                <h4>함께 이동할 업무 {result.changes.length}개</h4>
+              <section className="min-w-0" aria-label="함께 이동할 업무">
+                <h4 className={subheading}>함께 이동할 업무 {result.changes.length}개</h4>
                 {result.changes.length ? (
                   <>
-                    <div className="plan-shift-table-scroll">
-                      <table aria-label="계획 이동 업무 일정 비교">
-                        <thead>
-                          <tr>
-                            <th>업무</th>
-                            <th>현재 일정</th>
-                            <th>이동 후 일정</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                    <div className={tableScroll}>
+                      <Table aria-label="계획 이동 업무 일정 비교" className={table} containerClassName="overflow-visible">
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className={head}>업무</TableHead>
+                            <TableHead className={head}>현재 일정</TableHead>
+                            <TableHead className={head}>이동 후 일정</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
                           {result.changes
                             .slice(issuePage * PAGE_SIZE, (issuePage + 1) * PAGE_SIZE)
                             .map((change) => (
-                              <tr key={change.id}>
-                                <th scope="row">
-                                  <small>{change.key}</small>
-                                  <strong>{change.title}</strong>
-                                </th>
-                                <td>
+                              <TableRow key={change.id} className="hover:bg-transparent">
+                                <TableHead scope="row" className={rowHead}>
+                                  <small className="mb-1 block text-xs font-normal text-fg-secondary">{change.key}</small>
+                                  <strong className="block text-base font-semibold">{change.title}</strong>
+                                </TableHead>
+                                <TableCell className={cell}>
                                   {dateLabel(change.fromStart)}
                                   <br />
                                   {dateLabel(change.fromEnd)}
-                                </td>
-                                <td className="is-changed">
+                                </TableCell>
+                                <TableCell className={cn(cell, changed)}>
                                   {dateLabel(change.toStart)}
                                   <br />
                                   {dateLabel(change.toEnd)}
-                                </td>
-                              </tr>
+                                </TableCell>
+                              </TableRow>
                             ))}
-                        </tbody>
-                      </table>
+                        </TableBody>
+                      </Table>
                     </div>
                     <Pagination
                       label="계획 이동 업무"
@@ -565,22 +528,22 @@ function ShiftDialog({
                     />
                   </>
                 ) : (
-                  <p className="plan-shift-help">이동할 연결 업무가 없습니다.</p>
+                  <p className={help}>이동할 연결 업무가 없습니다.</p>
                 )}
               </section>
               {result.skipped.length > 0 && (
-                <section className="plan-shift-skipped" aria-label="이동에서 제외된 업무">
-                  <h4>이동에서 제외된 업무 {result.skipped.length}개</h4>
-                  <ul>
+                <section className="min-w-0" aria-label="이동에서 제외된 업무">
+                  <h4 className={subheading}>이동에서 제외된 업무 {result.skipped.length}개</h4>
+                  <ul className="m-0 list-none p-0">
                     {result.skipped
                       .slice(skippedPage * PAGE_SIZE, (skippedPage + 1) * PAGE_SIZE)
                       .map((issue) => (
-                        <li key={issue.id}>
-                          <span>
-                            <small>{issue.key}</small>
-                            <strong>{issue.title}</strong>
+                        <li key={issue.id} className="flex flex-wrap justify-between gap-3 border-b border-border-subtle py-2.5 text-base">
+                          <span className="flex min-w-0 flex-wrap items-baseline gap-2">
+                            <small className="text-sm text-fg-secondary">{issue.key}</small>
+                            <strong className="font-medium [overflow-wrap:anywhere]">{issue.title}</strong>
                           </span>
-                          <span>{issue.reason === 'terminal' ? '완료·취소 상태' : '일정 미정'}</span>
+                          <span className="text-sm text-fg-secondary">{issue.reason === 'terminal' ? '완료·취소 상태' : '일정 미정'}</span>
                         </li>
                       ))}
                   </ul>
@@ -596,27 +559,26 @@ function ShiftDialog({
             </section>
           )}
         </div>
-        <footer className="plan-shift-footer">
-          <div>
-            <span>적용 전에는 날짜가 바뀌지 않습니다.</span>
-            <button
+        <footer className={cn(edge, 'flex-wrap items-center border-t border-border-subtle bg-surface-2')}>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-sm text-fg-secondary">적용 전에는 날짜가 바뀌지 않습니다.</span>
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
               aria-label="계획 이동 최신 정보"
               disabled={Boolean(pending) || Boolean(applied)}
               onClick={() => void reload()}
             >
               <RefreshCw size={14} aria-hidden="true" />
               최신 정보
-            </button>
+            </Button>
           </div>
-          <div>
-            <button type="button" className="btn btn-ghost" onClick={close}>
+          <div className="flex flex-wrap items-center gap-2.5 max-[600px]:w-full max-[600px]:[&>button]:flex-1">
+            <Button type="button" variant="ghost" onClick={close}>
               닫기
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-primary"
               disabled={Boolean(pending) || !mayApply}
               onClick={() => {
                 if (review?.result.previewId) void apply(review.result.previewId, review.inputs, false);
@@ -624,14 +586,24 @@ function ShiftDialog({
             >
               <Check size={15} aria-hidden="true" />
               {pending === 'apply' || pending === 'recover' ? '적용 결과 확인 중…' : '계획 이동 적용'}
-            </button>
+            </Button>
           </div>
         </footer>
-      </section>
-    </div>,
-    document.body,
+    </ScheduleDialog>
   );
 }
+
+const edge = 'flex items-start justify-between gap-4.5 px-6 py-5 max-[600px]:p-4';
+const help = 'mt-2.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]';
+const checkboxLabel = 'mt-4 flex w-fit items-center gap-2 text-sm';
+const notice = 'm-0 rounded-lg px-4 py-3 text-base [overflow-wrap:anywhere]';
+const subheading = 'mb-3 text-md font-semibold';
+const tableScroll = 'min-w-0 overflow-x-auto';
+const table = 'min-w-[425px] table-fixed text-base';
+const head = 'h-auto bg-layer-1 p-3 text-sm font-semibold whitespace-normal text-fg-secondary [overflow-wrap:anywhere]';
+const rowHead = 'h-auto p-3 text-base font-normal whitespace-normal text-fg-primary [overflow-wrap:anywhere]';
+const cell = 'p-3 [overflow-wrap:anywhere]';
+const changed = 'font-semibold text-brand-fg';
 
 function Pagination({
   label,
@@ -648,28 +620,28 @@ function Pagination({
 }) {
   if (total <= size) return null;
   return (
-    <nav className="plan-shift-pagination" aria-label={`${label} 페이지`}>
-      <span>
+    <nav className="mt-3 flex flex-wrap items-center justify-end gap-2" aria-label={`${label} 페이지`}>
+      <span className="mr-auto text-sm">
         {page * size + 1}–{Math.min((page + 1) * size, total)} / {total}
       </span>
-      <button
-        className="btn btn-ghost"
+      <Button
+        variant="ghost"
         type="button"
         aria-label={`${label} 이전 페이지`}
         disabled={page === 0}
         onClick={() => onChange(page - 1)}
       >
         이전
-      </button>
-      <button
-        className="btn btn-ghost"
+      </Button>
+      <Button
+        variant="ghost"
         type="button"
         aria-label={`${label} 다음 페이지`}
         disabled={(page + 1) * size >= total}
         onClick={() => onChange(page + 1)}
       >
         다음
-      </button>
+      </Button>
     </nav>
   );
 }
@@ -688,11 +660,11 @@ function Messages({
   const currentPage = Math.min(page, Math.max(0, Math.ceil(messages.length / size) - 1));
   if (!messages.length) return null;
   return (
-    <section className={`plan-shift-messages is-${tone}`} aria-label={title}>
+    <section className={cn(notice, tone === 'error' ? 'bg-danger-subtle text-danger-fg' : 'bg-warning-subtle text-warning-fg')} aria-label={title}>
       <strong>
         {title} {messages.length}개
       </strong>
-      <ul>
+      <ul className="mt-2 mb-0 pl-5 [&>li+li]:mt-1">
         {messages.slice(currentPage * size, (currentPage + 1) * size).map((message, index) => (
           <li key={`${index}:${message}`}>{message}</li>
         ))}
