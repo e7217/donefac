@@ -275,7 +275,7 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
         </div>
       </div>
       <footer className="flex flex-none flex-wrap justify-end gap-2 border-t border-border-subtle px-4 py-3">
-        <Button type="button" variant="outline" className="max-[420px]:h-10" onClick={close} disabled={Boolean(pending)}>취소</Button>
+        <Button type="button" variant="ghost" className="max-[420px]:h-10" onClick={close} disabled={Boolean(pending)}>취소</Button>
         {uncertain ? <Button type="button" ref={verifyButton} className="max-[420px]:h-10" onClick={verify}
           disabled={Boolean(pending)}>저장 결과 다시 확인</Button> : <Button type="submit" className="max-[420px]:h-10"
           disabled={Boolean(pending) || !canSave}>공유 보기 저장</Button>}

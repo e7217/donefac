@@ -1758,7 +1758,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button ref={deleteCancelButton} type="button" size="sm" variant="outline" onClick={cancelDelete} disabled={saving}>취소</Button>
+        <Button ref={deleteCancelButton} type="button" size="sm" variant="ghost" onClick={cancelDelete} disabled={saving}>취소</Button>
         <Button type="button" size="sm" variant="destructive" onClick={() => void deleteIssue()}
           disabled={saving || commenting || Boolean(commentEditing.operation)}>휴지통으로 이동</Button>
       </div>

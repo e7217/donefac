@@ -147,7 +147,7 @@ export function WorkspaceMemberEmailDialog({ user, restoreGeneration, actorId, r
           value={email} disabled={busy || Boolean(recovery)} onChange={event => setEmail(event.target.value)}/></label>
         {error && <p className="m-0 text-sm text-danger-fg" role="alert">{error}</p>}
         <DialogFooter className="mt-2 flex-wrap">
-          <Button type="button" variant="outline" onClick={close} disabled={busy}>취소</Button>
+          <Button type="button" variant="ghost" onClick={close} disabled={busy}>취소</Button>
           <Button ref={actionButton} type="submit" disabled={busy || !actorId || (!recovery && !dirty)}>
             {busy ? '처리 중…' : action}
           </Button>

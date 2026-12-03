@@ -28,6 +28,7 @@ import { Button } from '@/src/components/ui/button';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { cn } from '@/src/lib/utils';
 import { REPORT_CARD, REPORT_ERROR, REPORT_H2, REPORT_ISSUE_LINK, REPORT_MISSING_ISSUE, REPORT_NO_ROWS, REPORT_PAGE, REPORT_PAGINATION,
   REPORT_ROW, REPORT_STATUS, REPORT_SWATCH, REPORT_TABLE, REPORT_TD, REPORT_TH } from './report-styles';
@@ -372,11 +373,11 @@ function ProjectReports(props: Props) {
         !window.dispatchEvent(new Event('donefac:navigate', {cancelable:true}))) return;
     setView(next);
   }
-  const tab = (value: typeof view, label: ReactNode) => <button role="tab" id={`report-${value}-tab`} aria-controls={`report-${value}-panel`}
-    aria-selected={view === value} disabled={creating} onClick={() => showView(value)}
-    className="-mb-px border-b-[3px] border-transparent px-4 py-[0.7rem] text-sm font-semibold text-fg-secondary aria-selected:border-brand aria-selected:text-brand-fg">
+  // Panels stay outside the Tabs root, so each trigger keeps its own id and aria-controls for the section below.
+  const tab = (value: typeof view, label: ReactNode) => <TabsTrigger value={value} id={`report-${value}-tab`}
+    aria-controls={`report-${value}-panel`} disabled={creating} className="h-10">
     {label}
-  </button>;
+  </TabsTrigger>;
   return (
     <div className={REPORT_PAGE}>
       <header className="mb-[1.3rem]">
@@ -388,14 +389,17 @@ function ProjectReports(props: Props) {
           <p className="my-2 text-base text-fg-secondary">현재 업무와 관측한 흐름을 확인하고 팀 공유 초안으로 남기세요.</p>
         </div>
       </header>
-      <div className="mb-[1.2rem] flex flex-wrap gap-[0.4rem] border-b border-border-default" role="tablist" aria-label="보고서 보기">
-        {tab('live', '현재 조회')}
-        {tab('saved', <>저장한 보고서 <span className="ml-[0.3rem] text-sm">{snapshots.length}</span></>)}
-        {tab('worklogs', '작업 시간')}
-        {tab('fields', '필드 집계')}
-        {tab('blockers', '진행 차단')}
-        {tab('decisions', '결정 후속 업무')}
-      </div>
+      {/* Manual activation: showView may ask to leave unsaved work, so focus alone must not switch views. */}
+      <Tabs value={view} onValueChange={next => showView(next as typeof view)} activationMode="manual" className="mb-5">
+        <TabsList aria-label="보고서 보기" className="flex w-full flex-wrap justify-start">
+          {tab('live', '현재 조회')}
+          {tab('saved', <>저장한 보고서 <span className="text-sm">{snapshots.length}</span></>)}
+          {tab('worklogs', '작업 시간')}
+          {tab('fields', '필드 집계')}
+          {tab('blockers', '진행 차단')}
+          {tab('decisions', '결정 후속 업무')}
+        </TabsList>
+      </Tabs>
       {view === 'live' ? (
         <section role="tabpanel" id="report-live-panel" aria-labelledby="report-live-tab">
           <form className={cn(REPORT_CARD, 'p-[1.4rem] max-[780px]:p-4')} aria-label="보고서 조회 조건" onSubmit={submitQuery}>

@@ -157,7 +157,7 @@ export function ProjectCreationDialog({ actorId, restoreGeneration, refresh, not
       </fieldset>
       {!actorId && <p className="mt-3 mb-0 text-sm">워크스페이스 설정에서 팀원을 먼저 등록해 주세요.</p>}
       {error && <p className="mt-3 mb-0 text-sm text-danger-fg" role="alert">{error}</p>}
-      <DialogFooter className="mt-6 flex-wrap"><Button type="button" variant="outline" disabled={busy} onClick={close}>취소</Button>
+      <DialogFooter className="mt-6 flex-wrap"><Button type="button" variant="ghost" disabled={busy} onClick={close}>취소</Button>
         <Button ref={submitButton} type="submit" disabled={busy || !actorId || !name.trim()}>
           {busy ? '처리 중…' : action}
         </Button>

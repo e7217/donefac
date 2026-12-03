@@ -362,7 +362,7 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
       </div>
       {dialogError && <p className="text-sm text-danger-fg" role="alert">{dialogError}</p>}
       {conflicted && <Button type="button" variant="outline" disabled={busy} onClick={() => void reloadConflicted()}>최신 보기 불러오기</Button>}
-      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>취소</Button><Button type="submit" disabled={busy || conflicted || !name.trim()}>{busy ? <LoaderCircle className="animate-spin"/> : <Save/>} 저장</Button></div>
+      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(null)}>취소</Button><Button type="submit" disabled={busy || conflicted || !name.trim()}>{busy ? <LoaderCircle className="animate-spin"/> : <Save/>} 저장</Button></div>
       </form>
       </DialogContent>
     </Dialog>}

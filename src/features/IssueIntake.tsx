@@ -347,7 +347,7 @@ function IntakeSubmission({ actorId, projectId, data, notify, path, projectName,
       </fieldset>
       {modal.failure && <p className={errorBox} role="alert">{modal.failure.message}</p>}
       <div className={modalActions}>
-        <Button variant="outline" type="button" disabled={modal.busy} onClick={modal.dismiss}>취소</Button>
+        <Button variant="ghost" type="button" disabled={modal.busy} onClick={modal.dismiss}>취소</Button>
         <Button type="submit" data-intake-retry
           disabled={modal.busy || submitted || !modal.uncertain && (!title.trim() || !data.restoreGeneration)}>
           {modal.busy ? '저장 중…' : modal.uncertain ? '같은 요청 다시 확인' : '요청 접수'}
