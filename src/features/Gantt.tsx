@@ -43,6 +43,7 @@ import { AutomaticScheduleDialog } from './AutomaticScheduleDialog';
 import { GanttCascadeDialog, type CascadeAnchorChange, type TeamFollowUpSelection } from './GanttCascadeDialog';
 import { SchedulePlanningPanel } from './SchedulePlanningPanel';
 import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { DialogTitle } from '@/src/components/ui/dialog';
 import { Input } from '@/src/components/ui/input';
@@ -3147,7 +3148,7 @@ function ProjectGantt(props: GanttProps) {
     {baseline && <details className="gantt-baseline-records"><summary>기준선 업무 기록 {baseline.issues.length}개 · 캡처된 이름과 날짜 확인</summary><div><Table className="text-xs" containerClassName="overflow-visible"><TableHeader><TableRow className="hover:bg-transparent"><TableHead className={baselineHead}>기준선 업무</TableHead><TableHead className={baselineHead}>시작일</TableHead><TableHead className={baselineHead}>종료일</TableHead><TableHead className={baselineHead}>현재 상태</TableHead></TableRow></TableHeader><TableBody>{baseline.issues.map(captured => <TableRow key={captured.issueId} className="hover:bg-transparent [&>td]:p-2"><TableCell><small className="block text-2xs text-fg-tertiary">{captured.key}</small><strong className="text-xs font-medium">{captured.title}</strong></TableCell><TableCell><Button variant="link" className={baselineDate} disabled={!captured.startDate} onClick={() => captured.startDate && showDate(captured.startDate)}>{captured.startDate || '미정'}</Button></TableCell><TableCell><Button variant="link" className={baselineDate} disabled={!captured.endDate} onClick={() => captured.endDate && showDate(captured.endDate)}>{captured.endDate || '미정'}</Button></TableCell><TableCell>{projectIssues.some(issue => issue.id === captured.issueId) ? '현재 업무 있음' : '삭제된 업무 기록'}</TableCell></TableRow>)}</TableBody></Table></div></details>}
     {scheduleWarnings.length > 0 && <div className="gantt-current-warnings" role="status"><AlertCircle size={16} /><div><strong>일정 의존성 확인</strong>{scheduleWarnings.map((warning, index) => <p key={index}>{warning}</p>)}</div><Button variant="ghost" size="icon-sm" onClick={() => setScheduleWarnings([])} aria-label="경고 닫기"><X size={14} /></Button></div>}
     <div className="gantt-legend"><span><span className="gantt-mini-bar" />계획 일정</span>{hierarchyTrace?.span && <span><span className="gantt-hierarchy-span-key" />하위 업무 범위</span>}<span><span className="gantt-legend-line" />선행 → 후행</span>{hasVisibleDependencyConflict && <span><span className="gantt-legend-conflict" />저장 일정 충돌</span>}<span><span className="gantt-legend-today" />오늘</span>{hasProject && <span><Diamond size={12} />마일스톤</span>}{calendarMath && <span><span className="gantt-nonworking-key" />비근무일</span>}{baseline && <span><span className="gantt-baseline-key" />기준선</span>}{analysisResult?.analysis && <span className="gantt-analysis-legend" id="gantt-analysis-critical-help"><span className="gantt-analysis-key" />여유 0근무일</span>}<span className="muted">수기 계획에서는 의존성을 연결해도 날짜가 자동으로 바뀌지 않습니다.</span></div>
-    <div className="gantt-bottom-grid"><section className="gantt-bottom-card"><div className="gantt-bottom-heading"><h3><CalendarDays size={16} />일정 미정 <span>{unscheduled.length}</span></h3><span className="muted">시작일과 종료일을 정해주세요</span></div>{unscheduled.length ? unscheduled.map(issue => {
+    <div className="gantt-bottom-grid"><Card className="gap-0 self-start overflow-hidden rounded-lg py-0"><div className="gantt-bottom-heading"><h3><CalendarDays size={16} />일정 미정 <span>{unscheduled.length}</span></h3><span className="muted">시작일과 종료일을 정해주세요</span></div>{unscheduled.length ? unscheduled.map(issue => {
       const stored = recoverableDates(issue, inlineDateRecords.get(issue.id));
       const draft = stored && !draftDatesAreSaved(issue, stored) ? stored : undefined;
       const clearedDate = draft && ((draft.startDate && draft.draftStart === null) || (draft.endDate && draft.draftEnd === null));
@@ -3164,8 +3165,8 @@ function ProjectGantt(props: GanttProps) {
           : <Button type="button" variant="ghost" disabled={busy || scheduleEditorOpen || Boolean(issueOverlayOpen)}
             onClick={event => completeMissingDates(issue, event.currentTarget)}><Plus size={13} aria-hidden="true" />{completionLabel}</Button>}
       </div>;
-    }) : <div className="gantt-bottom-empty">{issues.length ? <><Check size={17} />표시된 업무의 일정이 모두 잡혀 있습니다.</> : '현재 보기에 표시할 업무가 없습니다.'}</div>}</section>
-      <section className="gantt-bottom-card" aria-label="업무 연결 목록">
+    }) : <div className="gantt-bottom-empty">{issues.length ? <><Check size={17} />표시된 업무의 일정이 모두 잡혀 있습니다.</> : '현재 보기에 표시할 업무가 없습니다.'}</div>}</Card>
+      <Card role="region" className="gap-0 self-start overflow-hidden rounded-lg py-0" aria-label="업무 연결 목록">
         <div className="gantt-bottom-heading">
           <h3><Link2 size={16} />업무 연결 <span>{dependencies.length}</span></h3>
           <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={event => showLinkEditor(event.currentTarget)}><Plus size={13} /> 연결 추가</Button>
@@ -3186,7 +3187,7 @@ function ProjectGantt(props: GanttProps) {
             </div>
           </div>
         )) : <div className="gantt-bottom-empty">선행 업무를 연결해 일정의 흐름을 확인하세요.</div>}
-      </section>
+      </Card>
     </div>
     {/* Escape closes the review unless it is busy (Radix calls onEscapeKeyDown first); outside clicks never close it. */}
     {preview && !cascade && !teamFollowUp && !teamFollowUpHandoff && <GanttReviewDialog onDismiss={() => { if (!busy) closePreview(); }}
