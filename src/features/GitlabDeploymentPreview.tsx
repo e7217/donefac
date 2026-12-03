@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import type { GitlabDeploymentPreviewResult } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { errorText, fieldLabel, helpText, subtlePanel } from './gitlab-ui-classes';
 
 type Preview = { state: 'loading' } | { state: 'error'; message: string } |
   { state: 'ready'; result: GitlabDeploymentPreviewResult };
@@ -95,23 +99,23 @@ export function GitlabDeploymentPreview({ actorId, settingsVersion, draftRevisio
     }
   }
 
-  return <div className="gitlab-deployment-preview">
-    <p className="help-text">입력한 연결 설정으로 배포와 포함 MR을 확인합니다.</p>
-    <div className="gitlab-deployment-preview-controls">
-      <label className="form-label">배포 조회 저장소
-        <select className="field" value={repositoryId ?? ''} disabled={!projectIds.length}
+  return <div className="min-w-0 border-t border-border-subtle pt-3 [overflow-wrap:anywhere]">
+    <p className={helpText}>입력한 연결 설정으로 배포와 포함 MR을 확인합니다.</p>
+    <div className="mt-2 flex flex-wrap items-end gap-2">
+      <label className={cn(fieldLabel, 'flex-[1_1_150px]')}>배포 조회 저장소
+        <NativeSelect wrapperClassName="w-full" value={repositoryId ?? ''} disabled={!projectIds.length}
           onChange={event => selectRepository(Number(event.currentTarget.value))}>
           {!projectIds.length && <option value="">저장소를 입력하세요</option>}
           {projectIds.map(id => <option key={id} value={id}>저장소 {id}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <button className="btn" type="button" disabled={!canPreview || preview?.state === 'loading'} onClick={() => void load()}>
+      <Button variant="outline" type="button" disabled={!canPreview || preview?.state === 'loading'} onClick={() => void load()}>
         <Search size={15} aria-hidden="true" />배포 조회 미리보기
-      </button>
+      </Button>
     </div>
-    {preview && <section className="gitlab-deployment-preview-result" aria-label="배포 조회 미리보기 결과">
+    {preview && <section className={cn(subtlePanel, 'mt-2.5 text-base text-fg-secondary [&_p]:m-0')} aria-label="배포 조회 미리보기 결과">
       {preview.state === 'loading' && <p role="status">입력한 설정으로 GitLab 배포를 조회하는 중입니다.</p>}
-      {preview.state === 'error' && <p role="alert" className="error-text">{preview.message}</p>}
+      {preview.state === 'error' && <p role="alert" className={errorText}>{preview.message}</p>}
       {preview.state === 'ready' && <DeploymentPreviewResult result={preview.result} />}
     </section>}
   </div>;
@@ -126,15 +130,15 @@ function DeploymentPreviewResult({ result }: { result: GitlabDeploymentPreviewRe
     result.associationRateLimited > 0 && `GitLab 요청 제한으로 포함 MR을 조회하지 못한 배포 ${result.associationRateLimited}건`,
   ].filter((message): message is string => typeof message === 'string');
   return <>
-    <h3>저장소 {result.repositoryId}</h3>
+    <h3 className="m-0 mb-1 text-md font-semibold text-fg-primary">저장소 {result.repositoryId}</h3>
     <p role="status">{previewStatus[result.status]}</p>
-    <dl className="gitlab-deployment-preview-counts">
+    <dl className="my-2 flex flex-wrap gap-x-3.5 gap-y-1 [&>div]:flex [&>div]:items-baseline [&>div]:gap-1.5 [&_dd]:m-0 [&_dd]:font-semibold [&_dd]:tabular-nums">
       <div><dt>조회 배포</dt><dd>{result.deploymentsRead}건</dd></div>
       <div><dt>성공한 배포</dt><dd>{result.successfulDeployments}건</dd></div>
       {result.successfulDeployments > 0 && <div><dt>조회 포함 MR</dt><dd>{result.mergeRequestsRead}건</dd></div>}
     </dl>
     {result.deploymentsRead > 0 && result.successfulDeployments === 0 &&
       <p>성공한 배포가 없어 포함 MR은 확인하지 않았습니다.</p>}
-    {observations.length > 0 && <ul>{observations.map(message => <li key={message}>{message}</li>)}</ul>}
+    {observations.length > 0 && <ul className="m-0 mt-1 ps-5 text-warning-fg">{observations.map(message => <li key={message}>{message}</li>)}</ul>}
   </>;
 }

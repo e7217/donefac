@@ -6,7 +6,15 @@ import type { GitlabProjectWebhookHistory, GitlabProjectWebhookReview } from '..
 import type { GitlabSettings } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { GitlabWebhookAutomationResult, gitlabWebhookAuthenticationLabels, gitlabWebhookEventLabels } from './GitlabWebhookStatusPanel';
-import './gitlab-project-webhook.css';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cardPadding, cardSurface, cardTitle, errorText, subtlePanel } from './gitlab-ui-classes';
+
+const note = 'text-sm text-fg-tertiary';
+const fieldRow = 'mt-3 mb-1.5 flex flex-wrap items-end gap-x-3 gap-y-2';
+const rowLabel = 'm-0 grid min-w-0 flex-[1_1_190px] gap-1 text-sm font-semibold text-fg-primary max-sm:basis-full [&_input]:font-normal [&_select]:font-normal';
 
 type Action = 'review' | 'register';
 type Hook = GitlabProjectWebhookReview['hooks'][number];
@@ -76,18 +84,18 @@ function deliveryHint(status: number | null) {
 function WebhookHistory({ value }: { value: GitlabProjectWebhookHistory }) {
   const receipt = value.localReceipt;
   const hint = value.attempts.length ? deliveryHint(value.attempts[0].status) : null;
-  return <section className="gitlab-project-webhook-history" aria-label="GitLab 최근 전송">
-    <h4>GitLab 최근 전송</h4>
-    {value.partial && <p className="gitlab-project-webhook-note">확인할 수 있는 전송만 표시합니다.</p>}
+  return <section className="mt-2.5 border-t border-border-subtle pt-2 text-base" aria-label="GitLab 최근 전송">
+    <h4 className="m-0 text-base font-semibold text-fg-primary">GitLab 최근 전송</h4>
+    {value.partial && <p className={note}>확인할 수 있는 전송만 표시합니다.</p>}
     {hint && <p>{hint}</p>}
     {value.attempts.length ? <>
-      <p className="gitlab-project-webhook-note">HTTP 상태는 개별 전송 시도의 응답입니다. 같은 메시지의 재전송에는 동일한 Donefac 인증 수신 기록이 표시될 수 있습니다.</p>
-      <ol className="gitlab-project-webhook-attempts" aria-label="GitLab 최근 전송 내역" role="list">
+      <p className={note}>HTTP 상태는 개별 전송 시도의 응답입니다. 같은 메시지의 재전송에는 동일한 Donefac 인증 수신 기록이 표시될 수 있습니다.</p>
+      <ol className="m-0 mt-1.5 max-h-72 list-none overflow-y-auto p-0" aria-label="GitLab 최근 전송 내역" role="list">
         {value.attempts.map(attempt => {
           const messageReceipt = attempt.messageReceipt ?? { status: 'unavailable' as const };
-          return <li key={attempt.id} aria-label={`GitLab 전송 #${attempt.id}`}>
-            <div><strong>{gitlabWebhookEventLabels[attempt.event]}</strong>
-              <span className="gitlab-project-webhook-http" data-ok={attempt.status !== null && attempt.status >= 200 && attempt.status < 300}>
+          return <li key={attempt.id} aria-label={`GitLab 전송 #${attempt.id}`} className="border-b border-border-subtle px-1 py-1.5 [&_small]:text-sm [&_small]:text-fg-tertiary">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1"><strong>{gitlabWebhookEventLabels[attempt.event]}</strong>
+              <span className="rounded-xs bg-warning-subtle px-1 text-sm text-warning-fg data-[ok=true]:bg-success-subtle data-[ok=true]:text-success-fg" data-ok={attempt.status !== null && attempt.status >= 200 && attempt.status < 300}>
                 {attempt.status === null ? 'HTTP 응답 없음' : `HTTP ${attempt.status}`}
               </span>
             </div>
@@ -95,8 +103,8 @@ function WebhookHistory({ value }: { value: GitlabProjectWebhookHistory }) {
               <time dateTime={attempt.sentAt}>{new Date(attempt.sentAt).toLocaleString('ko-KR')}</time></> : '전송 시각 미제공'}
               {attempt.durationMs !== null && <> · {attempt.durationMs.toLocaleString('ko-KR')}ms</>}
             </small>
-            <p className="gitlab-project-webhook-message-receipt">
-              <strong data-receipt-status={messageReceipt.status}>{messageReceiptLabels[messageReceipt.status]}</strong>
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <strong data-receipt-status={messageReceipt.status} className="text-sm text-fg-tertiary data-[receipt-status=matched]:text-success-fg data-[receipt-status=unconfirmed]:text-warning-fg">{messageReceiptLabels[messageReceipt.status]}</strong>
               {messageReceipt.status === 'matched' && <small>
                 {gitlabWebhookAuthenticationLabels[messageReceipt.delivery.authentication]} · <span className="sr-only">Donefac 인증 수신 시각 </span>
                 <time dateTime={messageReceipt.delivery.receivedAt}>
@@ -109,8 +117,8 @@ function WebhookHistory({ value }: { value: GitlabProjectWebhookHistory }) {
         })}
       </ol>
     </> : <p>확인된 GitLab 전송 기록이 없습니다.</p>}
-    <div className="gitlab-project-webhook-local-receipt">
-      <h4>Donefac 인증 수신</h4>
+    <div className="mt-2">
+      <h4 className="m-0 text-base font-semibold text-fg-primary">Donefac 인증 수신</h4>
       {receipt ? <p>이 저장소의 마지막 인증 수신 · {gitlabWebhookEventLabels[receipt.event]} · {gitlabWebhookAuthenticationLabels[receipt.authentication]}
         {' · '}<time dateTime={receipt.receivedAt}>{new Date(receipt.receivedAt).toLocaleString('ko-KR')}</time></p>
         : <p>이 저장소의 인증 수신 기록이 없습니다.</p>}
@@ -129,11 +137,12 @@ function ExistingHook({ hook, children }: { hook: Hook; children?: ReactNode }) 
     ['기본 전송 본문', hook.standardPayload],
   ] as const;
 
-  return <li>
-    <h3>웹훅 #{hook.id}</h3>
+  return <li className="rounded-sm border border-border-default bg-surface-1 p-2">
+    <h3 className="m-0 text-md font-semibold text-fg-primary">웹훅 #{hook.id}</h3>
     {hook.receiverExact === false && <p>수신 경로는 같으며 GitLab의 등록 주소를 확인해 주세요.</p>}
-    <ul className="gitlab-project-webhook-events" aria-label="웹훅 설정" role="list">
-      {flags.map(([label, enabled]) => <li key={label} data-enabled={enabled === true}>
+    <ul className="my-1.5 flex list-none flex-wrap gap-x-2 gap-y-1 p-0" aria-label="웹훅 설정" role="list">
+      {flags.map(([label, enabled]) => <li key={label} data-enabled={enabled === true}
+        className="rounded-sm bg-success-subtle px-1.5 text-sm text-success-fg data-[enabled=false]:bg-warning-subtle data-[enabled=false]:text-warning-fg">
         {label} {enabled === null ? '확인 불가' : enabled ? '켜짐' : '꺼짐'}
       </li>)}
     </ul>
@@ -263,55 +272,55 @@ export function GitlabProjectWebhookPanel({ settings }: { settings: GitlabSettin
     }
   }
 
-  return <section className="card gitlab-project-webhook" aria-labelledby={`${id}-heading`}>
-    <h2 id={`${id}-heading`}>GitLab 프로젝트 웹훅 설정</h2>
+  return <section className={cn(cardSurface, cardPadding, 'col-span-full text-base text-fg-secondary [&_p]:my-1 [&_p]:[overflow-wrap:anywhere]')} aria-labelledby={`${id}-heading`}>
+    <h2 id={`${id}-heading`} className={cn(cardTitle, 'mb-2')}>GitLab 프로젝트 웹훅 설정</h2>
     <p>GitLab 저장소의 Settings → Webhooks에서 Donefac 수신 주소와 이벤트를 설정할 수 있습니다.</p>
     {webhookReceiverUrl ? <>
-      <div className="gitlab-project-webhook-address">
-        <label>웹훅 수신 주소<input ref={receiver} className="field" readOnly value={webhookReceiverUrl} /></label>
-        <button type="button" className="btn" onClick={() => void copyReceiver()}>
+      <div className={fieldRow}>
+        <label className={rowLabel}>웹훅 수신 주소<Input ref={receiver} className="font-mono" readOnly value={webhookReceiverUrl} /></label>
+        <Button variant="outline" type="button" onClick={() => void copyReceiver()}>
           <Copy size={15} aria-hidden="true" />수신 주소 복사
-        </button>
+        </Button>
       </div>
-      {copyStatus && <p className="gitlab-project-webhook-note" role="status">{copyStatus}</p>}
-    </> : <p className="gitlab-project-webhook-note">
+      {copyStatus && <p className={note} role="status">{copyStatus}</p>}
+    </> : <p className={note}>
       GitLab에서 접근할 수 있는 Donefac 배포 주소에 수신 경로 <code>{receiverPath}</code>를 붙여 사용하세요.
       Donefac에 수신 주소가 설정되면 이 화면에서 점검할 수 있습니다.
     </p>}
-    <p className="gitlab-project-webhook-note">Push, Merge Request, Pipeline, Deployment events를 켜고 SSL 검증을 사용하세요.</p>
+    <p className={note}>Push, Merge Request, Pipeline, Deployment events를 켜고 SSL 검증을 사용하세요.</p>
     {reviewAvailable && <>
-      <p className="gitlab-project-webhook-note">저장된 GitLab 주소 <code>{baseUrl}</code></p>
-      <form className="gitlab-project-webhook-fields" onSubmit={event => void runAction(event, 'review')}>
-        <label>웹훅 저장소
-          <select className="field" value={repositoryId} disabled={busy} onChange={event => chooseRepository(Number(event.target.value))}>
+      <p className={note}>저장된 GitLab 주소 <code>{baseUrl}</code></p>
+      <form className={fieldRow} onSubmit={event => void runAction(event, 'review')}>
+        <label className={rowLabel}>웹훅 저장소
+          <NativeSelect wrapperClassName="w-full" value={repositoryId} disabled={busy} onChange={event => chooseRepository(Number(event.target.value))}>
             {projectIds.map(repository => <option key={repository} value={repository}>저장소 {repository}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label>GitLab 관리 API 토큰
-          <input className="field" type="password" autoComplete="new-password" maxLength={2000} value={managementToken}
+        <label className={rowLabel}>GitLab 관리 API 토큰
+          <Input type="password" autoComplete="new-password" maxLength={2000} value={managementToken}
             disabled={busy} onChange={event => { setManagementToken(event.target.value); setHistory(null); }} aria-describedby={`${id}-management`} />
         </label>
-        <button type="submit" className="btn" disabled={busy}><Search size={15} aria-hidden="true" />
+        <Button variant="outline" type="submit" disabled={busy}><Search size={15} aria-hidden="true" />
           {result || error ? '다시 점검' : '웹훅 설정 점검'}
-        </button>
+        </Button>
       </form>
-      <p id={`${id}-management`} className="gitlab-project-webhook-note">
+      <p id={`${id}-management`} className={note}>
         점검은 저장한 읽기 토큰으로 시도할 수 있습니다. 등록하려면 저장소의 웹훅을 관리할 수 있는 <code>api</code> 토큰을 입력하세요.
       </p>
       {activeAction && activeAction !== 'history' && <p role="status">{activeAction === 'review' ? '웹훅 설정을 점검하고 있습니다.' : 'GitLab에 웹훅을 등록하고 있습니다.'}</p>}
-      {error && <p className="error-text" role="alert">{error.message}</p>}
-      {result && <div className="gitlab-project-webhook-result">
+      {error && <p className={errorText} role="alert">{error.message}</p>}
+      {result && <div className={cn(subtlePanel, 'mt-3 [&>p:first-child]:font-semibold')}>
         <p role="status">{resultMessages[result.state]}</p>
-        {result.configurationChanged && <p className="error-text">Donefac 연결 설정이 바뀌었습니다. 최신 설정을 불러온 뒤 다시 점검해 주세요.</p>}
+        {result.configurationChanged && <p className={errorText}>Donefac 연결 설정이 바뀌었습니다. 최신 설정을 불러온 뒤 다시 점검해 주세요.</p>}
         {result.hooks.length > 1 && <p>같은 수신 주소를 사용하는 웹훅이 {result.hooks.length}개 있습니다.</p>}
-        {result.hooks.length > 0 && <ul className="gitlab-project-webhook-hooks" aria-label="등록된 웹훅" role="list">
+        {result.hooks.length > 0 && <ul className="m-0 mt-2 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-2 p-0" aria-label="등록된 웹훅" role="list">
           {result.hooks.map(hook => <ExistingHook key={hook.id} hook={hook}>
-            {hook.receiverExact !== false && !result.configurationChanged && <div className="gitlab-project-webhook-history-actions">
-              <button type="button" className="btn" disabled={busy} onClick={event => void readHistory(hook, event.currentTarget)}>최근 전송 확인</button>
+            {hook.receiverExact !== false && !result.configurationChanged && <div className="mt-2">
+              <Button variant="outline" type="button" disabled={busy} onClick={event => void readHistory(hook, event.currentTarget)}>최근 전송 확인</Button>
             </div>}
             {history?.hookId === hook.id && <>
               {activeAction === 'history' && <p role="status">GitLab 전송 이력을 확인하고 있습니다.</p>}
-              {history.error && <p className="error-text" role="alert">{history.error}</p>}
+              {history.error && <p className={errorText} role="alert">{history.error}</p>}
               {history.value && <WebhookHistory value={history.value} />}
             </>}
           </ExistingHook>)}
@@ -321,24 +330,24 @@ export function GitlabProjectWebhookPanel({ settings }: { settings: GitlabSettin
         {(result.state === 'created' || result.state === 'configured') &&
           <p>GitLab에서 이벤트를 보낸 뒤 최근 전송과 이 저장소의 인증 수신을 확인하세요.</p>}
         {registrationAvailable && <>
-          <form className="gitlab-project-webhook-fields" onSubmit={event => void runAction(event, 'register')}>
-            <label>웹훅 {credentialLabel} 다시 입력
-              <input className="field" type="password" autoComplete="new-password" maxLength={2000} value={webhookCredential} disabled={busy}
+          <form className={fieldRow} onSubmit={event => void runAction(event, 'register')}>
+            <label className={rowLabel}>웹훅 {credentialLabel} 다시 입력
+              <Input type="password" autoComplete="new-password" maxLength={2000} value={webhookCredential} disabled={busy}
                 onChange={event => setWebhookCredential(event.target.value)} aria-describedby={`${id}-credential`} />
             </label>
-            <button type="submit" className="btn btn-primary" disabled={busy || !management || !hasCredential}>
+            <Button type="submit" disabled={busy || !management || !hasCredential}>
               <Link2 size={15} aria-hidden="true" />GitLab에 웹훅 등록
-            </button>
+            </Button>
           </form>
-          <p id={`${id}-credential`} className="gitlab-project-webhook-note">
+          <p id={`${id}-credential`} className={note}>
             Donefac에 저장한 {credentialLabel} 값을 입력한 뒤 등록을 누르면 저장소에 웹훅을 추가합니다.
           </p>
         </>}
       </div>}
-      {manualSetupAvailable && <section className="gitlab-project-webhook-manual" aria-labelledby={`${id}-manual`}>
-        <h3 id={`${id}-manual`}>GitLab 웹훅 수동 등록</h3>
+      {manualSetupAvailable && <section className="mt-3" aria-labelledby={`${id}-manual`}>
+        <h3 id={`${id}-manual`} className="m-0 text-md font-semibold text-fg-primary">GitLab 웹훅 수동 등록</h3>
         <p>GitLab의 저장소 {repositoryId}에서 <strong>Settings → Webhooks</strong>를 열고 위의 웹훅 수신 주소를 찾으세요. 같은 주소가 목록에 있으면 Donefac에서 <strong>다시 점검</strong>을 누르세요.</p>
-        {(settings.signingTokenConfigured || settings.webhookSecretConfigured) ? <ol>
+        {(settings.signingTokenConfigured || settings.webhookSecretConfigured) ? <ol className="m-0 mt-1 list-decimal ps-5.5 [&>li+li]:mt-1">
           <li>주소가 없을 때만 <strong>Add new webhook</strong>을 열고 위에서 복사한 수신 주소를 URL에 붙여 넣으세요.</li>
           <li>{settings.signingTokenConfigured ? <>
             <strong>Signing token</strong>에 Donefac에 저장한 값을 입력하세요. <strong>Generate signing token</strong> 버튼이 보이면 버튼을 누른 뒤 생성된 값을 Donefac에 저장한 값으로 바꾸세요.

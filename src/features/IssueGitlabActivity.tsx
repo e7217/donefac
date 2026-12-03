@@ -19,6 +19,11 @@ import { gitlabActivityKindLabel, gitlabActivityStateLabel, gitlabActivityUrl, g
 import { IssueGitlabBranchCreate } from './IssueGitlabBranchCreate';
 import { deploymentSource, gitlabDeploymentKey, gitlabDeploymentStatusLabels, IssueGitlabDeployments } from './GitlabDeployments';
 import { useGitlabFollowUp } from './GitlabFollowUp';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { activityActions, activityEditor, activityFeedback, compactLabel, errorBox, hintText, relatedHeading, relatedSection, sectionEmpty } from './gitlab-ui-classes';
 
 type Props = Pick<FeatureProps, 'data' | 'projectId' | 'actorId' | 'openIssue' | 'refresh' | 'notify'> & {
   issueId: string;
@@ -570,36 +575,36 @@ export function IssueGitlabActivity({ issueId, issueKey, issueVersion, links, gi
     });
   }
 
-  return <section className="issue-related-section" aria-label="GitLab">
-    <div className="gitlab-activity-header"><h3 ref={activityHeading} tabIndex={-1}
-      aria-describedby={selectionMissing ? selectionMissingId : undefined}><GitMerge aria-hidden="true" size={16} />GitLab <span>{visibleLinks.length}</span></h3>
-      <div className="gitlab-activity-actions">
+  return <section className={relatedSection} aria-label="GitLab">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h3 ref={activityHeading} tabIndex={-1} className={relatedHeading}
+      aria-describedby={selectionMissing ? selectionMissingId : undefined}><GitMerge aria-hidden="true" size={16} />GitLab <span className="text-2xs font-normal text-fg-tertiary">{visibleLinks.length}</span></h3>
+      <div className={activityActions}>
         <GitlabActivityRefresh refresh={reloadSavedActivity} notify={notify} disabled={controlsDisabled} />
-        {canCheckStatus && <button className="btn" type="button" aria-label="GitLab에서 상태 확인"
+        {canCheckStatus && <Button variant="outline" type="button" aria-label="GitLab에서 상태 확인"
           title="이 업무에 연결된 브랜치의 HEAD와 MR·파이프라인 상태를 확인합니다."
           disabled={controlsDisabled || actionOpen} onClick={event => void checkGitlabStatus(event.currentTarget)}>
           <RefreshCw aria-hidden="true" size={15} />{refreshFeedback?.kind === 'checking' && !refreshFeedback.linkId && !refreshFeedback.deploymentKey
             ? '확인 중…' : 'GitLab에서 상태 확인'}
-        </button>}
-        <button ref={addButton} className="btn" type="button" disabled={controlsDisabled || actionOpen}
-          onClick={event => showEditor(event.currentTarget)}><Link2 aria-hidden="true" size={15} />GitLab 링크 추가</button>
-        <button className="btn" type="button" disabled={controlsDisabled || actionOpen}
-          onClick={event => showBranchEditor(event.currentTarget)}><GitBranch aria-hidden="true" size={15} />GitLab 브랜치 만들기</button>
+        </Button>}
+        <Button variant="outline" ref={addButton} type="button" disabled={controlsDisabled || actionOpen}
+          onClick={event => showEditor(event.currentTarget)}><Link2 aria-hidden="true" size={15} />GitLab 링크 추가</Button>
+        <Button variant="outline" type="button" disabled={controlsDisabled || actionOpen}
+          onClick={event => showBranchEditor(event.currentTarget)}><GitBranch aria-hidden="true" size={15} />GitLab 브랜치 만들기</Button>
       </div>
     </div>
-    {selectionMissing && <p id={selectionMissingId} className="gitlab-activity-hint" role="status">
+    {selectionMissing && <p id={selectionMissingId} className={hintText} role="status">
       선택한 GitLab 활동을 이 티켓에서 찾을 수 없습니다.
     </p>}
     {refreshFeedback && <div ref={statusReviewResult} tabIndex={-1} role="group" aria-label="GitLab 상태 확인 결과">
       <GitlabStatusFeedback feedback={refreshFeedback} />
-      {statusReview?.kind === 'ambiguous' && <p className="gitlab-activity-hint" role="status">
+      {statusReview?.kind === 'ambiguous' && <p className={hintText} role="status">
         확인한 GitLab 규칙의 목표 상태가 서로 다릅니다. 티켓에서 상태를 선택해 주세요.
       </p>}
-      {Boolean(currentFeedback?.pipelineReview?.superseded) && <p className="gitlab-activity-hint" role="status">
+      {Boolean(currentFeedback?.pipelineReview?.superseded) && <p className={hintText} role="status">
         같은 실행 계열에 더 최신 GitLab 파이프라인이 있습니다. 최신 실행에서 상태를 다시 검토해 주세요.
       </p>}
-      {pipelineReplacement && replacementUrl && <div className="gitlab-activity-actions">
-        <button className="btn" type="button" disabled={controlsDisabled || actionOpen} onClick={event => {
+      {pipelineReplacement && replacementUrl && <div className={activityActions}>
+        <Button variant="outline" type="button" disabled={controlsDisabled || actionOpen} onClick={event => {
           if (replacementLink) void checkGitlabStatus(event.currentTarget, replacementLink, 'status-review');
           else {
             const prefill = { repositoryId: String(pipelineReplacement.repositoryId), url: replacementUrl.href };
@@ -607,16 +612,16 @@ export function IssueGitlabActivity({ issueId, issueKey, issueVersion, links, gi
           }
         }}>
           최신 파이프라인 #{pipelineReplacement.pipelineId} {replacementLink ? '상태 검토' : '연결'}
-        </button>
-        <a className="btn btn-ghost" href={replacementUrl.href} target="_blank" rel="noopener noreferrer">
+        </Button>
+        <Button asChild variant="ghost"><a href={replacementUrl.href} target="_blank" rel="noopener noreferrer">
           GitLab에서 더 최신 파이프라인 #{pipelineReplacement.pipelineId} 열기 <ExternalLink size={13} aria-hidden="true" />
-        </a>
-        <span className="gitlab-activity-hint">조회 시 상태 {gitlabActivityStateLabel(pipelineReplacement.status)}</span>
+        </a></Button>
+        <span className={hintText}>조회 시 상태 {gitlabActivityStateLabel(pipelineReplacement.status)}</span>
       </div>}
-      {Boolean(currentFeedback?.pipelineReview?.unverified) && <p className="gitlab-activity-hint" role="status">
+      {Boolean(currentFeedback?.pipelineReview?.unverified) && <p className={hintText} role="status">
         GitLab에서 같은 실행 계열의 최신 파이프라인을 확인할 수 없습니다. GitLab 상태를 다시 확인해 주세요.
       </p>}
-      {currentFeedback?.selectedReview === 'no-proposal' && !currentFeedback.pipelineReview && <p className="gitlab-activity-hint" role="status">
+      {currentFeedback?.selectedReview === 'no-proposal' && !currentFeedback.pipelineReview && <p className={hintText} role="status">
         이 활동으로 제안할 상태 변경이 없습니다.
       </p>}
       {suggestion && isCurrentStatusSuggestion(suggestion) && <GitlabStatusSuggestionCard suggestion={suggestion}
@@ -627,52 +632,52 @@ export function IssueGitlabActivity({ issueId, issueKey, issueVersion, links, gi
     {branchOpen && <IssueGitlabBranchCreate issueId={issueId} issueKey={issueKey} settings={settings} loadingSettings={loading}
       settingsError={settingsError} disabled={disabled || busy} reloadSettings={() => void readSettings(false)} refresh={refresh}
       onClose={closeAction} onDraftChange={trackBranchDraft} onLinked={showLinkedActivity} onRevealBranch={revealLinkedBranch} />}
-    {draft && <form className="gitlab-activity-editor" aria-labelledby={formHeading} aria-busy={busy} onSubmit={submit} onKeyDown={cancelOnEscape}>
+    {draft && <form className={activityEditor} aria-labelledby={formHeading} aria-busy={busy} onSubmit={submit} onKeyDown={cancelOnEscape}>
       <h4 id={formHeading}>{draft.existing ? 'GitLab 링크 다시 확인' : 'GitLab 링크 추가'}</h4>
-      {loading && <p className="gitlab-activity-hint" role="status">GitLab 설정을 불러오는 중입니다.</p>}
-      {settingsError && <p className="issue-form-error" role="alert">{settingsError}</p>}
-      {noRepository && <p className="gitlab-activity-hint" role="status">개발 · GitLab에서 연결 주소와 저장소 ID를 저장해 주세요.</p>}
-      {!noRepository && settings?.baseUrl && <p className="gitlab-activity-hint">연결 주소 {settings.baseUrl}</p>}
-      <label className="issue-form-label">GitLab URL
-        <input ref={linkInput} className="field" type="url" value={draft.url} autoComplete="off" spellCheck={false} maxLength={4000} required disabled={controlsDisabled}
+      {loading && <p className={hintText} role="status">GitLab 설정을 불러오는 중입니다.</p>}
+      {settingsError && <p className={errorBox} role="alert">{settingsError}</p>}
+      {noRepository && <p className={hintText} role="status">개발 · GitLab에서 연결 주소와 저장소 ID를 저장해 주세요.</p>}
+      {!noRepository && settings?.baseUrl && <p className={hintText}>연결 주소 {settings.baseUrl}</p>}
+      <label className={compactLabel}>GitLab URL
+        <Input ref={linkInput} type="url" value={draft.url} autoComplete="off" spellCheck={false} maxLength={4000} required disabled={controlsDisabled}
           aria-describedby={`${formHeading}-url-help`} onChange={event => setDraft({ ...draft, url: event.target.value })} />
       </label>
-      <p id={`${formHeading}-url-help`} className="gitlab-activity-hint">{draft.existing
+      <p id={`${formHeading}-url-help`} className={hintText}>{draft.existing
         ? '같은 GitLab 활동의 주소를 확인해 주세요.' : '브랜치, 전체 SHA가 포함된 커밋, MR, 파이프라인 주소를 연결할 수 있습니다.'}</p>
-      <label className="issue-form-label">GitLab 저장소
-        <select className="field" value={draft.repositoryId} disabled={controlsDisabled || loading || !settings || noRepository || Boolean(draft.existing)}
+      <label className={compactLabel}>GitLab 저장소
+        <NativeSelect wrapperClassName="w-full" value={draft.repositoryId} disabled={controlsDisabled || loading || !settings || noRepository || Boolean(draft.existing)}
           onChange={event => setDraft({ ...draft, repositoryId: event.target.value })}>
           <option value="">{draft.existing ? '저장소 선택' : '주소로 저장소 확인'}</option>
           {draft.existing && !settings?.projectIds.includes(draft.existing.projectId) &&
             <option value={draft.existing.projectId}>저장소 #{draft.existing.projectId}</option>}
           {settings?.projectIds.map(id => <option value={id} key={id}>저장소 #{id}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      {(actionError || manualLinkChanged) && <p className="issue-form-error" role="alert">
+      {(actionError || manualLinkChanged) && <p className={errorBox} role="alert">
         {manualLinkChanged ? 'GitLab 수동 연결이 변경되었습니다. 최신 활동에서 다시 선택해 주세요.' : actionError}
       </p>}
-      <div className="gitlab-activity-actions">
-        <button className="btn btn-ghost" type="button" disabled={busy} onClick={closeAction}>취소</button>
-        <button className="btn" type="button" disabled={controlsDisabled || loading} onClick={() => void readSettings(true)}>
+      <div className={activityActions}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={closeAction}>취소</Button>
+        <Button variant="outline" type="button" disabled={controlsDisabled || loading} onClick={() => void readSettings(true)}>
           <RefreshCw aria-hidden="true" size={14} />설정 다시 불러오기
-        </button>
-        <button className="btn btn-primary" type="submit" disabled={controlsDisabled || loading || !canSubmit}>
+        </Button>
+        <Button type="submit" disabled={controlsDisabled || loading || !canSubmit}>
           {busy ? '확인 중…' : 'GitLab 링크 연결'}
-        </button>
+        </Button>
       </div>
     </form>}
-    {unlinkTarget && <div className="gitlab-activity-editor" role="group" aria-labelledby={unlinkHeading} aria-busy={busy} onKeyDown={cancelOnEscape}>
+    {unlinkTarget && <div className={activityEditor} role="group" aria-labelledby={unlinkHeading} aria-busy={busy} onKeyDown={cancelOnEscape}>
       <h4 id={unlinkHeading}>GitLab 연결 해제</h4>
-      <p className="gitlab-activity-hint">{unlinkTarget.title}</p>
-      {(actionError || staleTarget) && <p className="issue-form-error" role="alert">{actionError || '현재 연결이 변경되었습니다. 목록에서 다시 확인해 주세요.'}</p>}
-      <div className="gitlab-activity-actions">
-        <button ref={cancelUnlink} className="btn btn-ghost" type="button" disabled={busy} onClick={closeAction}>취소</button>
-        <button className="btn issue-btn-danger" type="button" disabled={controlsDisabled || Boolean(staleTarget)} onClick={unlink}>연결 해제</button>
+      <p className={hintText}>{unlinkTarget.title}</p>
+      {(actionError || staleTarget) && <p className={errorBox} role="alert">{actionError || '현재 연결이 변경되었습니다. 목록에서 다시 확인해 주세요.'}</p>}
+      <div className={activityActions}>
+        <Button variant="ghost" ref={cancelUnlink} type="button" disabled={busy} onClick={closeAction}>취소</Button>
+        <Button variant="destructive" type="button" disabled={controlsDisabled || Boolean(staleTarget)} onClick={unlink}>연결 해제</Button>
       </div>
     </div>}
-    {visibleLinks.length > 0 && <div className="gitlab-ticket-activity-filters" role="group" aria-label="GitLab 활동 필터">
-      <label className="issue-form-label">GitLab 활동 범위
-        <select className="field" value={activityScope} disabled={controlsDisabled} onChange={event => {
+    {visibleLinks.length > 0 && <div className="mb-3 flex flex-wrap items-end gap-2" role="group" aria-label="GitLab 활동 필터">
+      <label className={cn(compactLabel, 'flex-[1_1_10rem]')}>GitLab 활동 범위
+        <NativeSelect wrapperClassName="w-full" value={activityScope} disabled={controlsDisabled} onChange={event => {
           const scope = GITLAB_ACTIVITY_SCOPES.find(value => value === event.currentTarget.value);
           if (scope) {
             setActivityScope(scope);
@@ -680,24 +685,24 @@ export function IssueGitlabActivity({ issueId, issueKey, issueVersion, links, gi
           }
         }}>
           {GITLAB_ACTIVITY_SCOPES.map(value => <option value={value} key={value}>{GITLAB_ACTIVITY_SCOPE_LABELS[value]}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <form className="gitlab-ticket-activity-search" onSubmit={searchActivity}>
-        <label className="issue-form-label">GitLab 활동 검색
-          <input ref={activitySearchInput} type="search" className="field" value={activitySearch.input} maxLength={GITLAB_ACTIVITY_QUERY_LIMIT}
+      <form className="grid min-w-0 flex-[2_1_14rem] grid-cols-[minmax(0,1fr)_auto] items-end gap-1.5" onSubmit={searchActivity}>
+        <label className={compactLabel}>GitLab 활동 검색
+          <Input ref={activitySearchInput} type="search" value={activitySearch.input} maxLength={GITLAB_ACTIVITY_QUERY_LIMIT}
             placeholder="MR·실행 번호, 브랜치, 커밋, 주소" disabled={controlsDisabled} aria-invalid={activitySearch.invalid || undefined}
             onChange={event => setActivitySearch({ ...activitySearch, input: event.currentTarget.value, invalid: false })} />
         </label>
-        <button type="submit" className="btn" disabled={controlsDisabled}><Search size={15} aria-hidden="true" />검색</button>
-        {activitySearch.invalid && <p role="alert" className="issue-form-error">GitLab 활동 주소 또는 검색어를 확인해 주세요.</p>}
+        <Button variant="outline" type="submit" disabled={controlsDisabled}><Search size={15} aria-hidden="true" />검색</Button>
+        {activitySearch.invalid && <p role="alert" className={cn(errorBox, 'col-span-full')}>GitLab 활동 주소 또는 검색어를 확인해 주세요.</p>}
       </form>
-      {hasActivityFilters && <button type="button" className="btn btn-ghost" disabled={controlsDisabled} onClick={resetActivityFilters}>
+      {hasActivityFilters && <Button variant="ghost" type="button" disabled={controlsDisabled} onClick={resetActivityFilters}>
         활동 필터 초기화
-      </button>}
+      </Button>}
     </div>}
     {followUp.content}
-    {revealedOutsideFilters && <p className="gitlab-activity-hint" role="status">현재 활동 필터 범위 밖의 브랜치를 함께 표시했습니다.</p>}
-    {revealedBranch && !revealedLink && <p className="gitlab-activity-hint" role="status">
+    {revealedOutsideFilters && <p className={hintText} role="status">현재 활동 필터 범위 밖의 브랜치를 함께 표시했습니다.</p>}
+    {revealedBranch && !revealedLink && <p className={hintText} role="status">
       연결한 브랜치를 현재 활동에서 찾을 수 없습니다. GitLab 활동을 새로고침해 주세요.
     </p>}
     {displayedLinks.length ? <GitlabActivityList key={JSON.stringify([activityScope, activitySearch.query])}
@@ -719,8 +724,8 @@ export function IssueGitlabActivity({ issueId, issueKey, issueVersion, links, gi
         attachMergeRequest: attachBranchMergeRequest,
         findMergeRequestPipeline: (mr, pipeline) => visibleLinks.find(link => matchesMergeRequestPipelineLink(link, mr, pipeline)),
         attachMergeRequestPipeline }} />
-      : visibleLinks.length ? <p className="issue-section-empty" role="status">조건에 맞는 GitLab 활동이 없습니다.</p>
-        : <p className="issue-section-empty">연결된 개발 기록이 없습니다. 브랜치 이름이나 커밋 메시지에 {issueKey}를 넣어 자동으로 연결할 수 있습니다.</p>}
+      : visibleLinks.length ? <p className={sectionEmpty} role="status">조건에 맞는 GitLab 활동이 없습니다.</p>
+        : <p className={sectionEmpty}>연결된 개발 기록이 없습니다. 브랜치 이름이나 커밋 메시지에 {issueKey}를 넣어 자동으로 연결할 수 있습니다.</p>}
     <IssueGitlabDeployments issueId={issueId} links={links} review={{ disabled: controlsDisabled || actionOpen,
       pendingKey: refreshFeedback?.kind === 'checking' ? refreshFeedback.deploymentKey : undefined,
       check: (deployment, trigger, refreshPage) => void checkDeploymentStatus(deployment, trigger, refreshPage) }} />
@@ -740,54 +745,54 @@ function GitlabStatusSuggestionCard({ suggestion, selected, canPrepare, disabled
   const targetBranch = 'targetBranch' in evidence ? evidence.targetBranch : undefined;
   const url = deployment ? deploymentSource(deployment) : gitlabActivityUrl(link.webUrl, link.kind);
   const reference = `${gitlabActivityKindLabel(link.kind)} ${link.kind === 'merge_request' ? '!' : '#'}${link.iid}`;
-  return <section className="gitlab-activity-editor" aria-label="GitLab 상태 변경 제안">
+  return <section className={activityEditor} aria-label="GitLab 상태 변경 제안">
     <h4>GitLab 상태 변경 제안</h4>
-    {deployment ? <p className="gitlab-activity-hint">선택한 GitLab 배포 기준</p>
-      : selected && <p className="gitlab-activity-hint">선택한 GitLab 활동 기준</p>}
+    {deployment ? <p className={hintText}>선택한 GitLab 배포 기준</p>
+      : selected && <p className={hintText}>선택한 GitLab 활동 기준</p>}
     <p><strong>{suggestion.fromStatusLabel} <span aria-label="에서">→</span> {suggestion.toStatusLabel}</strong></p>
-    <p className="gitlab-activity-hint">{suggestion.rule.name} · {AUTOMATION_TRIGGER_LABELS[trigger]}</p>
-    <p className="gitlab-activity-hint">저장소 #{link.projectId} · {deployment
+    <p className={hintText}>{suggestion.rule.name} · {AUTOMATION_TRIGGER_LABELS[trigger]}</p>
+    <p className={hintText}>저장소 #{link.projectId} · {deployment
       ? `${deployment.environment} 배포 #${deployment.deploymentId}`
       : <>{reference}{link.sourceBranch && <> · {link.kind === 'merge_request' && '소스 브랜치 '}{link.sourceBranch}</>}</>}
       {' · '}<time dateTime={occurredAt}>{new Date(occurredAt).toLocaleString('ko-KR')}</time></p>
-    {link.kind === 'merge_request' && targetBranch && <p className="gitlab-activity-hint">대상 브랜치 <code>{targetBranch}</code></p>}
-    {suggestion.blockReason && <p className="gitlab-activity-hint">확인 당시 {suggestion.blockReason}</p>}
-    {(url || canPrepare) && <div className="gitlab-activity-actions">
-      {url && <a className="btn btn-ghost" href={url.href} target="_blank" rel="noopener noreferrer">
+    {link.kind === 'merge_request' && targetBranch && <p className={hintText}>대상 브랜치 <code>{targetBranch}</code></p>}
+    {suggestion.blockReason && <p className={hintText}>확인 당시 {suggestion.blockReason}</p>}
+    {(url || canPrepare) && <div className={activityActions}>
+      {url && <Button asChild variant="ghost"><a href={url.href} target="_blank" rel="noopener noreferrer">
         GitLab 원본 열기 <ExternalLink size={13} aria-hidden="true" />
-      </a>}
-      {canPrepare && <button type="button" className="btn" disabled={disabled} onClick={() => {
+      </a></Button>}
+      {canPrepare && <Button variant="outline" type="button" disabled={disabled} onClick={() => {
         if (Date.parse(suggestion.expiresAt) > Date.now()) onPrepare();
       }}>
         목표 상태로 편집 <ArrowRight size={13} aria-hidden="true" />
-      </button>}
+      </Button>}
     </div>}
   </section>;
 }
 
 function GitlabStatusFeedback({ feedback }: { feedback: RefreshFeedback | null }) {
   if (!feedback) return null;
-  return <div className="gitlab-activity-feedback">
-    {feedback.kind === 'checking' && <p className="gitlab-activity-hint" role="status">{feedback.deploymentKey
+  return <div className={activityFeedback}>
+    {feedback.kind === 'checking' && <p className={hintText} role="status">{feedback.deploymentKey
       ? '선택한 GitLab 배포로 상태 변경을 검토하고 있습니다.' : feedback.action === 'status-review'
       ? '선택한 GitLab 활동으로 상태 변경을 검토하고 있습니다.' : 'GitLab에서 상태를 확인하고 있습니다.'}</p>}
-    {feedback.kind === 'failed' && <p className="issue-form-error" role="alert">{feedback.message}</p>}
+    {feedback.kind === 'failed' && <p className={errorBox} role="alert">{feedback.message}</p>}
     {feedback.kind === 'finished' && <>
-      {!feedback.deploymentReview && <p className="gitlab-activity-hint" role="status">{feedback.failures.length
+      {!feedback.deploymentReview && <p className={hintText} role="status">{feedback.failures.length
         ? feedback.checked ? `GitLab 활동 ${feedback.checked}건의 상태를 확인했고 ${feedback.failures.length}건은 확인하지 못했습니다.`
           : `GitLab 활동 ${feedback.failures.length}건의 상태를 확인하지 못했습니다.`
         : feedback.checked ? `GitLab 활동 ${feedback.checked}건의 상태를 확인했습니다.` : '확인할 브랜치, MR 또는 파이프라인이 없습니다.'}
         {feedback.skipped > 0 && ` 이전 활동 ${feedback.skipped}건은 이번 확인 범위를 벗어났습니다.`}</p>}
-      {feedback.verifiedState && <p className="gitlab-activity-hint" role="status">
+      {feedback.verifiedState && <p className={hintText} role="status">
         {feedback.verifiedState.label} · 확인한 상태 <strong>{feedback.verifiedState.state}</strong>
       </p>}
-      {feedback.deploymentReview && feedback.deploymentReview !== 'ready' && <p className="gitlab-activity-hint" role="status">
+      {feedback.deploymentReview && feedback.deploymentReview !== 'ready' && <p className={hintText} role="status">
         {deploymentReviewMessages[feedback.deploymentReview]}
       </p>}
-      {feedback.failures.length > 0 && <ul className="issue-form-error" aria-label="확인하지 못한 활동">
+      {feedback.failures.length > 0 && <ul className={errorBox} aria-label="확인하지 못한 활동">
         {feedback.failures.map(failure => <li key={failure.linkId}><strong>{failure.label}</strong> · {failure.message}</li>)}
       </ul>}
-      {feedback.workspaceRefreshFailed && <p className="issue-form-error" role="alert">
+      {feedback.workspaceRefreshFailed && <p className={errorBox} role="alert">
         {feedback.checked > 0 && '확인한 GitLab 상태를 저장했습니다. '}작업 공간을 다시 불러오지 못했습니다. GitLab 활동 새로고침을 눌러 주세요.
       </p>}
     </>}

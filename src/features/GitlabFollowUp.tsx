@@ -6,6 +6,8 @@ import { gitlabFollowUpEvidence, gitlabFollowUpPath, type GitlabFollowUpEvidence
 import type { FeatureProps, GitlabLink, Issue } from '../../shared/types';
 import { api } from '../lib/api';
 import { NewIssueModal } from './NewIssueModal';
+import { Button } from '@/src/components/ui/button';
+import { activityFeedback, errorBox, hintText } from './gitlab-ui-classes';
 
 export type GitlabFollowUpActions = {
   eligible: ReadonlyMap<string, GitlabFollowUpEvidence>;
@@ -73,11 +75,11 @@ export function useGitlabFollowUp(props: Props, links: readonly GitlabLink[], di
 
   const actions: GitlabFollowUpActions = { eligible, disabled: disabled || loading || Boolean(preview), open };
   const content = <>
-    {loading && <p className="gitlab-activity-hint" role="status">저장된 GitLab 근거를 불러오는 중입니다.</p>}
-    {message && <p className="issue-form-error" role="alert">{message}</p>}
-    {created && <div className="gitlab-activity-feedback">
+    {loading && <p className={hintText} role="status">저장된 GitLab 근거를 불러오는 중입니다.</p>}
+    {message && <p className={errorBox} role="alert">{message}</p>}
+    {created && <div className={activityFeedback}>
       <p role="status"><strong>{created.key}</strong> 후속 업무를 원본과 연결했습니다.</p>
-      <button className="btn" type="button" onClick={() => props.openIssue(created.id)}>{created.key} 업무 열기</button>
+      <Button variant="outline" type="button" onClick={() => props.openIssue(created.id)}>{created.key} 업무 열기</Button>
     </div>}
     {preview && createPortal(<NewIssueModal {...props} gitlabFollowUp={preview} onClose={close} onGitlabFollowUpCreated={setCreated} />, document.body)}
   </>;

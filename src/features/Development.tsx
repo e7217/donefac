@@ -19,7 +19,13 @@ import { GitlabProjectWebhookPanel } from './GitlabProjectWebhookPanel';
 import { GitlabRepositoryPicker } from './GitlabRepositoryPicker';
 import { GitlabWebhookStatusPanel } from './GitlabWebhookStatusPanel';
 import { WebhookSettings } from './WebhookSettings';
-import './development.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Card } from '@/src/components/ui/card';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { cn } from '@/src/lib/utils';
+import { activityActions, activityFeedback, cardHeading, cardPadding, cardSurface, cardTitle, errorBox, errorText, fieldLabel, helpText, hintText, pill, pillTone, subtlePanel } from './gitlab-ui-classes';
 
 type Draft={baseUrl:string;ids:string;token:string;secret:string;signingToken:string;jiraRoutes:GitlabJiraRoute[]};
 const empty:Draft={baseUrl:'',ids:'',token:'',secret:'',signingToken:'',jiraRoutes:[]};
@@ -32,7 +38,7 @@ type JiraSources = { items: GitlabJiraSource[]; loading: boolean; error: string 
 const maxGitlabRepositories = 100;
 function HistoryLimitNote({ limits }: { limits?: GitlabHistoryLimits }) {
   const capped = [limits?.branches && '브랜치 500개', limits?.commits && '커밋 100개'].filter(Boolean);
-  return capped.length > 0 && <p className="help-text gitlab-history-limits">{capped.join(' · ')} 조회 한도에 도달했습니다.</p>;
+  return capped.length > 0 && <p className={cn(helpText, 'text-warning-fg')}>{capped.join(' · ')} 조회 한도에 도달했습니다.</p>;
 }
 
 const activityCoverageLabel: Record<GitlabSyncCoverageState, string> = {
@@ -44,8 +50,8 @@ const activityCoverageLabel: Record<GitlabSyncCoverageState, string> = {
 function ActivityCoverageNote({ coverage }: { coverage?: GitlabSyncCoverage }) {
   if (!coverage) return null;
   return <>
-    <p className="help-text">MR {activityCoverageLabel[coverage.mergeRequests]} · 파이프라인 {activityCoverageLabel[coverage.pipelines]}</p>
-    {(coverage.mergeRequests !== 'complete' || coverage.pipelines !== 'complete') && <p className="help-text">
+    <p className={helpText}>MR {activityCoverageLabel[coverage.mergeRequests]} · 파이프라인 {activityCoverageLabel[coverage.pipelines]}</p>
+    {(coverage.mergeRequests !== 'complete' || coverage.pipelines !== 'complete') && <p className={helpText}>
       빠진 활동의 주소를 알고 있다면 티켓의 <strong>GitLab 링크 추가</strong>에서 연결할 수 있습니다.
     </p>}
   </>;
@@ -383,45 +389,54 @@ export function Development(props: FeatureProps & DevelopmentActivityProps & {
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: 'start' });
   }
-  return <div className="page development-page"><div className="page-heading"><div><div className="eyebrow">DEVELOPMENT</div><h1>코드와 업무를 연결하세요</h1><p>GitLab 활동과 자동화, 외부 도구로 보내는 알림을 관리합니다.</p></div>
-    <div className="development-heading-actions">
-      <button className="btn" type="button" onClick={focusConnectionSettings}>연결 설정으로 이동</button>
-      <button className="btn btn-primary" type="button" disabled={busy||!settings?.baseUrl||!settings.projectIds.length} onClick={() => void sync()}><GitBranch size={16}/>{busy?'처리 중…':'지금 동기화'}</button>
+  return <div className="page development-page"><div className="page-heading max-sm:flex-col"><div><div className="eyebrow">DEVELOPMENT</div><h1>코드와 업무를 연결하세요</h1><p>GitLab 활동과 자동화, 외부 도구로 보내는 알림을 관리합니다.</p></div>
+    <div className="flex flex-wrap justify-end gap-2 max-sm:justify-start">
+      <Button variant="outline" type="button" onClick={focusConnectionSettings}>연결 설정으로 이동</Button>
+      <Button type="button" disabled={busy||!settings?.baseUrl||!settings.projectIds.length} onClick={() => void sync()}><GitBranch size={16}/>{busy?'처리 중…':'지금 동기화'}</Button>
     </div></div>
-    {error&&<div className="inline-error" role="alert">{error} 작성 내용은 유지됩니다.</div>}
+    {error&&<div className={cn(errorBox, 'mb-4')} role="alert">{error} 작성 내용은 유지됩니다.</div>}
     <DevelopmentActivityFeed key={props.projectId} {...props} statusBusy={busy} refreshingLinkId={refreshingLinkId}
       checkedActivity={checkedActivity?.context === activityContext ? checkedActivity.link : null} checkedActivityButton={checkedActivityButton}
       onCheckActivityStatus={checkActivityStatus} />
-    <div className="integration-grid"><form ref={connectionForm} className="card integration-form" onSubmit={save}><div className="card-heading"><h2 tabIndex={-1}><GitBranch size={19}/>GitLab 연결</h2><button type="button" className="btn btn-ghost" disabled={busy} onClick={reload}><RefreshCw size={14}/>최신 설정</button></div><fieldset disabled={busy||!settings} style={{border:0,padding:0,margin:0,minWidth:0}}>
-      <label className="form-label">GitLab 주소<input type="url" className="field" placeholder="https://gitlab.example.com" value={draft.baseUrl} onChange={e=>edit('baseUrl',e.target.value)}/></label>
-      {missingRoutesAfterAddressEdit && <p className="help-text gitlab-token-note" role="status">주소가 바뀌어 Jira 원본 연결 범위를 비웠습니다. 새 저장소에서 사용할 범위를 선택하세요.</p>}
-      <label className="form-label">읽기 API 토큰<input type="password" autoComplete="new-password" className="field" placeholder={retainsToken?'저장된 토큰 유지 · 변경할 때만 입력':'선택 · read_api 권한의 토큰'} value={draft.token} onChange={e=>edit('token',e.target.value)}/></label>
-      {settings?.tokenConfigured && !retainsToken && !draft.token && <p className="help-text gitlab-token-note">새 주소에서 인증하려면 읽기 토큰을 입력하세요. 빈칸으로 저장하면 기존 읽기 토큰이 지워집니다.</p>}
+    <div className="mb-6 grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] gap-5 max-[900px]:grid-cols-1">
+    <form ref={connectionForm} className={cn(cardSurface, 'integration-form text-base')} onSubmit={save}>
+      <div className={cn(cardHeading, 'pb-2')}><h2 tabIndex={-1} className={cn(cardTitle, 'scroll-mt-[70px]')}><GitBranch size={19} aria-hidden="true"/>GitLab 연결</h2><Button variant="ghost" type="button" disabled={busy} onClick={reload}><RefreshCw size={14}/>최신 설정</Button></div>
+      <fieldset disabled={busy||!settings} className="m-0 grid min-w-0 gap-4 border-0 p-0">
+      <label className={fieldLabel}>GitLab 주소<Input type="url" placeholder="https://gitlab.example.com" value={draft.baseUrl} onChange={e=>edit('baseUrl',e.target.value)}/></label>
+      {missingRoutesAfterAddressEdit && <p className={cn(helpText, 'text-warning-fg')} role="status">주소가 바뀌어 Jira 원본 연결 범위를 비웠습니다. 새 저장소에서 사용할 범위를 선택하세요.</p>}
+      <label className={fieldLabel}>읽기 API 토큰<Input type="password" autoComplete="new-password" placeholder={retainsToken?'저장된 토큰 유지 · 변경할 때만 입력':'선택 · read_api 권한의 토큰'} value={draft.token} onChange={e=>edit('token',e.target.value)}/></label>
+      {settings?.tokenConfigured && !retainsToken && !draft.token && <p className={cn(helpText, 'text-warning-fg')}>새 주소에서 인증하려면 읽기 토큰을 입력하세요. 빈칸으로 저장하면 기존 읽기 토큰이 지워집니다.</p>}
       {settings && <GitlabRepositoryPicker key={`${settings.version}:${repositorySearchRevision}`} baseUrl={draft.baseUrl}
         token={draft.token} settingsVersion={settings.version} selectedIds={repositoryIds} maxRepositories={maxGitlabRepositories} onAdd={addRepository} />}
-      <label className="form-label">GitLab 프로젝트 ID<input className="field" placeholder="예: 12, 34" value={draft.ids} onChange={e=>edit('ids',e.target.value)}/><span className="help-text">저장소를 선택하거나 숫자 ID를 직접 입력하세요.</span></label>
+      <label className={fieldLabel}>GitLab 프로젝트 ID<Input placeholder="예: 12, 34" value={draft.ids} onChange={e=>edit('ids',e.target.value)}/><span className={helpText}>저장소를 선택하거나 숫자 ID를 직접 입력하세요.</span></label>
       {repositoryIds.length > 0 && <JiraRouteSettings repositoryIds={repositoryIds} routes={draft.jiraRoutes} sources={jiraSources}
         projects={props.data.projects} onRetry={() => void loadJiraSources()} onChange={updateJiraRoute} />}
-      <label className="form-label">웹훅 Secret Token<input type="password" autoComplete="new-password" className="field" placeholder={settings?.webhookSecretConfigured?'저장된 비밀값 유지':'웹훅 인증에 사용할 비밀값'} value={draft.secret} onChange={e=>edit('secret',e.target.value)}/></label>
-      <label className="form-label">웹훅 Signing Token<input type="password" autoComplete="new-password" className="field" placeholder={settings?.signingTokenConfigured?'저장된 서명 키 유지':'선택 · GitLab에서 발급한 whsec_ 서명 키'} value={draft.signingToken} onChange={e=>edit('signingToken',e.target.value)}/><span className="help-text">GitLab에서 제공하는 인증 방식에 맞춰 Secret Token 또는 Signing Token을 설정하세요.</span></label>
-      <div className="gitlab-history-option">
-        <label><input type="checkbox" checked={includeHistory} aria-describedby="gitlab-history-help" onChange={event => { clearPreview(); setIncludeHistory(event.target.checked); }} />기존 브랜치·커밋 포함</label>
-        <p className="help-text" id="gitlab-history-help">미리보기와 지금 동기화에 적용합니다. 저장소별로 브랜치 최대 500개와 최근 커밋 최대 100개를 읽습니다.</p>
+      <label className={fieldLabel}>웹훅 Secret Token<Input type="password" autoComplete="new-password" placeholder={settings?.webhookSecretConfigured?'저장된 비밀값 유지':'웹훅 인증에 사용할 비밀값'} value={draft.secret} onChange={e=>edit('secret',e.target.value)}/></label>
+      <label className={fieldLabel}>웹훅 Signing Token<Input type="password" autoComplete="new-password" placeholder={settings?.signingTokenConfigured?'저장된 서명 키 유지':'선택 · GitLab에서 발급한 whsec_ 서명 키'} value={draft.signingToken} onChange={e=>edit('signingToken',e.target.value)}/><span className={helpText}>GitLab에서 제공하는 인증 방식에 맞춰 Secret Token 또는 Signing Token을 설정하세요.</span></label>
+      <div className={subtlePanel}>
+        <label className="flex items-center gap-2 text-sm font-semibold text-fg-primary"><Checkbox checked={includeHistory} aria-describedby="gitlab-history-help" onCheckedChange={checked => { clearPreview(); setIncludeHistory(checked === true); }} />기존 브랜치·커밋 포함</label>
+        <p className={cn(helpText, 'mt-1')} id="gitlab-history-help">미리보기와 지금 동기화에 적용합니다. 저장소별로 브랜치 최대 500개와 최근 커밋 최대 100개를 읽습니다.</p>
       </div>
-      <div className="data-actions"><button className="btn btn-primary" disabled={!dirty}>연결 설정 저장</button><button type="button" className="btn" disabled={!draft.baseUrl.trim() || !draft.ids.trim() || preview?.state === 'loading'} onClick={() => void requestPreview()}><Search size={15} aria-hidden="true"/>연결 미리보기</button>{(settings?.tokenConfigured||settings?.webhookSecretConfigured||settings?.signingTokenConfigured)&&<button className="btn btn-ghost" type="button" onClick={disconnect}>연결 해제</button>}</div>
+      <div className="flex flex-wrap gap-2.5 max-sm:flex-col max-sm:items-stretch"><Button disabled={!dirty}>연결 설정 저장</Button><Button variant="outline" type="button" disabled={!draft.baseUrl.trim() || !draft.ids.trim() || preview?.state === 'loading'} onClick={() => void requestPreview()}><Search size={15} aria-hidden="true"/>연결 미리보기</Button>{(settings?.tokenConfigured||settings?.webhookSecretConfigured||settings?.signingTokenConfigured)&&<Button variant="ghost" type="button" onClick={disconnect}>연결 해제</Button>}</div>
       {settings && <GitlabDeploymentPreview actorId={props.actorId} settingsVersion={settings.version} draftRevision={deploymentPreviewRevision}
         baseUrl={draft.baseUrl} token={draft.token} projectIds={repositoryIds} />}
-    </fieldset>{legacySyncFallback&&settings?.lastSyncAt&&<p className="help-text">마지막 동기화: {new Date(settings.lastSyncAt).toLocaleString('ko-KR')}</p>}{legacySyncFallback&&settings?.lastError&&<p className="error-text">{settings.lastError}</p>}
+    </fieldset>{legacySyncFallback&&settings?.lastSyncAt&&<p className={cn(helpText, 'mt-3')}>마지막 동기화: {new Date(settings.lastSyncAt).toLocaleString('ko-KR')}</p>}{legacySyncFallback&&settings?.lastError&&<p className={cn(errorText, 'mt-2')}>{settings.lastError}</p>}
     </form>
     {preview && <GitlabPreview preview={preview} projects={props.data.projects} openIssue={props.openIssue}/>}
     {settings?.baseUrl && settings.projectIds.length > 0 && <GitlabSyncReport read={currentSyncRead} busy={busy}
       onReload={() => void readSyncStatus(settings.version)} onRetry={options => void sync(options)} />}
     {settings && <GitlabProjectWebhookPanel key={`project-webhook:${props.actorId}:${settings.version}:${settings.webhookReceiverUrl ?? ''}`} settings={settings} />}
     {settings && <GitlabWebhookStatusPanel key={settings.version} settings={settings} />}
-    <section className="card integration-guide"><div className="gitlab-symbol"><GitBranch size={35}/></div><h2>티켓 번호로 자연스럽게 연결</h2><p>브랜치 이름이나 커밋 메시지, MR 제목에 티켓 번호를 넣으세요.</p><code>feature/{props.data.projects.find(project=>project.id===props.projectId)?.key||'TEAM'}-12-login</code><ul><li>GitLab 웹훅에서 Push events를 켜면 MR을 열기 전에도 새 브랜치와 커밋을 티켓에서 확인할 수 있습니다.</li><li>티켓 상태 변경은 MR·파이프라인 이벤트에 연결한 활성화 규칙으로 처리합니다.</li><li>지금 동기화는 저장한 연결 설정을 사용합니다. 기존 브랜치·커밋을 포함하면 웹훅 설정 전의 활동도 찾을 수 있습니다.</li></ul></section></div>
+    <Card className="gap-0 p-8 text-base text-fg-secondary max-[900px]:p-6 min-[901px]:col-start-2 min-[901px]:row-start-1">
+      <div className="mt-1 mb-5 flex size-16 items-center justify-center rounded-3xl bg-layer-2 text-fg-tertiary"><GitBranch size={35} aria-hidden="true"/></div>
+      <h2 className="m-0 mb-3 text-lg font-semibold text-fg-primary">티켓 번호로 자연스럽게 연결</h2>
+      <p className="m-0">브랜치 이름이나 커밋 메시지, MR 제목에 티켓 번호를 넣으세요.</p>
+      <code className="my-5 block rounded-md border border-border-default bg-layer-1 p-3 text-sm text-fg-tertiary [overflow-wrap:anywhere]">feature/{props.data.projects.find(project=>project.id===props.projectId)?.key||'TEAM'}-12-login</code>
+      <ul className="m-0 list-disc pl-4 leading-loose"><li>GitLab 웹훅에서 Push events를 켜면 MR을 열기 전에도 새 브랜치와 커밋을 티켓에서 확인할 수 있습니다.</li><li>티켓 상태 변경은 MR·파이프라인 이벤트에 연결한 활성화 규칙으로 처리합니다.</li><li>지금 동기화는 저장한 연결 설정을 사용합니다. 기존 브랜치·커밋을 포함하면 웹훅 설정 전의 활동도 찾을 수 있습니다.</li></ul>
+    </Card></div>
     {settings && <RepositoryGitlabDeployments settings={settings} syncStatus={syncStatus} view={props.deploymentView} onChangeView={props.onChangeDeploymentView}
       onSyncSettled={() => readSyncStatus(settings.version)} />}
-    <AutomationSettings {...props}/><WebhookSettings {...props}/>
+    <div className="grid gap-6"><AutomationSettings {...props}/><WebhookSettings {...props}/></div>
   </div>;
 }
 
@@ -479,67 +494,67 @@ function DevelopmentActivityFeed({ data, projectId, actorId, openIssue, refresh,
       gitlabActivity: { link: { id, issueId, projectId, kind, iid, manualLinkId }, selectActivity: true } });
   }
 
-  return <section className="card linked-development" aria-label="연결된 개발 활동">
-    <div className="card-heading gitlab-activity-header">
-      <h2 ref={heading} tabIndex={-1}>연결된 개발 활동 <span className="count-pill">{matching.length}</span></h2>
+  return <section className={cn(cardSurface, cardPadding, 'linked-development mb-4.5 text-base')} aria-label="연결된 개발 활동">
+    <div className={cn(cardHeading, 'mb-3')}>
+      <h2 ref={heading} tabIndex={-1} className={cardTitle}>연결된 개발 활동 <span className={cn(pill, pillTone.neutral, 'min-w-5 justify-center tabular-nums')}>{matching.length}</span></h2>
       <GitlabActivityRefresh refresh={refresh} notify={notify} disabled={statusBusy} />
     </div>
-    <div className="development-activity-filters">
-      <label className="form-label development-activity-scope">개발 활동 범위
-        <select className="field" value={scope} onChange={event => {
+    <div className="mb-3 flex flex-wrap items-start gap-x-3 gap-y-2.5">
+      <label className={cn(fieldLabel, 'flex-[1_1_12rem]')}>개발 활동 범위
+        <NativeSelect wrapperClassName="w-full" value={scope} onChange={event => {
           const nextScope = GITLAB_ACTIVITY_SCOPES.find(value => value === event.currentTarget.value);
           if (nextScope) onChangeActivityFilters({ ...activityFilters, scope: nextScope, pages: {} }, 'push');
         }}>
           {GITLAB_ACTIVITY_SCOPES.map(value => <option key={value} value={value}>{GITLAB_ACTIVITY_SCOPE_LABELS[value]}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      {(repositories.length > 0 || repositoryKey) && <label className="form-label development-activity-repository">저장소
-        <select className="field" aria-label="GitLab 활동 저장소" value={repositoryKey ?? ''} onChange={event =>
+      {(repositories.length > 0 || repositoryKey) && <label className={cn(fieldLabel, 'flex-[2_1_16rem]')}>저장소
+        <NativeSelect wrapperClassName="w-full" aria-label="GitLab 활동 저장소" value={repositoryKey ?? ''} onChange={event =>
           onChangeActivityFilters({ ...activityFilters, repositoryKey: event.currentTarget.value || undefined, pages: {} }, 'push')}>
           <option value="">전체 저장소</option>
           {unavailableRepository && <option disabled value={repositoryKey}>연결된 활동을 찾을 수 없는 저장소</option>}
           {repositories.map(repository => <option key={repository.key} value={repository.key}>{repository.label}</option>)}
-        </select>
+        </NativeSelect>
       </label>}
-      <label className="form-label development-activity-member">팀원
-        <select className="field" aria-label="GitLab 활동 팀원" value={memberId ?? ''} onChange={event =>
+      <label className={cn(fieldLabel, 'flex-[1_1_12rem]')}>팀원
+        <NativeSelect wrapperClassName="w-full" aria-label="GitLab 활동 팀원" value={memberId ?? ''} onChange={event =>
           onChangeActivityFilters({ ...activityFilters, memberId: event.currentTarget.value || undefined, pages: {} }, 'push')}>
           <option value="">전체 팀원</option>
           {data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <form className="development-activity-search" onSubmit={submitSearch}>
-        <label className="form-label">개발 활동 검색
-          <input type="search" className="field" value={search.value} maxLength={GITLAB_ACTIVITY_QUERY_LIMIT}
+      <form className="grid min-w-0 flex-[2_1_20rem] grid-cols-[minmax(0,1fr)_auto] items-end gap-x-1.5 gap-y-1" onSubmit={submitSearch}>
+        <label className={fieldLabel}>개발 활동 검색
+          <Input type="search" value={search.value} maxLength={GITLAB_ACTIVITY_QUERY_LIMIT}
             placeholder="티켓 키, 제목, 저장소 또는 GitLab 주소" aria-invalid={search.invalid || undefined}
             onChange={event => setSearch({ source: query, value: event.currentTarget.value, invalid: false })} />
         </label>
-        <button type="submit" className="btn"><Search size={15} aria-hidden="true" />검색</button>
-        {search.invalid && <p role="alert">GitLab 활동 주소 또는 검색어를 확인해 주세요.</p>}
+        <Button variant="outline" type="submit"><Search size={15} aria-hidden="true" />검색</Button>
+        {search.invalid && <p role="alert" className={cn(errorText, 'col-span-full')}>GitLab 활동 주소 또는 검색어를 확인해 주세요.</p>}
       </form>
-      <button type="button" className="btn btn-ghost" disabled={!hasFilters} onClick={clearFilters}>활동 필터 초기화</button>
+      <Button variant="ghost" type="button" className="mt-5.5 self-start max-sm:mt-0" disabled={!hasFilters} onClick={clearFilters}>활동 필터 초기화</Button>
     </div>
-    {hiddenCheckedLink && <section className="gitlab-activity-feedback" aria-label="확인한 GitLab 활동" data-gitlab-link-id={hiddenCheckedLink.id}>
-      <p className="gitlab-activity-hint" role="status">
+    {hiddenCheckedLink && <section className={activityFeedback} aria-label="확인한 GitLab 활동" data-gitlab-link-id={hiddenCheckedLink.id}>
+      <p className={hintText} role="status">
         <strong>{gitlabActivityKindLabel(hiddenCheckedLink.kind)} {hiddenCheckedLink.kind === 'pipeline' ? `#${hiddenCheckedLink.iid}` :
           hiddenCheckedLink.kind === 'merge_request' ? `!${hiddenCheckedLink.iid}` : hiddenCheckedLink.title} · {gitlabActivityStateLabel(hiddenCheckedLink.state)}</strong>
         {' '}{checkedOutsideFilters ? '현재 필터 범위를 벗어났습니다.' : '상태를 확인한 뒤 다른 페이지로 이동했습니다.'}
       </p>
-      <div className="gitlab-activity-actions">
-        <button ref={checkedActivityButton} className="btn" type="button" data-gitlab-review-opener="activity"
+      <div className={activityActions}>
+        <Button variant="outline" ref={checkedActivityButton} type="button" data-gitlab-review-opener="activity"
           onClick={event => openCheckedActivity(hiddenCheckedLink, event.currentTarget)}>
           <ArrowRight size={14} aria-hidden="true" />티켓에서 이 활동 보기
-        </button>
+        </Button>
       </div>
     </section>}
     {followUp.content}
     {matching.length > 0 ? <GitlabActivityList links={matching} heading="h3" issueVersions={issueVersions} followUpActions={followUp.actions}
       issueReview={{ keys: issueKeys, openIssue: onOpenIssueForReview, fallbackRef: heading }} pagination={{ pages, onChangePage: changePage }}
       statusActions={{ disabled: statusBusy, refreshingLinkId, checkStatus: (link, trigger) => onCheckActivityStatus(link, trigger, heading.current) }} />
-      : unavailableRepository ? <p className="development-activity-empty" role="status">이 프로젝트에 선택한 저장소의 개발 활동이 없습니다.</p>
-        : links.length > 0 ? <p className="development-activity-empty" role="status">조건에 맞는 개발 활동이 없습니다.</p>
-        : <div className="empty-state"><GitBranch aria-hidden="true" /><h3>아직 연결된 개발 활동이 없습니다</h3>
-          <p>GitLab을 연결한 뒤 티켓 번호가 들어간 브랜치를 푸시하거나 지금 동기화를 실행하세요.</p></div>}
+      : unavailableRepository ? <p className="m-0 py-4 text-base text-fg-secondary" role="status">이 프로젝트에 선택한 저장소의 개발 활동이 없습니다.</p>
+        : links.length > 0 ? <p className="m-0 py-4 text-base text-fg-secondary" role="status">조건에 맞는 개발 활동이 없습니다.</p>
+        : <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center text-fg-tertiary"><GitBranch aria-hidden="true" className="mb-2 size-7.5 text-fg-placeholder" /><h3 className="m-0 text-base font-medium text-fg-secondary">아직 연결된 개발 활동이 없습니다</h3>
+          <p className="m-0 max-w-90 text-sm">GitLab을 연결한 뒤 티켓 번호가 들어간 브랜치를 푸시하거나 지금 동기화를 실행하세요.</p></div>}
   </section>;
 }
 
@@ -559,16 +574,16 @@ function JiraRouteSettings({ repositoryIds, routes, sources, projects, onRetry, 
   }
   const available = projects.filter(project => instancesByProject.has(project.id));
   const routesByRepo = new Map(routes.map(route => [route.repositoryId, route]));
-  return <section className="gitlab-jira-routes" aria-label="저장소별 Jira 원본 키 연결">
-    <h3>저장소별 Jira 원본 키 연결</h3>
-    <p className="help-text">프로젝트와 Jira 원본 인스턴스를 선택하면 해당 프로젝트의 현재 티켓 키와 이관한 Jira 키를 함께 찾습니다.</p>
-    {sources.loading && <p role="status" className="help-text">이관한 Jira 원본을 불러오는 중입니다.</p>}
-    {sources.error && <div className="gitlab-jira-route-error">
-      <p className="error-text" role="alert">{sources.error}</p>
-      <button className="btn btn-ghost" type="button" onClick={onRetry}>Jira 원본 다시 불러오기</button>
+  return <section className={cn(subtlePanel, 'grid gap-1')} aria-label="저장소별 Jira 원본 키 연결">
+    <h3 className="m-0 text-md font-semibold text-fg-primary">저장소별 Jira 원본 키 연결</h3>
+    <p className={helpText}>프로젝트와 Jira 원본 인스턴스를 선택하면 해당 프로젝트의 현재 티켓 키와 이관한 Jira 키를 함께 찾습니다.</p>
+    {sources.loading && <p role="status" className={helpText}>이관한 Jira 원본을 불러오는 중입니다.</p>}
+    {sources.error && <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      <p className={errorText} role="alert">{sources.error}</p>
+      <Button variant="ghost" type="button" onClick={onRetry}>Jira 원본 다시 불러오기</Button>
     </div>}
-    {!sources.loading && !sources.error && available.length === 0 && <p className="help-text">이관한 Jira 원본이 있는 프로젝트가 없습니다.</p>}
-    {(available.length > 0 || repositoryIds.some(id => routesByRepo.has(id))) && <div className="gitlab-jira-route-list">
+    {!sources.loading && !sources.error && available.length === 0 && <p className={helpText}>이관한 Jira 원본이 있는 프로젝트가 없습니다.</p>}
+    {(available.length > 0 || repositoryIds.some(id => routesByRepo.has(id))) && <div className="mt-2 grid max-h-120 gap-2 overflow-auto">
       {repositoryIds.map(repositoryId => {
         const route = routesByRepo.get(repositoryId);
         const projectId = route?.projectId ?? '';
@@ -577,24 +592,24 @@ function JiraRouteSettings({ repositoryIds, routes, sources, projects, onRetry, 
         const missingProject = projectId && !available.some(project => project.id === projectId);
         const missingInstance = instance && !options.includes(instance);
         const fallback = sources.loading || sources.error ? '목록 미확인' : '선택할 수 없음';
-        return <div key={repositoryId} className="gitlab-jira-route" role="group" aria-label={`저장소 ${repositoryId} Jira 키 설정`}>
-          <strong>저장소 {repositoryId}</strong>
-          <label className="form-label">대상 Donefac 프로젝트
-            <select className="field" aria-label={`저장소 ${repositoryId} Donefac 프로젝트`} data-gitlab-project-repo={repositoryId} value={projectId}
+        return <div key={repositoryId} className="grid grid-cols-2 gap-x-2.5 gap-y-1 rounded-sm border border-border-default bg-surface-1 p-2 max-sm:grid-cols-1" role="group" aria-label={`저장소 ${repositoryId} Jira 키 설정`}>
+          <strong className="col-span-full text-base text-fg-primary">저장소 {repositoryId}</strong>
+          <label className={fieldLabel}>대상 Donefac 프로젝트
+            <NativeSelect wrapperClassName="w-full" aria-label={`저장소 ${repositoryId} Donefac 프로젝트`} data-gitlab-project-repo={repositoryId} value={projectId}
               onChange={event => onChange(repositoryId, event.target.value)}>
               <option value="">현재 티켓 키만 사용</option>
               {missingProject && <option disabled value={projectId}>{projects.find(project => project.id === projectId)?.name ?? projectId} ({fallback})</option>}
               {available.map(project => <option value={project.id} key={project.id}>{project.key} · {project.name}</option>)}
-            </select>
+            </NativeSelect>
           </label>
-          <label className="form-label">Jira 원본 인스턴스
-            <select className="field" aria-label={`저장소 ${repositoryId} Jira 원본 인스턴스`} data-gitlab-source-repo={repositoryId} value={instance}
+          <label className={fieldLabel}>Jira 원본 인스턴스
+            <NativeSelect wrapperClassName="w-full" aria-label={`저장소 ${repositoryId} Jira 원본 인스턴스`} data-gitlab-source-repo={repositoryId} value={instance}
               required={Boolean(projectId)} disabled={!projectId || options.length === 0}
               onChange={event => onChange(repositoryId, projectId, event.target.value)}>
               <option value="">원본 인스턴스 선택</option>
               {missingInstance && <option disabled value={instance}>{instance} ({fallback})</option>}
               {options.map(value => <option value={value} key={value}>{value}</option>)}
-            </select>
+            </NativeSelect>
           </label>
         </div>;
       })}
@@ -615,17 +630,17 @@ const repositoryReadHints: Partial<Record<number, string>> = {
 function RepositoryReadError({ error }: Pick<GitlabSyncRepositoryFailure, 'error'>) {
   const hint = error.httpStatus === null ? undefined : repositoryReadHints[error.httpStatus];
   return <>
-    <p className="error-text">{error.message}</p>
-    {hint && <p className="help-text">{hint}</p>}
+    <p className={cn(errorText, 'mt-1')}>{error.message}</p>
+    {hint && <p className={helpText}>{hint}</p>}
   </>;
 }
 
 function RepositoryCounts({ counts }: { counts: GitlabSyncPreviewCounts }) {
   return <>
-    <p>MR {counts.mergeRequests}개 · 파이프라인 {counts.pipelines}개
+    <p className="m-0 mt-1">MR {counts.mergeRequests}개 · 파이프라인 {counts.pipelines}개
       {counts.branches !== undefined && ` · 브랜치 ${counts.branches}개`}
       {counts.commits !== undefined && ` · 커밋 ${counts.commits}개`}</p>
-    <p>신규 연결 {counts.create}개 · 갱신 {counts.update}개 · 유지 {counts.unchanged}개</p>
+    <p className="m-0 mt-1">신규 연결 {counts.create}개 · 갱신 {counts.update}개 · 유지 {counts.unchanged}개</p>
   </>;
 }
 
@@ -646,36 +661,36 @@ function GitlabSyncReport({ read, busy, onReload, onRetry }: {
   const retryMode = failed[0]?.includeHistory;
   const aggregateRetry = retryMode !== undefined && failed.every(repository => repository.includeHistory === retryMode);
   const disabled = busy || Boolean(read?.loading);
-  return <section className="card gitlab-sync-result" aria-labelledby="gitlab-sync-result-title">
-    <div className="card-heading gitlab-sync-result-heading">
-      <h2 id="gitlab-sync-result-title">GitLab 동기화 결과</h2>
-      <div className="gitlab-sync-result-actions">
-        <button className="btn" type="button" disabled={disabled} onClick={onReload}>
+  return <section className={cn(cardSurface, cardPadding, 'col-span-full grid gap-1.5 text-base text-fg-secondary [overflow-wrap:anywhere]')} aria-labelledby="gitlab-sync-result-title">
+    <div className={cn(cardHeading, 'mb-1.5 gap-x-3')}>
+      <h2 id="gitlab-sync-result-title" className={cardTitle}>GitLab 동기화 결과</h2>
+      <div className="flex min-w-0 flex-wrap gap-2">
+        <Button variant="outline" type="button" disabled={disabled} onClick={onReload}>
           <RefreshCw size={15} aria-hidden="true" />동기화 결과 새로고침
-        </button>
-        {aggregateRetry && <button className="btn" type="button" disabled={disabled}
+        </Button>
+        {aggregateRetry && <Button variant="outline" type="button" disabled={disabled}
           onClick={() => onRetry({ repositoryIds: failed.map(repository => repository.repositoryId), includeHistory: retryMode })}>
           <RefreshCw size={15} aria-hidden="true" />실패한 저장소 다시 시도
-        </button>}
+        </Button>}
       </div>
     </div>
-    {read?.error && <p className="error-text" role="alert">{read.error}</p>}
-    {read?.loading && !read.status && <p role="status">동기화 결과를 불러오는 중입니다.</p>}
-    {read?.status && <p role="status">저장소 {completed.length}곳 동기화 완료 · {failed.length}곳 실패{untried > 0 && ` · ${untried}곳 기록 없음`}</p>}
-    {history.length > 0 && <div className="gitlab-history-result" role="status" aria-label="기존 개발 이력 동기화 결과">
-      <p>브랜치 {branches}개 · 커밋 {commits}개 조회</p>
+    {read?.error && <p className={errorText} role="alert">{read.error}</p>}
+    {read?.loading && !read.status && <p role="status" className="m-0">동기화 결과를 불러오는 중입니다.</p>}
+    {read?.status && <p role="status" className="m-0">저장소 {completed.length}곳 동기화 완료 · {failed.length}곳 실패{untried > 0 && ` · ${untried}곳 기록 없음`}</p>}
+    {history.length > 0 && <div className="text-base text-fg-secondary" role="status" aria-label="기존 개발 이력 동기화 결과">
+      <p className="m-0">브랜치 {branches}개 · 커밋 {commits}개 조회</p>
     </div>}
-    {repositories.length > 0 && <ul className="gitlab-preview-repositories" aria-label="저장소별 동기화 결과">
+    {repositories.length > 0 && <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-2 p-0 mt-1.5" aria-label="저장소별 동기화 결과">
       {repositories.map(({ repositoryId, activity }) => {
         const result = activity?.result;
         return <li key={repositoryId}>
-          <section aria-label={`저장소 ${repositoryId}`}>
-            <h3>저장소 {repositoryId} <span className={`badge ${result ? `gitlab-preview-${result.status}` : 'gitlab-webhook-waiting'}`}>
+          <section aria-label={`저장소 ${repositoryId}`} className="h-full rounded-md border border-border-default bg-layer-1 px-3 py-2.5">
+            <h3 className="m-0 flex flex-wrap items-center gap-2 text-md font-semibold text-fg-primary">저장소 {repositoryId} <span className={cn(pill, result ? pillTone[result.status === 'ok' ? 'ok' : 'error'] : pillTone.neutral)}>
               {result?.status === 'ok' ? '동기화 완료' : result?.status === 'error'
                 ? result.error.stage === 'save' ? '결과 저장 실패' : `${readStage[result.error.stage]} 조회 실패`
                 : '동기화 기록 없음'}
             </span></h3>
-            {activity && <div className="gitlab-sync-result-meta">
+            {activity && <div className="my-1.5 text-sm text-fg-tertiary tabular-nums [&_p]:m-0">
               <p>최근 시도 <time dateTime={activity.completedAt}>{new Date(activity.completedAt).toLocaleString('ko-KR')}</time></p>
               <p>마지막 성공 {activity.lastSuccessfulAt
                 ? <time dateTime={activity.lastSuccessfulAt}>{new Date(activity.lastSuccessfulAt).toLocaleString('ko-KR')}</time>
@@ -684,10 +699,10 @@ function GitlabSyncReport({ read, busy, onReload, onRetry }: {
             </div>}
             {result?.status === 'error' && <>
               <RepositoryReadError error={result.error} />
-              {!aggregateRetry && activity && <button className="btn btn-ghost gitlab-sync-row-retry" type="button" disabled={disabled}
+              {!aggregateRetry && activity && <Button variant="ghost" className="mt-1.5" type="button" disabled={disabled}
                 onClick={() => onRetry({ repositoryIds: [repositoryId], includeHistory: activity.includeHistory })}>
                 <RefreshCw size={14} aria-hidden="true" />저장소 {repositoryId} 다시 시도
-              </button>}
+              </Button>}
             </>}
             {result?.status === 'ok' && <>
               <RepositoryCounts counts={result.counts} />
@@ -702,13 +717,13 @@ function GitlabSyncReport({ read, busy, onReload, onRetry }: {
 }
 
 function GitlabPreview({ preview, projects, openIssue }: { preview: PreviewState; projects: Project[]; openIssue: FeatureProps['openIssue'] }) {
-  return <section className="card gitlab-preview" aria-labelledby="gitlab-preview-title">
-    <div className="card-heading"><h2 id="gitlab-preview-title"><Search size={18} aria-hidden="true"/>GitLab 연결 미리보기</h2></div>
-    {preview.state === 'loading' && <p role="status">입력한 설정으로 GitLab 저장소를 조회하는 중입니다.</p>}
-    {preview.state === 'failed' && <p className="inline-error" role="alert">{preview.error} 작성 내용은 유지됩니다.</p>}
+  return <section className={cn(cardSurface, cardPadding, 'col-span-full grid gap-1.5 text-base text-fg-secondary [overflow-wrap:anywhere]')} aria-labelledby="gitlab-preview-title">
+    <div className={cn(cardHeading, 'mb-1.5')}><h2 id="gitlab-preview-title" className={cardTitle}><Search size={18} aria-hidden="true"/>GitLab 연결 미리보기</h2></div>
+    {preview.state === 'loading' && <p role="status" className="m-0">입력한 설정으로 GitLab 저장소를 조회하는 중입니다.</p>}
+    {preview.state === 'failed' && <p className={errorBox} role="alert">{preview.error} 작성 내용은 유지됩니다.</p>}
     {preview.state === 'ready' && <>
-      <p>현재 입력값으로 조회한 결과입니다. 지금 동기화는 저장한 설정을 사용해 조회를 마친 저장소의 연결을 저장합니다.</p>
-      <div className="gitlab-preview-summary" aria-label="미리보기 집계">
+      <p className="m-0">현재 입력값으로 조회한 결과입니다. 지금 동기화는 저장한 설정을 사용해 조회를 마친 저장소의 연결을 저장합니다.</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2 py-3 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-1.5 [&_strong]:text-fg-primary [&_strong]:tabular-nums" aria-label="미리보기 집계">
         <span>조회 MR <strong>{preview.result.counts.mergeRequests}</strong></span>
         <span>조회 파이프라인 <strong>{preview.result.counts.pipelines}</strong></span>
         {preview.result.counts.branches !== undefined && <span>조회 브랜치 <strong>{preview.result.counts.branches}</strong></span>}
@@ -717,20 +732,20 @@ function GitlabPreview({ preview, projects, openIssue }: { preview: PreviewState
         <span>일치 티켓 없음 <strong>{preview.result.counts.unmatched}</strong></span>
         <span>조회 결과에서 건너뜀 <strong>{preview.result.counts.skipped}</strong></span>
       </div>
-      <ul className="gitlab-preview-repositories" aria-label="저장소별 조회 결과">
+      <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-2 p-0" aria-label="저장소별 조회 결과">
         {preview.result.repositories.map(repository => {
           const route = preview.jiraRoutes.find(item => item.repositoryId === repository.projectId);
           const ambiguousKeys = repository.status === 'ok' ? repository.ambiguousKeys ?? [] : [];
           return <li key={repository.projectId}>
-            <section aria-label={`저장소 ${repository.projectId}`}>
-              <h3>저장소 {repository.projectId} <span className={`badge gitlab-preview-${repository.status}`}>{repository.error ? `${readStage[repository.error.stage]} 조회 실패` : '조회 가능'}</span></h3>
-              {route && <p className="help-text">연결 범위 {projects.find(project => project.id === route.projectId)?.name ?? route.projectId} · Jira 원본 {route.jiraInstanceKey}</p>}
+            <section aria-label={`저장소 ${repository.projectId}`} className="h-full rounded-md border border-border-default bg-layer-1 px-3 py-2.5">
+              <h3 className="m-0 flex flex-wrap items-center gap-2 text-md font-semibold text-fg-primary">저장소 {repository.projectId} <span className={cn(pill, pillTone[repository.status === 'ok' ? 'ok' : 'error'])}>{repository.error ? `${readStage[repository.error.stage]} 조회 실패` : '조회 가능'}</span></h3>
+              {route && <p className={cn(helpText, 'mt-1')}>연결 범위 {projects.find(project => project.id === route.projectId)?.name ?? route.projectId} · Jira 원본 {route.jiraInstanceKey}</p>}
               {repository.error ? <RepositoryReadError error={repository.error} /> : <>
                   <RepositoryCounts counts={repository.counts} />
                   <ActivityCoverageNote coverage={repository.coverage} />
-                  {ambiguousKeys.length > 0 && <div className="gitlab-preview-ambiguity">
-                    <p>여러 티켓과 일치한 키</p>
-                    <ul aria-label="연결이 보류된 키">{ambiguousKeys.map(key => <li key={key}><code>{key}</code></li>)}</ul>
+                  {ambiguousKeys.length > 0 && <div className="mt-1.5 text-warning-fg">
+                    <p className="m-0 font-semibold">여러 티켓과 일치한 키</p>
+                    <ul aria-label="연결이 보류된 키" className="m-0 flex list-none flex-wrap gap-x-2 gap-y-1 p-0 [overflow-wrap:anywhere]">{ambiguousKeys.map(key => <li key={key}><code>{key}</code></li>)}</ul>
                   </div>}
                   <HistoryLimitNote limits={repository.historyLimits} />
                 </>}
@@ -738,17 +753,18 @@ function GitlabPreview({ preview, projects, openIssue }: { preview: PreviewState
           </li>;
         })}
       </ul>
-      <section className="gitlab-preview-candidates" aria-labelledby="gitlab-preview-candidates-title">
-        <h3 id="gitlab-preview-candidates-title">티켓 연결 후보</h3>
-        {preview.result.candidates.length ? <ul>
-          {preview.result.candidates.map(candidate => <li key={`${candidate.projectId}:${candidate.kind}:${candidate.objectId}:${candidate.issueId}`}>
-            <div><small>저장소 {candidate.projectId} · {candidateKind[candidate.kind]} · {candidate.state}</small><strong>{candidate.title}</strong>
-              {candidate.originalJiraKey && <small>원본 Jira 키 <code>{candidate.originalJiraKey}</code></small>}
+      <section className="mt-4" aria-labelledby="gitlab-preview-candidates-title">
+        <h3 id="gitlab-preview-candidates-title" className="m-0 text-md font-semibold text-fg-primary">티켓 연결 후보</h3>
+        {preview.result.candidates.length ? <ul className="m-0 list-none p-0">
+          {preview.result.candidates.map(candidate => <li key={`${candidate.projectId}:${candidate.kind}:${candidate.objectId}:${candidate.issueId}`}
+            className="flex items-center justify-between gap-x-5 gap-y-2.5 border-b border-border-subtle py-2.5 max-sm:flex-col max-sm:items-start">
+            <div className="min-w-0 [&>*]:block [&>*]:[overflow-wrap:anywhere]"><small className="text-fg-tertiary">저장소 {candidate.projectId} · {candidateKind[candidate.kind]} · {candidate.state}</small><strong>{candidate.title}</strong>
+              {candidate.originalJiraKey && <small className="text-fg-tertiary">원본 Jira 키 <code>{candidate.originalJiraKey}</code></small>}
             </div>
-            <div className="gitlab-preview-target"><span className="badge">{candidateAction[candidate.action]}</span><button type="button" className="text-link" aria-label={`업무 ${candidate.issueKey} 열기`} onClick={() => openIssue(candidate.issueId)}>{candidate.issueKey} · {candidate.issueTitle}</button></div>
+            <div className="flex flex-wrap items-center justify-end gap-2 max-sm:justify-start"><span className={cn(pill, pillTone.neutral)}>{candidateAction[candidate.action]}</span><Button variant="link" type="button" className="h-auto p-0 text-left text-sm font-normal whitespace-normal text-fg-secondary [overflow-wrap:anywhere] hover:text-brand-fg" aria-label={`업무 ${candidate.issueKey} 열기`} onClick={() => openIssue(candidate.issueId)}>{candidate.issueKey} · {candidate.issueTitle}</Button></div>
           </li>)}
-        </ul> : <p>조회한 항목에서 티켓 연결 후보를 찾지 못했습니다.</p>}
-        {preview.result.candidatesTruncated && <p className="help-text">연결 후보 중 {preview.result.candidates.length}개를 표시합니다.</p>}
+        </ul> : <p className="m-0 mt-1.5">조회한 항목에서 티켓 연결 후보를 찾지 못했습니다.</p>}
+        {preview.result.candidatesTruncated && <p className={cn(helpText, 'mt-1.5')}>연결 후보 중 {preview.result.candidates.length}개를 표시합니다.</p>}
       </section>
     </>}
   </section>;

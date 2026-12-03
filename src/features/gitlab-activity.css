@@ -1,118 +1,9 @@
-.gitlab-activity-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.issue-related-section .gitlab-activity-header h3 {
-  margin: 0;
-}
-
-.gitlab-activity-refresh {
-  min-height: 34px;
-  padding: 6px 9px;
-  color: var(--fg-secondary);
-}
-
-.gitlab-activity-actions,
 .gitlab-activity-row-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
 }
-
-.gitlab-ticket-activity-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px;
-  margin-bottom: 12px;
-}
-
-.gitlab-ticket-activity-filters > label { flex: 1 1 10rem; }
-
-.gitlab-ticket-activity-search {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 6px;
-  flex: 2 1 14rem;
-  min-width: 0;
-}
-
-.gitlab-ticket-activity-search p { grid-column: 1 / -1; margin: 0; }
-.gitlab-ticket-activity-filters :is(label, .field) { min-width: 0; }
-.gitlab-ticket-activity-filters .field { width: 100%; }
-
-@media (max-width: 640px) {
-  .gitlab-ticket-activity-filters :is(.field, .btn) { min-height: 44px; }
-}
-
-.gitlab-activity-feedback {
-  display: grid;
-  gap: 7px;
-  margin-bottom: 12px;
-  overflow-wrap: anywhere;
-}
-
-.gitlab-activity-feedback > :is(p, ul) { margin: 0; }
-.gitlab-activity-feedback > ul { padding-inline-start: 26px; }
-
-.gitlab-activity-editor {
-  display: grid;
-  gap: 10px;
-  margin: 0 0 12px;
-  padding: 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-layer-1);
-  min-width: 0;
-}
-
-.gitlab-activity-editor h4,
-.gitlab-activity-editor p {
-  margin: 0;
-}
-
-.gitlab-activity-editor .field {
-  width: 100%;
-  min-width: 0;
-}
-
-.gitlab-activity-hint {
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.gitlab-branch-read-token {
-  display: grid;
-  font-size: var(--text-sm);
-  color: var(--fg-secondary);
-}
-
-.gitlab-branch-read-token label {
-  margin: 8px 0 4px;
-}
-
-.gitlab-branch-target {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 10px;
-  margin: 0;
-  padding: 9px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-}
-
-.gitlab-branch-target dt { font-weight: var(--font-weight-semibold); }
-.gitlab-branch-target dd { margin: 0; overflow-wrap: anywhere; }
 
 .gitlab-branch-mr-field {
   display: flex;
@@ -127,11 +18,6 @@
   display: grid;
   flex: 1 1 12rem;
   gap: 4px;
-  min-width: 0;
-}
-
-.gitlab-branch-mr-field .field {
-  width: 100%;
   min-width: 0;
 }
 
@@ -250,8 +136,7 @@ a.gitlab-activity-target:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.gitlab-activity-detail,
-.gitlab-activity-issue {
+.gitlab-activity-detail {
   max-width: 100%;
   color: var(--fg-secondary);
   font-size: var(--text-sm);
@@ -282,14 +167,6 @@ a.gitlab-activity-target:hover {
 .gitlab-activity-row-actions {
   grid-column: 1 / -1;
   justify-content: flex-end;
-}
-
-.gitlab-activity-row-actions .btn {
-  font-size: var(--text-sm);
-}
-
-.gitlab-activity-issue {
-  margin-top: 4px;
 }
 
 .gitlab-activity-status {
@@ -336,11 +213,7 @@ a.gitlab-activity-target:hover {
 }
 
 @media (max-width: 520px) {
-  .gitlab-activity-target[href],
-  .gitlab-activity-refresh,
-  .gitlab-activity-actions .btn,
-  .gitlab-activity-row-actions .btn,
-  .gitlab-activity-pages button {
+  .gitlab-activity-target[href] {
     min-height: 44px;
   }
 
