@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { Loader2, Trash2 } from 'lucide-react';
 import type { Comment, FeatureProps } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
 import './comment-trash.css';
 
 export const COMMENT_LIST_CHANGED = 'donefac:comments-changed';
@@ -42,8 +43,10 @@ export function CommentTrashButton({ comment, actorId, notify, refresh, disabled
     }
   }
 
-  return <button className="comment-trash-button" type="button" aria-label={`${label} 삭제`} title={`${label}을 휴지통으로 이동`}
+  /* `comment-trash-button` stays as a marker for the comment-header placement rules. */
+  return <Button variant="ghost" size="icon-sm" className="comment-trash-button text-danger-fg hover:bg-danger-subtle hover:text-danger-fg" type="button"
+    aria-label={`${label} 삭제`} title={`${label}을 휴지통으로 이동`}
     disabled={pending || disabled} aria-busy={pending} onClick={() => void archive()}>
     {pending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Trash2 size={14} aria-hidden="true" />}
-  </button>;
+  </Button>;
 }

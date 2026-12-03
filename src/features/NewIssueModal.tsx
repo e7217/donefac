@@ -21,8 +21,23 @@ import { IssueTemplatePicker } from './IssueTemplatePicker';
 import { isAvailableTemplateFieldValue } from './issue-template-fields';
 import { WorkingDayRangePicker } from './WorkingDayRangePicker';
 import { errorMessage } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+import { cn } from '@/src/lib/utils';
+import { issueDialogBody, issueDialogFooter, issueDialogHeader, issueDialogTitle, issueFormError, issueFormGrid, issueFormLabel, issueSectionEmpty } from './issue-form-classes';
 import './issues.css';
-import './issue-schedule-successor.css';
+
+const followUpSource = 'm-0 mt-2 text-sm leading-normal text-fg-tertiary [overflow-wrap:anywhere]';
+const followUpPassage = 'mx-7 mt-4 border-s-3 border-border-strong bg-layer-1 px-3 py-2 text-sm leading-normal text-fg-secondary max-[700px]:mx-5';
+const followUpQuote = 'm-0 mt-1 max-h-[min(9rem,25vh)] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]';
+const followUpError = 'grid justify-items-start gap-2 px-7 pb-3.5 max-[700px]:px-5';
+const successorSchedule = 'grid gap-2.5 rounded-md border border-border-subtle bg-layer-1 p-3';
+const successorProposal = 'flex flex-wrap items-center gap-x-3 gap-y-2 text-sm leading-normal text-fg-secondary';
+const successorWarning = 'm-0 text-sm leading-normal text-warning-fg [overflow-wrap:anywhere]';
+const successorReview = 'grid gap-0.5 text-sm leading-normal text-fg-secondary [overflow-wrap:anywhere]';
+const fullSelect = 'w-full';
 
 export type FollowUpSource = Pick<DocPage, 'id' | 'title' | 'version' | 'projectId'> & (
   { sourceSelection?: DocumentSourceSelection; checklistTitle?: never; comment?: never } |
@@ -891,8 +906,8 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
   }
 
   const dateFields = <>
-    {(['startDate', 'endDate'] as const).map(endpoint => <label key={endpoint} className="issue-form-label">{SCHEDULE_DATE_LABELS[endpoint]}
-      <input type="date" name={endpoint} className="field" value={rangeDates[endpoint]}
+    {(['startDate', 'endDate'] as const).map(endpoint => <label key={endpoint} className={issueFormLabel}>{SCHEDULE_DATE_LABELS[endpoint]}
+      <Input type="date" name={endpoint} value={rangeDates[endpoint]}
         onChange={event => {
           const date = event.target.value;
           if (cloneMode) setCloneDates(previous => ({ ...previous, [endpoint]: date }));
@@ -905,37 +920,42 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
     onApply={applyCalculatedDates} disabled={fieldsLocked || needsScheduleReview || needsBlockedReview} />;
   const availableProjects = reviewedBlocked ? data.projects.filter(project => project.id !== reviewedBlocked.projectId) : data.projects;
 
-  return <div className="issue-modal-overlay" style={checklistPicking ? { display: 'none' } : undefined} inert={checklistPicking}
+  /*
+   * Intentional custom modal (not Radix Dialog): it must stay mounted, hidden and inert while the checklist
+   * picker in the document behind it is open, so the uncontrolled FormData fields keep their values; Radix
+   * would aria-hide the document or remount the form. Its chrome matches DialogOverlay/DialogContent.
+   */
+  return <div className={cn('fixed inset-0 z-[110] flex items-center justify-center bg-backdrop p-6.5 backdrop-blur-xs max-[700px]:p-4', checklistPicking && 'hidden')} inert={checklistPicking}
     onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <section ref={dialog} tabIndex={handlesNestedNavigation ? -1 : undefined} onKeyDown={keyboard} className="issue-create-modal" role="dialog" aria-modal="true" aria-labelledby="new-issue-title">
+    <section ref={dialog} tabIndex={handlesNestedNavigation ? -1 : undefined} onKeyDown={keyboard} className="max-h-[90vh] w-[600px] max-w-full overflow-auto rounded-2xl border border-border-subtle bg-surface-1 text-fg-primary shadow-lg outline-none" role="dialog" aria-modal="true" aria-labelledby="new-issue-title">
       <form onSubmit={submit} onChange={() => { dirtyRef.current = true; }}>
-        <header><div>
-          {!linkedCreation && <span className="feature-eyebrow">NEW ISSUE</span>}
-          <h2 id="new-issue-title">{childMode ? '하위 업무 만들기' : scheduleMode ? `${scheduleRole} 업무 만들기` : cloneMode ? '업무 복제' : blockedMode ? '새 차단 대상 업무' : gitlabFollowUpMode ? 'GitLab 후속 업무 만들기' : sourceDocument ? '후속 업무 만들기' : '새 업무 만들기'}</h2>
-          {sourceDocument && <p className="issue-follow-up-source">연결할 문서 · <strong>{sourceDocument.title}</strong></p>}
-          {reviewedParent && <p className="issue-follow-up-source">상위 업무 · <strong>{reviewedParent.key} {reviewedParent.title}</strong></p>}
-          {reviewedSchedule && <p className="issue-follow-up-source">{scheduleAnchorRole} 업무 · <strong>{reviewedSchedule.issue.key} {reviewedSchedule.issue.title}</strong></p>}
-          {reviewedClone && <p className="issue-follow-up-source">원본 업무 · <strong>{reviewedClone.key} {reviewedClone.title}</strong></p>}
-          {reviewedGitlab && <p className="issue-follow-up-source">원본 업무 · <strong>{reviewedGitlab.source.key} {reviewedGitlab.source.title}</strong></p>}
-          {reviewedBlocked && <p className="issue-follow-up-source">차단하는 업무 · <strong>{reviewedBlocked.key} {reviewedBlocked.title}</strong></p>}
-          {cycleBoardCreation && <p className="issue-follow-up-source">등록 위치 · <strong>{reviewedCycle?.name ?? '백로그'}</strong></p>}
-        </div><button ref={closeButton} className="issue-icon-button" type="button" disabled={busy} onClick={close} aria-label="닫기"><X size={19} /></button></header>
-        {reviewedGitlab && <section className="issue-follow-up-passage" aria-label="저장할 GitLab 근거">
+        <header className={issueDialogHeader}><div className="min-w-0">
+          {!linkedCreation && <span className="text-xs font-bold tracking-[1.9px] text-fg-tertiary max-[700px]:tracking-[1.3px]">NEW ISSUE</span>}
+          <h2 className={issueDialogTitle} id="new-issue-title">{childMode ? '하위 업무 만들기' : scheduleMode ? `${scheduleRole} 업무 만들기` : cloneMode ? '업무 복제' : blockedMode ? '새 차단 대상 업무' : gitlabFollowUpMode ? 'GitLab 후속 업무 만들기' : sourceDocument ? '후속 업무 만들기' : '새 업무 만들기'}</h2>
+          {sourceDocument && <p className={followUpSource}>연결할 문서 · <strong>{sourceDocument.title}</strong></p>}
+          {reviewedParent && <p className={followUpSource}>상위 업무 · <strong>{reviewedParent.key} {reviewedParent.title}</strong></p>}
+          {reviewedSchedule && <p className={followUpSource}>{scheduleAnchorRole} 업무 · <strong>{reviewedSchedule.issue.key} {reviewedSchedule.issue.title}</strong></p>}
+          {reviewedClone && <p className={followUpSource}>원본 업무 · <strong>{reviewedClone.key} {reviewedClone.title}</strong></p>}
+          {reviewedGitlab && <p className={followUpSource}>원본 업무 · <strong>{reviewedGitlab.source.key} {reviewedGitlab.source.title}</strong></p>}
+          {reviewedBlocked && <p className={followUpSource}>차단하는 업무 · <strong>{reviewedBlocked.key} {reviewedBlocked.title}</strong></p>}
+          {cycleBoardCreation && <p className={followUpSource}>등록 위치 · <strong>{reviewedCycle?.name ?? '백로그'}</strong></p>}
+        </div><Button ref={closeButton} variant="ghost" size="icon-sm" type="button" disabled={busy} onClick={close} aria-label="닫기"><X size={19} /></Button></header>
+        {reviewedGitlab && <section className={followUpPassage} aria-label="저장할 GitLab 근거">
           <a href={reviewedGitlab.evidence.href} target="_blank" rel="noopener noreferrer">{reviewedGitlab.evidence.label}</a>
           <span> · {reviewedGitlab.evidence.state}</span>
         </section>}
-        {sourceSelection && <section className="issue-follow-up-passage" aria-label={checklistMode ? '선택한 체크리스트 항목' : '선택한 본문'}>
+        {sourceSelection && <section className={followUpPassage} aria-label={checklistMode ? '선택한 체크리스트 항목' : '선택한 본문'}>
           <strong>{checklistMode ? '선택한 체크리스트 항목' : '선택한 본문'}</strong>
-          <blockquote>{sourceSelection.text}</blockquote>
+          <blockquote className={followUpQuote}>{sourceSelection.text}</blockquote>
         </section>}
-        {sourceComment && <section className="issue-follow-up-passage" aria-label="댓글 원문">
+        {sourceComment && <section className={followUpPassage} aria-label="댓글 원문">
           <strong>댓글 원문</strong>
-          <blockquote>{sourceComment.source.text}</blockquote>
+          <blockquote className={followUpQuote}>{sourceComment.source.text}</blockquote>
         </section>}
-        <fieldset disabled={fieldsLocked} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-          <div className="issue-create-fields">
-            <label className="issue-form-label">프로젝트
-              <select name="projectId" className="field" value={selectedProject} autoFocus={blockedMode}
+        <fieldset className="m-0 min-w-0 border-0 p-0" disabled={fieldsLocked}>
+          <div className={issueDialogBody}>
+            <label className={issueFormLabel}>프로젝트
+              <NativeSelect wrapperClassName={fullSelect} name="projectId" value={selectedProject} autoFocus={blockedMode}
                 disabled={childMode || scheduleMode || cloneMode || gitlabFollowUpMode || Boolean(sourceDocument?.projectId) || Boolean(cycleBoardCreation) || fromBoard} onChange={event => {
                 const next = event.target.value;
                 setSelectedProject(next);
@@ -954,7 +974,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
               }} required>
                 {(blockedMode || (sourceDocument && !sourceDocument.projectId)) && <option value="" disabled>프로젝트를 선택하세요</option>}
                 {availableProjects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
-              </select>
+              </NativeSelect>
             </label>
             {(!linkedCreation || blockedMode) && selectedProject && <IssueTemplatePicker key={`${selectedProject}:${actorId}`}
               projectId={selectedProject} applied={appliedTemplate} error={templateError} notice={templateNotice}
@@ -963,64 +983,64 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
                 setTemplateError('');
                 setTemplateNotice('');
               }} />}
-            <label className="issue-form-label">업무 제목<input ref={titleInput} autoFocus={!blockedMode} className="field issue-title-input" name="title" placeholder="무엇을 해야 하나요?" maxLength={300} defaultValue={initialTitle} required /></label>
-            {scheduleMode && <section className="issue-successor-schedule" aria-label={`${scheduleAnchorRole} 일정 연결`}>
-              <div className="issue-form-grid">
-                <label className="issue-form-label">연결 유형<select className="field" aria-label="연결 유형" value={dependencyType} onChange={event => {
+            <label className={issueFormLabel}>업무 제목<Input ref={titleInput} autoFocus={!blockedMode} className="font-semibold" name="title" placeholder="무엇을 해야 하나요?" maxLength={300} defaultValue={initialTitle} required /></label>
+            {scheduleMode && <section className={successorSchedule} aria-label={`${scheduleAnchorRole} 일정 연결`}>
+              <div className={issueFormGrid}>
+                <label className={issueFormLabel}>연결 유형<NativeSelect wrapperClassName={fullSelect} aria-label="연결 유형" value={dependencyType} onChange={event => {
                   if (isDependencyType(event.target.value)) setDependencyType(event.target.value);
                 }}>
                   {DEPENDENCY_TYPES.map(type => <option key={type} value={type}>{DEPENDENCY_LABELS[type]} ({type})</option>)}
-                </select></label>
-                <label className="issue-form-label">근무일 간격<input className="field" aria-label="근무일 간격" type="number" min={-MAX_DEPENDENCY_LAG_DAYS} max={MAX_DEPENDENCY_LAG_DAYS} step={1} required value={lag} onChange={event => setLag(event.target.value)} /></label>
+                </NativeSelect></label>
+                <label className={issueFormLabel}>근무일 간격<Input aria-label="근무일 간격" type="number" min={-MAX_DEPENDENCY_LAG_DAYS} max={MAX_DEPENDENCY_LAG_DAYS} step={1} required value={lag} onChange={event => setLag(event.target.value)} /></label>
               </div>
-              <div className="issue-successor-proposal">
+              <div className={successorProposal}>
                 <div aria-live="polite">
                   {proposal.suggestion && <span>제안 {SCHEDULE_DATE_LABELS[proposal.suggestion.endpoint]} <strong>{proposal.suggestion.date}</strong></span>}
                   {proposal.message && <span>{proposal.message}</span>}
                   {lagDays === null && <span>근무일 간격을 -3,650부터 3,650까지 정수로 입력해 주세요.</span>}
                 </div>
-                {proposal.suggestion && <button type="button" className="btn" disabled={needsScheduleReview || scheduleDates[proposal.suggestion.endpoint] === proposal.suggestion.date}
-                  onClick={applySuggestedDate}>제안 날짜 적용</button>}
+                {proposal.suggestion && <Button type="button" variant="outline" className="ms-auto" disabled={needsScheduleReview || scheduleDates[proposal.suggestion.endpoint] === proposal.suggestion.date}
+                  onClick={applySuggestedDate}>제안 날짜 적용</Button>}
               </div>
-              {proposal.warning && <p className="issue-successor-warning" role="status">{proposal.warning}</p>}
-              <div className="issue-form-grid">{dateFields}</div>
+              {proposal.warning && <p className={successorWarning} role="status">{proposal.warning}</p>}
+              <div className={issueFormGrid}>{dateFields}</div>
               {dateRangePicker}
             </section>}
-            {reviewedBlocked && <section className="issue-successor-schedule" aria-label="차단 기준 일정">
-              <div className="issue-successor-proposal">
+            {reviewedBlocked && <section className={successorSchedule} aria-label="차단 기준 일정">
+              <div className={successorProposal}>
                 <div aria-live="polite">
                   <span>차단하는 업무의 종료일 <strong>{reviewedBlocked.endDate ?? '미정'}</strong></span>
                   {blockedProposal.suggestion && <div>대상 달력의 제안 시작일 <strong>{blockedProposal.suggestion.date}</strong></div>}
                   {blockedProposal.message && <div>{blockedProposal.message}</div>}
                 </div>
-                {blockedProposal.suggestion && <button type="button" className="btn"
+                {blockedProposal.suggestion && <Button type="button" variant="outline" className="ms-auto"
                   disabled={needsBlockedReview || scheduleDates.startDate === blockedProposal.suggestion.date}
                   onClick={() => {
                     const suggestion = blockedProposal.suggestion;
                     if (!suggestion) return;
                     dirtyRef.current = true;
                     editScheduleDate('startDate', suggestion.date);
-                  }}>제안 시작일 적용</button>}
+                  }}>제안 시작일 적용</Button>}
               </div>
-              {blockedProposal.warning && <p className="issue-successor-warning" role="status">{blockedProposal.warning}</p>}
-              <div className="issue-form-grid">{dateFields}</div>
+              {blockedProposal.warning && <p className={successorWarning} role="status">{blockedProposal.warning}</p>}
+              <div className={issueFormGrid}>{dateFields}</div>
               {dateRangePicker}
             </section>}
             <IssueDescriptionEditor value={description} format={descriptionFormat} name="description" disabled={fieldsLocked}
               onChange={value => { dirtyRef.current = true; setDescription(value); }}
               onFormatChange={format => { dirtyRef.current = true; setDescriptionFormat(format); }} />
-            <div className="issue-form-grid">
-              <label className="issue-form-label">유형<IssueTypeSelect data={data} projectId={selectedProject} value={selectedType} onChange={setSelectedType} name="type" /></label>
-              <label className="issue-form-label">상태<select name="status" aria-label="새 업무 상태" className="field" value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)}>{states.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</select></label>
-              <label className="issue-form-label">우선순위<select name="priority" className="field" value={priority} onChange={event => setPriority(event.target.value as Priority)}>{Object.entries(PRIORITY).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select></label>
-              <label className="issue-form-label">담당자<select className="field" name="assigneeId" defaultValue={cloneIssue?.assigneeId ?? initialBoardAssigneeId ?? ''}><option value="">미지정</option>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
+            <div className={issueFormGrid}>
+              <label className={issueFormLabel}>유형<IssueTypeSelect data={data} projectId={selectedProject} value={selectedType} onChange={setSelectedType} name="type" /></label>
+              <label className={issueFormLabel}>상태<NativeSelect wrapperClassName={fullSelect} name="status" aria-label="새 업무 상태" value={selectedStatus} onChange={event => setSelectedStatus(event.target.value)}>{states.map(value => <option key={value.id} value={value.id}>{value.label}</option>)}</NativeSelect></label>
+              <label className={issueFormLabel}>우선순위<NativeSelect wrapperClassName={fullSelect} name="priority" value={priority} onChange={event => setPriority(event.target.value as Priority)}>{Object.entries(PRIORITY).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</NativeSelect></label>
+              <label className={issueFormLabel}>담당자<NativeSelect wrapperClassName={fullSelect} name="assigneeId" defaultValue={cloneIssue?.assigneeId ?? initialBoardAssigneeId ?? ''}><option value="">미지정</option>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</NativeSelect></label>
               {!scheduleMode && !blockedMode && dateFields}
-              <label className="issue-form-label">요청자<IssueReporterSelect value={reporterId === undefined ? actorId || undefined : reporterId}
+              <label className={issueFormLabel}>요청자<IssueReporterSelect value={reporterId === undefined ? actorId || undefined : reporterId}
                 users={data.users} onChange={value => setReporterId(value === actorId ? undefined : value)} /></label>
             </div>
             {!scheduleMode && !blockedMode && dateRangePicker}
-            {reviewedClone && <div><button type="button" className="btn" disabled={needsCloneReview || !(reviewedClone.startDate || reviewedClone.endDate || reviewedClone.dueDate)}
-              onClick={copyCloneDates}>원본 일정 복사</button></div>}
+            {reviewedClone && <div><Button type="button" variant="outline" disabled={needsCloneReview || !(reviewedClone.startDate || reviewedClone.endDate || reviewedClone.dueDate)}
+              onClick={copyCloneDates}>원본 일정 복사</Button></div>}
             <CustomFields data={data} projectId={selectedProject} issueType={selectedType} status={selectedStatus} values={formValues} onChange={next => {
               dirtyRef.current = true;
               if (templateFieldIds) {
@@ -1032,128 +1052,128 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
                 setValuesByProject(previous => ({ ...previous, [selectedProject]: next }));
               }
             }} disabled={fieldsLocked} requiredFields={required} />
-            {required.length > 0 && <p className="issue-section-empty">필수 속성: {requiredFieldLabels(data, selectedProject, required).join(', ')}</p>}
+            {required.length > 0 && <p className={issueSectionEmpty}>필수 속성: {requiredFieldLabels(data, selectedProject, required).join(', ')}</p>}
             <details open={cloneMode || required.some(field => ['dueDate', 'estimate', 'labels', 'collaboratorIds', 'cycle', 'module', 'release'].includes(field) || (field === 'parentId' && !childMode))}>
-              <summary className="issue-section-caption">추가 속성</summary>
-              <div className="issue-form-grid">
-                <label className="issue-form-label">목표 마감일<input className="field" type="date" name="dueDate" value={cloneMode ? cloneDates.dueDate : undefined}
+              <summary className="mb-4 cursor-pointer text-sm font-semibold text-fg-secondary">추가 속성</summary>
+              <div className={issueFormGrid}>
+                <label className={issueFormLabel}>목표 마감일<Input type="date" name="dueDate" value={cloneMode ? cloneDates.dueDate : undefined}
                   onChange={event => {
                     const dueDate = event.target.value;
                     if (cloneMode) setCloneDates(previous => ({ ...previous, dueDate }));
                   }} /></label>
-                <label className="issue-form-label">예상 소요 (포인트)<input className="field" type="number" name="estimate" min="0" step={cloneMode ? 'any' : '0.5'} defaultValue={cloneIssue?.estimate ?? undefined} /></label>
-                <label className="issue-form-label">계획 작업 시간 (분)<input className="field" type="number" name="plannedEffortMinutes" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} defaultValue={cloneIssue?.plannedEffortMinutes ?? undefined} /></label>
-                <label className="issue-form-label">라벨{cloneMode
-                  ? <textarea className="field" name="labels" rows={2} placeholder="한 줄에 하나" defaultValue={cloneLabels} />
-                  : <input ref={labelInput} className="field" name="labels" placeholder="쉼표로 구분" />}</label>
-                {!childMode && <label className="issue-form-label">상위 업무<select className="field" name="parentId" key={selectedProject}><option value="">없음</option>{data.issues.filter(issue => issue.projectId === selectedProject).map(issue => <option key={issue.id} value={issue.id}>{issue.key} · {issue.title}</option>)}</select></label>}
+                <label className={issueFormLabel}>예상 소요 (포인트)<Input type="number" name="estimate" min="0" step={cloneMode ? 'any' : '0.5'} defaultValue={cloneIssue?.estimate ?? undefined} /></label>
+                <label className={issueFormLabel}>계획 작업 시간 (분)<Input type="number" name="plannedEffortMinutes" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} defaultValue={cloneIssue?.plannedEffortMinutes ?? undefined} /></label>
+                <label className={issueFormLabel}>라벨{cloneMode
+                  ? <Textarea name="labels" rows={2} placeholder="한 줄에 하나" defaultValue={cloneLabels} />
+                  : <Input ref={labelInput} name="labels" placeholder="쉼표로 구분" />}</label>
+                {!childMode && <label className={issueFormLabel}>상위 업무<NativeSelect wrapperClassName={fullSelect} name="parentId" key={selectedProject}><option value="">없음</option>{data.issues.filter(issue => issue.projectId === selectedProject).map(issue => <option key={issue.id} value={issue.id}>{issue.key} · {issue.title}</option>)}</NativeSelect></label>}
                 {(['cycle', 'module', 'release'] as const).map(field => cycleBoardCreation && field === 'cycle' ? null
-                  : <label className="issue-form-label" key={field}>{REQUIRED_FIELD_LABELS[field]}<PlanningSelect data={data} projectId={selectedProject} kind={field} name={`${field}Id`} /></label>)}
-                <label className="issue-form-label">참여자<select className="field" name="collaboratorIds" multiple defaultValue={cloneIssue?.collaboratorIds}>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
+                  : <label className={issueFormLabel} key={field}>{REQUIRED_FIELD_LABELS[field]}<PlanningSelect data={data} projectId={selectedProject} kind={field} name={`${field}Id`} /></label>)}
+                <label className={issueFormLabel}>참여자<NativeSelect wrapperClassName={fullSelect} className="min-h-[65px]" name="collaboratorIds" multiple defaultValue={cloneIssue?.collaboratorIds}>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</NativeSelect></label>
               </div>
             </details>
-            {!linkedCreation && !cycleBoardCreation && error && <div className="issue-form-error" role="alert">{error}</div>}
+            {!linkedCreation && !cycleBoardCreation && error && <div className={issueFormError} role="alert">{error}</div>}
           </div>
         </fieldset>
-        {cycleBoardCreation && (error || needsCycleReview) && <div className="issue-follow-up-error">
-          <div className="issue-form-error" role="alert">{error || cycleReviewMessage}</div>
+        {cycleBoardCreation && (error || needsCycleReview) && <div className={followUpError}>
+          <div className={issueFormError} role="alert">{error || cycleReviewMessage}</div>
           {needsCycleReview && pendingCycleReview?.state === 'available' && <>
-            <span className="issue-follow-up-source">{pendingCycleReview.cycle.name} · {pendingCycleReview.cycle.status === 'active' ? '진행 중' : '계획'}</span>
-            <button type="button" className="btn" onClick={() => {
+            <span className={cn(followUpSource, 'mt-0')}>{pendingCycleReview.cycle.name} · {pendingCycleReview.cycle.status === 'active' ? '진행 중' : '계획'}</span>
+            <Button type="button" variant="outline" onClick={() => {
               setReviewedCycle(pendingCycleReview.cycle);
               setCycleReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 사이클 사용</button>
+            }}>최신 사이클 사용</Button>
           </>}
-          {needsCycleReview && pendingCycleReview?.state === 'failed' && <button type="button" className="btn"
-            onClick={() => void reloadCycleReview()}>최신 사이클 불러오기</button>}
+          {needsCycleReview && pendingCycleReview?.state === 'failed' && <Button type="button" variant="outline"
+            onClick={() => void reloadCycleReview()}>최신 사이클 불러오기</Button>}
           {needsCycleReview && (pendingCycleReview?.state === 'missing' || pendingCycleReview?.state === 'closed') &&
-            <button type="button" className="btn" onClick={() => {
+            <Button type="button" variant="outline" onClick={() => {
               setReviewedCycle(null);
               setCycleReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>백로그로 등록 위치 변경</button>}
+            }}>백로그로 등록 위치 변경</Button>}
         </div>}
-        {linkedCreation && linkedError && <div className="issue-follow-up-error">
-          <div className="issue-form-error" role="alert">{linkedError}</div>
-          {needsGitlabReview && <button type="button" className="btn" disabled={busy}
-            onClick={() => void reloadGitlabFollowUp()}>최신 GitLab 근거 확인</button>}
-          {checklistMode && needsSourceReview && onReselectChecklist && <button type="button" className="btn" disabled={busy}
-            onClick={onReselectChecklist}>최신 체크리스트 항목 다시 선택</button>}
-          {!checklistMode && canReviewVersion && <button type="button" className="btn" disabled={busy} onClick={() => {
+        {linkedCreation && linkedError && <div className={followUpError}>
+          <div className={issueFormError} role="alert">{linkedError}</div>
+          {needsGitlabReview && <Button type="button" variant="outline" disabled={busy}
+            onClick={() => void reloadGitlabFollowUp()}>최신 GitLab 근거 확인</Button>}
+          {checklistMode && needsSourceReview && onReselectChecklist && <Button type="button" variant="outline" disabled={busy}
+            onClick={onReselectChecklist}>최신 체크리스트 항목 다시 선택</Button>}
+          {!checklistMode && canReviewVersion && <Button type="button" variant="outline" disabled={busy} onClick={() => {
             setSourceVersion(currentDocument.version);
             setSourceSelection(undefined);
             setVersionConflict(false);
             setError('');
-          }}>{sourceSelection ? '인용 없이 최신 문서 사용' : `최신 문서 버전 ${currentDocument.version} 사용`}</button>}
+          }}>{sourceSelection ? '인용 없이 최신 문서 사용' : `최신 문서 버전 ${currentDocument.version} 사용`}</Button>}
           {parentReview?.state === 'available' && <>
-            <span className="issue-follow-up-source">{parentReview.issue.key} {parentReview.issue.title} · 버전 {parentReview.issue.version}</span>
-            <button type="button" className="btn" disabled={busy} onClick={() => {
+            <span className={cn(followUpSource, 'mt-0')}>{parentReview.issue.key} {parentReview.issue.title} · 버전 {parentReview.issue.version}</span>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => {
               setReviewedParent(parentReview.issue);
               setParentReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 상위 업무 사용</button>
+            }}>최신 상위 업무 사용</Button>
           </>}
-          {parentReview?.state === 'failed' && <button type="button" className="btn" disabled={busy} onClick={() => void reloadParentReview()}>상위 업무 다시 불러오기</button>}
+          {parentReview?.state === 'failed' && <Button type="button" variant="outline" disabled={busy} onClick={() => void reloadParentReview()}>상위 업무 다시 불러오기</Button>}
           {needsCloneReview && pendingCloneReview?.state === 'available' && <>
-            <div className="issue-successor-review">
+            <div className={successorReview}>
               <strong>{pendingCloneReview.issue.key} {pendingCloneReview.issue.title}</strong>
               <span>버전 {pendingCloneReview.issue.version}</span>
             </div>
-            <button type="button" className="btn" onClick={() => {
+            <Button type="button" variant="outline" onClick={() => {
               setReviewedClone(pendingCloneReview.issue);
               setCloneReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 원본 버전 확인</button>
+            }}>최신 원본 버전 확인</Button>
           </>}
           {needsCloneReview && pendingCloneReview?.state !== 'available' &&
-            <button type="button" className="btn" onClick={() => void reloadCloneReview()}>원본 다시 불러오기</button>}
+            <Button type="button" variant="outline" onClick={() => void reloadCloneReview()}>원본 다시 불러오기</Button>}
           {needsScheduleReview && pendingScheduleReview?.state === 'available' && <>
-            <div className="issue-successor-review">
+            <div className={successorReview}>
               <strong>{pendingScheduleReview.schedule.issue.key} {pendingScheduleReview.schedule.issue.title}</strong>
               <span>시작일 {pendingScheduleReview.schedule.issue.startDate ?? '미정'} · 종료일 {pendingScheduleReview.schedule.issue.endDate ?? '미정'}</span>
               <span>{pendingScheduleReview.schedule.calendar.name} · 버전 {pendingScheduleReview.schedule.calendar.version}</span>
             </div>
-            <button type="button" className="btn" disabled={busy} onClick={() => {
+            <Button type="button" variant="outline" disabled={busy} onClick={() => {
               setReviewedSchedule(pendingScheduleReview.schedule);
               setScheduleReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 {scheduleAnchorRole} 일정 사용</button>
+            }}>최신 {scheduleAnchorRole} 일정 사용</Button>
           </>}
           {needsScheduleReview && pendingScheduleReview && pendingScheduleReview.state !== 'available' &&
-            <button type="button" className="btn" disabled={busy} onClick={() => void reloadScheduleReview()}>{scheduleAnchorRole} 일정 다시 불러오기</button>}
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void reloadScheduleReview()}>{scheduleAnchorRole} 일정 다시 불러오기</Button>}
           {needsBlockedReview && pendingBlockedReview?.state === 'available' && <>
-            <div className="issue-successor-review">
+            <div className={successorReview}>
               <strong>{pendingBlockedReview.issue.key} {pendingBlockedReview.issue.title}</strong>
               <span>차단하는 업무의 종료일 {pendingBlockedReview.issue.endDate ?? '미정'} · 버전 {pendingBlockedReview.issue.version}</span>
               {pendingBlockedReview.calendar && <span>{pendingBlockedReview.calendar.name} · 버전 {pendingBlockedReview.calendar.version}</span>}
             </div>
-            <button type="button" className="btn" disabled={busy} onClick={() => {
+            <Button type="button" variant="outline" disabled={busy} onClick={() => {
               setReviewedBlocked(pendingBlockedReview.issue);
               setBlockedCalendar(pendingBlockedReview.calendar);
               setBlockedReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 차단 기준 사용</button>
+            }}>최신 차단 기준 사용</Button>
           </>}
           {needsBlockedReview && pendingBlockedReview?.state === 'failed' &&
-            <button type="button" className="btn" disabled={busy} onClick={() => void reloadBlockedReview()}>차단 기준 다시 불러오기</button>}
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void reloadBlockedReview()}>차단 기준 다시 불러오기</Button>}
         </div>}
-        <footer>
-          {!scheduleMode && !blockedMode && <span className="muted">{gitlabFollowUpMode ? '원본 업무의 관련 업무로 연결하고 위 GitLab 근거를 설명에 기록합니다.'
+        <footer className={issueDialogFooter}>
+          {!scheduleMode && !blockedMode && <span className="mr-auto text-xs text-fg-tertiary max-[700px]:w-full">{gitlabFollowUpMode ? '원본 업무의 관련 업무로 연결하고 위 GitLab 근거를 설명에 기록합니다.'
             : sourceDocument ? '생성한 업무는 문서의 연결 목록에서 열 수 있어요.' : childMode ? '생성한 업무는 상위 업무의 하위 목록에서 열 수 있어요.'
               : cloneMode ? '복제 업무는 원본의 관련 업무 목록에서 열 수 있어요.' : '상세 속성은 생성 후에도 수정할 수 있어요.'}</span>}
-          <button className="btn btn-ghost" type="button" disabled={busy} onClick={close}>취소</button>
-          <button ref={submitButton} className="btn btn-primary" type="submit" disabled={busy || !selectedProject || !selectedType ||
+          <Button variant="ghost" type="button" disabled={busy} onClick={close}>취소</Button>
+          <Button ref={submitButton} type="submit" disabled={busy || !selectedProject || !selectedType ||
             needsSourceReview || needsParentReview || needsScheduleReview || needsCloneReview || needsBlockedReview || needsCycleReview || needsGitlabReview || replayRejected ||
             (blockedMode && !blockedCalendar) || (scheduleMode && lagDays === null && !recovering)}>
             {busy ? '만드는 중…' : recovering ? '업무 생성 결과 다시 확인' : <><Plus size={16} /> {sourceDocument || gitlabFollowUpMode ? '업무 만들고 연결' : childMode ? '하위 업무 만들기' : scheduleMode ? '업무 만들고 일정 연결' : cloneMode ? '복제 업무 만들기' : blockedMode ? '업무 만들고 차단 관계 연결' : '업무 만들기'}</>}
-          </button>
+          </Button>
         </footer>
       </form>
     </section>

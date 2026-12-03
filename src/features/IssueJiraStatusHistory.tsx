@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import type { JiraIssueStatusHistoryEntry, JiraIssueStatusHistoryPage, SourceRecordArchive } from '../../shared/types';
 import { api } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
 import { SourceArchiveDetail } from './SourceOrigins';
-import './issue-jira-status-history.css';
 
 const pageSize = 50;
 type PageRequest = { offset: number };
@@ -48,29 +48,29 @@ export function IssueJiraStatusHistory({ issueId }: { issueId: string }) {
     setOpenEntryId(null);
     originTrigger.current?.focus({ preventScroll: true });
   }
-  return <section className="issue-jira-status-history" aria-label="Jira 상태 변경 이력">
-    <h3>Jira 상태 변경 이력</h3>
+  return <section className="mt-4.5 border-t border-border-subtle pt-4" aria-label="Jira 상태 변경 이력">
+    <h3 className="m-0 text-base text-fg-secondary">Jira 상태 변경 이력</h3>
     {pending && <p role="status">Jira 상태 변경을 불러오는 중…</p>}
-    {failed && <div className="issue-jira-status-error">
-      <p role="alert">Jira 상태 변경을 불러오지 못했습니다.</p>
-      <button type="button" className="btn" onClick={() => selectPage(request.offset)}>다시 불러오기</button>
+    {failed && <div>
+      <p className="mb-1.5 text-danger" role="alert">Jira 상태 변경을 불러오지 못했습니다.</p>
+      <Button type="button" variant="outline" onClick={() => selectPage(request.offset)}>다시 불러오기</Button>
     </div>}
     {page && <div aria-busy={pending}>
-      <ol className="issue-jira-status-entries" role="list" aria-label="이관한 상태 변경 목록">
-        {page.entries.map((entry, index) => <li key={entry.id}>
-          <div className="issue-jira-status-transition">
+      <ol className="m-0 list-none p-0" role="list" aria-label="이관한 상태 변경 목록">
+        {page.entries.map((entry, index) => <li className="border-b border-border-subtle py-2.5" key={entry.id}>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
             <span className="sr-only">이전 상태 </span>
-            <strong>{statusName(entry.from)}</strong>
-            <ArrowRight size={14} aria-hidden="true" />
+            <strong className="min-w-0 font-semibold text-fg-primary">{statusName(entry.from)}</strong>
+            <ArrowRight className="text-brand" size={14} aria-hidden="true" />
             <span className="sr-only">변경 후 상태 </span>
-            <strong>{statusName(entry.to)}</strong>
+            <strong className="min-w-0 font-semibold text-fg-primary">{statusName(entry.to)}</strong>
           </div>
-          <div className="issue-jira-status-meta">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-secondary [overflow-wrap:anywhere]">
             <span>{entry.originalAuthorName || '작성자 정보 없음'}</span>
             {entry.changedAt && Number.isFinite(Date.parse(entry.changedAt))
               ? <time dateTime={entry.changedAt} title={entry.originalChangedAt || undefined}>{new Date(entry.changedAt).toLocaleString('ko-KR')}</time>
               : <span>{entry.originalChangedAt ? `원본 시각 ${entry.originalChangedAt}` : '시각 정보 없음'}</span>}
-            <button className="btn btn-ghost" type="button" aria-label={`${page.offset + index + 1}번째 Jira 상태 변경 원본 기록`}
+            <Button variant="ghost" size="sm" className="text-brand-fg" type="button" aria-label={`${page.offset + index + 1}번째 Jira 상태 변경 원본 기록`}
               aria-expanded={openEntryId === entry.id} aria-controls={openEntryId === entry.id ? originId : undefined}
               onClick={event => {
                 if (openEntryId === entry.id) {
@@ -79,17 +79,17 @@ export function IssueJiraStatusHistory({ issueId }: { issueId: string }) {
                   originTrigger.current = event.currentTarget;
                   setOpenEntryId(entry.id);
                 }
-              }}>원본 기록</button>
+              }}>원본 기록</Button>
           </div>
           {openEntryId === entry.id && <JiraStatusHistoryOrigin id={originId} entry={entry} onClose={closeOrigin} />}
         </li>)}
       </ol>
-      {(page.offset > 0 || page.total > page.limit) && <div className="issue-jira-status-pages" role="group" aria-label="Jira 상태 변경 이력 페이지">
-        <span>{page.entries.length ? `${page.offset + 1}–${page.offset + page.entries.length}` : '0'} / {page.total.toLocaleString()}건</span>
-        <button className="btn btn-ghost" type="button" aria-label="Jira 상태 변경 이전 페이지"
-          disabled={pending || page.offset === 0} onClick={() => selectPage(Math.max(0, page.offset - page.limit))}>이전</button>
-        <button className="btn btn-ghost" type="button" aria-label="Jira 상태 변경 다음 페이지"
-          disabled={pending || page.offset + page.limit >= page.total} onClick={() => selectPage(page.offset + page.limit)}>다음</button>
+      {(page.offset > 0 || page.total > page.limit) && <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-fg-secondary" role="group" aria-label="Jira 상태 변경 이력 페이지">
+        <span className="mr-auto">{page.entries.length ? `${page.offset + 1}–${page.offset + page.entries.length}` : '0'} / {page.total.toLocaleString()}건</span>
+        <Button variant="ghost" type="button" aria-label="Jira 상태 변경 이전 페이지"
+          disabled={pending || page.offset === 0} onClick={() => selectPage(Math.max(0, page.offset - page.limit))}>이전</Button>
+        <Button variant="ghost" type="button" aria-label="Jira 상태 변경 다음 페이지"
+          disabled={pending || page.offset + page.limit >= page.total} onClick={() => selectPage(page.offset + page.limit)}>다음</Button>
       </div>}
     </div>}
   </section>;
@@ -114,16 +114,16 @@ function JiraStatusHistoryOrigin({ id, entry, onClose }: { id: string; entry: Ji
     return () => controller.abort();
   }, [sourceImportId, sourceRecordId, attempt]);
 
-  return <div ref={wrapper} id={id} tabIndex={-1} role="group" aria-label="Jira 상태 변경 원본 기록" className="issue-jira-status-origin">
+  return <div ref={wrapper} id={id} tabIndex={-1} role="group" aria-label="Jira 상태 변경 원본 기록" className="mt-2 min-w-0">
     {archive ? <SourceArchiveDetail archive={archive} originalAuthorName={originalAuthorName} onClose={onClose} /> : <>
       {failed ? <>
         <p role="alert">Jira 원본 기록을 불러오지 못했습니다.</p>
-        <button type="button" className="btn" onClick={() => {
+        <Button type="button" variant="outline" onClick={() => {
           setFailed(false);
           setAttempt(value => value + 1);
-        }}>원본 다시 불러오기</button>
+        }}>원본 다시 불러오기</Button>
       </> : <p role="status">Jira 원본 기록을 불러오는 중…</p>}
-      <button type="button" className="btn btn-ghost" onClick={onClose}>닫기</button>
+      <Button type="button" variant="ghost" onClick={onClose}>닫기</Button>
     </>}
   </div>;
 }

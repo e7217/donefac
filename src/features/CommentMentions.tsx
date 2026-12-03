@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useId, useImperativeHandle, useRef, useState, type ComponentPropsWithoutRef, type Ref } from 'react';
 import { commentWebLinkRanges } from '../../shared/comment-web-links';
 import { MAX_COMMENT_MENTIONS, type Comment, type CommentMention, type User } from '../../shared/types';
+import { Textarea } from '@/src/components/ui/textarea';
 import './comment-mentions.css';
 
 export type CommentDraft = { body: string; mentions: CommentMention[] };
@@ -184,8 +185,8 @@ export function CommentMentionInput({ draft, onChange, users, textareaRef, disab
     });
   }
 
-  return <div ref={region} className="comment-mention-input">
-    <textarea {...props} ref={textarea} value={draft.body} disabled={disabled} readOnly={readOnly} maxLength={maxLength}
+  return <div ref={region} className="w-full min-w-0">
+    <Textarea {...props} ref={textarea} value={draft.body} disabled={disabled} readOnly={readOnly} maxLength={maxLength}
       aria-autocomplete="list" aria-haspopup="listbox" aria-controls={choices.length ? listId : undefined}
       aria-activedescendant={choices.length ? `${listId}-${selectedIndex}` : undefined}
       onChange={event => {
@@ -239,11 +240,12 @@ export function CommentMentionInput({ draft, onChange, users, textareaRef, disab
           setDismissed({ body: draft.body, at: query.to });
         }
       }} />
-    {choices.length > 0 && <div id={listId} className="comment-mention-list" role="listbox" aria-label="팀원 멘션">
+    {choices.length > 0 && <div id={listId} className="mt-1 grid max-h-47 w-full gap-0.5 overflow-auto rounded-md border border-border-default bg-surface-1 p-1" role="listbox" aria-label="팀원 멘션">
+      {/* Listbox options keep their own markup: they are role=option rows driven by aria-activedescendant, not buttons. */}
       {choices.map((user, index) => <button id={`${listId}-${index}`} key={user.id} type="button" role="option" tabIndex={-1}
-        aria-selected={selectedIndex === index} className="comment-mention-option"
+        aria-selected={selectedIndex === index} className="grid min-h-[42px] min-w-0 content-center rounded-sm px-2 py-1 text-start text-fg-primary [overflow-wrap:anywhere] hover:bg-brand-subtle aria-selected:bg-brand-subtle"
         onMouseDown={event => event.preventDefault()} onClick={() => insert(user)}>
-        <strong>{user.name}</strong><span>{user.email}</span>
+        <strong className="text-base font-semibold">{user.name}</strong><span className="text-sm font-normal text-fg-secondary">{user.email}</span>
       </button>)}
     </div>}
   </div>;
