@@ -7,9 +7,10 @@ import { cn } from '@/src/lib/utils';
 /**
  * Modal shell for the migration review dialogs (original records, converted content, identity suggestions).
  * The dialog is mounted by its parent and closes through `onClose`; Escape closes it as the native
- * <dialog> cancel did. Focus moves to `initialFocus` on open and back to the opener on close.
+ * <dialog> cancel did; an outside click does not close it (like the native modal) unless `dismissOnOutside`.
+ * Focus moves to `initialFocus` on open and back to the opener on close.
  */
-export function MigrationDialog({ opener, initialFocus, onClose, described = false, dismissOnOutside = true, busy, contentRef, className, children }: {
+export function MigrationDialog({ opener, initialFocus, onClose, described = false, dismissOnOutside = false, busy, contentRef, className, children }: {
   opener: HTMLElement;
   initialFocus: RefObject<HTMLElement | null>;
   onClose: () => void;

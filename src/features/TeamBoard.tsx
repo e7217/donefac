@@ -209,7 +209,7 @@ export default function TeamBoard(props: Props) {
     catch { setCopyFallback({ filterKey, url: url.href }); }
   }
 
-  return <div className="page min-w-0">
+  return <div className="page min-w-0 max-w-full!">
     <header className="mb-4 flex flex-wrap items-center justify-between gap-6 max-[700px]:gap-3">
       <h1 id={heading} className="m-0 text-3xl font-bold tracking-[-1.2px] text-fg-primary max-[700px]:text-2xl">{HEADING}</h1>
       <div className="flex flex-wrap gap-1.5">
@@ -301,7 +301,7 @@ export default function TeamBoard(props: Props) {
               const choices = destinations(data, issue);
               const dateText = issue.dueDate ? `마감 ${dateLabel(issue.dueDate)}` : issue.endDate ? `종료 ${dateLabel(issue.endDate)}` : '';
               const selected = bulk.active && bulk.selectedIds.has(issue.id);
-              return <li key={issue.id} className="team-board-card min-w-0 rounded-md border border-border-subtle bg-surface-1 px-[7px] py-[3px] data-[bulk-selected=true]:border-brand data-[bulk-selected=true]:bg-selected data-[bulk-selected=true]:shadow-[inset_0_0_0_1px_var(--brand)]" data-issue-id={issue.id}
+              return <li key={issue.id} className="team-board-card min-w-0 rounded-md border border-border-subtle bg-surface-1 px-[7px] py-[3px] data-[bulk-selected=true]:border-brand data-[bulk-selected=true]:bg-selected data-[bulk-selected=true]:ring-1 data-[bulk-selected=true]:ring-inset data-[bulk-selected=true]:ring-brand" data-issue-id={issue.id}
                 data-bulk-selected={selected || undefined} draggable={!bulk.active && choices.some(choice => choice.category !== status.category)}
                 onDragStart={event => startDrag(event, entry)} onDragEnd={endDrag}>
                 <button type="button" className={`grid w-full min-w-0 cursor-pointer gap-1 border-0 bg-transparent px-[3px] py-[7px] text-start [overflow-wrap:anywhere] text-fg-primary [&:hover>strong]:underline ${focusRing}`} aria-label={`${issue.key} 업무 열기`} data-team-board-open-action=""

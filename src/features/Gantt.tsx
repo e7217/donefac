@@ -3162,7 +3162,7 @@ function ProjectGantt(props: GanttProps) {
         {(linkedIssueIds.has(issue.id) || incomingTeamBlockers.has(issue.id))
           ? <Button type="button" variant="outline" className="gantt-missing-date-action shrink-0 px-2 text-xs whitespace-nowrap text-brand-fg" disabled={busy || Boolean(linkPicker || activeDatePicker)}
             onClick={event => openRowScheduleEdit(issue, event.currentTarget)}><CalendarRange size={13} aria-hidden="true" />연결 기준으로 일정 제안</Button>
-          : <Button type="button" variant="ghost" disabled={busy || scheduleEditorOpen || Boolean(issueOverlayOpen)}
+          : <Button type="button" variant="ghost" className="shrink-0 p-1 text-xs whitespace-nowrap text-fg-tertiary" disabled={busy || scheduleEditorOpen || Boolean(issueOverlayOpen)}
             onClick={event => completeMissingDates(issue, event.currentTarget)}><Plus size={13} aria-hidden="true" />{completionLabel}</Button>}
       </div>;
     }) : <div className="gantt-bottom-empty">{issues.length ? <><Check size={17} />표시된 업무의 일정이 모두 잡혀 있습니다.</> : '현재 보기에 표시할 업무가 없습니다.'}</div>}</Card>

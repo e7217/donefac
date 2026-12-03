@@ -103,7 +103,9 @@ function Comparison({ revisions, current, currentSource, beforeId, afterId, setB
   const currentLabel = `${currentSnapshot.dirty ? '현재 미저장 초안' : currentSource} · 버전 ${currentSnapshot.version} 기준`;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} className="document-diff-dialog flex max-h-[94vh] w-[min(1240px,calc(100%-50px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-fg-secondary sm:max-w-none max-[800px]:max-h-[97vh] max-[800px]:w-[calc(100%-24px)]"
-      onOpenAutoFocus={event => { event.preventDefault(); closeRef.current?.focus(); }} onCloseAutoFocus={event => event.preventDefault()}>
+      onOpenAutoFocus={event => { event.preventDefault(); closeRef.current?.focus(); }} onCloseAutoFocus={event => event.preventDefault()}
+      // Escape closes only the comparison: the editor's window Escape handler must not also drop an open insert form.
+      onEscapeKeyDown={event => event.stopPropagation()}>
     <header><div><span>DOCUMENT HISTORY</span><DialogTitle className="mt-2 flex items-center gap-2 text-2xl tracking-tight"><GitCompareArrows size={20} aria-hidden="true" />문서 버전 비교</DialogTitle><DialogDescription className="mt-2 text-xs leading-loose">제목과 저장된 본문 구조를 비교합니다. 비교 화면에서는 문서를 수정하지 않습니다.</DialogDescription></div><Button ref={closeRef} type="button" variant="ghost" size="icon" aria-label="문서 버전 비교 닫기" onClick={onClose}><X aria-hidden="true" /></Button></header>
     <DocumentComparisonContent
       before={before}

@@ -107,6 +107,8 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
     <DialogContent showCloseButton={false} aria-describedby={undefined}
       className="flex max-h-[min(760px,calc(100dvh-24px))] w-[min(720px,calc(100%-24px))] max-w-none flex-col gap-0 overflow-hidden border-border-default p-0 sm:max-w-none"
       onOpenAutoFocus={event => { event.preventDefault(); closeButton.current?.focus({ preventScroll: true }); }}
+      // IssuePanel restores focus itself (requestAnimationFrame); Radix's own restore would race it.
+      onCloseAutoFocus={event => event.preventDefault()}
       onKeyDown={event => {
         if (event.key === 'Escape') event.stopPropagation();
         if ((event.ctrlKey || event.metaKey) && ['k', 's'].includes(event.key.toLowerCase())) {

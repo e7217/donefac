@@ -953,7 +953,8 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
           <blockquote className={followUpQuote}>{sourceComment.source.text}</blockquote>
         </section>}
         <fieldset className="m-0 min-w-0 border-0 p-0" disabled={fieldsLocked}>
-          <div className={issueDialogBody}>
+          {/* The base layout spaced the custom-field section 12px further than the other rows. */}
+          <div className={`${issueDialogBody} [&>.custom-fields]:mt-3`}>
             <label className={issueFormLabel}>프로젝트
               <NativeSelect wrapperClassName={fullSelect} name="projectId" value={selectedProject} autoFocus={blockedMode}
                 disabled={childMode || scheduleMode || cloneMode || gitlabFollowUpMode || Boolean(sourceDocument?.projectId) || Boolean(cycleBoardCreation) || fromBoard} onChange={event => {

@@ -1377,7 +1377,7 @@ function MigrationIdentityReview({ mode, opener, rows, options, mappings, readRo
     }
   }
 
-  return <MigrationDialog opener={opener} initialFocus={heading} onClose={cancel} described dismissOnOutside={false} busy={checking}
+  return <MigrationDialog opener={opener} initialFocus={heading} onClose={cancel} described busy={checking}
     className="migration-email-review">
     <header className={migrationDialogHeading}><div>
       <DialogTitle ref={heading} tabIndex={-1} className="text-md outline-none">{copy.title}</DialogTitle>
