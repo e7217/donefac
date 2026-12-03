@@ -286,6 +286,8 @@ test('완료된 사이클은 기존 업무에서 확인하고 해제할 수 있�
     await editor.getByRole('button', { name: '연결 변경 적용', exact: true }).click();
     expect((await applied).status()).toBe(200);
     await expect.poll(async () => (await snapshot(request)).issues.find(value => value.id === linked.id)?.cycleId).toBeNull();
+    // The planning editor blocks navigation until it has reloaded the workspace after the change.
+    await expect(page.getByRole('status').filter({ hasText: '1개 업무의 연결을 변경했습니다.' })).toBeVisible();
     await page.goto(`/#/${project.id}/gantt/${cycle.id}`);
     await page.getByRole('button', { name: '업무 추가', exact: true }).click();
     const inlineCycle = page.getByLabel('추가할 업무 사이클', { exact: true });

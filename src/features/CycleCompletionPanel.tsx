@@ -1,12 +1,15 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Check, History, RefreshCw, X } from 'lucide-react';
 import type { CycleCompletionIssue, CycleCompletionPreview, CycleCompletionResult, FeatureProps, PlanningItem } from '../../shared/types';
 import { ApiError, api } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { errorMessage } from './schedule-utils';
-import './cycle-completion.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
 
 const BACKLOG = 'backlog';
 const BACKLOG_LABEL = '백로그 (사이클 미지정)';
@@ -34,9 +37,6 @@ function staleResponse(cause: unknown) {
 }
 
 export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, onClose, onSaved, onOpenRecord, restoreFocus }: Props) {
-  const titleId = useId();
-  const descriptionId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const destinationInput = useRef<HTMLSelectElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const outcome = useRef<HTMLParagraphElement>(null);
@@ -61,17 +61,10 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
   const path = `/planning-items/${encodeURIComponent(current.id)}`;
   const headers = { 'X-Actor-Id': actorId };
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    destinationInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element.close();
-      restoreFocus();
-    };
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    restoreFocus();
   }, [restoreFocus]);
 
   useEffect(() => {
@@ -200,68 +193,77 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
     });
   }
 
-  return <dialog ref={dialog} className="cycle-completion-dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <h2 id={titleId}>사이클 완료</h2>
-      <button className="btn btn-ghost" type="button" aria-label="사이클 완료 닫기" disabled={Boolean(busy)} onClick={close}><X size={19} /></button>
-    </header>
-    <div className="cycle-completion-body" aria-busy={Boolean(busy)}>
-      <p id={descriptionId}><strong>{current.name}</strong> 사이클의 미완료 업무 이동을 검토합니다. 완료·취소 상태의 업무는 현재 사이클에 남습니다.</p>
-      {result ? <>
-        <div className="cycle-completion-result">
-          <p ref={outcome} tabIndex={-1} role="status">사이클을 완료했습니다.</p>
-          <p>{result.counts.carry}건 이동 · 완료 {result.counts.done}건 유지 · 취소 {result.counts.cancelled}건 유지</p>
-          {result.counts.carry > 0 && <p>이동 대상 {result.destination?.name ?? BACKLOG_LABEL}</p>}
-        </div>
-        {refreshFailed && <div className="cycle-completion-feedback">
-          <p role="alert">완료 결과를 저장했습니다. 계획 목록의 최신 업무를 불러오지 못했습니다.</p>
-          <button className="btn btn-ghost" type="button" disabled={Boolean(busy)} onClick={() => void run('refresh', refreshWorkspace)}><RefreshCw size={14} />최신 업무 불러오기</button>
-        </div>}
-      </> : <>
-        <form className="cycle-completion-form" onSubmit={review}>
-          <label>
-            미완료 업무 이동 대상
-            <select className="field" ref={destinationInput} value={destination} required disabled={Boolean(busy || unknown || inactive)}
-              onChange={event => { setDestination(event.target.value); setPreview(null); setError(''); }}>
-              <option value="">이동 대상 선택</option>
-              <option value={BACKLOG}>{BACKLOG_LABEL}</option>
-              {invalidDestination && <option value={destination} disabled>이전 선택을 사용할 수 없습니다</option>}
-              {choices.map(plan => <option value={cycleOption(plan.id)} key={plan.id}>{plan.name} ({plan.status === 'planned' ? '계획' : '진행 중'})</option>)}
-            </select>
-          </label>
-          <button type="submit" className="btn" disabled={!destination || invalidDestination || inactive || needsLatest || Boolean(busy || unknown)}>
-            {busy === 'preview' ? '업무 확인 중…' : '완료 미리보기'}
-          </button>
-        </form>
-        {inactive && <p className="issue-form-error" role="alert">{missingCycle ? '사이클을 찾을 수 없습니다.' : '사이클 상태가 변경되었습니다. 진행 중인 사이클에서 완료를 시작할 수 있습니다.'}</p>}
-        {error && <p className="issue-form-error" role="alert">{error}</p>}
-        {needsLatest && !missingCycle && <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={loadLatest}><RefreshCw size={14} />최신 사이클 확인</button>}
-        {preview && <div className="cycle-completion-preview">
-          <h3 ref={previewHeading} tabIndex={-1}>사이클 완료 미리보기</h3>
-          <p>이동 대상 {preview.destination?.name ?? BACKLOG_LABEL}</p>
-          {preview.counts.blocked > 0 && <p className="cycle-completion-blocked" role="alert">업무 {preview.counts.blocked}건을 이동할 수 없습니다. 아래 사유를 확인해 주세요.</p>}
-          {GROUPS.map(([key, label]) => <section className="cycle-completion-group" key={key}>
-            <h4>{label} {preview.counts[key]}건</h4>
-            {preview.issues.some(issue => issue.disposition === key) && <ul>
-              {preview.issues.filter(issue => issue.disposition === key).map(issue => <li key={issue.id}>
-                <span className="cycle-completion-issue"><span className="issue-key">{issue.key}</span> <strong>{issue.title}</strong></span>
-                <span>{issue.statusLabel}</span>
-                {issue.blockedReason && <p className="cycle-completion-blocked">{issue.blockedReason}</p>}
-              </li>)}
-            </ul>}
-          </section>)}
-        </div>}
-      </>}
-    </div>
-    <footer>
-      <button className="btn btn-ghost" type="button" disabled={Boolean(busy)} onClick={close}>닫기</button>
-      {recordId && <button className="btn btn-primary" type="button" disabled={Boolean(busy)} onClick={() => onOpenRecord(recordId, current.id)}>
-        <History size={15} aria-hidden="true" />완료 기록 보기
-      </button>}
-      {!result && preview && <button className="btn btn-primary" type="button" disabled={Boolean(busy || needsLatest || !preview.previewId || preview.counts.blocked)} onClick={apply}>
-        {unknown ? <RefreshCw size={15} /> : <Check size={15} />}{unknown ? '같은 완료 요청 다시 확인' : '사이클 완료 적용'}
-      </button>}
-    </footer>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false}
+      className="grid max-h-[88dvh] w-[min(640px,calc(100%-24px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); destinationInput.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+      <header className={cn(EDGE, 'justify-between border-b border-border-subtle')}>
+        <DialogTitle className="text-xl">사이클 완료</DialogTitle>
+        <Button variant="ghost" size="icon" type="button" aria-label="사이클 완료 닫기" disabled={Boolean(busy)} onClick={close}><X className="size-[19px]" /></Button>
+      </header>
+      <div className="flex flex-col items-start gap-3 overflow-y-auto overscroll-contain px-[clamp(12px,4vw,22px)] py-3 text-base [&>*]:max-w-full [&>*]:shrink-0 [&_p]:m-0 [&_p]:leading-[1.55] [&_p]:[overflow-wrap:anywhere]"
+        aria-busy={Boolean(busy)}>
+        <DialogDescription className="text-base text-fg-primary"><strong>{current.name}</strong> 사이클의 미완료 업무 이동을 검토합니다. 완료·취소 상태의 업무는 현재 사이클에 남습니다.</DialogDescription>
+        {result ? <>
+          <div className="w-full rounded-md bg-success-subtle px-3 py-2.5">
+            <p ref={outcome} tabIndex={-1} role="status" className="mb-1! font-semibold focus:outline-offset-[3px]">사이클을 완료했습니다.</p>
+            <p>{result.counts.carry}건 이동 · 완료 {result.counts.done}건 유지 · 취소 {result.counts.cancelled}건 유지</p>
+            {result.counts.carry > 0 && <p>이동 대상 {result.destination?.name ?? BACKLOG_LABEL}</p>}
+          </div>
+          {refreshFailed && <div>
+            <p role="alert">완료 결과를 저장했습니다. 계획 목록의 최신 업무를 불러오지 못했습니다.</p>
+            <Button variant="ghost" className="mt-1.5" type="button" disabled={Boolean(busy)} onClick={() => void run('refresh', refreshWorkspace)}><RefreshCw />최신 업무 불러오기</Button>
+          </div>}
+        </> : <>
+          <form className="flex w-full flex-wrap items-end gap-2" onSubmit={review}>
+            <label className="flex min-w-0 flex-[1_1_210px] flex-col gap-1 font-semibold">
+              미완료 업무 이동 대상
+              <NativeSelect wrapperClassName="w-full" ref={destinationInput} value={destination} required disabled={Boolean(busy || unknown || inactive)}
+                onChange={event => { setDestination(event.target.value); setPreview(null); setError(''); }}>
+                <option value="">이동 대상 선택</option>
+                <option value={BACKLOG}>{BACKLOG_LABEL}</option>
+                {invalidDestination && <option value={destination} disabled>이전 선택을 사용할 수 없습니다</option>}
+                {choices.map(plan => <option value={cycleOption(plan.id)} key={plan.id}>{plan.name} ({plan.status === 'planned' ? '계획' : '진행 중'})</option>)}
+              </NativeSelect>
+            </label>
+            <Button type="submit" variant="outline" disabled={!destination || invalidDestination || inactive || needsLatest || Boolean(busy || unknown)}>
+              {busy === 'preview' ? '업무 확인 중…' : '완료 미리보기'}
+            </Button>
+          </form>
+          {inactive && <p className={FORM_ERROR} role="alert">{missingCycle ? '사이클을 찾을 수 없습니다.' : '사이클 상태가 변경되었습니다. 진행 중인 사이클에서 완료를 시작할 수 있습니다.'}</p>}
+          {error && <p className={FORM_ERROR} role="alert">{error}</p>}
+          {needsLatest && !missingCycle && <Button type="button" variant="ghost" disabled={Boolean(busy)} onClick={loadLatest}><RefreshCw />최신 사이클 확인</Button>}
+          {preview && <div className="w-full border-t border-border-subtle pt-[11px]">
+            <h3 ref={previewHeading} tabIndex={-1} className="mt-0 mb-1 text-lg focus:outline-offset-[3px]">사이클 완료 미리보기</h3>
+            <p>이동 대상 {preview.destination?.name ?? BACKLOG_LABEL}</p>
+            {preview.counts.blocked > 0 && <p className="text-danger-fg" role="alert">업무 {preview.counts.blocked}건을 이동할 수 없습니다. 아래 사유를 확인해 주세요.</p>}
+            {GROUPS.map(([key, label]) => <section className="mt-3" key={key}>
+              <h4 className="m-0 text-base">{label} {preview.counts[key]}건</h4>
+              {preview.issues.some(issue => issue.disposition === key) && <ul className="mt-[5px] mb-0 list-none p-0">
+                {preview.issues.filter(issue => issue.disposition === key).map(issue => <li key={issue.id}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2.5 gap-y-[3px] border-t border-border-subtle py-1.5">
+                  <span className="[overflow-wrap:anywhere]"><span className="issue-key">{issue.key}</span> <strong>{issue.title}</strong></span>
+                  <span className="max-w-[9ch] text-right [overflow-wrap:anywhere] text-fg-tertiary">{issue.statusLabel}</span>
+                  {issue.blockedReason && <p className="col-span-full text-danger-fg">{issue.blockedReason}</p>}
+                </li>)}
+              </ul>}
+            </section>)}
+          </div>}
+        </>}
+      </div>
+      <footer className={cn(EDGE, 'flex-wrap justify-end border-t border-border-subtle')}>
+        <Button variant="ghost" type="button" disabled={Boolean(busy)} onClick={close}>닫기</Button>
+        {recordId && <Button type="button" disabled={Boolean(busy)} onClick={() => onOpenRecord(recordId, current.id)}>
+          <History aria-hidden="true" />완료 기록 보기
+        </Button>}
+        {!result && preview && <Button type="button" disabled={Boolean(busy || needsLatest || !preview.previewId || preview.counts.blocked)} onClick={apply}>
+          {unknown ? <RefreshCw /> : <Check />}{unknown ? '같은 완료 요청 다시 확인' : '사이클 완료 적용'}
+        </Button>}
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }
+
+const EDGE = 'flex items-center gap-2 px-[clamp(12px,4vw,22px)] py-2.5';
+const FORM_ERROR = 'rounded-md border border-danger-border bg-danger-subtle px-[13px] py-[11px] text-sm leading-[1.65] text-danger-fg';
