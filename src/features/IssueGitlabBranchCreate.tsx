@@ -6,6 +6,11 @@ import { gitlabObjectSha, isGitlabBranchName } from '../../shared/gitlab-links';
 import type { FeatureProps, GitlabIssueBranchResult, GitlabIssueBranchReview, GitlabIssueBranchTarget, GitlabLink, GitlabSettings } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { gitlabActivityUrl } from './GitlabActivity';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { activityActions, activityEditor, compactLabel, errorBox, hintText } from './gitlab-ui-classes';
 
 type Props = Pick<FeatureProps, 'refresh'> & {
   issueId: string;
@@ -259,40 +264,40 @@ export function IssueGitlabBranchCreate({ issueId, issueKey, settings, loadingSe
     finally { finish(controller); }
   }
 
-  return <form className="gitlab-activity-editor gitlab-branch-editor" aria-labelledby={`${id}-title`} aria-busy={busy !== null}
+  return <form className={activityEditor} aria-labelledby={`${id}-title`} aria-busy={busy !== null}
     onSubmit={apply} onKeyDown={onEscape}>
     <h4 id={`${id}-title`}>GitLab 브랜치 만들기</h4>
-    {loadingSettings && <p className="gitlab-activity-hint" role="status">GitLab 설정을 불러오는 중입니다.</p>}
-    {settingsError && <p className="issue-form-error" role="alert">{settingsError}</p>}
-    {settings && unavailable && <p className="gitlab-activity-hint" role="status">개발 · GitLab에서 연결 주소와 저장소를 설정해 주세요.</p>}
-    {settings?.baseUrl && <p className="gitlab-activity-hint">연결 주소 <code>{settings.baseUrl}</code></p>}
+    {loadingSettings && <p className={hintText} role="status">GitLab 설정을 불러오는 중입니다.</p>}
+    {settingsError && <p className={errorBox} role="alert">{settingsError}</p>}
+    {settings && unavailable && <p className={hintText} role="status">개발 · GitLab에서 연결 주소와 저장소를 설정해 주세요.</p>}
+    {settings?.baseUrl && <p className={hintText}>연결 주소 <code>{settings.baseUrl}</code></p>}
     {!linked && <>
-      <label className="issue-form-label" htmlFor={`${id}-repository`}>GitLab 저장소</label>
-      <select id={`${id}-repository`} className="field" value={repository} disabled={locked || loadingSettings || unavailable}
+      <label className={compactLabel} htmlFor={`${id}-repository`}>GitLab 저장소</label>
+      <NativeSelect wrapperClassName="w-full" id={`${id}-repository`} value={repository} disabled={locked || loadingSettings || unavailable}
         onChange={event => { setSelectedRepository(event.target.value); changeInput(); }}>
         <option value="">저장소 선택</option>
         {repository && !configuredRepository && <option value={repository} disabled>저장소 #{repository} · 현재 설정에 없음</option>}
         {settings?.projectIds.map(repositoryId => <option value={repositoryId} key={repositoryId}>저장소 #{repositoryId}</option>)}
-      </select>
-      <label className="issue-form-label" htmlFor={`${id}-branch`}>브랜치 이름</label>
-      <input ref={branchInput} id={`${id}-branch`} className="field" value={branch} maxLength={512} disabled={locked}
+      </NativeSelect>
+      <label className={compactLabel} htmlFor={`${id}-branch`}>브랜치 이름</label>
+      <Input ref={branchInput} id={`${id}-branch`} value={branch} maxLength={512} disabled={locked}
         autoComplete="off" spellCheck={false} aria-describedby={`${id}-name-help`}
         onChange={event => { setBranch(event.target.value); changeInput(); }} />
-      <p id={`${id}-name-help`} className="gitlab-activity-hint">커밋과 MR을 자동으로 연결하려면 브랜치 이름에 {issueKey}를 포함하세요.</p>
-      <label className="issue-form-label" htmlFor={`${id}-ref`}>기준 브랜치 또는 커밋</label>
-      <input id={`${id}-ref`} className="field" value={ref} maxLength={512} disabled={locked}
+      <p id={`${id}-name-help`} className={hintText}>커밋과 MR을 자동으로 연결하려면 브랜치 이름에 {issueKey}를 포함하세요.</p>
+      <label className={compactLabel} htmlFor={`${id}-ref`}>기준 브랜치 또는 커밋</label>
+      <Input id={`${id}-ref`} value={ref} maxLength={512} disabled={locked}
         placeholder="저장소 기본 브랜치" autoComplete="off" spellCheck={false}
         onChange={event => { setRef(event.target.value); changeInput(); }} />
-      {branch.trim() && !branchValid && <p className="gitlab-activity-hint">Git 브랜치 이름 형식에 맞게 입력해 주세요.</p>}
-      {!refValid && <p className="gitlab-activity-hint">기준 브랜치 이름이나 전체 커밋 SHA를 입력해 주세요.</p>}
-      {!ready && <details className="gitlab-branch-read-token">
-        <summary>조회용 토큰 지정</summary>
-        <label className="issue-form-label" htmlFor={`${id}-read-token`}>조회용 GitLab API 토큰</label>
-        <input id={`${id}-read-token`} className="field" type="password" value={readToken} maxLength={2000} autoComplete="new-password"
+      {branch.trim() && !branchValid && <p className={hintText}>Git 브랜치 이름 형식에 맞게 입력해 주세요.</p>}
+      {!refValid && <p className={hintText}>기준 브랜치 이름이나 전체 커밋 SHA를 입력해 주세요.</p>}
+      {!ready && <details className="grid text-sm text-fg-secondary">
+        <summary className="cursor-pointer">조회용 토큰 지정</summary>
+        <label className={cn(compactLabel, 'mt-2 mb-1')} htmlFor={`${id}-read-token`}>조회용 GitLab API 토큰</label>
+        <Input id={`${id}-read-token`} type="password" value={readToken} maxLength={2000} autoComplete="new-password"
           disabled={disabled || busy !== null} onChange={event => setReadToken(event.target.value)} />
       </details>}
     </>}
-    {review && <dl className="gitlab-branch-target" aria-label="확인한 브랜치 대상">
+    {review && <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-2.5 gap-y-1 rounded-md border border-border-default px-2.5 py-2 text-sm text-fg-secondary [&_dd]:m-0 [&_dd]:[overflow-wrap:anywhere] [&_dt]:font-semibold" aria-label="확인한 브랜치 대상">
       <dt>저장소 경로</dt><dd>{review.target.repositoryPath}</dd>
       <dt>새 브랜치</dt><dd><code>{review.target.branch}</code></dd>
       <dt>기준 참조</dt><dd><code>{review.target.ref || '확인 불가'}</code></dd>
@@ -300,45 +305,45 @@ export function IssueGitlabBranchCreate({ issueId, issueKey, settings, loadingSe
       {result?.observedSha && <><dt>확인한 커밋 SHA</dt><dd><code>{result.observedSha}</code></dd></>}
     </dl>}
     {ready && <>
-      <label className="issue-form-label" htmlFor={`${id}-write-token`}>GitLab API 토큰</label>
-      <input ref={tokenInput} id={`${id}-write-token`} className="field" type="password" value={writeToken} maxLength={2000}
+      <label className={compactLabel} htmlFor={`${id}-write-token`}>GitLab API 토큰</label>
+      <Input ref={tokenInput} id={`${id}-write-token`} type="password" value={writeToken} maxLength={2000}
         autoComplete="new-password" disabled={locked || expired} aria-describedby={`${id}-write-help`}
         onChange={event => setWriteToken(event.target.value)} />
-      <p id={`${id}-write-help`} className="gitlab-activity-hint">이 저장소에서 브랜치를 만들 수 있는 <code>api</code> 토큰을 입력하세요. 토큰은 이 요청에만 사용됩니다.</p>
-      {expired && <p className="gitlab-activity-hint" role="status">미리보기가 만료되었습니다. 다시 확인해 주세요.</p>}
+      <p id={`${id}-write-help`} className={hintText}>이 저장소에서 브랜치를 만들 수 있는 <code>api</code> 토큰을 입력하세요. 토큰은 이 요청에만 사용됩니다.</p>
+      {expired && <p className={hintText} role="status">미리보기가 만료되었습니다. 다시 확인해 주세요.</p>}
     </>}
-    {busy && <p className="gitlab-activity-hint" role="status">{actionLabels[busy]}</p>}
-    {result && <p ref={resultMessage} className="gitlab-activity-hint" tabIndex={-1} role="status">{resultLabels[result.state]}</p>}
+    {busy && <p className={hintText} role="status">{actionLabels[busy]}</p>}
+    {result && <p ref={resultMessage} className={hintText} tabIndex={-1} role="status">{resultLabels[result.state]}</p>}
     {targetUrl && <a className="gitlab-activity-target" href={targetUrl.href} target="_blank" rel="noreferrer">
       GitLab에서 브랜치 열기<ExternalLink size={14} aria-hidden="true" />
     </a>}
-    {error && <p className="issue-form-error" role="alert">{error}</p>}
-    {refreshFailed && <p className="issue-form-error" role="alert">브랜치 연결은 저장되었습니다. 활동 목록을 다시 불러오세요.</p>}
-    <div className="gitlab-activity-actions">
-      <button className="btn btn-ghost" type="button" disabled={busy !== null} onClick={close}>닫기</button>
-      {linkedBranch && <button className="btn btn-primary" type="button" disabled={disabled || busy !== null}
+    {error && <p className={errorBox} role="alert">{error}</p>}
+    {refreshFailed && <p className={errorBox} role="alert">브랜치 연결은 저장되었습니다. 활동 목록을 다시 불러오세요.</p>}
+    <div className={activityActions}>
+      <Button variant="ghost" type="button" disabled={busy !== null} onClick={close}>닫기</Button>
+      {linkedBranch && <Button type="button" disabled={disabled || busy !== null}
         onClick={() => onRevealBranch(linkedBranch)}>
         <ArrowRight size={15} aria-hidden="true" />티켓에서 연결한 브랜치 보기
-      </button>}
-      {!linked && <button className="btn" type="button" disabled={disabled || busy !== null || loadingSettings} onClick={() => {
+      </Button>}
+      {!linked && <Button variant="outline" type="button" disabled={disabled || busy !== null || loadingSettings} onClick={() => {
         if (ready) changeInput();
         setReadToken('');
         reloadSettings();
       }}>
         <RefreshCw aria-hidden="true" size={14} />설정 다시 불러오기
-      </button>}
-      {canPreview && ready && <button className="btn" type="button" onClick={preview}>브랜치 미리보기</button>}
-      {!ready && !linked && !outstanding && <button className="btn btn-primary" type="submit" disabled={!canPreview}>브랜치 미리보기</button>}
-      {ready && <button className="btn btn-primary" type="submit" disabled={locked || loadingSettings || !configuredRepository || expired || !writeToken.trim()}>
+      </Button>}
+      {canPreview && ready && <Button variant="outline" type="button" onClick={preview}>브랜치 미리보기</Button>}
+      {!ready && !linked && !outstanding && <Button type="submit" disabled={!canPreview}>브랜치 미리보기</Button>}
+      {ready && <Button type="submit" disabled={locked || loadingSettings || !configuredRepository || expired || !writeToken.trim()}>
         <GitBranch size={15} aria-hidden="true" />GitLab 브랜치 만들기
-      </button>}
-      {canCheck && <button className="btn" ref={reconcileButton} type="button" disabled={disabled || busy !== null || loadingSettings ||
-        !settings?.projectIds.includes(result.target.repositoryId)} onClick={reconcile}>생성 결과 다시 확인</button>}
-      {outstanding && <button className="btn btn-ghost" type="button" disabled={disabled || busy !== null} onClick={() => {
+      </Button>}
+      {canCheck && <Button variant="outline" ref={reconcileButton} type="button" disabled={disabled || busy !== null || loadingSettings ||
+        !settings?.projectIds.includes(result.target.repositoryId)} onClick={reconcile}>생성 결과 다시 확인</Button>}
+      {outstanding && <Button variant="ghost" type="button" disabled={disabled || busy !== null} onClick={() => {
         changeInput();
         branchInput.current?.focus({ preventScroll: true });
-      }}>다른 브랜치 지정</button>}
-      {refreshFailed && <button className="btn" type="button" disabled={disabled || busy !== null} onClick={() => void retryActivity()}>활동 목록 다시 불러오기</button>}
+      }}>다른 브랜치 지정</Button>}
+      {refreshFailed && <Button variant="outline" type="button" disabled={disabled || busy !== null} onClick={() => void retryActivity()}>활동 목록 다시 불러오기</Button>}
     </div>
   </form>;
 }

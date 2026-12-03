@@ -9,7 +9,15 @@ import { GITLAB_DEPLOYMENT_STATES, type GitlabDeployment, type GitlabDeploymentF
 import { api, ApiError } from '../lib/api';
 import { DEFAULT_GITLAB_DEPLOYMENT_VIEW, type ChangeGitlabDeploymentView, type GitlabDeploymentListing, type GitlabDeploymentView } from '../lib/gitlab-deployment-route';
 import { gitlabActivityUrl } from './GitlabActivity';
-import './gitlab-deployments.css';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cardPadding, cardSurface, errorText } from './gitlab-ui-classes';
+
+const deploymentHint = 'm-0 text-sm text-fg-secondary [overflow-wrap:anywhere]';
+const filterLabel = 'grid min-w-0 flex-[1_1_130px] gap-1 text-sm text-fg-secondary [&_input]:font-normal [&_select]:font-normal';
+const headingClass = 'm-0 mr-auto flex min-w-0 items-center gap-2 font-semibold';
 
 export const gitlabDeploymentStatusLabels: Record<GitlabDeployment['status'], string> = {
   blocked: '차단됨',
@@ -64,26 +72,26 @@ function DeploymentRow({ deployment, showRepository, review, refreshPage }: {
   const source = deploymentSource(deployment);
   const { deploymentId, environment, environmentTier, repositoryId, status, changedAt, sha, mergeRequests } = deployment;
   const tier = environmentTier && environmentTier !== environment.toLowerCase() ? tierLabels.get(environmentTier) : undefined;
-  return <li className="gitlab-deployment-row" data-deployment-id={deploymentId} data-deployment-status={status}>
-    <div className="gitlab-deployment-title">
-      <strong>{environment}</strong>
-      {tier && <span className="gitlab-deployment-tier">{tier}</span>}
-      <span className="gitlab-deployment-status">{gitlabDeploymentStatusLabels[status]}</span>
+  return <li className="group/deployment grid min-w-0 gap-1 border-t border-border-subtle px-3 py-2.5 first:border-t-0" data-deployment-id={deploymentId} data-deployment-status={status}>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 [overflow-wrap:anywhere]">
+      <strong className="text-base">{environment}</strong>
+      {tier && <span className="text-sm text-fg-secondary">{tier}</span>}
+      <span className="ml-auto rounded-sm bg-layer-2 px-1.5 py-0.5 text-xs font-semibold text-fg-secondary group-data-[deployment-status=success]/deployment:bg-success-subtle group-data-[deployment-status=success]/deployment:text-success-fg group-data-[deployment-status=failed]/deployment:bg-danger-subtle group-data-[deployment-status=failed]/deployment:text-danger-fg group-data-[deployment-status=blocked]/deployment:bg-danger-subtle group-data-[deployment-status=blocked]/deployment:text-danger-fg">{gitlabDeploymentStatusLabels[status]}</span>
     </div>
-    <div className="gitlab-deployment-meta">
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-fg-secondary [overflow-wrap:anywhere]">
       {showRepository && <span>저장소 #{repositoryId}</span>}
       <time dateTime={changedAt}>{new Date(changedAt).toLocaleString('ko-KR')}</time>
       <code title={sha}>{sha.slice(0, 12)}</code>
       {deployment.source === 'sync' && <span>GitLab 동기화</span>}
       {mergeRequests && mergeRequests.length > 0 && <span>포함 MR {mergeRequests.length}개</span>}
     </div>
-    {source && <a className="gitlab-deployment-source" href={source.href} target="_blank" rel="noopener noreferrer">
+    {source && <a className="inline-flex items-center gap-1.5 justify-self-start text-sm text-fg-primary underline" href={source.href} target="_blank" rel="noopener noreferrer">
       {source.label}<ExternalLink size={13} aria-hidden="true" />
     </a>}
-    {review && <button className="btn gitlab-deployment-review" type="button" aria-disabled={review.disabled}
+    {review && <Button variant="outline" className="justify-self-start aria-disabled:cursor-default aria-disabled:opacity-55" type="button" aria-disabled={review.disabled}
       onClick={event => { if (!review.disabled) review.check(deployment, event.currentTarget, refreshPage); }}>
       {review.pendingKey === gitlabDeploymentKey(deployment) ? '배포 확인 중…' : '이 배포로 상태 검토'}
-    </button>}
+    </Button>}
   </li>;
 }
 
@@ -158,20 +166,20 @@ function DeploymentSync({ repositoryId, settingsVersion, attempt, statusAvailabl
   const receipt = attempt?.completedAt === state?.previousCompletedAt ? state?.receipt : undefined;
   const persisted = receipt ? null : attempt;
   const result = receipt ?? persisted?.result;
-  return <div className="gitlab-deployment-sync">
-    <button className="btn" type="button" aria-disabled={state?.pending ?? false} onClick={() => void syncDeployments()}>
+  return <div className="grid min-w-0 justify-items-start gap-1.5 [&_p]:m-0">
+    <Button className="aria-disabled:cursor-default aria-disabled:opacity-55" variant="outline" type="button" aria-disabled={state?.pending ?? false} onClick={() => void syncDeployments()}>
       <Download size={14} aria-hidden="true" />배포 이력 동기화
-    </button>
-    {state?.pending && <p className="gitlab-deployment-hint" role="status">GitLab에서 배포 이력을 읽고 있습니다.</p>}
-    {state?.error && <p className="error-text" role="alert">{state.error}</p>}
-    {(persisted || result) && <div className="gitlab-deployment-sync-report" role="status" aria-label="배포 이력 동기화 결과">
-      {persisted && <div className="gitlab-deployment-sync-meta">
+    </Button>
+    {state?.pending && <p className={deploymentHint} role="status">GitLab에서 배포 이력을 읽고 있습니다.</p>}
+    {state?.error && <p className={errorText} role="alert">{state.error}</p>}
+    {(persisted || result) && <div className="text-sm text-fg-secondary [overflow-wrap:anywhere] [&_p+p]:mt-0.5" role="status" aria-label="배포 이력 동기화 결과">
+      {persisted && <div className="mb-1 text-fg-tertiary tabular-nums">
         <p>최근 시도 <time dateTime={persisted.completedAt}>{new Date(persisted.completedAt).toLocaleString('ko-KR')}</time></p>
         <p>마지막 성공 {persisted.lastSuccessfulAt
           ? <time dateTime={persisted.lastSuccessfulAt}>{new Date(persisted.lastSuccessfulAt).toLocaleString('ko-KR')}</time>
           : '기록 없음'}</p>
       </div>}
-      {persisted?.status === 'error' && <div className="error-text">
+      {persisted?.status === 'error' && <div className={errorText}>
         <strong>{deploymentSyncFailureLabels[persisted.error.stage]}</strong>
         <p>{persisted.error.message}</p>
       </div>}
@@ -182,7 +190,7 @@ function DeploymentSync({ repositoryId, settingsVersion, attempt, statusAvailabl
         {result.associationLimited > 0 && <p>포함 MR 조회 한도에 도달한 배포 {result.associationLimited}건</p>}
       </>}
     </div>}
-    {statusAvailable && !persisted && !result && !state?.pending && <p className="gitlab-deployment-hint">배포 이력 동기화 기록이 없습니다.</p>}
+    {statusAvailable && !persisted && !result && !state?.pending && <p className={deploymentHint}>배포 이력 동기화 기록이 없습니다.</p>}
   </div>;
 }
 
@@ -255,19 +263,19 @@ function DeploymentHistory({ path, repositoryId, settingsVersion, links, heading
   }
 
   return <>
-    <div className="gitlab-deployment-heading">
+    <div className="flex flex-wrap items-center gap-2">
       {heading}
-      <button className="btn btn-ghost" type="button" aria-disabled={pending} onClick={() => {
+      <Button className="aria-disabled:cursor-default aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={pending} onClick={() => {
         if (pending) return;
         refreshPage();
         onRefresh?.();
       }}>
         <RefreshCw size={14} aria-hidden="true" />배포 새로고침
-      </button>
+      </Button>
     </div>
-    <p className="gitlab-deployment-hint">{description}</p>
+    <p className={deploymentHint}>{description}</p>
     {renderSyncControl?.(refreshPage)}
-    <form className="gitlab-deployment-filters" onSubmit={event => {
+    <form className="flex min-w-0 flex-wrap items-end gap-x-2 gap-y-1.5" onSubmit={event => {
       event.preventDefault();
       const name = environment.trim();
       if (name && !isGitlabDeploymentEnvironment(name)) {
@@ -278,42 +286,42 @@ function DeploymentHistory({ path, repositoryId, settingsVersion, links, heading
       if (offset === 0 && appliedEnvironment === (name || undefined) && appliedStatus === status) refreshPage();
       else changeListing({ offset: 0, environment: name || undefined, status }, 'push');
     }}>
-      <label>배포 환경
-        <input ref={environmentInput} className="field" type="search" value={environment} maxLength={MAX_GITLAB_DEPLOYMENT_ENVIRONMENT_LENGTH}
+      <label className={filterLabel}>배포 환경
+        <Input ref={environmentInput} type="search" value={environment} maxLength={MAX_GITLAB_DEPLOYMENT_ENVIRONMENT_LENGTH}
           placeholder="환경 이름 일부" aria-invalid={environmentInvalid || undefined}
           onChange={event => setInput({ ...input, environment: event.currentTarget.value, invalid: false })} />
       </label>
-      <label>배포 상태
-        <select className="field" value={status ?? ''} onChange={event => {
+      <label className={filterLabel}>배포 상태
+        <NativeSelect wrapperClassName="w-full" value={status ?? ''} onChange={event => {
           const value = event.currentTarget.value;
           setInput({ ...input, status: GITLAB_DEPLOYMENT_STATES.find(candidate => candidate === value) });
         }}>
           <option value="">전체 상태</option>
           {GITLAB_DEPLOYMENT_STATES.map(value => <option key={value} value={value}>{gitlabDeploymentStatusLabels[value]}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <button className="btn" type="submit"><Search size={14} aria-hidden="true" />배포 검색</button>
-      {(filtered || environment || status) && <button className="btn btn-ghost" type="button" onClick={() => {
+      <Button variant="outline" type="submit"><Search size={14} aria-hidden="true" />배포 검색</Button>
+      {(filtered || environment || status) && <Button variant="ghost" type="button" onClick={() => {
         setInput({ source: filters, environment: '', status: undefined, invalid: false });
         if (filtered) changeListing({ offset: 0 }, 'push');
         environmentInput.current?.focus();
-      }}>배포 필터 초기화</button>}
-      {environmentInvalid && <p className="error-text" role="alert">배포 환경 이름을 확인해 주세요.</p>}
+      }}>배포 필터 초기화</Button>}
+      {environmentInvalid && <p className={cn(errorText, 'basis-full')} role="alert">배포 환경 이름을 확인해 주세요.</p>}
     </form>
-    {pending && <p className="gitlab-deployment-hint" role="status">배포 기록을 불러오는 중입니다.</p>}
-    <div className="gitlab-deployment-results" aria-busy={pending}>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      {page && page.items.length > 0 && <ul className="gitlab-deployment-list" role="list" aria-label="GitLab 배포 목록">
+    {pending && <p className={deploymentHint} role="status">배포 기록을 불러오는 중입니다.</p>}
+    <div className="grid min-w-0 gap-2" aria-busy={pending}>
+      {error && <p className={errorText} role="alert">{error}</p>}
+      {page && page.items.length > 0 && <ul className="m-0 grid min-w-0 list-none rounded-md border border-border-default p-0" role="list" aria-label="GitLab 배포 목록">
         {page.items.map(deployment => <DeploymentRow key={gitlabDeploymentKey(deployment)}
           deployment={deployment} showRepository={repositoryId === undefined} review={review} refreshPage={refreshPage} />)}
       </ul>}
-      {!pending && page && page.items.length === 0 && <p className="gitlab-deployment-hint" role="status">
+      {!pending && page && page.items.length === 0 && <p className={deploymentHint} role="status">
         {filtered ? '조건에 맞는 GitLab 배포가 없습니다.' : empty}
       </p>}
-      {page && (previousAvailable || nextAvailable) && <nav className="gitlab-deployment-pages" aria-label="GitLab 배포 페이지">
-        <button className="btn btn-ghost" type="button" aria-disabled={pending || !previousAvailable} onClick={() => { if (previousAvailable) browse(previousOffset); }}>이전 배포</button>
+      {page && (previousAvailable || nextAvailable) && <nav className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-sm text-fg-secondary" aria-label="GitLab 배포 페이지">
+        <Button className="aria-disabled:cursor-default aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={pending || !previousAvailable} onClick={() => { if (previousAvailable) browse(previousOffset); }}>이전 배포</Button>
         <span>{page.items.length ? `${page.offset + 1}–${page.offset + page.items.length} / ${page.total}` : `0 / ${page.total}`}</span>
-        <button className="btn btn-ghost" type="button" aria-disabled={pending || !nextAvailable} onClick={() => { if (nextAvailable) browse(page.offset + page.limit); }}>다음 배포</button>
+        <Button className="aria-disabled:cursor-default aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={pending || !nextAvailable} onClick={() => { if (nextAvailable) browse(page.offset + page.limit); }}>다음 배포</Button>
       </nav>}
     </div>
   </>;
@@ -325,9 +333,9 @@ export function IssueGitlabDeployments({ issueId, links, review }: {
   review: DeploymentReviewAction;
 }) {
   const headingId = useId();
-  return <section className="gitlab-deployments gitlab-deployments-issue" aria-labelledby={headingId}>
+  return <section className="mt-3.5 grid min-w-0 gap-2 border-t border-border-subtle pt-3.5" aria-labelledby={headingId}>
     <DeploymentHistory key={issueId} path={`/issues/${encodeURIComponent(issueId)}/gitlab-deployments`} links={links}
-      heading={<h4 id={headingId}><Rocket size={16} aria-hidden="true" />연결된 GitLab 배포</h4>}
+      heading={<h4 id={headingId} className={cn(headingClass, 'text-md')}><Rocket size={16} aria-hidden="true" />연결된 GitLab 배포</h4>}
       description="업무에 연결된 커밋 또는 GitLab이 배포에 포함됐다고 확인한 MR의 기록입니다."
       empty="이 업무에서 확인된 GitLab 배포가 없습니다." review={review} />
   </section>;
@@ -352,16 +360,16 @@ export function RepositoryGitlabDeployments({ settings, syncStatus, onSyncSettle
   }, [onChangeView, repositoryId, view]);
   if (!baseUrl || repositoryId === undefined) return null;
   const attempt = syncStatus?.repositories.find(repository => repository.repositoryId === repositoryId)?.deployments ?? null;
-  return <section className="card gitlab-deployments" aria-labelledby={headingId}>
+  return <section className={cn(cardSurface, cardPadding, 'mb-6 grid gap-2 text-base')} aria-labelledby={headingId}>
     <DeploymentHistory path="/integrations/gitlab/deployments" repositoryId={repositoryId} settingsVersion={version}
       listing={unavailableRepository ? { ...view, offset: 0 } : view} onChangeListing={changeListing}
-      heading={<><h2 id={headingId}><Rocket size={18} aria-hidden="true" />GitLab 배포 기록</h2>
-        <label className="gitlab-deployment-repository">배포 저장소
-          <select className="field" value={repositoryId} onChange={event => onChangeView({
+      heading={<><h2 id={headingId} className={cn(headingClass, 'text-lg')}><Rocket size={18} aria-hidden="true" />GitLab 배포 기록</h2>
+        <label className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-secondary">배포 저장소
+          <NativeSelect wrapperClassName="max-w-full" value={repositoryId} onChange={event => onChangeView({
             ...view, repositoryId: Number(event.currentTarget.value), offset: 0,
           }, 'push')}>
             {projectIds.map(id => <option key={id} value={id}>저장소 #{id}</option>)}
-          </select>
+          </NativeSelect>
         </label></>}
       description="선택한 저장소의 배포 웹훅과 GitLab에서 동기화한 배포를 확인합니다."
       onRefresh={() => void onSyncSettled()}
