@@ -10,6 +10,11 @@ import { clearIssueBodyDrafts } from './issue-body-draft';
 import { WorkspaceMemberEmailDialog } from './WorkspaceMemberEmailDialog';
 import type { PrepareMigration } from './MigrationApplySettings';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './workspace-settings-sections';
+import { SettingsCard, SettingsCardHeading, SettingsCardTitle } from './settings-card';
+import { Badge } from '@/src/components/ui/badge';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
 const WorkflowSettings = lazy(() => import('./WorkflowSettings').then(module => ({default: module.WorkflowSettings})));
 const IssueAssignmentRules = lazy(() => import('./IssueAssignmentRules').then(module => ({default: module.IssueAssignmentRules})));
 const IssueSchemaSettings = lazy(() => import('./IssueSchemaSettings').then(module => ({default: module.IssueSchemaSettings})));
@@ -78,12 +83,12 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
       </nav>
       <div className="min-w-0">
     <SettingsSection id="general" active={section}>
-    <section className="card settings-card"><div className="card-heading"><h2><Users size={19}/>팀원</h2><span className="badge">{props.data.users.length}명</span></div><p className="muted">상단의 작업자를 선택하면 변경 이력에 해당 팀원이 기록됩니다. 현재는 별도의 로그인 기능을 사용하지 않습니다.</p>
-    <div className="team-list">{props.data.users.map(user => <div className="team-row" key={user.id}>
+    <SettingsCard><SettingsCardHeading><SettingsCardTitle><Users size={19}/>팀원</SettingsCardTitle><Badge>{props.data.users.length}명</Badge></SettingsCardHeading><p className="m-0 text-xs text-fg-tertiary">상단의 작업자를 선택하면 변경 이력에 해당 팀원이 기록됩니다. 현재는 별도의 로그인 기능을 사용하지 않습니다.</p>
+    <div className="my-5">{props.data.users.map(user => <div className="team-row" key={user.id}>
       <span className="avatar" style={{ background: user.color }}>{user.name.slice(0, 1)}</span><strong>{user.name}</strong><span>{user.email}</span>
-      <button type="button" className="btn btn-ghost" onClick={event =>
-        setEmailEdit({ user, restoreGeneration: props.data.restoreGeneration, opener: event.currentTarget })}>이메일 변경</button>
-    </div>)}</div><form className="invite-form" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await post('/users',{name,email,color:'#6785b5'});setName('');setEmail('');await props.refresh();props.notify('팀원을 추가했습니다.');}catch(e){props.notify((e as Error).message,'error');}finally{setBusy(false);}}}><input className="field" aria-label="새 팀원 이름" placeholder="이름" value={name} onChange={e=>setName(e.target.value)} required/><input type="email" className="field" aria-label="새 팀원 이메일" placeholder="이메일" value={email} onChange={e=>setEmail(e.target.value)} required/><button disabled={busy} className="btn btn-primary"><Plus size={16}/>팀원 추가</button></form></section>
+      <Button type="button" variant="ghost" className="text-xs max-[680px]:ml-auto" onClick={event =>
+        setEmailEdit({ user, restoreGeneration: props.data.restoreGeneration, opener: event.currentTarget })}>이메일 변경</Button>
+    </div>)}</div><form className="mt-5.5 flex items-center gap-2.5 max-[900px]:flex-wrap" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await post('/users',{name,email,color:'#6785b5'});setName('');setEmail('');await props.refresh();props.notify('팀원을 추가했습니다.');}catch(e){props.notify((e as Error).message,'error');}finally{setBusy(false);}}}><Input className="min-[901px]:max-w-[150px]" aria-label="새 팀원 이름" placeholder="이름" value={name} onChange={e=>setName(e.target.value)} required/><Input type="email" aria-label="새 팀원 이메일" placeholder="이메일" value={email} onChange={e=>setEmail(e.target.value)} required/><Button disabled={busy} className="max-[900px]:ml-auto"><Plus size={16}/>팀원 추가</Button></form></SettingsCard>
     {emailEdit && <WorkspaceMemberEmailDialog user={emailEdit.user} restoreGeneration={emailEdit.restoreGeneration}
       actorId={props.actorId} refresh={props.refresh} notify={props.notify}
       onClose={() => {
@@ -91,27 +96,27 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
         setEmailEdit(null);
         requestAnimationFrame(() => { if (opener.isConnected) opener.focus(); });
       }}/>}
-    {props.actorId && <Suspense fallback={<div className="card settings-card"><p>마감 알림 설정을 불러오는 중입니다.</p></div>}>
+    {props.actorId && <Suspense fallback={<SettingsCard><p className="m-0 text-xs">마감 알림 설정을 불러오는 중입니다.</p></SettingsCard>}>
       <DeadlineReminderSettings key={props.actorId} actorId={props.actorId}
         actorName={props.data.users.find(user => user.id === props.actorId)?.name ?? '현재 작업자'} notify={props.notify}/>
     </Suspense>}
     </SettingsSection>
     <SettingsSection id="work" active={section}>
-    <Suspense fallback={<div className="card settings-card"><p>프로젝트 워크플로를 불러오는 중입니다.</p></div>}><WorkflowSettings {...props}/></Suspense>
-    <Suspense fallback={<div className="card settings-card"><p>담당자 배정 규칙을 불러오는 중입니다.</p></div>}><IssueAssignmentRules {...props}/></Suspense>
-    <Suspense fallback={<div className="card settings-card"><p>업무 양식을 불러오는 중입니다.</p></div>}><IssueSchemaSettings {...props}/></Suspense>
-    <Suspense fallback={<div className="card settings-card"><p>업무 템플릿을 불러오는 중입니다.</p></div>}><IssueTemplateSettings {...props}/></Suspense>
-    <Suspense fallback={<div className="card settings-card"><p>반복 업무를 불러오는 중입니다.</p></div>}><RecurringIssueSettings {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">프로젝트 워크플로를 불러오는 중입니다.</p></SettingsCard>}><WorkflowSettings {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">담당자 배정 규칙을 불러오는 중입니다.</p></SettingsCard>}><IssueAssignmentRules {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">업무 양식을 불러오는 중입니다.</p></SettingsCard>}><IssueSchemaSettings {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">업무 템플릿을 불러오는 중입니다.</p></SettingsCard>}><IssueTemplateSettings {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">반복 업무를 불러오는 중입니다.</p></SettingsCard>}><RecurringIssueSettings {...props}/></Suspense>
     </SettingsSection>
     <SettingsSection id="calendar" active={section}>
-    <Suspense fallback={<div className="card settings-card"><p>업무 달력을 불러오는 중입니다.</p></div>}><CalendarSettings {...props}/></Suspense>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">업무 달력을 불러오는 중입니다.</p></SettingsCard>}><CalendarSettings {...props}/></Suspense>
     </SettingsSection>
     <SettingsSection id="integrations" active={section}>
-    <Suspense fallback={<div className="card settings-card"><p>API 키를 불러오는 중입니다.</p></div>}><ApiKeysSettings actorId={props.actorId}
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">API 키를 불러오는 중입니다.</p></SettingsCard>}><ApiKeysSettings actorId={props.actorId}
       projects={props.data.projects} restoreGeneration={props.data.restoreGeneration} refreshWorkspace={props.refresh} notify={props.notify}/></Suspense>
     </SettingsSection>
     <SettingsSection id="migration" active={section}>
-    <Suspense fallback={<div className="card settings-card"><p>원본 이관 분석을 불러오는 중입니다.</p></div>}>
+    <Suspense fallback={<SettingsCard><p className="m-0 text-xs">원본 이관 분석을 불러오는 중입니다.</p></SettingsCard>}>
       <LegacyImportSettings {...props} onPackageInventoryChange={packageInventoryChanged} onPrepareMigration={prepareMigration}/>
     </Suspense>
     <Suspense fallback={null}>
@@ -119,9 +124,14 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
     </Suspense>
     </SettingsSection>
     <SettingsSection id="data" active={section}>
-    <section className="card settings-card"><div className="card-heading"><h2>데이터 내보내기 · 가져오기</h2><ArrowDownToLine size={19}/></div><p className="muted">티켓·문서·관계, 문서 검토·발행 기록, 휴지통, 개인 즐겨찾기, 팀 알림과 개인 마감 알림 설정, 작업 시간과 보고서 보관본, 변경 이력을 자체 JSON 형식으로 보관합니다. API 키, GitLab 토큰과 외부 웹훅 설정·비밀값·전송 기록은 포함되지 않습니다.</p><div className="data-actions"><button className="btn btn-secondary" onClick={async()=>{try{const payload=await api('/export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`donefac-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);props.notify('데이터를 내보냈습니다.');}catch(e){props.notify((e as Error).message,'error');}}}><ArrowDownToLine size={16}/>전체 데이터 내보내기</button><label className="btn btn-ghost"><ArrowUpFromLine size={16}/>백업 가져오기<input className="sr-only" type="file" accept="application/json,.json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>64*1024*1024-1024){props.notify('가져오기 파일은 64MB 미만이어야 합니다.','error');e.target.value='';return;}try{const parsed=JSON.parse(await file.text());if(!parsed || typeof parsed!=='object' || !supportsNativeBackupVersion(parsed.schemaVersion))throw new Error(`Donefac 내보내기 파일(schemaVersion 1~${NATIVE_BACKUP_SCHEMA_VERSION})을 선택해주세요.`);setImportData(parsed);setImportName(file.name);}catch(error){props.notify(error instanceof SyntaxError ? '올바른 JSON 파일이 아닙니다.' : (error as Error).message,'error');}e.target.value='';}}/></label></div></section>
-    <section className="card settings-card"><div className="card-heading"><h2>이 개발 버전의 범위</h2><span className="badge">개발 중</span></div><p>팀원 선택은 작업자 기록을 위한 기능입니다. 프로젝트별 워크플로와 공유 보기, 문서별 공동 편집, 팀 보고서와 주간 문서를 사용할 수 있습니다.</p><p className="muted">실제 Jira·Confluence 파일 이관 리허설, 운영 GitLab 연결과 팀 사용 검증이 남아 있습니다.</p></section>
-    {importData !== null && <div className="modal-backdrop"><div className="modal-card" role="dialog" aria-modal="true" aria-label="백업 가져오기 확인"><h2>백업을 가져올까요?</h2><p><strong>{importName}</strong></p><p>현재 워크스페이스의 티켓·문서·계획·관계·첨부·작업 시간·보고서·팀 알림·개인 마감 알림 설정·개인 즐겨찾기와 휴지통 데이터를 이 백업으로 교체하고 이 브라우저의 임시 문서·댓글·간트 날짜 및 마감 알림 설정 초안도 초기화합니다. 업무 양식·업무 템플릿·티켓 필드 변경 기록·기준 계획·마일스톤·업무 달력도 교체하며 백업에 없는 항목은 초기화됩니다. GitLab 자동화 규칙은 비활성으로 복원됩니다. 반복 업무는 백업의 활성 상태·다음 실행과 최근 실행 기록을 적용합니다. 외부 웹훅 설정과 대기 전송은 초기화되고 기존 API 키는 모두 회수되며 필요한 키는 다시 발급해야 합니다. 먼저 현재 데이터를 내보내어 보관해주세요.</p><div className="modal-actions"><button className="btn" onClick={()=>setImportData(null)}>취소</button><button className="btn btn-danger" disabled={busy} onClick={restoreWorkspace}>확인하고 가져오기</button></div></div></div>}
+    <SettingsCard><SettingsCardHeading><SettingsCardTitle>데이터 내보내기 · 가져오기</SettingsCardTitle><ArrowDownToLine size={19}/></SettingsCardHeading><p className="m-0 text-xs text-fg-tertiary">티켓·문서·관계, 문서 검토·발행 기록, 휴지통, 개인 즐겨찾기, 팀 알림과 개인 마감 알림 설정, 작업 시간과 보고서 보관본, 변경 이력을 자체 JSON 형식으로 보관합니다. API 키, GitLab 토큰과 외부 웹훅 설정·비밀값·전송 기록은 포함되지 않습니다.</p><div className="mt-5 flex gap-2.5 max-[680px]:flex-col"><Button variant="secondary" onClick={async()=>{try{const payload=await api('/export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`donefac-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);props.notify('데이터를 내보냈습니다.');}catch(e){props.notify((e as Error).message,'error');}}}><ArrowDownToLine size={16}/>전체 데이터 내보내기</Button><Button asChild variant="ghost"><label><ArrowUpFromLine size={16}/>백업 가져오기<input className="sr-only" type="file" accept="application/json,.json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>64*1024*1024-1024){props.notify('가져오기 파일은 64MB 미만이어야 합니다.','error');e.target.value='';return;}try{const parsed=JSON.parse(await file.text());if(!parsed || typeof parsed!=='object' || !supportsNativeBackupVersion(parsed.schemaVersion))throw new Error(`Donefac 내보내기 파일(schemaVersion 1~${NATIVE_BACKUP_SCHEMA_VERSION})을 선택해주세요.`);setImportData(parsed);setImportName(file.name);}catch(error){props.notify(error instanceof SyntaxError ? '올바른 JSON 파일이 아닙니다.' : (error as Error).message,'error');}e.target.value='';}}/></label></Button></div></SettingsCard>
+    <SettingsCard><SettingsCardHeading><SettingsCardTitle>이 개발 버전의 범위</SettingsCardTitle><Badge>개발 중</Badge></SettingsCardHeading><p className="text-xs">팀원 선택은 작업자 기록을 위한 기능입니다. 프로젝트별 워크플로와 공유 보기, 문서별 공동 편집, 팀 보고서와 주간 문서를 사용할 수 있습니다.</p><p className="m-0 text-xs text-fg-tertiary">실제 Jira·Confluence 파일 이관 리허설, 운영 GitLab 연결과 팀 사용 검증이 남아 있습니다.</p></SettingsCard>
+    <Dialog open={importData !== null} onOpenChange={open => { if (!open && !busy) setImportData(null); }}>
+      <DialogContent showCloseButton={false} aria-label="백업 가져오기 확인" aria-labelledby={undefined} aria-describedby={undefined}
+        className="w-[470px] gap-0 p-6 max-[680px]:p-5" onInteractOutside={event => event.preventDefault()}>
+      <DialogTitle className="mb-4 text-xl">백업을 가져올까요?</DialogTitle><p className="text-sm text-fg-tertiary"><strong className="text-fg-primary">{importName}</strong></p><p className="text-sm text-fg-tertiary">현재 워크스페이스의 티켓·문서·계획·관계·첨부·작업 시간·보고서·팀 알림·개인 마감 알림 설정·개인 즐겨찾기와 휴지통 데이터를 이 백업으로 교체하고 이 브라우저의 임시 문서·댓글·간트 날짜 및 마감 알림 설정 초안도 초기화합니다. 업무 양식·업무 템플릿·티켓 필드 변경 기록·기준 계획·마일스톤·업무 달력도 교체하며 백업에 없는 항목은 초기화됩니다. GitLab 자동화 규칙은 비활성으로 복원됩니다. 반복 업무는 백업의 활성 상태·다음 실행과 최근 실행 기록을 적용합니다. 외부 웹훅 설정과 대기 전송은 초기화되고 기존 API 키는 모두 회수되며 필요한 키는 다시 발급해야 합니다. 먼저 현재 데이터를 내보내어 보관해주세요.</p><DialogFooter className="mt-6"><Button variant="outline" onClick={()=>setImportData(null)}>취소</Button><Button variant="destructive" disabled={busy} onClick={restoreWorkspace}>확인하고 가져오기</Button></DialogFooter>
+      </DialogContent>
+    </Dialog>
     </SettingsSection>
       </div>
     </div>

@@ -700,7 +700,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           setSearchOpen(value => !value);
         }
       }
-      if (event.key === 'Escape' && !document.querySelector('.project-creation-dialog:modal')) {
+      if (event.key === 'Escape' && !document.querySelector('.project-creation-dialog')) {
         setSearchOpen(false);
         setSidebarOpen(false);
       }

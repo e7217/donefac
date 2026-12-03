@@ -6,7 +6,16 @@ import type { FeatureProps, IssueTemplate, RecurringIssueConfig, RecurringIssueR
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, isSettingsSectionNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import './recurring-issue-settings.css';
+import { Badge } from '@/src/components/ui/badge';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { SettingsCard, SettingsCardHeading, SettingsCardTitle, settingsError, settingsFieldLabel } from './settings-card';
+
+const text = 'my-2 text-sm leading-normal [overflow-wrap:anywhere]';
+const mutedText = 'my-2 text-xs leading-normal text-fg-tertiary [overflow-wrap:anywhere]';
+const actions = 'flex flex-wrap items-center gap-x-2.5 gap-y-1.5';
 
 const WEEKDAYS = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
 const EMPTY_CONFIG: RecurringIssueConfig = {
@@ -289,124 +298,124 @@ function ProjectRecurringIssues({ actorId, data, projectId, notify, refresh, ope
   const draft = editor?.draft;
   const draftTemplate = templates.find(template => template.id === draft?.templateId);
 
-  return <section className="card settings-card recurring-issue-settings" aria-labelledby={headingId}>
-    <div className="card-heading">
-      <h2 id={headingId}><CalendarClock size={19} aria-hidden="true" />반복 업무</h2>
-    </div>
-    <p className="muted">서울 시간 기준으로 매주 지정한 요일과 시간에 업무를 만듭니다. 실행할 때 현재 템플릿과 업무 생성 규칙을 적용합니다.</p>
-    <div className="recurring-issue-actions">
-      <button type="button" className="btn" disabled={busy || !inventory || !actorId}
-        onClick={event => openEditor(event.currentTarget)}><Plus size={15} aria-hidden="true" />반복 업무 추가</button>
-      <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => reload(true)}>
+  return <SettingsCard aria-labelledby={headingId}>
+    <SettingsCardHeading>
+      <SettingsCardTitle id={headingId}><CalendarClock size={19} aria-hidden="true" />반복 업무</SettingsCardTitle>
+    </SettingsCardHeading>
+    <p className={mutedText}>서울 시간 기준으로 매주 지정한 요일과 시간에 업무를 만듭니다. 실행할 때 현재 템플릿과 업무 생성 규칙을 적용합니다.</p>
+    <div className={actions}>
+      <Button type="button" variant="outline" disabled={busy || !inventory || !actorId}
+        onClick={event => openEditor(event.currentTarget)}><Plus size={15} aria-hidden="true" />반복 업무 추가</Button>
+      <Button type="button" variant="ghost" disabled={busy} onClick={() => reload(true)}>
         <RefreshCw size={15} aria-hidden="true" />반복 업무 새로고침
-      </button>
+      </Button>
     </div>
-    {loading && <p role="status">반복 업무를 불러오는 중입니다.</p>}
-    {loadError && <p className="issue-form-error" role="alert">{loadError}</p>}
-    {!editor && error && <p className="issue-form-error" role="alert">{error}</p>}
-    {inventory?.rules.length === 0 && <p className="muted">등록된 반복 업무가 없습니다.</p>}
-    {Boolean(inventory?.rules.length) && <ul className="recurring-issue-list" aria-label="프로젝트 반복 업무">
+    {loading && <p role="status" className={text}>반복 업무를 불러오는 중입니다.</p>}
+    {loadError && <p className={`${settingsError} my-2`} role="alert">{loadError}</p>}
+    {!editor && error && <p className={`${settingsError} my-2`} role="alert">{error}</p>}
+    {inventory?.rules.length === 0 && <p className={mutedText}>등록된 반복 업무가 없습니다.</p>}
+    {Boolean(inventory?.rules.length) && <ul className="mt-3 mb-0 list-none p-0" aria-label="프로젝트 반복 업무">
       {inventory?.rules.map(rule => {
         const template = templates.find(item => item.id === rule.templateId);
         const assignee = data.users.find(user => user.id === rule.assigneeId);
         const [latest, ...earlierRuns] = rule.recentRuns;
-        return <li key={rule.id} aria-label={rule.name}>
-          <div className="recurring-issue-rule">
-            <div className="recurring-issue-info">
-              <h3>{rule.name} <span className="badge">{rule.archived ? '보관됨' : rule.enabled ? '활성' : '일시 중지됨'}</span></h3>
-              <p>{WEEKDAYS[rule.weekday - 1]} {rule.time} · {template?.name ?? '템플릿을 찾을 수 없음'}{template?.archived ? ' (보관됨)' : ''}
+        return <li key={rule.id} aria-label={rule.name} className="border-t border-border-subtle py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5">
+            <div className="min-w-0 flex-[1_1_200px]">
+              <h3 className="m-0 text-md [overflow-wrap:anywhere]">{rule.name} <Badge className="align-middle">{rule.archived ? '보관됨' : rule.enabled ? '활성' : '일시 중지됨'}</Badge></h3>
+              <p className="mt-1 mb-0 text-sm leading-normal text-fg-tertiary [overflow-wrap:anywhere]">{WEEKDAYS[rule.weekday - 1]} {rule.time} · {template?.name ?? '템플릿을 찾을 수 없음'}{template?.archived ? ' (보관됨)' : ''}
                 {' · '}{assignee?.name ?? '미배정'}</p>
-              {rule.nextRunAt && <p>다음 실행 <time dateTime={rule.nextRunAt}>{SEOUL_DATE_TIME.format(new Date(rule.nextRunAt))}</time></p>}
+              {rule.nextRunAt && <p className="mt-1 mb-0 text-sm leading-normal text-fg-tertiary">다음 실행 <time dateTime={rule.nextRunAt}>{SEOUL_DATE_TIME.format(new Date(rule.nextRunAt))}</time></p>}
             </div>
-            <div className="recurring-issue-actions">
-              {rule.archived ? <button type="button" className="btn btn-ghost" disabled={busy || !actorId}
-                onClick={() => changeRule(rule, 'restore')}>복원</button> : <>
-                <button type="button" className="btn btn-ghost" disabled={busy || !actorId}
-                  onClick={event => openEditor(event.currentTarget, rule)}>편집</button>
-                <button type="button" className="btn btn-ghost" disabled={busy || !actorId}
-                  onClick={() => changeRule(rule, rule.enabled ? 'pause' : 'resume')}>{rule.enabled ? '일시 중지' : '다시 시작'}</button>
-                <button type="button" className="btn btn-ghost" disabled={busy || !actorId}
-                  onClick={() => changeRule(rule, 'archive')}>보관</button>
+            <div className={actions}>
+              {rule.archived ? <Button type="button" variant="ghost" disabled={busy || !actorId}
+                onClick={() => changeRule(rule, 'restore')}>복원</Button> : <>
+                <Button type="button" variant="ghost" disabled={busy || !actorId}
+                  onClick={event => openEditor(event.currentTarget, rule)}>편집</Button>
+                <Button type="button" variant="ghost" disabled={busy || !actorId}
+                  onClick={() => changeRule(rule, rule.enabled ? 'pause' : 'resume')}>{rule.enabled ? '일시 중지' : '다시 시작'}</Button>
+                <Button type="button" variant="ghost" disabled={busy || !actorId}
+                  onClick={() => changeRule(rule, 'archive')}>보관</Button>
               </>}
             </div>
           </div>
-          {latest ? <div className="recurring-issue-history">
-            <p className="muted">최근 실행</p>
+          {latest ? <div className="mt-2">
+            <p className="my-1 text-xs text-fg-tertiary">최근 실행</p>
             <RunSummary run={latest} live={latest.outcome === 'created' && liveIssueIds.has(latest.issueId)} openIssue={openIssue} disabled={saving} />
             {earlierRuns.length > 0 && <details>
-              <summary>이전 실행 기록</summary>
-              <ol>
+              <summary className="mt-1 w-fit cursor-pointer text-sm text-brand-fg">이전 실행 기록</summary>
+              <ol className="my-1 list-none p-0">
                 {earlierRuns.map(run => <li key={run.scheduledAt}>
                   <RunSummary run={run} live={run.outcome === 'created' && liveIssueIds.has(run.issueId)} openIssue={openIssue} disabled={saving} />
                 </li>)}
               </ol>
             </details>}
-          </div> : <p className="muted">실행 기록이 없습니다.</p>}
+          </div> : <p className={mutedText}>실행 기록이 없습니다.</p>}
         </li>;
       })}
     </ul>}
-    {editor && draft && <form className="recurring-issue-editor" aria-labelledby={editorHeadingId} aria-busy={busy} onSubmit={save}>
-      <h3 id={editorHeadingId}>{edited ? '반복 업무 편집' : '새 반복 업무'}</h3>
-      <fieldset className="recurring-issue-fields" disabled={busy || uncertain}>
-        <label className="issue-form-label recurring-issue-name">반복 업무 이름
-          <input ref={nameField} className="field" value={draft.name} maxLength={100} required onChange={event => editDraft({ name: event.target.value })} />
+    {editor && draft && <form className="mt-3 grid min-w-0 gap-2.5 rounded-lg border border-border-subtle p-3" aria-labelledby={editorHeadingId} aria-busy={busy} onSubmit={save}>
+      <h3 id={editorHeadingId} className="m-0 text-md [overflow-wrap:anywhere]">{edited ? '반복 업무 편집' : '새 반복 업무'}</h3>
+      <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-[540px]:grid-cols-1" disabled={busy || uncertain}>
+        <label className={`${settingsFieldLabel} col-span-full`}>반복 업무 이름
+          <Input ref={nameField} value={draft.name} maxLength={100} required onChange={event => editDraft({ name: event.target.value })} />
         </label>
-        <label className="issue-form-label recurring-issue-name">업무 템플릿
-          <select className="field" value={draft.templateId} required onChange={event => editDraft({ templateId: event.target.value })}>
+        <label className={`${settingsFieldLabel} col-span-full`}>업무 템플릿
+          <NativeSelect wrapperClassName="w-full" value={draft.templateId} required onChange={event => editDraft({ templateId: event.target.value })}>
             <option value="">템플릿 선택</option>
             {draft.templateId && (!draftTemplate || draftTemplate.archived) && <option value={draft.templateId}>
               {draftTemplate ? `${draftTemplate.name} (보관됨)` : '템플릿을 찾을 수 없음'}
             </option>}
             {activeTemplates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="issue-form-label">요일
-          <select className="field" value={draft.weekday} onChange={event => editDraft({ weekday: Number(event.target.value) })}>
+        <label className={settingsFieldLabel}>요일
+          <NativeSelect wrapperClassName="w-full" value={draft.weekday} onChange={event => editDraft({ weekday: Number(event.target.value) })}>
             {WEEKDAYS.map((weekday, index) => <option value={index + 1} key={weekday}>{weekday}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="issue-form-label">시간
-          <input className="field" type="time" required value={draft.time} onChange={event => editDraft({ time: event.target.value })} />
+        <label className={settingsFieldLabel}>시간
+          <Input type="time" required value={draft.time} onChange={event => editDraft({ time: event.target.value })} />
         </label>
-        <label className="issue-form-label">담당자
-          <select className="field" value={draft.assigneeId ?? ''} onChange={event => editDraft({ assigneeId: event.target.value || null })}>
+        <label className={settingsFieldLabel}>담당자
+          <NativeSelect wrapperClassName="w-full" value={draft.assigneeId ?? ''} onChange={event => editDraft({ assigneeId: event.target.value || null })}>
             <option value="">미배정</option>
             {data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="recurring-issue-toggle">
-          <input type="checkbox" checked={draft.enabled} onChange={event => editDraft({ enabled: event.target.checked })} />예약 활성화
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={draft.enabled} disabled={busy || uncertain} onCheckedChange={checked => editDraft({ enabled: checked === true })} />예약 활성화
         </label>
       </fieldset>
-      {!loading && !activeTemplates.length && !draftTemplate && <p className="muted">업무 템플릿을 먼저 등록해 주세요.</p>}
-      {stale && <div className="recurring-issue-conflict">
-        <p role="status">현재 입력을 유지했습니다. {remote ? '서버의 반복 업무 설정이 변경됐습니다.' : '최신 목록에서 이 규칙을 찾을 수 없습니다.'}</p>
-        {remote && <p>현재 설정 · {remote.name} · {WEEKDAYS[remote.weekday - 1]} {remote.time} · {remote.archived ? '보관됨' : remote.enabled ? '활성' : '일시 중지됨'}</p>}
-        {remote && !remote.archived && <button className="btn" type="button" disabled={busy} onClick={useLatest}>최신 규칙에 입력 이어서 편집</button>}
+      {!loading && !activeTemplates.length && !draftTemplate && <p className={mutedText}>업무 템플릿을 먼저 등록해 주세요.</p>}
+      {stale && <div className="rounded-md border border-warning-border bg-warning-subtle px-2.5 py-2">
+        <p role="status" className={text}>현재 입력을 유지했습니다. {remote ? '서버의 반복 업무 설정이 변경됐습니다.' : '최신 목록에서 이 규칙을 찾을 수 없습니다.'}</p>
+        {remote && <p className={text}>현재 설정 · {remote.name} · {WEEKDAYS[remote.weekday - 1]} {remote.time} · {remote.archived ? '보관됨' : remote.enabled ? '활성' : '일시 중지됨'}</p>}
+        {remote && !remote.archived && <Button variant="outline" type="button" disabled={busy} onClick={useLatest}>최신 규칙에 입력 이어서 편집</Button>}
       </div>}
-      {error && <p className="issue-form-error" role="alert">{error}</p>}
-      <div className="recurring-issue-actions recurring-issue-editor-actions">
-        <button type="button" className="btn btn-ghost" disabled={saving} onClick={closeEditor}>취소</button>
-        <button className="btn btn-primary" type="submit"
+      {error && <p className={`${settingsError} my-0`} role="alert">{error}</p>}
+      <div className={`${actions} justify-end`}>
+        <Button type="button" variant="ghost" disabled={saving} onClick={closeEditor}>취소</Button>
+        <Button type="submit"
           disabled={busy || stale || !actorId || !draft.name.trim() || !draft.templateId || !draft.time || Boolean(edited && !dirty)}>
           {saving ? '저장 중…' : uncertain ? '저장 결과 확인' : '반복 업무 저장'}
-        </button>
+        </Button>
       </div>
     </form>}
-  </section>;
+  </SettingsCard>;
 }
 
 function RunSummary({ run, live, disabled, openIssue }: {
   run: RecurringIssueRun; live: boolean; disabled: boolean; openIssue: FeatureProps['openIssue'];
 }) {
-  return <div className="recurring-issue-run">
+  return <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1.5 text-sm">
     <time dateTime={run.scheduledAt} title={`처리 시각 ${SEOUL_DATE_TIME.format(new Date(run.processedAt))}`}>
       {SEOUL_DATE_TIME.format(new Date(run.scheduledAt))}
     </time>
     {run.outcome === 'created' ? <>
       <span>생성됨</span>
-      {live ? <button type="button" className="text-link" disabled={disabled} onClick={() => openIssue(run.issueId)}>{run.issueKey}</button>
-        : <strong>{run.issueKey}</strong>}
-    </> : <span className="recurring-issue-blocked">실행 보류 · {run.reason}</span>}
+      {live ? <Button type="button" variant="link" className="h-auto min-w-0 p-0 [overflow-wrap:anywhere]" disabled={disabled} onClick={() => openIssue(run.issueId)}>{run.issueKey}</Button>
+        : <strong className="min-w-0 [overflow-wrap:anywhere]">{run.issueKey}</strong>}
+    </> : <span className="min-w-0 text-danger-fg [overflow-wrap:anywhere]">실행 보류 · {run.reason}</span>}
   </div>;
 }

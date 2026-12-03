@@ -6,7 +6,16 @@ import type { ApiKeyCreated, ApiKeyIssuanceInput, ApiKeyIssuanceResult, ApiKeyRe
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, isSettingsSectionNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import './api-keys.css';
+import { cn } from '@/src/lib/utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { SettingsCard, SettingsCardHeading, SettingsCardTitle } from './settings-card';
+
+const fieldLabel = 'flex flex-col gap-1.5 text-xs text-fg-tertiary';
+const errorBox = 'rounded-sm border border-danger-border bg-danger-subtle p-3 text-xs leading-[1.8] text-danger-fg';
 
 export interface ApiKeysSettingsProps { actorId: string; projects: Project[]; restoreGeneration?: string; refreshWorkspace: FeatureProps['refresh']; notify: FeatureProps['notify'] }
 type IssuanceDraft = { input: ApiKeyIssuanceInput; expiry: string };
@@ -243,29 +252,40 @@ function ActorApiKeysSettings({ actorId, projects, restoreGeneration, refreshWor
     } finally { creatingRef.current = false; setCreating(false); }
   }
 
-  return <section className="card settings-card api-keys-settings" aria-labelledby="api-keys-title">
-    <div className="card-heading"><h2 id="api-keys-title"><KeyRound size={17} /> 개인 API 키</h2><button className="icon-btn" aria-label="API 키 목록 새로고침" disabled={loading} onClick={() => { setLoading(true); setError(''); void load(); }}><RefreshCw size={14} className={loading ? 'spin' : ''} /></button></div>
-    <p className="muted">현재 선택한 작업자의 자동화 키입니다. 외부 자동화는 <code>/api/v1</code> 주소와 Bearer 키를 사용합니다.</p>
-    <form className="api-key-form" onSubmit={createKey}>
-      <label>키 이름<input className="field" aria-label="API 키 이름" value={name} maxLength={120} onChange={event => setName(event.target.value)} placeholder="예: 주간 보고 자동화" required disabled={fieldsLocked} /></label>
-      <div className="api-key-form-row"><label>권한<select className="field" aria-label="API 키 권한" value={access} disabled={fieldsLocked} onChange={event => setAccess(event.target.value as 'read' | 'write')}><option value="read">읽기 전용</option><option value="write">읽기·쓰기</option></select></label><label>만료<select className="field" aria-label="API 키 만료" value={expiry} disabled={fieldsLocked} onChange={event => setExpiry(event.target.value)}><option value="30">30일 후</option><option value="90">90일 후</option><option value="365">365일 후</option><option value="never">만료 없음</option></select></label></div>
-      <label>프로젝트 범위<select className="field" aria-label="API 키 프로젝트 범위" value={scope} disabled={fieldsLocked} onChange={event => setScope(event.target.value as 'selected' | 'all')}><option value="selected">선택한 프로젝트</option><option value="all">전체 워크스페이스 · 공통 문서 포함</option></select></label>
-      {scope === 'selected' && <fieldset className="api-key-projects" disabled={fieldsLocked}><legend>허용할 프로젝트</legend>{projects.map(project => <label key={project.id}><input type="checkbox" aria-label={`${project.name} API 접근 허용`} checked={projectIds.includes(project.id)} onChange={event => setProjectIds(previous => event.target.checked ? [...previous, project.id] : previous.filter(id => id !== project.id))} /><span>{project.name}</span></label>)}</fieldset>}
-      {unrecoverable ? <div role="status">
-        <p><strong>{unrecoverable.name}</strong> (<code>{unrecoverable.prefix}…</code>) 키가 발급되었습니다. 전체 값은 다시 표시할 수 없습니다.</p>
-        <button ref={recoveryAction} type="button" className="btn btn-danger" disabled={creating || Boolean(revoking)} onClick={() => void revokeUnrecoverable()}>이 키 폐기</button>
-      </div> : <div className="api-key-create-action"><span><ShieldCheck size={13} /> {issuance ? '확인할 발급 요청이 있습니다.' : '키는 선택한 작업자의 이름으로 동작합니다.'}</span>
-        <button type="submit" className="btn btn-primary" disabled={!actorId || !restoreGeneration || !draftReady || creating || (!issuance && (!name.trim() || (scope === 'selected' && !selectedProjects.length)))}>
+  return <SettingsCard className="api-keys-settings" aria-labelledby="api-keys-title">
+    <SettingsCardHeading><SettingsCardTitle id="api-keys-title"><KeyRound size={17} /> 개인 API 키</SettingsCardTitle><Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="API 키 목록 새로고침" disabled={loading} onClick={() => { setLoading(true); setError(''); void load(); }}><RefreshCw size={14} className={loading ? 'spin' : ''} /></Button></SettingsCardHeading>
+    <p className="m-0 text-xs leading-[1.9] text-fg-tertiary">현재 선택한 작업자의 자동화 키입니다. 외부 자동화는 <code className="font-mono text-xs">/api/v1</code> 주소와 Bearer 키를 사용합니다.</p>
+    <form className="api-key-form my-6 flex max-w-[620px] flex-col gap-4" onSubmit={createKey}>
+      <label className={fieldLabel}>키 이름<Input aria-label="API 키 이름" value={name} maxLength={120} onChange={event => setName(event.target.value)} placeholder="예: 주간 보고 자동화" required disabled={fieldsLocked} /></label>
+      <div className="grid grid-cols-2 gap-3 max-[600px]:grid-cols-1"><label className={fieldLabel}>권한<NativeSelect wrapperClassName="w-full" aria-label="API 키 권한" value={access} disabled={fieldsLocked} onChange={event => setAccess(event.target.value as 'read' | 'write')}><option value="read">읽기 전용</option><option value="write">읽기·쓰기</option></NativeSelect></label><label className={fieldLabel}>만료<NativeSelect wrapperClassName="w-full" aria-label="API 키 만료" value={expiry} disabled={fieldsLocked} onChange={event => setExpiry(event.target.value)}><option value="30">30일 후</option><option value="90">90일 후</option><option value="365">365일 후</option><option value="never">만료 없음</option></NativeSelect></label></div>
+      <label className={fieldLabel}>프로젝트 범위<NativeSelect wrapperClassName="w-full" aria-label="API 키 프로젝트 범위" value={scope} disabled={fieldsLocked} onChange={event => setScope(event.target.value as 'selected' | 'all')}><option value="selected">선택한 프로젝트</option><option value="all">전체 워크스페이스 · 공통 문서 포함</option></NativeSelect></label>
+      {scope === 'selected' && <fieldset className="m-0 flex min-w-0 flex-wrap gap-3 rounded-md border border-border-subtle p-3" disabled={fieldsLocked}><legend className="px-1 text-xs text-fg-tertiary">허용할 프로젝트</legend>{projects.map(project => <label key={project.id} className="flex items-center gap-2 text-xs text-fg-tertiary"><Checkbox aria-label={`${project.name} API 접근 허용`} disabled={fieldsLocked} checked={projectIds.includes(project.id)} onCheckedChange={checked => setProjectIds(previous => checked === true ? [...previous, project.id] : previous.filter(id => id !== project.id))} /><span>{project.name}</span></label>)}</fieldset>}
+      {unrecoverable ? <div role="status" className="text-sm">
+        <p><strong>{unrecoverable.name}</strong> (<code className="font-mono text-xs">{unrecoverable.prefix}…</code>) 키가 발급되었습니다. 전체 값은 다시 표시할 수 없습니다.</p>
+        <Button ref={recoveryAction} type="button" variant="destructive" disabled={creating || Boolean(revoking)} onClick={() => void revokeUnrecoverable()}>이 키 폐기</Button>
+      </div> : <div className="flex items-center justify-between gap-4 max-[600px]:flex-col max-[600px]:items-start"><span className="flex items-center gap-1.5 text-xs text-fg-tertiary"><ShieldCheck size={13} /> {issuance ? '확인할 발급 요청이 있습니다.' : '키는 선택한 작업자의 이름으로 동작합니다.'}</span>
+        <Button type="submit" className="max-[600px]:self-end" disabled={!actorId || !restoreGeneration || !draftReady || creating || (!issuance && (!name.trim() || (scope === 'selected' && !selectedProjects.length)))}>
           {creating ? <Loader2 size={14} className="spin" /> : <Plus size={14} />} {issuance ? '발급 결과 다시 확인' : 'API 키 발급'}
-        </button>
+        </Button>
       </div>}
     </form>
-    {issuanceError && <p className="api-key-error" role="alert">{issuanceError}</p>}
-    {error && <p className="api-key-error" role="alert">{error}</p>}
-    <div className="api-key-list" aria-label="발급한 API 키 목록">{loading && !keys.length ? <p className="muted">API 키를 불러오는 중…</p> : !keys.length ? <div className="api-key-empty"><KeyRound size={24} /><p>아직 발급한 API 키가 없습니다.</p></div> : keys.map(key => {
+    {issuanceError && <p className={errorBox} role="alert">{issuanceError}</p>}
+    {error && <p className={errorBox} role="alert">{error}</p>}
+    <div className="mt-6 border-t border-border-subtle" aria-label="발급한 API 키 목록">{loading && !keys.length ? <p className="text-xs text-fg-tertiary">API 키를 불러오는 중…</p> : !keys.length ? <div className="flex flex-col items-center gap-3 pt-7.5 pb-2.5 text-fg-tertiary"><KeyRound size={24} /><p className="m-0 text-xs">아직 발급한 API 키가 없습니다.</p></div> : keys.map(key => {
       const expired = key.expiresAt !== null && Date.parse(key.expiresAt) <= clock;
-      return <article className="api-key-row" key={key.id}><div className="api-key-row-main"><strong>{key.name}</strong><span className={`api-key-state ${key.revokedAt || expired ? 'is-inactive' : ''}`}>{key.revokedAt ? '폐기됨' : expired ? '만료됨' : '사용 가능'}</span><code>{key.prefix}…</code><span className="api-key-access">{key.access === 'read' ? '읽기 전용' : '읽기·쓰기'}</span></div><p className="api-key-scope">{key.projectIds === null ? '전체 워크스페이스' : key.projectIds.map(id => projects.find(project => project.id === id)?.name || '삭제된 프로젝트').join(', ')}</p><div className="api-key-dates"><span>발급 {timestamp(key.createdAt)}</span><span>만료 {timestamp(key.expiresAt)}</span><span>최근 사용 {key.lastUsedAt ? timestamp(key.lastUsedAt) : '사용 기록 없음'}</span></div>{!key.revokedAt && <button className="btn btn-ghost api-key-revoke" aria-label={`${key.name} API 키 폐기`} disabled={Boolean(revoking)} onClick={() => void revokeKey(key)}>{revoking === key.id ? <Loader2 size={12} className="spin" /> : '폐기'}</button>}</article>;
+      const inactive = Boolean(key.revokedAt) || expired;
+      return <article className="api-key-row relative border-b border-border-subtle py-5 pr-15 last:border-b-0 max-[600px]:pr-10" key={key.id}><div className="flex flex-wrap items-center gap-2"><strong className="text-sm font-semibold [overflow-wrap:anywhere] text-fg-secondary">{key.name}</strong><span className={cn('rounded-sm px-1.5 py-0.5 text-2xs', inactive ? 'bg-layer-1 text-fg-tertiary' : 'bg-success-subtle text-success-fg')}>{key.revokedAt ? '폐기됨' : expired ? '만료됨' : '사용 가능'}</span><code className="font-mono text-xs text-fg-tertiary">{key.prefix}…</code><span className="text-xs text-fg-tertiary">{key.access === 'read' ? '읽기 전용' : '읽기·쓰기'}</span></div><p className="my-2 text-xs text-fg-tertiary">{key.projectIds === null ? '전체 워크스페이스' : key.projectIds.map(id => projects.find(project => project.id === id)?.name || '삭제된 프로젝트').join(', ')}</p><div className="flex flex-wrap gap-3.5 text-xs text-fg-tertiary max-[600px]:flex-col max-[600px]:gap-1.5"><span>발급 {timestamp(key.createdAt)}</span><span>만료 {timestamp(key.expiresAt)}</span><span>최근 사용 {key.lastUsedAt ? timestamp(key.lastUsedAt) : '사용 기록 없음'}</span></div>{!key.revokedAt && <Button variant="ghost" size="sm" className="absolute top-4 right-0 text-danger-fg hover:text-danger-fg" aria-label={`${key.name} API 키 폐기`} disabled={Boolean(revoking)} onClick={() => void revokeKey(key)}>{revoking === key.id ? <Loader2 size={12} className="spin" /> : '폐기'}</Button>}</article>;
     })}</div>
-    {created && <div className="modal-backdrop api-key-secret-backdrop"><div className="modal-card api-key-secret-dialog" role="dialog" aria-modal="true" aria-labelledby="api-key-secret-title"><div className="card-heading"><h2 id="api-key-secret-title">API 키를 복사해주세요</h2><button className="icon-btn" aria-label="발급한 API 키 창 닫기" onClick={dismissSecret}><X size={18} /></button></div><p>전체 키는 지금 한 번만 표시됩니다. 창을 닫으면 다시 확인할 수 없습니다.</p><label>발급한 API 키<input ref={secretInput} className="field api-key-secret" aria-label="발급한 API 키" readOnly value={created.token} onFocus={event => event.target.select()} autoComplete="off" spellCheck={false} /></label><div className="api-key-secret-actions"><button className="btn" onClick={() => void copyToken()}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '복사됨' : '키 복사'}</button><button className="btn btn-primary" onClick={dismissSecret}>확인하고 닫기</button></div></div></div>}
-  </section>;
+    <Dialog open={Boolean(created)} onOpenChange={open => { if (!open) dismissSecret(); }}>
+      {created && <DialogContent showCloseButton={false} aria-describedby={undefined} className="gap-0 p-6 sm:max-w-[590px] max-[680px]:p-5"
+        onOpenAutoFocus={event => { event.preventDefault(); secretInput.current?.focus(); }}
+        onEscapeKeyDown={event => { event.preventDefault(); dismissSecret(); }}
+        onInteractOutside={event => event.preventDefault()}>
+        <div className="flex items-center justify-between gap-2.5"><DialogTitle>API 키를 복사해주세요</DialogTitle><Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="발급한 API 키 창 닫기" onClick={dismissSecret}><X size={18} /></Button></div>
+        <p className="mt-3 mb-5.5 text-xs leading-[1.9] text-fg-tertiary">전체 키는 지금 한 번만 표시됩니다. 창을 닫으면 다시 확인할 수 없습니다.</p>
+        <label className="block text-xs text-fg-tertiary">발급한 API 키<Input ref={secretInput} className="mt-2 font-mono text-xs text-fg-secondary max-[600px]:text-2xs" aria-label="발급한 API 키" readOnly value={created.token} onFocus={event => event.target.select()} autoComplete="off" spellCheck={false} /></label>
+        <div className="mt-6 flex justify-end gap-2"><Button variant="outline" onClick={() => void copyToken()}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? '복사됨' : '키 복사'}</Button><Button onClick={dismissSecret}>확인하고 닫기</Button></div>
+      </DialogContent>}
+    </Dialog>
+  </SettingsCard>;
 }
