@@ -12,7 +12,13 @@ import { issueReporterFilterLabel } from './IssueReporterSelect';
 import { issueStatusFilterLabel } from './IssueStatusFilter';
 import { issueViewSortLabels } from './IssueViewSort';
 import { JiraSavedViewDialog } from './JiraSavedViewDialog';
-import './saved-views.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+
+const savedViewError = 'flex w-full items-center gap-2.5 text-xs text-danger-fg';
+const chip = 'max-w-full rounded-sm border border-border-subtle bg-layer-1 px-1.5 py-0.5 text-2xs whitespace-pre-wrap [overflow-wrap:anywhere] text-fg-tertiary';
 
 type Props = {
   projectId: string;
@@ -67,6 +73,7 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
   const [copyFallback, setCopyFallback] = useState<{ id: string; href: string } | null>(null);
   const selected = views.find(view => view.id === selectedId);
   const copyInput = useRef<HTMLInputElement>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
   const copyRequest = useRef(0);
   const mounted = useRef(true);
   const navigationEpoch = useRef(0);
@@ -297,58 +304,67 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
   const changed = selected && savedViewDefinitionKey(selected) !== savedViewDefinitionKey(current);
   const editorState = editing?.state;
   if (!projectId || projectId === 'all') return null;
-  return <div className="saved-views">
-    <div className="saved-views-picker"><Bookmark size={15}/><select aria-label="저장된 업무 보기" disabled={loading || busy} value={selectedId ?? ''} onChange={event => {
+  return <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border-subtle pt-3 pb-3.5 text-xs text-fg-tertiary max-[680px]:gap-1.5">
+    <div className="flex items-center gap-1.5 text-fg-tertiary"><Bookmark size={15} aria-hidden="true"/><NativeSelect aria-label="저장된 업무 보기"
+      className="max-w-[250px] min-w-40 max-[680px]:max-w-[190px] max-[680px]:min-w-[140px]" disabled={loading || busy} value={selectedId ?? ''} onChange={event => {
       const id = event.target.value || null;
       if (id === selectedId) reapplySelected();
       else if (onSelect?.(id)) setCopyFallback(null);
-    }}><option value="">{loading ? '보기를 불러오는 중…' : '저장된 보기 선택'}</option>{selectedId && !selected && <option value={selectedId}>열 수 없는 공유 보기</option>}{views.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</select></div>
-    {selectedId && !selected && <div className="saved-view-error" role="status">
+    }}><option value="">{loading ? '보기를 불러오는 중…' : '저장된 보기 선택'}</option>{selectedId && !selected && <option value={selectedId}>열 수 없는 공유 보기</option>}{views.map(view => <option key={view.id} value={view.id}>{view.name}</option>)}</NativeSelect></div>
+    {selectedId && !selected && <div className={savedViewError} role="status">
       <span>이 프로젝트에서 공유 보기를 열 수 없습니다.</span>
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => onSelect?.(null)}>공유 보기 해제</button>
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => onSelect?.(null)}>공유 보기 해제</Button>
     </div>}
     {selected && <>
-      <span className="saved-view-indicator" aria-live="polite">{latestConditionsPending ? '공유 보기 갱신됨 · 현재 조건 유지' : changed ? '조건이 변경됨' : <><Check size={12}/> 저장된 조건</>}</span>
-      {(changed || latestConditionsPending) && <button className="btn btn-ghost" type="button" disabled={busy} onClick={reapplySelected}>
+      <span className="inline-flex items-center gap-1 text-xs text-fg-tertiary max-[680px]:hidden" aria-live="polite">{latestConditionsPending ? '공유 보기 갱신됨 · 현재 조건 유지' : changed ? '조건이 변경됨' : <><Check size={12}/> 저장된 조건</>}</span>
+      {(changed || latestConditionsPending) && <Button variant="ghost" type="button" disabled={busy} onClick={reapplySelected}>
         {latestConditionsPending ? '최신 보기 조건 적용' : '저장된 조건 다시 적용'}
-      </button>}
-      {onOpenGantt && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void openSavedView(onOpenGantt)}
-        title="선택한 보기의 저장된 조건과 정렬을 적용합니다."><SquareChartGantt size={14} aria-hidden="true" /> 간트에서 열기</button>}
-      {onOpenFieldBreakdown && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void openSavedView(onOpenFieldBreakdown)}
-        title="선택한 보기의 저장된 조건으로 집계 범위를 지정합니다."><BarChart3 size={14} aria-hidden="true" /> 필드 집계에서 열기</button>}
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => void copyViewLink(selected)}
-        title="저장된 조건을 여는 주소를 복사합니다."><Link2 size={14} aria-hidden="true" />보기 링크 복사</button>
-      <button className="btn btn-ghost" disabled={busy || latestConditionsPending} onClick={() => openEditor('update')}
-        title={latestConditionsPending ? '최신 조건을 적용하거나 현재 조건을 새 보기로 저장하세요.' : '현재 조건으로 보기 수정'}><Pencil size={13}/> 보기 수정</button>
-      <button className="icon-btn" disabled={busy} onClick={deleteView} aria-label="선택한 보기 삭제"><Trash2 size={14}/></button>
+      </Button>}
+      {onOpenGantt && <Button variant="ghost" type="button" disabled={busy} onClick={() => void openSavedView(onOpenGantt)}
+        title="선택한 보기의 저장된 조건과 정렬을 적용합니다."><SquareChartGantt aria-hidden="true" /> 간트에서 열기</Button>}
+      {onOpenFieldBreakdown && <Button variant="ghost" type="button" disabled={busy} onClick={() => void openSavedView(onOpenFieldBreakdown)}
+        title="선택한 보기의 저장된 조건으로 집계 범위를 지정합니다."><BarChart3 aria-hidden="true" /> 필드 집계에서 열기</Button>}
+      <Button variant="ghost" type="button" disabled={busy} onClick={() => void copyViewLink(selected)}
+        title="저장된 조건을 여는 주소를 복사합니다."><Link2 aria-hidden="true" />보기 링크 복사</Button>
+      <Button variant="ghost" type="button" disabled={busy || latestConditionsPending} onClick={() => openEditor('update')}
+        title={latestConditionsPending ? '최신 조건을 적용하거나 현재 조건을 새 보기로 저장하세요.' : '현재 조건으로 보기 수정'}><Pencil aria-hidden="true"/> 보기 수정</Button>
+      <Button variant="ghost" size="icon" type="button" disabled={busy} onClick={deleteView} aria-label="선택한 보기 삭제"><Trash2 aria-hidden="true"/></Button>
     </>}
-    {copyFallback && copyFallback.id === selected?.id && <label className="saved-view-copy-fallback">
-      보기 링크 주소<input ref={copyInput} className="field" readOnly value={copyFallback.href} onFocus={event => event.currentTarget.select()} />
+    {copyFallback && copyFallback.id === selected?.id && <label className="grid max-w-[420px] min-w-0 flex-[1_0_100%] gap-1">
+      보기 링크 주소<Input ref={copyInput} readOnly value={copyFallback.href} onFocus={event => event.currentTarget.select()} />
     </label>}
-    <button className="btn btn-ghost saved-view-create" disabled={loading || busy} onClick={() => openEditor('create')}><Plus size={13}/> 현재 보기 저장</button>
-    {project && <button type="button" className="btn btn-ghost" aria-haspopup="dialog" disabled={loading || busy || Boolean(editing)}
-      onClick={() => setJiraOpen(true)}><ClipboardPaste size={14} aria-hidden="true" /> Jira 필터 옮기기</button>}
-    {error && <span className="saved-view-error" role="alert">{error}<button className="text-link" onClick={() => reload().catch(e => notify(e.message,'error'))}>다시 불러오기</button></span>}
-    {workspaceRefreshFailed && <div className="saved-view-error" role="status"><span>작업 공간의 보기 목록을 갱신하지 못했습니다.</span>
-      <button className="text-link" type="button" disabled={busy} onClick={() => void retryWorkspace()}>작업 공간 다시 불러오기</button>
+    <Button variant="ghost" type="button" className="ml-auto max-[680px]:ml-0" disabled={loading || busy} onClick={() => openEditor('create')}><Plus aria-hidden="true"/> 현재 보기 저장</Button>
+    {project && <Button type="button" variant="ghost" aria-haspopup="dialog" disabled={loading || busy || Boolean(editing)}
+      onClick={() => setJiraOpen(true)}><ClipboardPaste aria-hidden="true" /> Jira 필터 옮기기</Button>}
+    {error && <span className={savedViewError} role="alert">{error}<Button variant="link" size="xs" type="button" className="h-auto px-0 text-fg-tertiary"
+      onClick={() => reload().catch(e => notify(e.message,'error'))}>다시 불러오기</Button></span>}
+    {workspaceRefreshFailed && <div className={savedViewError} role="status"><span>작업 공간의 보기 목록을 갱신하지 못했습니다.</span>
+      <Button variant="link" size="xs" className="h-auto px-0 text-fg-tertiary" type="button" disabled={busy} onClick={() => void retryWorkspace()}>작업 공간 다시 불러오기</Button>
     </div>}
     {jiraOpen && project && <JiraSavedViewDialog project={project} actorId={actorId} currentLayout={current.layout} notify={notify}
       onClose={() => setJiraOpen(false)} onSaved={view => { void acceptJiraView(view); }} />}
-    {editing && editorState && <div className="modal-backdrop"><form className="modal-card saved-view-dialog" role="dialog" aria-modal="true" aria-labelledby="saved-view-title" onSubmit={save}>
-      <div className="card-heading"><h2 id="saved-view-title">{editing.mode === 'create' ? '업무 보기 저장' : '저장된 보기 수정'}</h2><button type="button" className="icon-btn" disabled={busy} onClick={() => setEditing(null)} aria-label="보기 저장 닫기"><X size={18}/></button></div>
-      <p className="muted">적용된 검색어, 필터, 정렬을 {editorState.layout === 'board' ? '보드' : '목록'} 보기로 저장해 프로젝트에서 공유합니다.</p>
-      <label className="form-label">보기 이름<input autoFocus className="field" aria-label="보기 이름" value={name} onChange={event => setName(event.target.value)} disabled={busy} required maxLength={80} placeholder="예: 이번 주 검토할 업무"/></label>
-      <div className="saved-view-definition"><span>{editorState.layout === 'board' ? '보드' : '목록'}</span>{editorState.boardGrouping === 'assignee' && <span>담당자별</span>}<span>{issueStatusFilterLabel(editorState.filters, statuses) ?? '모든 상태'}</span>{editorState.filters.query && <span>검색: {editorState.filters.query}</span>}{editorState.filters.type !== 'all' && <span>유형: {editorState.filters.type}</span>}{editorState.filters.fieldFilter && <span>사용자 정의 필드 {editorState.filters.fieldFilter.rules.length}개</span>}
-        {issuePlanningFilterLabels(editorState.filters.planning, planningItems).map(label => <span key={label}>{label}</span>)}
-        {editorState.filters.assignee?.kind === 'current-user' && <span>담당자 · 현재 사용자</span>}
-        {editorState.filters.reporter && <span>{issueReporterFilterLabel(editorState.filters.reporter, users)}</span>}
-        {editorState.filters.gitlab && <span>{ISSUE_GITLAB_FILTER_LABELS[editorState.filters.gitlab]}</span>}
-        {issuePriorityLabelFilterLabels(editorState.filters).map(label => <span key={label}>{label}</span>)}
-        {editorState.sort?.length ? <span>정렬 · {issueViewSortLabels(editorState.sort).join(' → ')}</span> : null}
+    {editing && editorState && <Dialog open onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined} className="block w-[440px] p-5 sm:max-w-[calc(100%-2rem)]"
+        onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus(); }}
+        /* As before, only 닫기/취소 close the editor, so a typed view name is never dropped silently. */
+        onEscapeKeyDown={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+      <form onSubmit={save}>
+      <div className="mb-3.5 flex items-center justify-between gap-2.5"><DialogTitle>{editing.mode === 'create' ? '업무 보기 저장' : '저장된 보기 수정'}</DialogTitle><Button type="button" variant="ghost" size="icon" disabled={busy} onClick={() => setEditing(null)} aria-label="보기 저장 닫기"><X aria-hidden="true"/></Button></div>
+      <p className="m-0 text-xs text-fg-tertiary">적용된 검색어, 필터, 정렬을 {editorState.layout === 'board' ? '보드' : '목록'} 보기로 저장해 프로젝트에서 공유합니다.</p>
+      <label className="my-4.5 grid gap-1.5 text-xs font-medium text-fg-tertiary">보기 이름<Input ref={nameInput} aria-label="보기 이름" value={name} onChange={event => setName(event.target.value)} disabled={busy} required maxLength={80} placeholder="예: 이번 주 검토할 업무"/></label>
+      <div className="mt-3 mb-4.5 flex flex-wrap gap-1.5"><span className={chip}>{editorState.layout === 'board' ? '보드' : '목록'}</span>{editorState.boardGrouping === 'assignee' && <span className={chip}>담당자별</span>}<span className={chip}>{issueStatusFilterLabel(editorState.filters, statuses) ?? '모든 상태'}</span>{editorState.filters.query && <span className={chip}>검색: {editorState.filters.query}</span>}{editorState.filters.type !== 'all' && <span className={chip}>유형: {editorState.filters.type}</span>}{editorState.filters.fieldFilter && <span className={chip}>사용자 정의 필드 {editorState.filters.fieldFilter.rules.length}개</span>}
+        {issuePlanningFilterLabels(editorState.filters.planning, planningItems).map(label => <span key={label} className={chip}>{label}</span>)}
+        {editorState.filters.assignee?.kind === 'current-user' && <span className={chip}>담당자 · 현재 사용자</span>}
+        {editorState.filters.reporter && <span className={chip}>{issueReporterFilterLabel(editorState.filters.reporter, users)}</span>}
+        {editorState.filters.gitlab && <span className={chip}>{ISSUE_GITLAB_FILTER_LABELS[editorState.filters.gitlab]}</span>}
+        {issuePriorityLabelFilterLabels(editorState.filters).map(label => <span key={label} className={chip}>{label}</span>)}
+        {editorState.sort?.length ? <span className={chip}>정렬 · {issueViewSortLabels(editorState.sort).join(' → ')}</span> : null}
       </div>
-      {dialogError && <p className="error-text" role="alert">{dialogError}</p>}
-      {conflicted && <button type="button" className="btn" disabled={busy} onClick={() => void reloadConflicted()}>최신 보기 불러오기</button>}
-      <div className="modal-actions"><button type="button" className="btn" disabled={busy} onClick={() => setEditing(null)}>취소</button><button className="btn btn-primary" disabled={busy || conflicted || !name.trim()}>{busy ? <LoaderCircle size={14} className="spin"/> : <Save size={14}/>} 저장</button></div>
-    </form></div>}
+      {dialogError && <p className="text-sm text-danger-fg" role="alert">{dialogError}</p>}
+      {conflicted && <Button type="button" variant="outline" disabled={busy} onClick={() => void reloadConflicted()}>최신 보기 불러오기</Button>}
+      <div className="mt-6 flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(null)}>취소</Button><Button type="submit" disabled={busy || conflicted || !name.trim()}>{busy ? <LoaderCircle className="animate-spin"/> : <Save/>} 저장</Button></div>
+      </form>
+      </DialogContent>
+    </Dialog>}
   </div>;
 }

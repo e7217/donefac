@@ -31,6 +31,12 @@ import { ISSUE_GITLAB_FILTER_LABELS, IssueGitlabSummary } from './IssueGitlabSum
 import { summarizeIssueGitlabLinks } from '../../shared/issue-gitlab-view';
 import { createIssueViewMatcher, issueViewStatusCriteria, issueViewStatusIds, orderIssueView, orderProjectIssues } from '../../shared/issue-view';
 import { errorMessage } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Toggle } from '@/src/components/ui/toggle';
 import './issues.css';
 import './issue-order.css';
 import './issue-board-groups.css';
@@ -52,6 +58,11 @@ const defaultView: SavedViewState = { layout: 'list', filters: { query: '', stat
 const defaultLayout: ProjectIssueLayout = { layout: 'list', showEmptyAssignees: false };
 const assigneeMemberPrefix = 'member:';
 const assigneeCollator = new Intl.Collator('ko', { numeric: true });
+/* Larger touch targets on narrow or coarse-pointer screens. */
+const touchTarget = 'max-[700px]:min-h-11 pointer-coarse:min-h-11';
+const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
+const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
+const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
 const refreshMessages = {
   updated: '업무를 새로고침했습니다.',
   skipped: '업무 새로고침을 건너뛰었습니다.',
@@ -97,12 +108,16 @@ function IssueOrderControls({ issue, previous, next, busy, move }: {
   issue: Issue; previous?: Issue; next?: Issue; busy: boolean;
   move: (issue: Issue, placement: IssuePlacement, opener: HTMLButtonElement) => void;
 }) {
-  return <div className="issue-order-controls" role="group" aria-label={`${issue.key} 업무 순서`}>
-    <button className="btn btn-ghost" type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
-      aria-disabled={busy || !previous} onClick={event => { if (!busy && previous) move(issue, { anchorId: previous.id, position: 'before' }, event.currentTarget); }}><ArrowUp size={15} aria-hidden="true" /></button>
-    <button className="btn btn-ghost" type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
-      aria-disabled={busy || !next} onClick={event => { if (!busy && next) move(issue, { anchorId: next.id, position: 'after' }, event.currentTarget); }}><ArrowDown size={15} aria-hidden="true" /></button>
+  return <div className="issue-order-controls mt-1.5 flex gap-1 in-[.issue-board-card-row]:mb-2 in-[.issue-board-card-row]:justify-end" role="group" aria-label={`${issue.key} 업무 순서`}>
+    <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
+      aria-disabled={busy || !previous} onClick={event => { if (!busy && previous) move(issue, { anchorId: previous.id, position: 'before' }, event.currentTarget); }}><ArrowUp size={15} aria-hidden="true" /></Button>
+    <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
+      aria-disabled={busy || !next} onClick={event => { if (!busy && next) move(issue, { anchorId: next.id, position: 'after' }, event.currentTarget); }}><ArrowDown size={15} aria-hidden="true" /></Button>
   </div>;
+}
+
+function headCell(extra = '') {
+  return `h-auto border-b border-border-subtle bg-surface-2 px-3.5 py-[13px] text-xs font-medium text-fg-tertiary max-[1100px]:px-[11px] ${extra}`;
 }
 
 function boardPlacement(event: DragEvent<HTMLElement>, column: Issue[], sourceId: string | undefined): IssuePlacement {
@@ -142,7 +157,7 @@ export function IssueTypeIcon({ type, size = 15, data, projectId }: { type: stri
   return type === '버그' ? <Bug size={size} color={meta?.color || 'var(--chart-5)'} aria-label={meta?.name} /> : type === '큰틀' ? <Layers3 size={size} color={meta?.color || 'var(--chart-3)'} aria-label={meta?.name} /> : type === '개선' ? <ArrowUpRight size={size} color={meta?.color || 'var(--chart-4)'} aria-label={meta?.name} /> : <CircleDot size={size} color={meta?.color || 'var(--chart-2)'} aria-label={meta?.name} />;
 }
 export function StatusDot({ color }: { color: string }) { return <span className="issue-status-dot" style={{ background: color }} />; }
-function PriorityIcon({ value }: { value: keyof typeof PRIORITY }) { return value === 'urgent' || value === 'high' ? <ArrowUp size={14} className={value === 'urgent' ? 'issue-priority-urgent' : 'issue-priority-high'} /> : value === 'low' ? <ArrowDown size={14} className="muted" /> : <span className="issue-priority-medium">=</span>; }
+function PriorityIcon({ value }: { value: keyof typeof PRIORITY }) { return value === 'urgent' || value === 'high' ? <ArrowUp size={14} className={value === 'urgent' ? 'issue-priority-urgent' : 'issue-priority-high'} /> : value === 'low' ? <ArrowDown size={14} className="text-fg-tertiary" /> : <span className="issue-priority-medium">=</span>; }
 
 export function Issues(props: FeatureProps & {
   refreshIssues: WorkspaceRefresh;
@@ -569,8 +584,8 @@ export function Issues(props: FeatureProps & {
         <StatusDot color={state.color} /><strong>{capacity?.status.label ?? state.label}</strong>
         {capacity ? <span className="board-capacity-count" title="프로젝트 전체 업무 수 / 한도" role="status"
           aria-label={`프로젝트 전체 업무 ${capacity.issues.length}개, 한도 ${capacity.limit}개`}>{capacity.issues.length.toLocaleString()} / {capacity.limit.toLocaleString()}</span> : <span>{visible}</span>}
-        <button title={`${state.label} 업무 추가`} aria-label={`${state.label} 업무 추가`} aria-haspopup="dialog"
-          type="button" onClick={event => beginCreate(state.id, event.currentTarget)}><Plus size={15} aria-hidden="true" /></button>
+        <Button variant="ghost" size="icon-xs" className="ml-auto text-fg-tertiary" title={`${state.label} 업무 추가`} aria-label={`${state.label} 업무 추가`} aria-haspopup="dialog"
+          type="button" onClick={event => beginCreate(state.id, event.currentTarget)}><Plus size={15} aria-hidden="true" /></Button>
       </div>
       {capacity && <BoardCapacityNote value={capacity} visible={visible} open={openCapacity} />}
     </>;
@@ -602,10 +617,10 @@ export function Issues(props: FeatureProps & {
         <div className="issue-board-cell-heading">
           <StatusDot color={state.color} /><span>{statusLabel}</span><span>{column.length}</span>
         </div>
-        {canCreateInLane && <button className="btn btn-ghost issue-board-create" type="button" title={createLabel} aria-label={createLabel}
+        {canCreateInLane && <Button variant="ghost" size="icon" className="flex-none max-[700px]:size-11 pointer-coarse:size-11" type="button" title={createLabel} aria-label={createLabel}
           aria-haspopup="dialog" disabled={Boolean(busy)} onClick={event => beginCreate(state.id, event.currentTarget, lane.id)}>
           <Plus size={16} aria-hidden="true" />
-        </button>}
+        </Button>}
       </div> : boardHeading(state, column.length, capacity)}
       {column.map((issue, index) => {
         const user = data.users.find(user => user.id === issue.assigneeId);
@@ -620,15 +635,15 @@ export function Issues(props: FeatureProps & {
             <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />
             <span className="issue-card-footer"><span className="issue-priority"><PriorityIcon value={issue.priority} /><span>{dateLabel(issue.endDate)}</span></span>{user && <span className="issue-avatar" title={user.name} style={{ background: user.color }}>{user.name.slice(0, 1)}</span>}</span>
           </button>
-          {bulk.active ? <label className="issue-bulk-select-control issue-bulk-select-with-label issue-bulk-selection issue-board-card-select">
-            <input type="checkbox" aria-label={`${issue.key} 선택`} checked={selected}
-              disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onChange={() => bulk.toggle(issue)} />
+          {bulk.active ? <label className="ms-auto flex h-11 w-fit cursor-pointer items-center gap-1.5 px-2 text-sm text-fg-primary">
+            <Checkbox aria-label={`${issue.key} 선택`} checked={selected}
+              disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
             <span>선택</span>
-          </label> : <button className="btn btn-ghost issue-board-card-status" type="button" aria-label={`${issue.key} 상태 변경`}
+          </label> : <Button variant="ghost" size="sm" className={`issue-board-card-status ms-auto mb-1 flex ${touchTarget}`} type="button" aria-label={`${issue.key} 상태 변경`}
             aria-haspopup="dialog" data-board-status-for={issue.id} disabled={!destinations.length || Boolean(busy)}
             onClick={event => openStatusEdit(issue, state, destinations, event.currentTarget)}>
             <ArrowRightLeft size={15} aria-hidden="true" />상태 변경
-          </button>}
+          </Button>}
           <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           {controls(issue, column, index, targetAssigneeId)}
         </div>;
@@ -669,56 +684,62 @@ export function Issues(props: FeatureProps & {
       focusedCard.current = null;
     }
   }}>
-    <div className="feature-heading"><div><div className="feature-eyebrow">WORK MANAGEMENT</div><h1 ref={reviewHeading} tabIndex={-1}>업무</h1><p>해야 할 일을 명확하게, 진행 상황을 한눈에.</p></div>
+    <div className="mb-[29px] flex items-center justify-between gap-6 max-[700px]:mb-[21px] max-[700px]:gap-3">
+      <div><div className="text-xs font-bold tracking-[1.9px] text-fg-tertiary max-[700px]:tracking-[1.3px]">WORK MANAGEMENT</div>
+        <h1 ref={reviewHeading} tabIndex={-1} className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[700px]:text-2xl">업무</h1>
+        <p className="m-0 text-base leading-[1.7] text-fg-tertiary max-[700px]:max-w-[240px] max-[700px]:text-xs">해야 할 일을 명확하게, 진행 상황을 한눈에.</p></div>
       <div className="issue-heading-actions">
-        <button className="btn" type="button" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
-          onClick={manualRefresh}><RefreshCw size={15} aria-hidden="true" className={requestMode === 'manual' ? 'spin' : undefined} />업무 새로고침</button>
-        {projectSelected && props.onOpenCycleBoard && <button className="btn" type="button" onClick={props.onOpenCycleBoard}>
+        <Button variant="outline" type="button" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
+          className="aria-disabled:opacity-55" onClick={manualRefresh}><RefreshCw size={15} aria-hidden="true" className={requestMode === 'manual' ? 'animate-spin' : undefined} />업무 새로고침</Button>
+        {projectSelected && props.onOpenCycleBoard && <Button variant="outline" type="button" onClick={props.onOpenCycleBoard}>
           <CalendarRange size={15} aria-hidden="true" />백로그 · 사이클
-        </button>}
+        </Button>}
         {projectSelected && <NotificationSubscriptionButton actorId={props.actorId} targetType="project" targetId={projectId} notify={notify} />}
-        {projectSelected && view === 'list' && <button className="btn" type="button" disabled={Boolean(busy) || bulk.busy}
-          onClick={beginPaste}><ClipboardPaste size={15} aria-hidden="true" />업무 붙여넣기</button>}
-        <button className="btn btn-primary" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} /> 업무 만들기</button>
+        {projectSelected && view === 'list' && <Button variant="outline" type="button" disabled={Boolean(busy) || bulk.busy}
+          onClick={beginPaste}><ClipboardPaste size={15} aria-hidden="true" />업무 붙여넣기</Button>}
+        <Button type="button" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} aria-hidden="true" /> 업무 만들기</Button>
       </div>
     </div>
-    {feedback && <p className={`issue-refresh-feedback${feedback === 'failed' ? ' issue-form-error' : ''}`}
+    {feedback && <p className={`mt-0 mb-3.5 text-sm ${feedback === 'failed' ? 'text-danger-fg' : 'text-fg-tertiary'}`}
       role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
-    <div className="issue-toolbar">
-      <div className="issue-view-switch" aria-label="업무 보기">
-        <button className={view === 'list' ? 'active' : ''} disabled={bulk.busy} onClick={() => switchView('list')}><List size={16} /> 목록</button>
-        <button className={view === 'board' ? 'active' : ''} disabled={bulk.busy} onClick={() => switchView('board')}><Columns3 size={16} /> 보드</button>
+    <div className="flex flex-wrap items-center gap-2.5 border-b border-border-subtle pb-4">
+      <div className="flex shrink-0 gap-0.5 rounded-md border border-border-subtle bg-layer-1 p-px" aria-label="업무 보기">
+        <Toggle size="sm" className={viewToggle} pressed={view === 'list'} disabled={bulk.busy} onClick={() => switchView('list')}><List aria-hidden="true" /> 목록</Toggle>
+        <Toggle size="sm" className={viewToggle} pressed={view === 'board'} disabled={bulk.busy} onClick={() => switchView('board')}><Columns3 aria-hidden="true" /> 보드</Toggle>
       </div>
-      {projectSelected && view === 'board' && <label className="issue-board-group-picker">보드 그룹
-        <select className="issue-filter" aria-label="보드 그룹" value={boardGrouping ?? ''} disabled={Boolean(busy)} onChange={event => {
+      {projectSelected && view === 'board' && <label className="inline-flex min-w-0 items-center gap-2 text-sm text-fg-secondary">보드 그룹
+        <NativeSelect aria-label="보드 그룹" className={touchTarget} value={boardGrouping ?? ''} disabled={Boolean(busy)} onChange={event => {
           endBoardDrag();
           changeIssueLayout({ boardGrouping: event.currentTarget.value === 'assignee' ? 'assignee' : undefined });
-        }}><option value="">그룹 없음</option><option value="assignee">담당자별</option></select>
+        }}><option value="">그룹 없음</option><option value="assignee">담당자별</option></NativeSelect>
       </label>}
-      <div className="issue-search"><Search size={15} /><input aria-label="업무 검색" placeholder="제목, 번호, 속성 검색" value={query} disabled={bulk.locked} onChange={e => setQuery(e.target.value)} /></div>
+      <div className="relative max-w-[300px] min-w-[170px] flex-1 max-[700px]:max-w-none max-[700px]:basis-1/2">
+        <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-tertiary" />
+        <Input aria-label="업무 검색" className="ps-8" placeholder="제목, 번호, 속성 검색" value={query} disabled={bulk.locked} onChange={e => setQuery(e.target.value)} />
+      </div>
       <IssueStatusFilter key={`statuses:${projectId}:${filterEditorEpoch}`} selected={selectedStatuses} options={statuses}
         allowMultiple={projectSelected} disabled={bulk.locked} onChange={updateStatusFilter} />
-      <select className="issue-filter" aria-label="담당자 필터" value={assigneeSelection} disabled={bulk.locked}
+      <NativeSelect aria-label="담당자 필터" value={assigneeSelection} disabled={bulk.locked}
         onChange={event => updateAssigneeFilter(event.currentTarget.value)}>
         <option value="all">모든 담당자</option><option value="current-user">현재 사용자</option><option value="none">미지정</option>
         {missingAssignee && <option value={assigneeSelection} disabled>현재 담당자 없음</option>}
         {data.users.map(user => <option key={user.id} value={`${assigneeMemberPrefix}${user.id}`}>{user.name}</option>)}
-      </select>
+      </NativeSelect>
       <IssueReporterFilterSelect filter={reporter} users={data.users} disabled={bulk.locked}
         onChange={next => updateProjectFilters({ reporter: next })} />
-      <select className="issue-filter" aria-label="유형 필터" value={type} disabled={bulk.locked} onChange={e => setType(e.target.value)}><option value="all">모든 유형</option>{type !== 'all' && !issueTypes.some(item => item.id === type) && <option value={type}>{type} (저장된 조건)</option>}{issueTypes.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? ' (보관됨)' : ''}</option>)}</select>
-      <select className="issue-filter" aria-label="GitLab 조건" value={gitlab ?? ''} disabled={bulk.locked}
+      <NativeSelect aria-label="유형 필터" value={type} disabled={bulk.locked} onChange={e => setType(e.target.value)}><option value="all">모든 유형</option>{type !== 'all' && !issueTypes.some(item => item.id === type) && <option value={type}>{type} (저장된 조건)</option>}{issueTypes.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? ' (보관됨)' : ''}</option>)}</NativeSelect>
+      <NativeSelect aria-label="GitLab 조건" value={gitlab ?? ''} disabled={bulk.locked}
         onChange={event => updateProjectFilters({ gitlab: (event.target.value || undefined) as IssueViewGitlabFilter | undefined })}>
         <option value="">GitLab 전체</option>
         {Object.entries(ISSUE_GITLAB_FILTER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select>
+      </NativeSelect>
       {showGitlabRefresh && <GitlabActivityRefresh refresh={refresh} notify={notify} disabled={bulk.locked} />}
-      {order && !fieldSorted && !bulk.active && <button type="button" className="btn btn-ghost issue-order-toggle" aria-pressed={ordering} onClick={() => setOrderEditProject(ordering ? null : projectId)}><ArrowDownUp size={15} aria-hidden="true" /> 순서 편집</button>}
-      {projectSelected && <button ref={bulkToggle} type="button" className="btn btn-ghost issue-bulk-toggle" aria-pressed={bulk.active}
-        disabled={Boolean(busy) || bulk.busy} onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" />일괄 편집</button>}
-      {activeFilters && <button className="btn btn-ghost issue-clear-filter" disabled={bulk.locked} onClick={clearFilters}><X size={14} /> 초기화</button>}
+      {order && !fieldSorted && !bulk.active && <Toggle type="button" className="shrink-0 whitespace-nowrap" pressed={ordering} onClick={() => setOrderEditProject(ordering ? null : projectId)}><ArrowDownUp size={15} aria-hidden="true" /> 순서 편집</Toggle>}
+      {projectSelected && <Toggle ref={bulkToggle} type="button" pressed={bulk.active}
+        disabled={Boolean(busy) || bulk.busy} onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" />일괄 편집</Toggle>}
+      {activeFilters && <Button variant="ghost" type="button" className="text-xs" disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
     </div>
-    {projectSelected && <fieldset ref={filterEditors} className="issue-bulk-filter-controls" disabled={bulk.locked}>
+    {projectSelected && <fieldset ref={filterEditors} className="m-0 min-w-0 border-0 p-0" disabled={bulk.locked}>
       <IssueViewSort key={`sort:${projectId}:${filterEditorEpoch}`} value={sort} disabled={Boolean(busy || bulk.locked)} onChange={next => {
         if (next?.length) setOrderEditProject(null);
         setSort(next);
@@ -735,58 +756,59 @@ export function Issues(props: FeatureProps & {
       current={currentView} latestConditionsPending={latestConditionsPending} onSelect={onChangeSavedView} onApply={applySharedView} onOpenGantt={onOpenGantt}
       onOpenFieldBreakdown={onOpenFieldBreakdown}
       onViewsLoaded={values => setLoadedViews({ projectId, snapshot: data.savedViews, values })} onViewsChanged={refresh} notify={notify} />
-    <div className="issue-results">
-      <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong>{issues.length}</strong>개의 업무</span>
-      {view === 'list' ? <div className="issue-export-actions">
-        <button className="btn btn-ghost" type="button" disabled={csvDisabled} onClick={() => downloadIssuesCsv(false)}>
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-px pt-[18px] pb-[13px] text-xs text-fg-tertiary">
+      <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong className="font-semibold text-fg-secondary">{issues.length}</strong>개의 업무</span>
+      {view === 'list' ? <div className="flex flex-wrap gap-1.5">
+        <Button variant="ghost" type="button" disabled={csvDisabled} onClick={() => downloadIssuesCsv(false)}>
           <ArrowDownToLine size={14} aria-hidden="true" />현재 목록 CSV
-        </button>
-        {bulk.active && <button className="btn btn-ghost" type="button" disabled={csvDisabled || !bulk.selectedCount} onClick={() => downloadIssuesCsv(true)}>
+        </Button>
+        {bulk.active && <Button variant="ghost" type="button" disabled={csvDisabled || !bulk.selectedCount} onClick={() => downloadIssuesCsv(true)}>
           <ArrowDownToLine size={14} aria-hidden="true" />선택 업무 CSV
-        </button>}
-      </div> : !bulk.active && <span className="muted" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
+        </Button>}
+      </div> : !bulk.active && <span className="max-[1100px]:hidden" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
     </div>
-    {order && !fieldSorted && <div className={notice ? 'issue-order-feedback' : 'sr-only'}>
-      <p className={notice?.error ? 'is-error' : ''} role="status" aria-label="업무 순서 상태">{notice?.text}</p>
-      {notice?.needsRefresh && <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={() => void refreshOrder()}>최신 업무 순서 불러오기</button>}
+    {order && !fieldSorted && <div className={notice ? 'mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border-subtle bg-layer-1 px-2.5 py-[7px] text-sm text-fg-secondary' : 'sr-only'}>
+      <p className={`m-0 [overflow-wrap:anywhere] ${notice?.error ? 'text-danger-fg' : ''}`} role="status" aria-label="업무 순서 상태">{notice?.text}</p>
+      {notice?.needsRefresh && <Button type="button" variant="ghost" disabled={Boolean(busy)} onClick={() => void refreshOrder()}>최신 업무 순서 불러오기</Button>}
     </div>}
     {bulk.active && <>
-      {view === 'board' && <div className="issue-board-bulk-controls issue-bulk-selection" ref={boardBulkControls} tabIndex={-1}>
+      {view === 'board' && <div className="text-sm text-fg-primary" ref={boardBulkControls} tabIndex={-1}>
         <IssueBulkSelectVisible editor={bulk} label="표시된 업무 전체 선택" />
       </div>}
       <IssueBulkEdit editor={bulk} statuses={statuses} users={data.users} onClose={closeBulkEdit} />
     </>}
-    {!unavailableView && (view === 'list' ? <div className="issue-table-scroll" ref={listCanvas} role="region" aria-label="업무 목록" tabIndex={-1}><table className="issue-table"><thead><tr>{bulk.active && <th className="issue-bulk-selection"><IssueBulkSelectVisible editor={bulk} /></th>}<th className="issue-title-column">업무</th><th>상태</th><th>우선순위</th><th>담당자</th><th>종료일</th><th>라벨</th></tr></thead><tbody>{issues.map((issue, index) => {
+    {!unavailableView && (view === 'list' ? <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface-1" ref={listCanvas} role="region" aria-label="업무 목록" tabIndex={-1}><Table className="issue-table text-left whitespace-nowrap max-[700px]:min-w-[760px]">
+      <TableHeader><TableRow className="hover:bg-transparent">{bulk.active && <TableHead className={headCell('w-10 px-1 text-center')}><IssueBulkSelectVisible editor={bulk} /></TableHead>}<TableHead className={headCell('w-[43%] min-w-[290px]')}>업무</TableHead><TableHead className={headCell()}>상태</TableHead><TableHead className={headCell()}>우선순위</TableHead><TableHead className={headCell()}>담당자</TableHead><TableHead className={headCell()}>종료일</TableHead><TableHead className={headCell()}>라벨</TableHead></TableRow></TableHeader><TableBody>{issues.map((issue, index) => {
       const user = data.users.find(u => u.id === issue.assigneeId);
       const current = statusMeta(data, issue.projectId, issue.status);
       const destinations = allowedNextStatuses(data, issue).filter(value => value.id !== issue.status);
       const statusLabelId = `issue-list-status-${encodeURIComponent(issue.id)}`;
       const selected = bulk.active && bulk.selectedIds.has(issue.id);
-      return <tr key={issue.id} data-issue-id={issue.id} className={selected ? 'issue-bulk-selected' : undefined}>
-        {bulk.active && <td className="issue-bulk-selection"><label className="issue-bulk-select-control"><input type="checkbox" aria-label={`${issue.key} 선택`} checked={selected}
-          disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onChange={() => bulk.toggle(issue)} /></label></td>}
-        <td><button className="issue-title-button" onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
+      return <TableRow key={issue.id} data-issue-id={issue.id} data-state={selected ? 'selected' : undefined}>
+        {bulk.active && <TableCell className={`${tableCell} w-10 px-1 text-center max-[1100px]:px-1`}><label className="inline-flex size-10 cursor-pointer items-center justify-center"><Checkbox aria-label={`${issue.key} 선택`} checked={selected}
+          disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} /></label></TableCell>}
+        <TableCell className={tableCell}><button type="button" className="issue-title-button" onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
           <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           <CustomFieldSummary data={data} issue={issue} limit={2} />
-          <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />{controls(issue, issues, index)}</td>
-        <td>{destinations.length ? <button className="btn btn-ghost issue-list-status-action" type="button"
+          <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />{controls(issue, issues, index)}</TableCell>
+        <TableCell className={tableCell}>{destinations.length ? <Button variant="ghost" size="sm" className={`issue-list-status-action px-1.5 text-fg-secondary ${touchTarget}`} type="button"
           aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={Boolean(busy) || bulk.active}
           onClick={event => openStatusEdit(issue, current, destinations, event.currentTarget)}>
           <StatusDot color={current.color} /><span id={statusLabelId}>{current.label}</span><ArrowRightLeft size={13} aria-hidden="true" />
-        </button> : <span className="issue-status-select"><StatusDot color={current.color} />{current.label}</span>}</td>
-        <td><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></td>
-        <td>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: user.color }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="muted">미지정</span>}</td>
-        <td className="issue-date-cell">{dateLabel(issue.endDate || issue.dueDate)}</td>
-        <td><div className="issue-labels">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="muted">+{issue.labels.length - 2}</span>}</div></td>
-      </tr>;
-    })}</tbody></table>{issues.length === 0 && <div className="issue-empty"><Circle size={28} /><h3>{activeFilters ? '조건에 맞는 업무가 없습니다' : '첫 업무를 만들어 보세요'}</h3><p>{activeFilters ? '검색어나 필터를 변경해 보세요.' : '계획과 실행의 시작을 이곳에 기록하세요.'}</p><button className="btn btn-primary" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={15} /> 업무 만들기</button></div>}</div> : <>
+        </Button> : <span className="inline-flex items-center gap-1.5 text-xs"><StatusDot color={current.color} />{current.label}</span>}</TableCell>
+        <TableCell className={tableCell}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
+        <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: user.color }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
+        <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate || issue.dueDate)}</TableCell>
+        <TableCell className={tableCell}><div className="issue-labels max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
+      </TableRow>;
+    })}</TableBody></Table>{issues.length === 0 && <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-[65px] text-center text-fg-tertiary"><Circle size={28} aria-hidden="true" /><h3 className="m-0 text-md text-fg-secondary">{activeFilters ? '조건에 맞는 업무가 없습니다' : '첫 업무를 만들어 보세요'}</h3><p className="m-0 text-sm leading-[1.7]">{activeFilters ? '검색어나 필터를 변경해 보세요.' : '계획과 실행의 시작을 이곳에 기록하세요.'}</p><Button type="button" className="mt-[7px]" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={15} aria-hidden="true" /> 업무 만들기</Button></div>}</div> : <>
       <BoardCapacitySummary columns={[...capacities.values()]} open={openCapacity} />
       {selectedCapacity && <BoardCapacityDetails key={selectedCapacity.status.id} value={selectedCapacity}
         visibleIds={new Set(issues.map(issue => issue.id))} users={data.users} heading={capacityHeading}
         openIssue={onOpenBoardCapacityIssue ?? openIssue} close={closeCapacity} />}
       {groupedBoard ? <>
-        <label className="issue-board-empty-toggle">
-          <input type="checkbox" checked={showEmptyAssignees} onChange={event => changeIssueLayout({ showEmptyAssignees: event.currentTarget.checked })} />
+        <label className={`inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-fg-secondary ${touchTarget}`}>
+          <Checkbox checked={showEmptyAssignees} onCheckedChange={checked => changeIssueLayout({ showEmptyAssignees: checked === true })} />
           빈 담당자 그룹 표시
         </label>
         <div className="issue-board issue-board-grouped" ref={boardCanvas} role="region" aria-label="담당자별 보드"

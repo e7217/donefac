@@ -1,69 +1,3 @@
-.issue-order-toggle {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.issue-order-toggle[aria-pressed='true'] {
-  background: var(--brand-subtle);
-  border-color: var(--brand-border);
-  color: var(--brand-fg);
-}
-
-.issue-order-controls {
-  display: flex;
-  gap: 4px;
-  margin-top: 5px;
-}
-
-.issue-order-controls .btn {
-  justify-content: center;
-  width: 34px;
-  min-height: 32px;
-  padding: 4px;
-  color: var(--fg-secondary);
-  border-color: var(--border-subtle);
-}
-
-.issue-order-controls .btn[aria-disabled='true'] {
-  background: transparent;
-  color: var(--fg-disabled);
-  cursor: default;
-}
-
-.issue-order-controls .btn:focus-visible,
-.issue-order-toggle:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.issue-order-feedback {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 7px 10px;
-  margin-bottom: 10px;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-md);
-  color: var(--fg-secondary);
-  background: var(--bg-layer-1);
-  font-size: var(--text-sm);
-}
-
-.issue-order-feedback p {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.issue-order-feedback .is-error {
-  color: var(--danger-fg);
-}
-
-.issue-board-card-row .issue-order-controls {
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-
 .issue-board-card[data-order-drop='before'] {
   box-shadow: inset 0 3px var(--brand);
 }
@@ -72,9 +6,3 @@
   box-shadow: inset 0 -3px var(--brand);
 }
 
-@media (max-width: 700px), (pointer: coarse) {
-  .issue-order-controls .btn {
-    width: 44px;
-    min-height: 44px;
-  }
-}

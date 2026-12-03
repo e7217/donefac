@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Comment, Issue, IssueStatusChangeRequest, IssueStatusChangeResult, TeamNotificationPage, User, WorkspaceSnapshot } from '../../shared/types';
 
 test.use({ viewport: { width: 360, height: 820 } });
@@ -116,7 +116,22 @@ test('360px 팀 보드에서 상태·담당자·멘션 댓글을 함께 저장�
     await target.selectOption('in_progress');
     await dialog.getByRole('combobox', { name: '담당자', exact: true }).selectOption(`user:${peer.id}`);
     await note.fill(`다음 검토 부탁합니다 @${peer.email}`);
-    const option = dialog.getByRole('listbox', { name: '팀원 멘션', exact: true }).getByRole('option').filter({ hasText: peer.email });
+    const mentions = dialog.getByRole('listbox', { name: '팀원 멘션', exact: true });
+    const option = mentions.getByRole('option').filter({ hasText: peer.email });
+    await expect(option).toBeVisible();
+    // Escape with the mention list open closes only the list: no discard prompt and the dialog stays.
+    // Relies on CommentMentionInput handling an Escape that the Radix dialog layer already prevented (`preventedAbove`).
+    const prompts: string[] = [];
+    const recordPrompt = (prompt: Dialog) => { prompts.push(prompt.message()); void prompt.dismiss(); };
+    page.on('dialog', recordPrompt);
+    await note.press('Escape');
+    await expect(mentions).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await expect(note).toHaveValue(`다음 검토 부탁합니다 @${peer.email}`);
+    expect(prompts).toEqual([]);
+    page.off('dialog', recordPrompt);
+    await note.fill('');
+    await note.fill(`다음 검토 부탁합니다 @${peer.email}`);
     await expect(option).toBeVisible();
     await note.press('Enter');
     await expect(note).toHaveValue(`다음 검토 부탁합니다 @${peer.name} `);

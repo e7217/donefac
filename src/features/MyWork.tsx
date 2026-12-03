@@ -10,7 +10,16 @@ import type { OpenIssueForReview } from '../lib/issue-review';
 import { IssueBulkEdit, IssueBulkSelectVisible, useIssueBulkEdit } from './IssueBulkEdit';
 import { IssueStatusDialog, type IssueStatusEdit } from './IssueStatusDialog';
 import { todayDate } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
 import './my-work.css';
+
+const filterLabel = 'grid min-w-0 gap-1 text-sm font-semibold';
+const muted = 'text-sm text-fg-secondary tabular-nums';
 
 const groupLabels: Record<MyWorkGroupId, string> = {
   ...STATUS_CATEGORY_LABELS,
@@ -141,69 +150,69 @@ export function MyWork({ data, actorId, openIssue, notify, refresh, onOpenIssueF
   return (
     <div className="page my-work-page">
       <header className="page-heading my-work-heading">
-        <h1 ref={heading} tabIndex={-1}>내 업무</h1>
-        <div className="my-work-heading-actions">
-          <p>기준일 <time dateTime={today}>{today}</time></p>
-          <button ref={bulkToggle} type="button" className="btn issue-bulk-toggle" aria-pressed={bulk.active}
+        <h1 ref={heading} tabIndex={-1} className="m-0">내 업무</h1>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <span className={muted}>기준일 <time dateTime={today}>{today}</time></span>
+          <Toggle ref={bulkToggle} type="button" variant="outline" pressed={bulk.active}
             disabled={bulk.busy || Boolean(statusEdit) || (!bulk.active && !visibleIssues.length)} onClick={toggleBulkEdit}>
-            <ListChecks size={16} aria-hidden="true" />내 업무 일괄 편집
-          </button>
+            <ListChecks aria-hidden="true" />내 업무 일괄 편집
+          </Toggle>
         </div>
       </header>
 
-      <div className="card my-work-filters">
-        <label className="my-work-filter my-work-search">
+      <Card className="grid grid-cols-[minmax(0,1.5fr)_repeat(3,minmax(0,1fr))_auto] items-end gap-3.5 p-4 max-[760px]:grid-cols-2">
+        <label className={`${filterLabel} max-[760px]:col-span-full`}>
           업무 검색
-          <input className="field" type="search" value={search} maxLength={200} placeholder="제목, 업무 키, 속성"
+          <Input type="search" className="font-normal" value={search} maxLength={200} placeholder="제목, 업무 키, 속성"
             disabled={bulk.locked} onChange={event => setSearch(event.currentTarget.value)} />
         </label>
-        <label className="my-work-filter">
+        <label className={filterLabel}>
           프로젝트
-          <select className="field" value={selectedProject} disabled={bulk.locked} onChange={event => setProjectId(event.target.value)}>
+          <NativeSelect wrapperClassName="w-full" className="font-normal" value={selectedProject} disabled={bulk.locked} onChange={event => setProjectId(event.target.value)}>
             <option value="">전체 프로젝트</option>
             {data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="my-work-filter">
+        <label className={filterLabel}>
           참여 범위
-          <select className="field" value={role} disabled={bulk.locked} onChange={event => setRole(event.target.value as MyWorkRoleFilter)}>
+          <NativeSelect wrapperClassName="w-full" className="font-normal" value={role} disabled={bulk.locked} onChange={event => setRole(event.target.value as MyWorkRoleFilter)}>
             <option value="all">전체 참여 업무</option>
             <option value="assigned">담당 업무</option>
             <option value="collaborating">협력 업무</option>
             <option value="reported">내가 요청한 업무</option>
             <option value="subscribed">구독한 업무</option>
-          </select>
+          </NativeSelect>
         </label>
-        <label className="my-work-filter">
+        <label className={filterLabel}>
           묶는 기준
-          <select className="field" value={grouping} disabled={bulk.locked} onChange={event => setGrouping(event.target.value as MyWorkGrouping)}>
+          <NativeSelect wrapperClassName="w-full" className="font-normal" value={grouping} disabled={bulk.locked} onChange={event => setGrouping(event.target.value as MyWorkGrouping)}>
             <option value="deadline">마감 기준</option>
             <option value="status">상태 기준</option>
-          </select>
+          </NativeSelect>
         </label>
-        <label className="my-work-include-closed">
-          <input type="checkbox" checked={includeClosed} disabled={bulk.locked} onChange={event => setIncludeClosed(event.target.checked)} />
+        <label className="flex min-h-8 items-center gap-1.5 text-sm">
+          <Checkbox checked={includeClosed} disabled={bulk.locked} onCheckedChange={checked => setIncludeClosed(checked === true)} />
           완료·취소 포함
         </label>
-      </div>
+      </Card>
 
-      {usesSubscriptions && subscriptions.failed && <div className="my-work-subscriptions" role="status">
+      {usesSubscriptions && subscriptions.failed && <div className="my-3 flex flex-wrap items-center gap-2 text-sm text-fg-secondary" role="status">
         <span>구독 업무를 불러오지 못했습니다.</span>
-        <button className="btn" type="button" disabled={bulk.locked} onClick={subscriptions.reload}>구독 업무 다시 불러오기</button>
+        <Button variant="outline" type="button" disabled={bulk.locked} onClick={subscriptions.reload}>구독 업무 다시 불러오기</Button>
       </div>}
-      {waitingForSubscriptions && !subscriptions.failed && <p className="my-work-total" role="status">구독 업무를 불러오는 중입니다.</p>}
-      {!waitingForSubscriptions && <p className="my-work-total" role="status">업무 {total.toLocaleString('ko-KR')}개</p>}
+      {waitingForSubscriptions && !subscriptions.failed && <p className={`${muted} mt-3 mb-2`} role="status">구독 업무를 불러오는 중입니다.</p>}
+      {!waitingForSubscriptions && <p className={`${muted} mt-3 mb-2`} role="status">업무 {total.toLocaleString('ko-KR')}개</p>}
       {bulk.active && <>
-        <div className="my-work-bulk-controls" ref={bulkControls} tabIndex={-1}>
+        <div className="text-sm text-fg-primary" ref={bulkControls} tabIndex={-1}>
           <IssueBulkSelectVisible editor={bulk} label="표시된 업무 전체 선택" />
         </div>
         <IssueBulkEdit editor={bulk} statuses={[]} users={data.users} onClose={closeBulkEdit}
           selectionNote="각 그룹에서 현재 페이지에 표시된 업무를 선택할 수 있습니다." />
       </>}
-      {!waitingForSubscriptions && total === 0 && <p className="card my-work-empty">
-        {query ? '검색 조건에 맞는 업무가 없습니다.' : '표시할 업무가 없습니다.'}
-      </p>}
-      <div className="my-work-groups" ref={queue} key={queueScope}>
+      {!waitingForSubscriptions && total === 0 && <Card className="m-0 block p-6 text-fg-secondary">
+        <p className="m-0">{query ? '검색 조건에 맞는 업무가 없습니다.' : '표시할 업무가 없습니다.'}</p>
+      </Card>}
+      <div className="grid min-w-0 gap-4" ref={queue} key={queueScope}>
         {visibleGroups.map(group => <WorkGroup key={group.id} {...group} openIssue={openWorkIssue}
           setPage={page => setPagination(current => ({ ...current, pages: { ...current.pages, [group.id]: page } }))}
           statusChoices={statusChoices} openStatusEdit={openStatusEdit} bulk={bulk} />)}
@@ -213,6 +222,10 @@ export function MyWork({ data, actorId, openIssue, notify, refresh, onOpenIssueF
     </div>
   );
 }
+
+/* The whole row opens the issue: a custom list-row control, not a Button. */
+const rowButton = 'grid w-full grid-cols-[minmax(0,1fr)_minmax(85px,16%)_minmax(112px,18%)_auto] items-center gap-2.5 px-4 py-[11px] text-left hover:bg-layer-1-hover focus-visible:-outline-offset-3 max-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[760px]:gap-x-3 max-[760px]:gap-y-1.5';
+const rowMeta = 'text-sm [overflow-wrap:anywhere] text-fg-secondary';
 
 function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, statusChoices, openStatusEdit, bulk }: {
   id: MyWorkGroupId; items: MyWorkItem[]; size: number; page: number; lastPage: number;
@@ -225,51 +238,53 @@ function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, status
   const start = page * pageSize;
 
   return (
-    <section className="card my-work-queue-group" data-group={id} aria-labelledby={headingId}>
-      <header className="my-work-group-heading">
-        <h2 id={headingId}>{groupLabels[id]}</h2>
-        <span>{size.toLocaleString('ko-KR')}개</span>
+    <Card role="region" className="gap-0 overflow-hidden py-0" data-group={id} aria-labelledby={headingId}>
+      <header className="flex items-center justify-between gap-3 px-4 py-3">
+        <h2 id={headingId} className={`m-0 ${id === 'overdue' ? 'text-warning-fg' : ''}`}>{groupLabels[id]}</h2>
+        <span className={muted}>{size.toLocaleString('ko-KR')}개</span>
       </header>
-      <ul className="my-work-list">
+      <ul className="my-work-list m-0 list-none p-0">
         {items.map(item => {
           const { issue, project, status, role, reported, subscribed, date } = item;
           const choices = bulk.active ? [] : statusChoices(issue);
           const selected = bulk.active && bulk.selectedIds.has(issue.id);
-          return <li key={issue.id} data-bulk-selected={selected || undefined}>
-            <button className="my-work-row" type="button" data-issue-review-id={issue.id} disabled={bulk.locked}
+          return <li key={issue.id} data-bulk-selected={selected || undefined}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center border-t border-border-subtle data-[bulk-selected=true]:bg-selected">
+            <button className={rowButton} type="button" data-issue-review-id={issue.id} disabled={bulk.locked}
               onClick={event => openIssue(issue.id, event.currentTarget)}>
-              <span className="my-work-identity">
-                <span className="my-work-item-title"><span className="issue-key">{issue.key}</span> <strong>{issue.title}</strong></span>
-                <span className="my-work-item-project">{project.name}<span aria-hidden="true">·</span>{roleLabels[role]}
+              <span className="grid min-w-0 gap-0.5 max-[760px]:col-span-2">
+                <span className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5"><span className="issue-key">{issue.key}</span> <strong className="font-semibold [overflow-wrap:anywhere]">{issue.title}</strong></span>
+                <span className={`my-work-item-project ${rowMeta} [&>span]:mx-1`}>{project.name}<span aria-hidden="true">·</span>{roleLabels[role]}
                   {reported && role !== 'reported' && <><span aria-hidden="true">·</span>{roleLabels.reported}</>}
                   {subscribed && role !== 'subscribed' && <><span aria-hidden="true">·</span>{roleLabels.subscribed}</>}
                 </span>
               </span>
-              <span className="my-work-item-status">
-                <span className="status-dot" style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}
+              <span className={`${rowMeta} flex min-w-0 items-center gap-1.5 max-[760px]:col-start-1`}>
+                <span className="inline-flex size-[7px] shrink-0 rounded-full" style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}
               </span>
-              <span className="my-work-item-date">
-                {date ? <><span>{date.source === 'dueDate' ? '목표 마감일' : '계획 종료일'}</span> <time dateTime={date.value}>{date.value}</time></> : '기한 없음'}
+              <span className={`${rowMeta} max-[760px]:col-span-2 max-[760px]:col-start-2`}>
+                {date ? <><span>{date.source === 'dueDate' ? '목표 마감일' : '계획 종료일'}</span> <time dateTime={date.value} className="block text-fg-primary tabular-nums max-[760px]:inline">{date.value}</time></> : '기한 없음'}
               </span>
-              <ChevronRight className="my-work-row-arrow" size={16} aria-hidden="true" />
+              <ChevronRight className="text-fg-tertiary max-[760px]:col-start-3 max-[760px]:row-start-1" size={16} aria-hidden="true" />
             </button>
-            {bulk.active ? <label className="my-work-bulk-row-select">
-              <input type="checkbox" aria-label={`${issue.key} 업무 선택`} checked={selected}
-                disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onChange={() => bulk.toggle(issue)} />
-            </label> : choices.length > 0 && <button className="btn btn-ghost my-work-status-action" type="button" aria-haspopup="dialog"
+            {bulk.active ? <label className="grid size-11 place-items-center">
+              <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
+                disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
+            </label> : choices.length > 0 && <Button variant="ghost" type="button" aria-haspopup="dialog"
+              className="me-2 h-auto min-h-11 min-w-11 flex-col gap-0.5 px-1.5 py-1 text-xs"
               aria-label={`${issue.key} 상태 변경`} data-my-work-status-id={issue.id} onClick={event => openStatusEdit(item, choices, event.currentTarget)}>
-              <ArrowRightLeft size={15} aria-hidden="true" />상태 변경
-            </button>}
+              <ArrowRightLeft aria-hidden="true" />상태 변경
+            </Button>}
           </li>;
         })}
       </ul>
       {lastPage > 0 && (
-        <nav className="my-work-pages" aria-label={`${groupLabels[id]} 페이지`}>
-          <span aria-live="polite">{start + 1}–{start + items.length} / {size}</span>
-          <button className="btn" type="button" disabled={bulk.locked || page === 0} onClick={() => setPage(page - 1)}>이전</button>
-          <button className="btn" type="button" disabled={bulk.locked || page === lastPage} onClick={() => setPage(page + 1)}>다음</button>
+        <nav className="m-0 flex items-center justify-end gap-2 border-t border-border-subtle px-4 py-2 text-sm" aria-label={`${groupLabels[id]} 페이지`}>
+          <span aria-live="polite" className="mr-auto text-fg-secondary">{start + 1}–{start + items.length} / {size}</span>
+          <Button variant="outline" type="button" disabled={bulk.locked || page === 0} onClick={() => setPage(page - 1)}>이전</Button>
+          <Button variant="outline" type="button" disabled={bulk.locked || page === lastPage} onClick={() => setPage(page + 1)}>다음</Button>
         </nav>
       )}
-    </section>
+    </Card>
   );
 }

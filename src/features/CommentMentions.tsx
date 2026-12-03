@@ -219,8 +219,11 @@ export function CommentMentionInput({ draft, onChange, users, textareaRef, disab
         onCompositionEnd?.(event);
       }}
       onKeyDown={event => {
+        /* Bail only when the caller handled the key. A dialog layer above (Radix) prevents Escape at the
+           document before React sees it; a host that keeps its dialog open still lets the open list own it. */
+        const preventedAbove = event.defaultPrevented;
         onKeyDown?.(event);
-        if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || !query || !choices.length) return;
+        if ((event.defaultPrevented && !preventedAbove) || event.nativeEvent.isComposing || event.keyCode === 229 || !query || !choices.length) return;
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault();
           const step = event.key === 'ArrowUp' ? -1 : 1;

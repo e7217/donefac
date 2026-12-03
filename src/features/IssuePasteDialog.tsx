@@ -7,7 +7,12 @@ import {
 } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Textarea } from '@/src/components/ui/textarea';
 import './issue-paste.css';
+
+const errorBox = 'm-0 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-relaxed text-danger-fg';
 
 type Props = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
   project: Project;
@@ -64,7 +69,7 @@ function allowDiscard(text: string, recovery: Recovery | null, prompt: string) {
 export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, onCreated }: Props) {
   const titleId = useId();
   const inputId = `${titleId}-input`;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [opener] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
   const input = useRef<HTMLTextAreaElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const errorNotice = useRef<HTMLParagraphElement>(null);
@@ -80,19 +85,11 @@ export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, o
   const linkCount = review?.rows.reduce((count, row) => count + (row.predecessors?.length ?? 0), 0) ?? 0;
   const route = `/projects/${encodeURIComponent(project.id)}/issues`;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener = document.activeElement;
-    element.showModal();
-    input.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   useEffect(() => {
     function guard(event: Event) {
@@ -236,36 +233,41 @@ export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, o
     });
   }
 
-  return <dialog ref={dialog} className="issue-paste-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <h2 id={titleId}>업무 붙여넣기</h2>
-      <p><strong>{project.key} · {project.name}</strong>에 표의 행마다 새 업무를 만들고 선행 업무를 연결할 수 있습니다.</p>
+  /* Focus goes back to the opener in the unmount cleanup above. */
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="flex max-h-[calc(100dvh-24px)] w-[min(680px,calc(100%-24px))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()}
+      onInteractOutside={event => event.preventDefault()}>
+    <header className="flex-none border-b border-border-subtle px-5 py-3.5 max-[520px]:px-3">
+      <DialogTitle className="text-xl leading-snug">업무 붙여넣기</DialogTitle>
+      <p className="mt-1 mb-0 text-sm leading-normal [overflow-wrap:anywhere] text-fg-tertiary"><strong>{project.key} · {project.name}</strong>에 표의 행마다 새 업무를 만들고 선행 업무를 연결할 수 있습니다.</p>
     </header>
-    <div className="issue-paste-content">
-      <form className="issue-paste-form" onSubmit={preview}>
-        <label htmlFor={inputId}>붙여넣을 업무</label>
-        <p id={`${inputId}-help`}>첫 행에 열 이름이 있는 TSV 또는 CSV를 붙여넣으세요. 제목은 필수이며 날짜는 YYYY-MM-DD 형식입니다. 한 번에 최대 100행을 만들 수 있습니다.</p>
-        <textarea className="field" id={inputId} ref={input} rows={5} aria-describedby={`${inputId}-help`}
+    <div className="issue-paste-content grid min-h-0 flex-auto gap-3.5 overflow-auto overscroll-contain px-5 py-3.5 [overflow-wrap:anywhere] max-[520px]:px-3">
+      <form className="grid min-w-0 gap-2" onSubmit={preview}>
+        <label htmlFor={inputId} className="text-sm font-semibold">붙여넣을 업무</label>
+        <p id={`${inputId}-help`} className="m-0 text-sm leading-normal text-fg-tertiary">첫 행에 열 이름이 있는 TSV 또는 CSV를 붙여넣으세요. 제목은 필수이며 날짜는 YYYY-MM-DD 형식입니다. 한 번에 최대 100행을 만들 수 있습니다.</p>
+        <Textarea id={inputId} ref={input} rows={5} className="max-h-48 min-h-[108px] px-2.5 py-2 text-base leading-[1.45] [tab-size:4]" aria-describedby={`${inputId}-help`}
           disabled={locked} value={text} onChange={event => changeInput(event.target.value)} spellCheck={false} />
-        <div className="issue-paste-preview-actions">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2.5 [&_details_p]:m-0 [&_details_p]:text-sm [&_details_p]:leading-normal [&_details_p]:text-fg-tertiary">
           <details>
-            <summary>TSV 예시</summary>
-            <pre tabIndex={0} aria-label="업무 붙여넣기 예시">{example}</pre>
+            <summary className="cursor-pointer py-[7px] text-sm text-fg-secondary">TSV 예시</summary>
+            <pre tabIndex={0} aria-label="업무 붙여넣기 예시" className="m-0 mb-2 max-w-full overflow-auto rounded-md bg-layer-1 p-2 text-sm leading-normal [tab-size:4]">{example}</pre>
             <p>같은 표에서 만들 업무는 <code>new:review</code>처럼 임시 키 앞에 <code>new:</code>를 붙이세요. 이미 저장된 업무는 현재 프로젝트의 업무 키로 연결하고, 선행 업무가 여럿이면 쉼표로 구분하세요.</p>
             <p>연결 유형은 FS, SS, FF, SF를 씁니다. 유형과 근무일 간격은 모두에 적용할 값 하나를 적거나, 선행 업무 순서대로 쉼표로 구분하세요. 비워두면 FS와 0근무일을 사용합니다.</p>
             <p>설명, 유형, 상태, 우선순위, 담당자, 목표 마감일, 라벨 열도 추가할 수 있습니다. 담당자는 이름이나 이메일을 입력하고 라벨은 쉼표로 구분하세요. CSV에서 쉼표가 들어간 셀은 큰따옴표로 감싸세요.</p>
-            <button type="button" className="btn btn-ghost" disabled={locked || Boolean(text)} onClick={() => { changeInput(example); input.current?.focus(); }}>예시 넣기</button>
+            <Button type="button" variant="ghost" className="mt-1.5" disabled={locked || Boolean(text)} onClick={() => { changeInput(example); input.current?.focus(); }}>예시 넣기</Button>
           </details>
-          <button type="submit" className="btn" disabled={locked || !text.trim()}>미리보기</button>
+          <Button type="submit" variant="outline" disabled={locked || !text.trim()}>미리보기</Button>
         </div>
       </form>
-      {pending && <p role="status" className="issue-paste-message">{pending === 'preview' ? '입력한 업무를 검토 중입니다.' : '업무 생성 결과를 확인 중입니다.'}</p>}
-      {error && <p role="alert" className="issue-form-error issue-paste-message" ref={errorNotice} tabIndex={-1}>{error}</p>}
+      {pending && <p role="status" className="m-0 text-sm text-fg-secondary">{pending === 'preview' ? '입력한 업무를 검토 중입니다.' : '업무 생성 결과를 확인 중입니다.'}</p>}
+      {error && <p role="alert" className={errorBox} ref={errorNotice} tabIndex={-1}>{error}</p>}
       {review && <section className="issue-paste-review" aria-label="새 업무 미리보기">
         <h3 ref={reviewHeading} tabIndex={-1}>미리보기 · 업무 {review.rows.length}개</h3>
         {linkCount > 0 && <p className="issue-paste-link-count">선후행 연결 {linkCount}개</p>}
-        {!!review.errors.length && <div className="issue-form-error" role="alert">
+        {!!review.errors.length && <div className={errorBox} role="alert">
           <strong>업무를 만들려면 입력 오류 {review.errors.length}건을 수정하세요.</strong>
           <ul>{review.errors.map(({ line, message }, index) => <li key={index}>{line !== null && `${line}행 · `}{message}</li>)}</ul>
         </div>}
@@ -287,12 +289,13 @@ export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, o
         </li>)}</ol>}
       </section>}
     </div>
-    <footer>
-      <button type="button" className="btn btn-ghost" disabled={Boolean(pending)} onClick={close}>닫기</button>
-      {recovery && recovery.kind !== 'unavailable' ? <button type="button" className="btn btn-primary" ref={retryButton}
-        disabled={Boolean(pending)} onClick={apply}>적용 결과 다시 확인</button>
-        : !recovery && review?.rows.length ? <button type="button" className="btn btn-primary"
-          disabled={Boolean(pending) || !canApply} onClick={apply}>{issueAndLinkCounts(review.rows.length, linkCount)} 만들기</button> : null}
+    <footer className="flex flex-none flex-wrap justify-end gap-2 border-t border-border-subtle px-5 py-3.5 max-[520px]:px-3">
+      <Button type="button" variant="ghost" disabled={Boolean(pending)} onClick={close}>닫기</Button>
+      {recovery && recovery.kind !== 'unavailable' ? <Button type="button" ref={retryButton}
+        disabled={Boolean(pending)} onClick={apply}>적용 결과 다시 확인</Button>
+        : !recovery && review?.rows.length ? <Button type="button"
+          disabled={Boolean(pending) || !canApply} onClick={apply}>{issueAndLinkCounts(review.rows.length, linkCount)} 만들기</Button> : null}
     </footer>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }
