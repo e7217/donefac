@@ -1,5 +1,6 @@
 import {expect, test, type APIRequestContext} from '@playwright/test';
 import type {Issue, IssueWorklogPage, WorkspaceSnapshot} from '../../shared/types';
+import {openActivityTab} from './issue-detail-helpers';
 
 async function fixture(request: APIRequestContext, label: string) {
   const workspace = (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
@@ -24,7 +25,7 @@ test('티켓의 실제 작업 시간을 작성하고 작성자별 보고서에�
     });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const drawer = page.getByRole('dialog',{name:issue.title,exact:true});
-    await drawer.getByRole('button',{name:'작업 시간',exact:true}).click();
+    await openActivityTab(drawer,'작업 시간');
     const panel = drawer.getByRole('region',{name:'업무 작업 기록'});
     await expect(panel).toBeVisible();
     const bounds = await panel.boundingBox();
@@ -75,16 +76,24 @@ test('이동 취소와 충돌 뒤 초안을 보존하고 저장 응답이 끊기
   try {
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const drawer = page.getByRole('dialog',{name:issue.title,exact:true});
-    await drawer.getByRole('button',{name:'작업 시간',exact:true}).click();
+    await openActivityTab(drawer,'작업 시간');
     const region = drawer.getByRole('region',{name:'업무 작업 기록'});
     const minutes = region.getByLabel('작업 기록 분',{exact:true});
     const note = region.getByLabel('작업 기록 내용',{exact:true});
     await region.getByLabel('작업 기록 날짜',{exact:true}).fill(workDate);
     await minutes.fill('35');
     await note.fill('보존할 입력');
-    page.once('dialog',dialog => void dialog.dismiss());
-    await drawer.getByRole('button',{name:'상세 정보',exact:true}).click();
+    // Switching activity tabs no longer asks: the worklog draft stays in the hidden tab and is back when it reopens.
+    let asked = false;
+    const ask = () => { asked = true; };
+    page.on('dialog',ask);
+    await openActivityTab(drawer,'댓글');
+    await expect(region).toBeHidden();
+    await openActivityTab(drawer,'작업 시간');
+    page.off('dialog',ask);
+    expect(asked).toBe(false);
     await expect(note).toHaveValue('보존할 입력');
+    await expect(minutes).toHaveValue('35');
 
     const attempts: string[] = [];
     await page.route('**/api/issues/*/worklogs',async route => {

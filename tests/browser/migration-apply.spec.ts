@@ -4,6 +4,7 @@ import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { contentReferences } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
+import { issueDialog, issueProperties, issuePropertyButton, openActivityTab, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { AttachmentHead, DocPage, Issue, IssueStatusChangeResult, LegacyPackageSummary, MigrationApplyResult, MigrationMappingFile, MigrationOptions, MigrationPreview, ProjectWorkflow, ResourceLink, SourceReconciliationAudit, SourceReconciliationAuthorFindingsPage, SourceReconciliationFileCheck, SourceReconciliationJiraStatusFindingsPage, SourceReconciliationResourceLinkFindingsPage, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
 
 const csv = (rows: string[][]) => Buffer.from(rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n'));
@@ -306,16 +307,15 @@ test('360px Jira 이관에서 초기 상태와 허용 전이를 검토해 새 �
     await expect(approvalColumn.getByRole('button', { name: `${originalReady.key} 상태 변경`, exact: true })).toBeFocused();
     await approvalColumn.locator(`.issue-board-card[data-issue-id="${originalReady.id}"]`).click();
     const detail = page.getByRole('dialog', { name: originalReady.title, exact: true });
-    const state = detail.getByLabel('상태', { exact: true });
-    const save = detail.getByRole('button', { name: '변경사항 저장', exact: true });
-    await expect(state).toHaveValue(approvalState);
-    await state.selectOption(doneState);
+    const state = issuePropertyButton(await issueProperties(detail), '상태');
+    await expect(state).toHaveAccessibleName('상태: 팀 승인');
+    // The status saves at once; the picker only offers the migrated transitions.
     const saving = page.waitForResponse(response => response.url().endsWith(`/api/issues/${originalReady.id}`) && response.request().method() === 'PATCH');
-    await save.click();
+    await setIssueProperty(detail, '상태', 'Done');
     const changed = await saving;
     expect(changed.ok(), await changed.text()).toBe(true);
     expect(await changed.json()).toMatchObject({ status: doneState });
-    await expect(save).toBeDisabled();
+    await expect(state).toHaveAccessibleName('상태: Done');
   } finally {
     for (const issueId of createdIssueIds) {
       const removed = await request.delete(`/api/issues/${issueId}`);
@@ -760,11 +760,13 @@ test('360px에서 Jira 변경을 반영하고 다음 원본에서도 보존한 �
     });
     await Promise.all([discarding, page.goto(`/#/${projectId}/issues?issue=${imported.id}`)]);
     const detail = page.getByRole('dialog', { name: localTitle, exact: true });
-    await detail.getByRole('textbox', { name: '제목', exact: true }).fill(originalTitle);
+    await expect(detail).toBeVisible();
+    // The title autosaves; only that one change is written (opening the migrated issue writes nothing).
     const saving = page.waitForResponse(response => response.url().endsWith(`/api/issues/${imported.id}`) && response.request().method() === 'PATCH');
-    await detail.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect(await (await saving).json()).toMatchObject({ title: originalTitle, version: saved.version + 2 });
+    await detail.getByRole('textbox', { name: '제목', exact: true }).fill(originalTitle);
+    expect(await (await saving).json()).toMatchObject({ title: originalTitle, description: nextDescription, version: saved.version + 2 });
     await expect(page.getByRole('dialog', { name: originalTitle, exact: true })).toBeVisible();
+    await waitIssueSaved(issueDialog(page));
 
     const resolved = await reviewNewerExport();
     expect(resolved.canApply, JSON.stringify(resolved.notices)).toBe(true);
@@ -826,14 +828,17 @@ test('360px에서 Jira 상위 업무 변경을 검토하고 팀이 옮긴 업무
       await expect(detail).toBeVisible();
       return detail;
     };
-    const parentSelect = (detail: Locator) => detail.getByRole('combobox', { name: '상위 업무', exact: true });
+    const parentButton = async (detail: Locator) => issuePropertyButton(await issueProperties(detail), '상위 업무');
     const teamEdited = await openIssue(conflicting);
-    await expect(parentSelect(teamEdited)).toHaveValue(firstParent.id);
-    await parentSelect(teamEdited).selectOption(teamParent.id);
+    await expect(await parentButton(teamEdited)).toHaveAccessibleName(`상위 업무: ${firstParent.key} ${firstParent.title}`);
+    // The parent saves at once when it is picked.
     const saving = page.waitForResponse(response => response.url().endsWith(`/api/issues/${conflicting.id}`) && response.request().method() === 'PATCH');
-    await teamEdited.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await (await parentButton(teamEdited)).click();
+    await page.getByRole('dialog', { name: '상위 업무 선택', exact: true }).getByRole('button', { name: `${teamParent.key} · ${teamParent.title}`, exact: true }).click();
     const saved = await saving;
     expect(saved.status(), await saved.text()).toBe(200);
+    expect(await saved.json()).toMatchObject({ parentId: teamParent.id });
+    await expect(await parentButton(teamEdited)).toHaveAccessibleName(`상위 업무: ${teamParent.key} ${teamParent.title}`);
 
     const incoming = await stage('next', [row(4, '03', 2), row(5, '03', 2), row(6, '03', null)]);
     staged.push(incoming);
@@ -866,11 +871,11 @@ test('360px에서 Jira 상위 업무 변경을 검토하고 팀이 옮긴 업무
     await expect(settings.getByRole('button', { name: '이관 원본·영수증 새로고침', exact: true })).toBeEnabled();
 
     const moved = await openIssue(reparented);
-    await expect(parentSelect(moved)).toHaveValue(sourceParent.id);
+    await expect(await parentButton(moved)).toHaveAccessibleName(`상위 업무: ${sourceParent.key} ${sourceParent.title}`);
     await moved.getByRole('button', { name: `상위 업무 · ${sourceParent.key} ${sourceParent.title}`, exact: true }).click();
     await expect(page.getByRole('dialog', { name: sourceParent.title, exact: true })).toBeVisible();
-    await expect(parentSelect(await openIssue(conflicting))).toHaveValue(teamParent.id);
-    await expect(parentSelect(await openIssue(detached))).toHaveValue('');
+    await expect(await parentButton(await openIssue(conflicting))).toHaveAccessibleName(`상위 업무: ${teamParent.key} ${teamParent.title}`);
+    await expect(await parentButton(await openIssue(detached))).toHaveAccessibleName('상위 업무: 없음');
   } finally {
     for (const issue of cleanupIssues) {
       const removed = await request.delete(`/api/issues/${issue.id}`);
@@ -1166,7 +1171,7 @@ test('360px에서 별도 Jira REST 페이지로 기존 업무에 새 댓글과 �
     for (const comment of [originalComment, teamComment, newComment]) await expect(comments.filter({ hasText: comment })).toHaveCount(1);
     await expect(comments.filter({ hasText: rejectedComment })).toHaveCount(0);
     await expect(drawer.locator('.issue-comment').filter({ hasText: newComment }).getByText(mappedAuthor.name, { exact: true })).toBeVisible();
-    await drawer.getByRole('button', { name: '작업 시간', exact: true }).click();
+    await openActivityTab(drawer, '작업 시간');
     const worklogs = drawer.getByRole('region', { name: '업무 작업 기록', exact: true });
     await expect(worklogs.getByLabel('업무 총 작업 시간')).toHaveText('2분 31초');
     const worklogList = worklogs.getByLabel('작업 기록 목록', { exact: true });
@@ -1610,32 +1615,43 @@ test('360px Jira 설명의 확인된 Confluence 문서·절 링크를 열고 티
 
     const ticketHash = `#/${issue.projectId}/issues?issue=${issue.id}`;
     await page.goto(`/${ticketHash}`);
-    const panel = page.getByRole('dialog', { name: issueTitle, exact: true });
-    const description = panel.getByRole('region', { name: '설명 미리보기', exact: true });
+    const panel = issueDialog(page);
+    // The migrated description round-trips as Markdown (same-site and absolute links included), so it opens in the
+    // rich editor with its resolved links; an editable link opens with Ctrl/⌘+click.
+    const description = panel.getByRole('textbox', { name: '본문', exact: true });
+    await expect(description).toBeVisible();
+    await expect(panel.getByRole('textbox', { name: '본문 Markdown', exact: true })).toHaveCount(0);
     const link = (name: typeof links[number][0]) => description.getByRole('link', { name, exact: true });
+    const openLink = (name: typeof links[number][0]) => link(name).click({ modifiers: ['ControlOrMeta'] });
     await expect(link('확인되지 않은 절')).toHaveAttribute('href', missingSectionHref);
     await expect(link('원본의 특정 댓글')).toHaveAttribute('href', commentHref);
 
+    // Leaving right after typing a title saves it and asks while that save is unconfirmed; dismissing stays.
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
-    await title.fill('저장하지 않은 Jira 티켓 제목');
+    await title.fill('바꾸는 중인 Jira 티켓 제목');
     const prompt = page.waitForEvent('dialog');
-    const stay = link('팀 문서 열기').click();
+    const stay = openLink('팀 문서 열기');
     const confirmation = await prompt;
     expect(confirmation.type()).toBe('confirm');
+    expect(confirmation.message()).toContain('제목·본문');
     await confirmation.dismiss();
     await stay;
     await expect(page).toHaveURL(url => url.hash === ticketHash);
-    await expect(title).toHaveValue('저장하지 않은 Jira 티켓 제목');
+    await expect(title).toHaveValue('바꾸는 중인 Jira 티켓 제목');
     await title.fill(issueTitle);
+    await waitIssueSaved(panel);
+    // Only the title was written; the migrated description is unchanged.
+    expect((await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).issues.find(item => item.id === issue.id))
+      .toMatchObject({ title: issueTitle, description: issue.description, descriptionFormat: issue.descriptionFormat });
 
-    await link('팀 문서 열기').click();
+    await openLink('팀 문서 열기');
     await expect(page).toHaveURL(url => url.hash === `#/${home.projectId}/documents/${home.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(homeTitle);
     await page.goBack();
     await expect(page).toHaveURL(url => url.hash === ticketHash);
     await expect(panel).toBeVisible();
 
-    await link('배포 확인 절 열기').press('Enter');
+    await openLink('배포 확인 절 열기');
     await expect(page).toHaveURL(url => url.hash === documentSectionHash(peer.id, sectionId, peer.projectId!));
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(peerTitle);
     const section = page.locator('.docs-prose').getByRole('heading', { name: heading, exact: true });
@@ -2828,7 +2844,7 @@ test('Jira 매핑·진단 검토 후 실제 이관하고 409·408·대기 중 �
     await row.getByRole('button', {name:'원본 이관 기록 상세 닫기',exact:true}).click();
     await expect(original).toBeFocused();
     await row.getByRole('button', {name:/현재 업무 열기/}).click();
-    await page.getByRole('dialog').getByRole('button', { name: '원본 기록', exact: true }).click(); const originPanel = page.getByRole('region', { name: '원본 이관 기록', exact: true }); await expect(originPanel).toContainText('old-author');
+    await openActivityTab(issueDialog(page), '원본 기록'); const originPanel = page.getByRole('region', { name: '원본 이관 기록', exact: true }); await expect(originPanel).toContainText('old-author');
     await originPanel.getByLabel('원본 이관 기록 종류', { exact: true }).selectOption('issue'); await originPanel.getByLabel('보존한 원본 기록 목록', { exact: true }).getByRole('button').first().click();
     await expect(originPanel.getByLabel('보존한 원본 본문', { exact: true })).toContainText('원래 설명');
   } finally { release(); await page.unroute(applyRoute); await request.delete(`/api/legacy-import/packages/${pkg.id}?expectedVersion=${pkg.version}`); }
@@ -3494,7 +3510,7 @@ test('별도 Jira REST 댓글과 작업 시간 페이지를 이관하고 티켓�
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
     const drawer = page.getByRole('dialog', {name:title,exact:true});
     await expect(drawer.locator('.issue-comment p').filter({ hasText: originalComment })).toHaveCount(1);
-    await drawer.getByRole('button', {name:'작업 시간',exact:true}).click();
+    await openActivityTab(drawer, '작업 시간');
     const worklogs = drawer.getByRole('region', {name:'업무 작업 기록'});
     await expect(worklogs.getByLabel('업무 총 작업 시간')).toHaveText('1분 31초');
     await expect(worklogs.getByLabel('작업 기록 목록')).toContainText('Jira 이관');

@@ -1,4 +1,3 @@
-.issue-panel-header-actions > .issue-move-trigger { min-height: 32px; padding: 5px 8px; }
 
 .issue-move-dialog {
   width: min(680px, calc(100% - 24px));
@@ -76,7 +75,6 @@
 .issue-move-receipt li { overflow-wrap: anywhere; }
 
 @media (max-width: 500px) {
-  .issue-move-trigger > span { display: none; }
   .issue-move-header, .issue-move-footer, .issue-move-content { padding-inline: 12px; }
   .issue-move-settings, .issue-move-fields { grid-template-columns: minmax(0, 1fr); }
   .issue-move-settings { gap: 5px; }

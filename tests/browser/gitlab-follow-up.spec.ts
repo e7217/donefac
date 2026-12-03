@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse } from '@playwright/test';
 import { gitlabFollowUpPath } from '../../shared/gitlab-follow-up';
 import type { GitlabLink, GitlabSettings, Issue, IssueRelation, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 const gitlabSettings = '/api/integrations/gitlab';
 
@@ -64,13 +65,15 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
     const path = `/api${gitlabFollowUpPath(source.id, wanted.id)}`;
     const row = (link: GitlabLink) => page.locator(`li[data-gitlab-link-id="${link.id}"]`);
     const action = '후속 업무 만들기';
-    const sourceTitle = '저장하지 않은 원본 제목';
+    const sourceTitle = '저장한 원본 제목';
     const repairTitle = '회귀 테스트 실패 재현 및 수정';
     const note = '보드에서 맡을 작업을 정리합니다.';
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${source.id}`);
-    const sourceDrawer = page.getByRole('dialog', { name: source.title, exact: true });
+    const sourceDrawer = issueDialog(page);
+    // The source title saves on its own now; the comment stays an unsent draft through the follow-up.
     await sourceDrawer.getByRole('textbox', { name: '제목', exact: true }).fill(sourceTitle);
+    await waitIssueSaved(sourceDrawer);
     await sourceDrawer.getByRole('textbox', { name: '댓글 내용', exact: true }).fill('보관할 원본 댓글 초안');
     await expect(row(older)).toBeVisible();
     await expect(row(older).getByRole('button', { name: action })).toHaveCount(0);
@@ -118,7 +121,9 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
     const stored = await workspace();
     const [repair] = stored.issues.filter(issue => issue.title === repairTitle);
     expect(repair.id).toBe(created!.id);
-    expect(repair.description).toBe(`${note}\n\nGitLab 파이프라인 #702 · 실패\n원본 업무 ${source.key}\n${repository}/-/pipelines/702`);
+    // New issues are Markdown now, so the evidence address is written as an autolink.
+    expect(repair).toMatchObject({ descriptionFormat: 'markdown',
+      description: `${note}\n\nGitLab 파이프라인 #702 · 실패\n원본 업무 ${source.key}\n<${repository}/-/pipelines/702>` });
     expect(stored.issues.filter(issue => issue.title === repairTitle)).toHaveLength(1);
     expect(stored.gitlabLinks.filter(link => link.issueId === repair.id)).toEqual([]);
     const relations = await json<IssueRelation[]>(await request.get(`/api/issues/${source.id}/relations`));
@@ -127,9 +132,9 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
     expect(new Set([relations[0].sourceIssueId, relations[0].targetIssueId])).toEqual(new Set([source.id, repair.id]));
     await expect(sourceDrawer.getByRole('button', { name: `${repair.key} 업무 열기` })).toBeVisible();
 
-    const navigate = page.waitForEvent('dialog').then(confirmation => confirmation.accept());
+    // Nothing is unsaved (the comment draft is kept in this browser), so closing does not ask.
     await sourceDrawer.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    await navigate;
+    await expect(sourceDrawer).toHaveCount(0);
     await page.goto(`/#/${project.id}/development`);
     await row(wanted).getByRole('button', { name: action, exact: true }).click();
     await expect(evidence.getByRole('link', { name: 'GitLab 파이프라인 #702' })).toBeVisible();
@@ -139,7 +144,8 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
   } finally {
     if (modifiedWorkflow) await request.patch(workflowPath, { data: { ...workflow, expectedVersion: modifiedWorkflow.version } });
     if (created) await request.delete(`/api/issues/${created.id}?expectedVersion=${created.version}`);
-    await request.delete(`/api/issues/${source.id}?expectedVersion=${source.version}`);
+    const latestSource = (await workspace()).issues.find(issue => issue.id === source.id);
+    await request.delete(`/api/issues/${source.id}?expectedVersion=${latestSource?.version ?? source.version}`);
     const saved = await json<GitlabSettings>(await request.get(gitlabSettings));
     await request.patch(gitlabSettings, { data: { expectedVersion: saved.version, baseUrl: '', projectIds: [], token: '', webhookSecret: '' } });
     await new Promise<void>(resolve => remote.close(() => resolve()));

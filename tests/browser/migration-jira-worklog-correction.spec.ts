@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { openActivityTab } from './issue-detail-helpers';
 import type {
   IssueWorklogPage, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview,
   SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot,
@@ -197,7 +198,7 @@ test('360px Jira 작업 시간 수정에서 반영할 기록, 팀에서 수정�
     await expect(settings.getByRole('button', { name: '이관 원본·영수증 새로고침', exact: true })).toBeEnabled();
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
     const issueDetail = page.getByRole('dialog', { name: title, exact: true });
-    await issueDetail.getByRole('button', { name: '작업 시간', exact: true }).click();
+    await openActivityTab(issueDetail, '작업 시간');
     const worklogs = issueDetail.getByRole('region', { name: '업무 작업 기록', exact: true });
     await expect(worklogs.getByLabel('업무 총 작업 시간')).toHaveText('4분 45초');
     await expect(worklogs.getByLabel('작업 기록 목록', { exact: true })).toContainText(corrected[0].note);

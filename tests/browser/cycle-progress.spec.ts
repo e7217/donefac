@@ -3,6 +3,7 @@ import { expect, test, type APIResponse } from '@playwright/test';
 import { calendarDate, calendarDay } from '../../shared/calendar';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
 import type { Issue, PlanningItem, WorkspaceSnapshot } from '../../shared/types';
+import { revealIssueProperty } from './issue-detail-helpers';
 
 async function read<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -62,7 +63,7 @@ test('모바일 백로그와 계획 상세에서 추이를 열고 날짜별 업�
     await evidence.getByRole('button').filter({ hasText: planned.title }).click();
     const details = page.getByRole('dialog', { name: planned.title, exact: true });
     await expect(details).toBeVisible();
-    await expect(details.getByRole('spinbutton', { name: '예상 소요 (포인트)', exact: true })).toHaveValue('5');
+    await expect(await revealIssueProperty(details, '예상 소요')).toHaveAccessibleName('예상 소요: 5포인트');
     await details.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(details).toBeHidden();
 

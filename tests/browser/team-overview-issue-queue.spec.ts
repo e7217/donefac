@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { Issue, Project, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { setIssueProperty } from './issue-detail-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'America/Los_Angeles' });
 
@@ -91,8 +92,7 @@ test('360px 팀 개요에서 업무 지표를 열고 간트의 날짜를 채운 
     await expect(listItem(region(unassignedTitle), unassigned)).toBeVisible();
     await listItem(region(unassignedTitle), unassigned).getByRole('button', { name: new RegExp(unassigned.title) }).click();
     const unassignedTicket = page.getByRole('dialog', { name: unassigned.title, exact: true });
-    await unassignedTicket.getByLabel('담당자', { exact: true }).selectOption(member.id);
-    await unassignedTicket.getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await setIssueProperty(unassignedTicket, '담당자', member.name);
     await unassignedTicket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(metric(unassignedTitle)).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(async () => (await workspace(request)).issues.find(issue => issue.id === unassigned.id)?.assigneeId).toBe(member.id);

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type { Issue, IssueAssignmentRule, IssueAssignmentRunPage, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton, setIssueProperty } from './issue-detail-helpers';
 
 test('프로젝트에서 배정 규칙을 미리 보고 상태만 저장해 담당자 배정 이력을 확인한다', async ({ page, request }) => {
   const workspace = async () => await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -55,11 +56,11 @@ test('프로젝트에서 배정 규칙을 미리 보고 상태만 저장해 담�
 
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const issuePanel = page.getByRole('dialog');
-    const assignee = issuePanel.getByLabel('담당자', { exact: true });
-    await expect(assignee).toHaveValue('');
-    await issuePanel.getByLabel('상태', { exact: true }).selectOption('review');
-    await issuePanel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    await expect(assignee).toHaveValue(target.id);
+    const assignee = issuePropertyButton(await issueProperties(issuePanel), '담당자');
+    await expect(assignee).toHaveAccessibleName('담당자: 미지정');
+    // Only the status changes; the rule assigns the person on the server.
+    await setIssueProperty(issuePanel, '상태', '검토');
+    await expect(assignee).toHaveAccessibleName(`담당자: ${target.name}`);
     const changed = (await workspace()).issues.find(item => item.id === issue.id);
     expect(changed).toMatchObject({ assigneeId: target.id, status: 'review', version: issue.version + 1 });
     await issuePanel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();

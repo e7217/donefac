@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, IssueTimeReservationEntry, WorkspaceSnapshot } from '../../shared/types';
+import { openActivityTab } from './issue-detail-helpers';
 
 test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 360, height: 820 } });
 
@@ -105,7 +106,7 @@ test('360px 간트에서 프로젝트 간 시간 겹침을 확인하고 이중 �
     const issueButton = planner.getByRole('button', { name: `${first.key} ${first.title}`, exact: true });
     await issueButton.click();
     const drawer = page.getByRole('dialog', { name: first.title, exact: true });
-    await drawer.getByRole('button', { name: '시간 배정', exact: true }).click();
+    await openActivityTab(drawer, '시간 배정');
     const ticketReservations = drawer.getByRole('region', { name: '업무 시간 배정', exact: true });
     await expect(ticketReservations).toContainText('10:00 ~ 10:30');
     await ticketReservations.getByRole('button', { name: '배정 수정', exact: true }).click();
@@ -113,7 +114,7 @@ test('360px 간트에서 프로젝트 간 시간 겹침을 확인하고 이중 �
     await ticketEdit.getByLabel('종료 시각', { exact: true }).fill(seoul('10:45'));
     await ticketEdit.getByRole('button', { name: '배정 저장', exact: true }).click();
     await expect(ticketEdit).toHaveCount(0);
-    await drawer.getByRole('button', { name: /변경 이력/ }).click();
+    await openActivityTab(drawer, '변경 이력');
     await expect(drawer.getByText(`${utc('01:00')} ~ ${utc('01:45')}`, { exact: false })).toBeVisible();
     await drawer.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(planner.getByRole('listitem').filter({ hasText: first.title })).toContainText('10:00 ~ 10:45');
@@ -133,14 +134,21 @@ test('360px 업무 상세에서 다른 작업자의 수정과 비교하고 사�
     const first = await addBooking(request, issue, member.id, '02:00', '03:00');
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const drawer = page.getByRole('dialog', { name: issue.title, exact: true });
-    await drawer.getByRole('button', { name: '시간 배정', exact: true }).click();
+    await openActivityTab(drawer, '시간 배정');
     const bookings = drawer.getByRole('region', { name: '업무 시간 배정', exact: true });
     await bookings.getByRole('button', { name: '배정 수정', exact: true }).click();
     const form = bookings.getByRole('form', { name: '시간 배정 편집' });
     const end = form.getByLabel('종료 시각', { exact: true });
     await end.fill(seoul('12:45'));
-    page.once('dialog', dialog => void dialog.dismiss());
-    await drawer.getByRole('button', { name: '상세 정보', exact: true }).click();
+    // Switching activity tabs no longer asks: the booking edit stays in the hidden tab and is back when it reopens.
+    let asked = false;
+    const ask = () => { asked = true; };
+    page.on('dialog', ask);
+    await openActivityTab(drawer, '댓글');
+    await expect(bookings).toBeHidden();
+    await openActivityTab(drawer, '시간 배정');
+    page.off('dialog', ask);
+    expect(asked).toBe(false);
     await expect(end).toHaveValue(seoul('12:45'));
 
     const update = await request.patch(path(issue.id, first.id), {
@@ -191,7 +199,7 @@ test('시간 배정 수정과 삭제의 응답을 잃어도 같은 요청을 확
 
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const drawer = page.getByRole('dialog', { name: issue.title, exact: true });
-    await drawer.getByRole('button', { name: '시간 배정', exact: true }).click();
+    await openActivityTab(drawer, '시간 배정');
     const bookings = drawer.getByRole('region', { name: '업무 시간 배정', exact: true });
     await bookings.getByRole('button', { name: '배정 수정', exact: true }).click();
     const form = bookings.getByRole('form', { name: '시간 배정 편집' });

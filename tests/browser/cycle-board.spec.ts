@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Comment, CycleBoardMoveInput, CycleBoardMoveResult, Issue, IssueBulkEditPreview, IssueBulkEditResult, IssueStatusChangeRequest, IssueStatusChangeResult, PlanningItem, ProjectIssueOrder, WorkspaceSnapshot } from '../../shared/types';
+import { setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -307,56 +308,73 @@ test('360px 백로그와 선택한 사이클의 업무를 표시 순서로 검�
     await opener.click();
     await expect(review(backlog).getByRole('status')).toHaveText('2개 중 1번째');
     await expect(next(backlog)).toHaveAttribute('title', assigned.key);
+    // The title autosaves; moving on while its save is in flight asks, and cancelling keeps the ticket and the edit.
+    const edited = { ...backlog, title: `${backlog.title} 작성 중` };
     const title = panel(backlog).getByLabel('제목', { exact: true });
-    await title.fill('작성 중인 업무 제목');
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname === `/api/issues/${backlog.id}`, async request => {
+      if (request.request().method() !== 'PATCH') return request.continue();
+      await held;
+      await request.continue();
+    }, { times: 1 });
+    const titleSave = saveBacklogIssue();
+    await title.fill(edited.title);
     const cancel = page.waitForEvent('dialog').then(async dialog => {
-      expect(dialog.message()).toMatch(/저장하지 않은/);
+      expect(dialog.message()).toMatch(/제목·본문을 저장하는 중/);
       await dialog.dismiss();
     });
     await next(backlog).click();
     await cancel;
-    await expect(title).toHaveValue('작성 중인 업무 제목');
+    await expect(title).toHaveValue(edited.title);
     await expect(page).toHaveURL(url => matchesRoute(url, backlog.id));
+    release();
+    expect(await json<Issue>(await titleSave)).toMatchObject({ id: backlog.id, title: edited.title });
+    await waitIssueSaved(panel(edited));
 
-    const discard = page.waitForEvent('dialog').then(dialog => dialog.accept());
-    await next(backlog).click();
-    await discard;
+    // Once saved, nothing is left to lose, so moving on does not ask.
+    let asked = false;
+    const ask = () => { asked = true; };
+    page.on('dialog', ask);
+    await next(edited).click();
     await expect(review(assigned).getByRole('status')).toHaveText('2개 중 2번째');
+    page.off('dialog', ask);
+    expect(asked).toBe(false);
     await expect(previous(assigned)).toHaveAttribute('title', backlog.key);
     await expect(next(assigned)).toBeDisabled();
     await expect(page).toHaveURL(url => matchesRoute(url, assigned.id));
 
+    const editedOpener = board.backlog.getByRole('button', { name: `${backlog.key} · ${edited.title}`, exact: true });
     await page.goBack();
     await expect(page).toHaveURL(url => matchesRoute(url));
     await expect(board.selectedCycle).toHaveValue(cycle.id);
     await expect(board.search).toHaveValue(filter);
-    await expect(opener).toBeFocused();
+    await expect(editedOpener).toBeFocused();
     await page.goForward();
     await expect(review(assigned).getByRole('status')).toHaveText('2개 중 2번째');
     await panel(assigned).getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    await expect(opener).toBeFocused();
+    await expect(editedOpener).toBeFocused();
     await expect(page).toHaveURL(url => matchesRoute(url));
 
-    await opener.click();
-    await panel(backlog).getByRole('combobox', { name: '사이클', exact: true }).selectOption(cycle.id);
+    await editedOpener.click();
     const move = saveBacklogIssue();
-    await panel(backlog).getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await setIssueProperty(panel(edited), '사이클', cycle.name);
     expect(await json<Issue>(await move)).toMatchObject({ id: backlog.id, cycleId: cycle.id });
     await expect(board.backlog.locator(rowSelector(backlog))).toHaveCount(0);
     await expect(board.lane.locator(rowSelector(backlog))).toHaveCount(1);
-    await expect(next(backlog)).toHaveAttribute('title', assigned.key);
-    await panel(backlog).getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    const movedOpener = board.lane.getByRole('button', { name: `${backlog.key} · ${backlog.title}`, exact: true });
+    await expect(next(edited)).toHaveAttribute('title', assigned.key);
+    await panel(edited).getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
+    const movedOpener = board.lane.getByRole('button', { name: `${backlog.key} · ${edited.title}`, exact: true });
     await expect(movedOpener).toBeFocused();
 
     const renamed = { ...backlog, title: `검색 밖으로 옮긴 업무 ${f.suffix}` };
     await movedOpener.click();
-    await panel(backlog).getByLabel('제목', { exact: true }).fill(renamed.title);
     const patch = saveBacklogIssue();
-    await page.locator('.issue-detail-panel').getByRole('button', { name: '변경사항 저장', exact: true }).click();
+    await panel(edited).getByLabel('제목', { exact: true }).fill(renamed.title);
     expect(await json<Issue>(await patch)).toMatchObject({ id: backlog.id, title: renamed.title });
     await expect(page.locator(rowSelector(backlog))).toHaveCount(0);
     await expect(review(renamed).getByRole('status')).toHaveText(/2개 중 [12]번째/);
+    await waitIssueSaved(panel(renamed));
     await panel(renamed).getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(board.search).toBeFocused();
     await expect(board.search).toHaveValue(filter);

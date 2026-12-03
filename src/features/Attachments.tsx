@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Check, Download, File, History, ImageIcon, Link2, Loader2, Paperclip, Plus, RefreshCw, Trash2, UploadCloud, X } from 'lucide-react';
 import type { AttachmentHead, AttachmentVersion } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
@@ -16,7 +16,15 @@ export type AttachmentsProps = {
   onChanged?: () => void | Promise<void>;
   reloadKey?: string;
   readOnly?: boolean;
+  /** Reports whether there are files, uploads or an error to show. */
+  onContentChange?: (hasContent: boolean) => void;
+  controlsRef?: Ref<AttachmentsHandle>;
 };
+
+export interface AttachmentsHandle {
+  /** Opens the file chooser and moves focus to the file picker button. */
+  pickFiles: () => void;
+}
 
 type Upload = {
   id: string;
@@ -44,7 +52,7 @@ export const attachmentFileUrl = (versionId: string, inline = false) => `/api/at
 const message = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
 
 export function Attachments(props: AttachmentsProps) { return <ResourceAttachments key={`${props.resourceType}:${props.resourceId}:${props.actorId}`} {...props} />; }
-function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInsertImage, onInsertFileLink, onChanged, reloadKey, readOnly = false }: AttachmentsProps) {
+function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInsertImage, onInsertFileLink, onChanged, reloadKey, readOnly = false, onContentChange, controlsRef }: AttachmentsProps) {
   const [attachments, setAttachments] = useState<AttachmentHead[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -58,6 +66,7 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
   const versionCache = useRef(new Map<string, AttachmentVersion[]>());
   const inputRef = useRef<HTMLInputElement>(null);
   const versionInputRef = useRef<HTMLInputElement>(null);
+  const pickButtonRef = useRef<HTMLButtonElement>(null);
   const pickedAttachment = useRef<AttachmentHead | null>(null);
   const mountedRef = useRef(true);
   const batchBusyRef = useRef(false);
@@ -277,6 +286,16 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
   const activeUploads = uploads.filter(item => item.status !== 'done');
   const savedUpload = uploads.find(item => item.status === 'done');
   const busy = uploading || deleting !== null;
+  const hasContent = attachments.length > 0 || activeUploads.length > 0 || Boolean(loadError);
+  useEffect(() => { onContentChange?.(hasContent); }, [hasContent, onContentChange]);
+  useImperativeHandle(controlsRef, () => ({
+    pickFiles() {
+      if (readOnly) return;
+      // Clicked in the same user gesture so the browser opens the chooser.
+      if (!inputRef.current?.disabled) inputRef.current?.click();
+      requestAnimationFrame(() => pickButtonRef.current?.focus({ preventScroll: true }));
+    },
+  }), [readOnly]);
 
   return <section className="attachments-feature" aria-label="첨부파일">
     <div className="attachments-heading"><h3><Paperclip size={14} /> 첨부파일 <span>{attachments.length}</span></h3><button className="attachments-refresh" type="button" title="첨부파일 새로고침" aria-label="첨부파일 새로고침" disabled={loading || busy} onClick={() => void refreshAttachments()}><RefreshCw size={12} className={loading ? 'attachments-spin' : ''} /></button></div>
@@ -286,7 +305,7 @@ function ResourceAttachments({ resourceType, resourceId, actorId, notify, onInse
       onDragLeave={event => { event.preventDefault(); dragDepthRef.current = Math.max(0, dragDepthRef.current - 1); if (!dragDepthRef.current) setDragging(false); }}
       onDrop={event => { event.preventDefault(); dragDepthRef.current = 0; setDragging(false); if (!busy) void addFiles(event.dataTransfer.files); }}>
       <input ref={inputRef} type="file" multiple className="attachments-input" aria-label="첨부할 파일 선택" disabled={busy} onChange={event => { if (event.target.files) void addFiles(event.target.files); }} />
-      <UploadCloud size={20} /><p>{uploading ? '파일을 업로드하고 있어요' : '파일을 끌어놓거나 선택하세요'}</p><span>파일당 최대 20 MB</span><button className="btn btn-ghost" type="button" disabled={busy} onClick={() => inputRef.current?.click()}><Plus size={12} /> 파일 선택</button>
+      <UploadCloud size={20} /><p>{uploading ? '파일을 업로드하고 있어요' : '파일을 끌어놓거나 선택하세요'}</p><span>파일당 최대 20 MB</span><button ref={pickButtonRef} className="btn btn-ghost" type="button" disabled={busy} onClick={() => inputRef.current?.click()}><Plus size={12} /> 파일 선택</button>
     </div>
     <input ref={versionInputRef} type="file" className="attachments-input" aria-label="새 버전 파일 선택" tabIndex={-1}
       disabled={busy} onChange={event => {

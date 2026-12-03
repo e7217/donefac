@@ -7,6 +7,7 @@ import type {
   AutomationRule, GitlabIssueRefreshResult, GitlabLink, GitlabMergeRequestPipeline, GitlabPipelineFailedTests, GitlabPipelineTestReport,
   GitlabSettings, Issue, WorkspaceSnapshot,
 } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const rulesPath = '/api/automation-rules';
@@ -134,7 +135,7 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
         object_attributes: { ...mrFields(), action: 'open' } },
     }));
     expect(webhook.linked).toBe(1);
-    const before = await snapshot();
+    let before = await snapshot();
     const links = before.gitlabLinks.filter(link => link.issueId === issue.id);
     expect(links).toHaveLength(1);
     expect(links[0]).toMatchObject({ kind: 'merge_request', state: 'opened', iid: mrIid, sourceSha });
@@ -151,7 +152,7 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    const ticket = issueDialog(page);
     const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
     const panel = gitlab.getByRole('region', { name: 'GitLab MR 최신 파이프라인', exact: true });
     const trigger = button(gitlab, 'MR 최신 파이프라인 확인');
@@ -192,8 +193,14 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
     };
     await expect(trigger).toBeVisible();
     expect(calls).toHaveLength(0);
-    await title.fill('저장하지 않은 업무 제목');
+    // The title saves on its own now, before the GitLab reads; the comment stays an unsent draft.
+    await title.fill('저장한 업무 제목');
+    await waitIssueSaved(ticket);
     await comment.fill('보내지 않은 검토 댓글');
+    before = await snapshot();
+    const titled = before.issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 업무 제목', version: issue.version + 1 });
+    browserWrites.length = 0;
     const inspected = await json<GitlabMergeRequestPipeline>(await check(page, trigger, lookupPath));
     if (inspected.kind !== 'pipeline') throw new Error('The synthetic MR must have a verified latest pipeline.');
     await expect(openPipeline).toHaveAttribute('href', pipelineUrl());
@@ -250,7 +257,7 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
     await check(page, retry, lookupPath, 409);
     await expect(panel).toContainText('변경되었습니다.');
     await expect(openPipeline).toHaveCount(0);
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
+    await expect(title).toHaveValue('저장한 업무 제목');
     await expect(comment).toHaveValue(jobDraft);
     currentSourceSha = sourceSha;
 
@@ -326,13 +333,13 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
     await expect(review).toBeEnabled();
     await page.unroute(attachmentRoute);
     expect(browserWrites).toEqual([`POST ${lookupPath}`, `POST ${lookupPath}`]);
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
+    await expect(title).toHaveValue('저장한 업무 제목');
     await expect(comment).toHaveValue(jobDraft);
     const attachedWorkspace = await snapshot();
     const attachedLinks = attachedWorkspace.gitlabLinks.filter(link => link.issueId === issue.id);
     expect(attachedLinks).toHaveLength(2);
     expect(attachedLinks).toEqual(expect.arrayContaining([...links, savedLink]));
-    expect(attachedWorkspace.issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect(attachedWorkspace.issues.find(item => item.id === issue.id)).toEqual(titled);
     expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
 
     const readsBeforeReview = calls.length;
@@ -345,15 +352,17 @@ test('360px에서 MR 최신 파이프라인을 확인하고 티켓에 연결해 
       evidence: { link: { id: savedLink.id }, trigger: 'pipeline.failed' } } });
     const proposal = gitlab.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
     await expect(proposal).toContainText(rule.name);
-    await button(proposal, '목표 상태로 편집').click();
-    const form = ticket.locator('form.issue-detail-form');
-    await expect(form.getByRole('combobox', { name: '상태', exact: true })).toHaveValue('done');
-    await expect(title).toHaveValue('저장하지 않은 업무 제목');
-    await expect(comment).toHaveValue(jobDraft);
-    expect((await snapshot()).issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect((await snapshot()).issues.find(item => item.id === issue.id)).toEqual(titled);
+    // 완료 needs no further fields, so staging the proposal saves it at once with the proposal token.
     const applying = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${encodeURIComponent(issue.id)}` && response.request().method() === 'PATCH');
-    await button(form, '변경사항 저장').click();
-    expect(await json<Issue>(await applying)).toMatchObject({ title: '저장하지 않은 업무 제목', status: 'done' });
+    await button(proposal, '목표 상태로 편집').click();
+    const applied = await applying;
+    const suggestionToken = result.statusReview?.kind === 'suggestion' ? result.statusReview.suggestion.token : undefined;
+    expect(applied.request().postDataJSON()).toMatchObject({ expectedVersion: titled.version, status: 'done', gitlabStatusSuggestionToken: suggestionToken });
+    expect(await json<Issue>(applied)).toMatchObject({ title: '저장한 업무 제목', status: 'done' });
+    await expect(issuePropertyButton(await issueProperties(ticket), '상태')).toHaveAccessibleName('상태: 완료');
+    await expect(title).toHaveValue('저장한 업무 제목');
+    await expect(comment).toHaveValue(jobDraft);
     expect(await json(await request.get(runsPath))).toEqual(beforeRuns);
     expect(calls.every(call => call.method === 'GET' && call.token === token)).toBe(true);
     const paths = [upstreamRepo, upstreamMr, upstreamPipeline, upstreamPipelineList, upstreamJobs, upstreamTriggerJobs, upstreamBridges, upstreamTestReport, upstreamFailedTests];

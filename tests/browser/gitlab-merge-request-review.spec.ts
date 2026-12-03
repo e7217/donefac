@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse, expected = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(expected);
@@ -145,15 +146,19 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
     await page.setViewportSize({ width: 360, height: 820 });
     const route = `#/${project.id}/issues?issue=${issue.id}`;
     await page.goto(`/${route}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    const ticket = issueDialog(page);
     const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
     const open = gitlab.getByRole('button', { name: 'MR 검토 확인', exact: true });
     await expect(open).toBeVisible();
     expect(remoteCalls).toHaveLength(0);
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
-    await title.fill('저장하지 않은 MR 검토 업무 제목');
+    // The title saves on its own now; the comment stays an unsent draft through the MR reads.
+    await title.fill('저장한 MR 검토 업무 제목');
+    await waitIssueSaved(ticket);
     await comment.fill('작성 중인 MR 검토 메모');
+    const titled = (await workspace()).issues.find(item => item.id === issue.id)!;
+    expect(titled).toMatchObject({ title: '저장한 MR 검토 업무 제목', version: issue.version + 1 });
     const showFiles = gitlab.getByRole('button', { name: '변경 파일 확인', exact: true });
     expect(diffQueries()).toEqual([]);
     await showFiles.press('Enter');
@@ -230,7 +235,7 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
     expect(await discussions.evaluate(region => region.getBoundingClientRect().width)).toBeLessThanOrEqual(360);
     expect(await threadList.evaluate(list => list.scrollWidth - list.clientWidth)).toBe(0);
     expect(discussionQueries()).toEqual(['?per_page=50&page=1', '?per_page=50&page=2']);
-    await expect(title).toHaveValue('저장하지 않은 MR 검토 업무 제목');
+    await expect(title).toHaveValue('저장한 MR 검토 업무 제목');
     await expect(comment).toHaveValue('작성 중인 MR 검토 메모');
 
     const beforeDraft = remoteCalls.length;
@@ -248,7 +253,7 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
     await secondThread.getByRole('button', { name: '토론 #4402 댓글 초안에 추가', exact: true }).click();
     await expect(comment).toHaveValue(`${alternateNote}\n\nGitLab MR !8 · 미해결 토론 #4402 · src/measurement/old-value.ts:13 (변경 전)\n<${mrUrl()}#note_4402>`);
     expect(remoteCalls).toHaveLength(beforeDraft);
-    await expect(title).toHaveValue('저장하지 않은 MR 검토 업무 제목');
+    await expect(title).toHaveValue('저장한 MR 검토 업무 제목');
     await comment.fill('작성 중인 MR 검토 메모');
 
     const reviewRoute = /\/merge-request-review$/u;
@@ -284,7 +289,7 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
     await expect(filesList.getByRole('listitem')).toHaveCount(1);
     await expect(renameLink).toHaveAttribute('href', fileLink('src/new.ts'));
     await expect(reviewers).toHaveCount(0);
-    await expect(title).toHaveValue('저장하지 않은 MR 검토 업무 제목');
+    await expect(title).toHaveValue('저장한 MR 검토 업무 제목');
     await expect(comment).toHaveValue('작성 중인 MR 검토 메모');
     await expect(page).toHaveURL(url => url.hash === route);
     await gitlab.getByRole('button', { name: 'MR 검토 닫기', exact: true }).press('Enter');
@@ -396,7 +401,7 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
       await pendingShortcut.finished;
       await gitlab.getByRole('button', { name: '미해결 토론 닫기', exact: true }).press('Enter');
       await expect(gitlab.getByRole('button', { name: '미해결 토론 확인', exact: true })).toBeFocused();
-      await expect(title).toHaveValue('저장하지 않은 MR 검토 업무 제목');
+      await expect(title).toHaveValue('저장한 MR 검토 업무 제목');
       await expect(comment).toHaveValue('작성 중인 MR 검토 메모');
       await expect(page).toHaveURL(url => url.hash === route);
 
@@ -429,7 +434,7 @@ test('360px 티켓과 개발 화면에서 GitLab MR의 변경 파일·검토·�
 
     const final = await workspace();
     expect(final.gitlabLinks.find(link => link.id === initialLink.id)).toMatchObject({ updatedAt, sourceSha: head });
-    expect(final.issues.find(item => item.id === issue.id)).toEqual(issue);
+    expect(final.issues.find(item => item.id === issue.id)).toEqual(titled);
     expect(remoteCalls.filter(call => call.path === reviewerPath).map(call => call.query)).toEqual(Array<string>(6).fill('?per_page=50&page=1'));
     expect(remoteCalls.every(call => call.method === 'GET' && call.credential === undefined)).toBe(true);
     expect(new Set(remoteCalls.map(call => call.path))).toEqual(new Set([projectPath, mrPath, reviewerPath, approvalPath, discussionsPath, diffsPath]));

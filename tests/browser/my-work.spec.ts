@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Comment, Issue, IssueBulkEditPreview, IssueStatusChangeRequest, ProjectWorkflow, TeamIssueBulkEditPreviewInput, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'Asia/Seoul' });
 
@@ -605,32 +606,46 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     await expect(position(opener)).toHaveText('2개 중 1번째');
     await expect(previous(opener)).toBeDisabled();
     await expect(next(opener)).toHaveAttribute('title', today.key);
-    await panel(opener).getByLabel('상태', { exact: true }).selectOption('done');
+    // The status saves as soon as it is picked.
     const patch = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${opener.id}` && response.request().method() === 'PATCH');
-    const save = panel(opener).getByRole('button', { name: '변경사항 저장', exact: true });
-    await save.click();
+    await setIssueProperty(panel(opener), '상태', '완료');
     const reply = await patch;
     expect(reply.ok(), await reply.text()).toBe(true);
     expect(await reply.json()).toMatchObject({ id: opener.id, status: 'done', version: opener.version + 1 });
-    await expect(save).toBeDisabled();
     await expect(row(opener)).toHaveCount(0);
     // Completion clamps the underlying group back to page 1 without replacing the current review queue.
     await expect(row(earlier[0])).toHaveCount(1);
     await expect(position(opener)).toHaveText('2개 중 1번째');
     await expect(next(opener)).toHaveAttribute('title', today.key);
 
-    const title = panel(opener).getByLabel('제목', { exact: true });
-    await title.fill('저장하지 않은 개인 업무 제목');
+    // The title autosaves; moving on while its save is in flight asks, and staying keeps the ticket and the edit.
+    const ticket = issueDialog(page);
+    const title = ticket.getByLabel('제목', { exact: true });
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname === `/api/issues/${opener.id}`, async route => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    const edited = `${opener.title} 편집`;
+    const titleSave = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${opener.id}` && response.request().method() === 'PATCH');
+    await title.fill(edited);
     const stay = page.waitForEvent('dialog').then(async confirmation => {
-      expect(confirmation.message()).toContain('저장하지 않은');
+      expect(confirmation.message()).toContain('제목·본문을 저장하는 중');
       await confirmation.dismiss();
     });
-    await next(opener).click();
+    await ticket.getByRole('navigation', { name: '업무 검토 순서', exact: true }).getByRole('button', { name: '다음 업무', exact: true }).click();
     await stay;
     await expect(page).toHaveURL(url => url.hash === issueHash(opener));
-    await expect(title).toHaveValue('저장하지 않은 개인 업무 제목');
+    await expect(title).toHaveValue(edited);
+    release();
+    expect(await (await titleSave).json()).toMatchObject({ id: opener.id, title: edited, version: opener.version + 2 });
+    await waitIssueSaved(ticket);
+    // Put the title back so the queue below reads as before; once saved nothing is left to lose.
     await title.fill(opener.title);
-    await expect(save).toBeDisabled();
+    await waitIssueSaved(ticket);
+    await expect(panel(opener)).toBeVisible();
 
     await next(opener).click();
     await expect(page).toHaveURL(url => url.hash === issueHash(today));
@@ -639,7 +654,7 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     await expect(next(today)).toBeDisabled();
     await previous(today).click();
     await expect(position(opener)).toHaveText('2개 중 1번째');
-    await expect(panel(opener).getByLabel('상태', { exact: true })).toHaveValue('done');
+    await expect(issuePropertyButton(await issueProperties(panel(opener)), '상태')).toHaveAccessibleName('상태: 완료');
     await next(opener).click();
     await expect(position(today)).toHaveText('2개 중 2번째');
     await page.goBack();

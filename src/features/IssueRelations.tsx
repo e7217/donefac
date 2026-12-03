@@ -28,7 +28,11 @@ type UpdateAttempt = { relationId: string; choice: Choice; body: string };
 type DuplicateDraft = TargetDraft & Omit<IssueCloseAsDuplicateInput, 'originalIssueId' | 'expectedOriginalVersion'> & {
   expectedOriginalVersion: number | null;
 };
-export interface IssueRelationsHandle { focusBlockers: () => void }
+export interface IssueRelationsHandle {
+  focusBlockers: () => void;
+  /** Opens the add form, the same as the section's own add button. */
+  startAdd: () => void;
+}
 type Props = Pick<FeatureProps, 'data' | 'actorId' | 'openIssue' | 'refresh' | 'notify'> & {
   issue: Issue;
   refreshKey: number;
@@ -41,6 +45,8 @@ type Props = Pick<FeatureProps, 'data' | 'actorId' | 'openIssue' | 'refresh' | '
   onCreateBlockedIssue: (opener: HTMLButtonElement) => void;
   onReviewSchedule: (opener: HTMLButtonElement, relation: IssueRelation, mode: IssueRelationScheduleMode, reload: () => Promise<void>) => void;
   onDraftChange: (dirty: boolean, pending: boolean, discard: () => void) => void;
+  /** Reports whether the section has anything to show: relations, an error or an open form. */
+  onContentChange?: (hasContent: boolean) => void;
 };
 
 function choiceFor(relation: IssueRelation, issueId: string): Choice {
@@ -72,7 +78,7 @@ export function IssueRelations(props: Props) {
 
 function RelationList({
   issue: currentIssue, refreshKey, data, actorId, openIssue, refresh, notify, disabled, duplicateCloseDisabled, hasUnsavedStatus,
-  highlightOpenBlockers, controlsRef, onReviewSchedule, onDraftChange, onDuplicateClosed, onCreateBlockedIssue,
+  highlightOpenBlockers, controlsRef, onReviewSchedule, onDraftChange, onDuplicateClosed, onCreateBlockedIssue, onContentChange,
 }: Props) {
   const { id: issueId } = currentIssue;
   const editHeading = useId(), removeHeading = useId(), duplicateHeading = useId();
@@ -152,11 +158,22 @@ function RelationList({
     : draft.otherIssueId || draft.query.trim() || draft.choice !== 'related')) || Boolean(duplicateDraft &&
       (duplicateDraft.otherIssueId !== (existingOriginal?.id ?? '') || duplicateDraft.query.trim() || duplicateDraft.status !== defaultDuplicateStatus));
 
-  useImperativeHandle(controlsRef, () => ({ focusBlockers() {
-    setOffset(0);
-    section.current?.focus({ preventScroll: true });
-    section.current?.scrollIntoView({ block: 'start' });
-  } }), []);
+  useImperativeHandle(controlsRef, () => ({
+    focusBlockers() {
+      setOffset(0);
+      section.current?.focus({ preventScroll: true });
+      section.current?.scrollIntoView({ block: 'start' });
+    },
+    startAdd() {
+      const button = addButton.current;
+      // The add button's own handler opens the form, so both entry points stay identical.
+      if (button && !button.disabled) button.click();
+      else requestAnimationFrame(() => {
+        section.current?.scrollIntoView({ block: 'nearest' });
+        section.current?.focus({ preventScroll: true });
+      });
+    },
+  }), []);
 
   const load = useCallback(async () => {
     getRequest.current?.abort();
@@ -214,6 +231,9 @@ function RelationList({
     onDraftChange(edited, busy, discard);
     return () => onDraftChange(false, false, discard);
   }, [edited, busy, discard, onDraftChange]);
+
+  const hasContent = relations.length > 0 || Boolean(loadError) || Boolean(draft || duplicateDraft || unlinkTarget);
+  useLayoutEffect(() => { onContentChange?.(hasContent); }, [hasContent, onContentChange]);
 
   useLayoutEffect(() => {
     const target = returnFocus.current;

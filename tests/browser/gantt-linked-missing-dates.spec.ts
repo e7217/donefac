@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Dependency, DependencyType, Issue, IssueRelation, SchedulePasteApplyResult, SchedulePastePreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -91,6 +92,8 @@ async function openTicketScheduleEditor(page: Page, issue: Issue) {
   await expect(opener).toBeVisible({ timeout: 35_000 });
   await opener.click();
   const detail = page.getByRole('dialog', { name: issue.title, exact: true });
+  // "일정과 연결 편집" is in the properties list, which is folded at narrow widths.
+  await issueProperties(detail);
   await button(detail, '일정과 연결 편집').click();
   return { detail, editor: page.getByRole('dialog', { name: '업무 일정과 연결 편집', exact: true }) };
 }
@@ -377,13 +380,13 @@ test('티켓 상세에서 연결 해제와 변경 초안을 날짜 제안에 반
     expect(await json<SchedulePasteApplyResult>(await pendingApply)).toMatchObject({ dependencyChanges: 2,
       updated: [{ id: anchor.id, startDate: day(25), endDate: day(27) }] });
     await expect(editor).toHaveCount(0);
-    await expect(detail.getByLabel('시작일', { exact: true })).toHaveValue(day(25));
+    await expect(issuePropertyButton(await issueProperties(detail), '시작일')).toHaveAccessibleName(`시작일: ${day(25)}`);
     expect(await f.current(anchor)).toMatchObject({ issue: { startDate: day(25) }, links: [{ id: updated.id, type: 'SS', lagDays: 1 }] });
 
     const pendingUndo = waitPost(page, '/api/schedule/undo');
     await button(detail, '일정과 연결 되돌리기').click();
     expect(await json<SchedulePasteApplyResult>(await pendingUndo)).toMatchObject({ dependencyChanges: 2 });
-    await expect(detail.getByLabel('시작일', { exact: true })).toHaveValue('');
+    await expect(issuePropertyButton(await issueProperties(detail), '시작일')).toHaveAccessibleName('시작일: 미정');
     expect((await f.current(anchor)).links).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: removed.id, type: 'FS', lagDays: 0 }),
       expect.objectContaining({ id: updated.id, type: 'FF', lagDays: 2 }),

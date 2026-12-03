@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { GitlabIssueBranchResult, GitlabIssueBranchReview, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, revealGitlabSection } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -80,7 +81,9 @@ test('360px 티켓에서 GitLab 브랜치 응답 유실을 확인하고 삭제 �
     const board = page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
     await board.getByRole('button', { name: `${issue.key} 업무 열기`, exact: true }).click({ timeout: 35_000 });
     const ticketLocation = page.url();
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    // Found by its title field: the title edit below autosaves and the dialog's name follows the saved title.
+    const ticket = issueDialog(page);
+    await expect(ticket).toHaveAccessibleName(issue.title);
     const issueTitle = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
     const titleDraft = `${issue.title} 수정 중`;
@@ -88,7 +91,8 @@ test('360px 티켓에서 GitLab 브랜치 응답 유실을 확인하고 삭제 �
     await issueTitle.fill(titleDraft);
     await comment.fill(commentDraft);
 
-    const gitlab = ticket.getByRole('region', { name: 'GitLab', exact: true });
+    // The issue has no GitLab activity yet, so the section is started from "업무 동작 더 보기".
+    const gitlab = await revealGitlabSection(ticket);
     const opener = gitlab.getByRole('button', { name: 'GitLab 브랜치 만들기', exact: true });
     await opener.click();
     const form = gitlab.getByRole('form', { name: 'GitLab 브랜치 만들기', exact: true });
@@ -166,7 +170,7 @@ test('360px 티켓에서 GitLab 브랜치 응답 유실을 확인하고 삭제 �
     await expect(comment).toHaveValue(commentDraft);
     expect(page.url()).toBe(ticketLocation);
     const snapshot = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
-    expect(snapshot.issues.find(value => value.id === issue.id)).toMatchObject({ title: issue.title, status: issue.status });
+    expect(snapshot.issues.find(value => value.id === issue.id)).toMatchObject({ title: titleDraft, status: issue.status });
     expect(snapshot.gitlabLinks.filter(link => link.issueId === issue.id)).toEqual([found.link]);
 
     remoteHead = null;

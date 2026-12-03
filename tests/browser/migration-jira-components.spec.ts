@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { IssueFieldBreakdown, JiraSavedViewPreview, LegacyPackageSummary, MigrationApplyResult, MigrationPreview, SavedView, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { revealIssueProperty } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -118,9 +119,15 @@ test('360px Jira 컴포넌트 이관에서 여러 멤버십을 보존하고 업�
     await expect(page).toHaveURL(url => url.hash === `#/${project.id}/overview`);
     await page.goto(`/#/${project.id}/issues?issue=${both.id}`);
     const drawer = page.getByRole('dialog', { name: bothTitle, exact: true });
-    const input = drawer.getByRole('region', { name: '사용자 정의 속성', exact: true }).getByLabel(fieldName, { exact: true });
-    await expect(input).toBeVisible();
-    expect((await input.locator('option:checked').allTextContents()).sort()).toEqual([searchComponent, storageComponent].sort());
+    const property = await revealIssueProperty(drawer, fieldName);
+    for (const component of [searchComponent, storageComponent]) await expect(property).toHaveAccessibleName(new RegExp(component));
+    await property.click();
+    const picker = page.getByRole('dialog', { name: `${fieldName} 선택`, exact: true });
+    const checked = picker.getByRole('checkbox', { checked: true });
+    await expect(checked).toHaveCount(2);
+    for (const component of [searchComponent, storageComponent]) await expect(picker.getByRole('checkbox', { name: component, exact: true })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveCount(0);
     await drawer.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
     const filters = page.getByRole('region', { name: '사용자 정의 필드 필터', exact: true });

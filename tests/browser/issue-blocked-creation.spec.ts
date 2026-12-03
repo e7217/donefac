@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, IssueBlockedCreationResult, IssueRelation, Project, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { editIssueBody, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -110,9 +111,10 @@ test('360px에서 간트와 티켓 상세로 다른 프로젝트의 차단 업�
 
     await blockers.getByRole('button', { name: `${source.key} 업무 열기`, exact: true }).first().click();
     const details = page.getByRole('dialog', { name: sourceTitle, exact: true });
-    const description = details.getByRole('textbox', { name: '설명', exact: true });
+    const description = details.getByRole('textbox', { name: '본문', exact: true });
     const comment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
-    await description.fill('저장하지 않은 원인 업무 설명');
+    // The body autosaves; creating the blocked issue must neither drop nor overwrite it.
+    await editIssueBody(details, '저장하지 않은 원인 업무 설명');
     await comment.fill('아직 게시하지 않은 댓글');
     const relations = details.getByRole('region', { name: '업무 관계', exact: true });
     await relations.getByRole('button', { name: '새 차단 대상 업무', exact: true }).click();
@@ -123,9 +125,12 @@ test('360px에서 간트와 티켓 상세로 다른 프로젝트의 차단 업�
     const second = await json<IssueBlockedCreationResult>(await next, 201);
     expect(second.issue).toMatchObject({ projectId: targetProject.id, title: secondTitle, startDate: null, endDate: null });
     await expect(modal).toHaveCount(0);
-    await expect(description).toHaveValue('저장하지 않은 원인 업무 설명');
+    await expect(description).toHaveText('저장하지 않은 원인 업무 설명');
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
     await expect(relations).toContainText(second.issue.key);
+    await waitIssueSaved(details);
+    const stored = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
+    expect(stored.issues.find(item => item.id === source.id)).toMatchObject({ title: sourceTitle, description: '저장하지 않은 원인 업무 설명' });
     const saved = await json<IssueRelation[]>(await request.get(`/api/issues/${source.id}/relations`));
     expect(saved.map(item => item.targetIssueId).sort()).toEqual([created.issue.id, second.issue.id].sort());
   } finally {

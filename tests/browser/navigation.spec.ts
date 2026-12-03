@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { DocPage, Issue, Project, WorkspaceSnapshot } from '../../shared/types';
+import { issueSaveStatus } from './issue-detail-helpers';
 
 type NavigationFixture = {
   requests: APIRequestContext;
@@ -75,13 +76,22 @@ test('미저장 업무에서 뒤로·앞으로 이동 취소는 URL과 편집을
   const { projectA, issueA, issueB, requests } = syntheticNavigation;
   const routeA = `#/${projectA.id}/issues?issue=${issueA.id}`;
   const routeB = `#/${projectA.id}/issues?issue=${issueB.id}`;
+  // Titles autosave, so an unsaved edit is one whose save is turned down.
+  let rejected = 0;
+  await page.route(/\/api\/issues\/[^/?]+$/, async route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    rejected++;
+    await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '합성 저장 거절' }) });
+  });
   await page.goto(`/${routeA}`);
   const panel = page.locator('.issue-detail-panel');
   const title = panel.getByLabel('제목', { exact: true });
+  const failed = issueSaveStatus(panel).filter({ hasText: '저장하지 못했습니다' });
   await expect(title).toHaveValue(issueA.title);
   await setHash(page, routeB);
   await expect(title).toHaveValue(issueB.title);
   await title.fill('뒤로 이동을 취소하면 보존할 업무 B 편집');
+  await expect(failed).toBeVisible();
 
   await guardedHistory(page, 'back', false);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(routeB);
@@ -91,12 +101,15 @@ test('미저장 업무에서 뒤로·앞으로 이동 취소는 URL과 편집을
   await expect(title).toHaveValue(issueA.title);
 
   await title.fill('앞으로 이동을 취소하면 보존할 업무 A 편집');
+  await expect(failed).toBeVisible();
   await guardedHistory(page, 'forward', false);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(routeA);
   await expect(title).toHaveValue('앞으로 이동을 취소하면 보존할 업무 A 편집');
   await guardedHistory(page, 'forward', true);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(routeB);
-  await expect(title).toHaveValue(issueB.title);
+  // The title that could not be saved was kept in this browser, so B opens with it rather than dropping it.
+  await expect(title).toHaveValue('뒤로 이동을 취소하면 보존할 업무 B 편집');
+  expect(rejected).toBeGreaterThan(0);
   const after = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   expect(after.issues.find(issue => issue.id === issueA.id)?.title).toBe(issueA.title);
   expect(after.issues.find(issue => issue.id === issueB.id)?.title).toBe(issueB.title);

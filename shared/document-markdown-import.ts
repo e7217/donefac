@@ -26,6 +26,7 @@ type HeadingSource = { node: Tokens.Heading; title: string; explicitId?: string 
 interface MarkdownArchiveConversion {
   exportedTitle?: boolean;
   sectionMarkers?: boolean;
+  keepLeadingTitle?: boolean;
   parseTable?: (html: string) => MarkdownArchiveHtmlNode | undefined;
   resolve: (destination: string) => Destination | undefined;
 }
@@ -138,7 +139,7 @@ class MarkdownConversion {
   private collectHeadings(tokens: Token[], sources: HeadingSource[], depth: number): void {
     if (depth > maxDepth) throw new Error(boundsMessage);
     let marker: { token: Token; id: string } | undefined;
-    if (depth === 0 && this.archive?.exportedTitle && tokens[0]?.type === 'heading' && (tokens[0] as Tokens.Heading).depth === 1) {
+    if (depth === 0 && this.archive?.exportedTitle && !this.archive.keepLeadingTitle && tokens[0]?.type === 'heading' && (tokens[0] as Tokens.Heading).depth === 1) {
       const title = tokens[0] as Tokens.Heading;
       this.suggestedTitle = inlineLabel(title.tokens).trim().replace(/\s+/gu, ' ').slice(0, 240).toWellFormed();
       this.omittedBlocks.add(title);
@@ -146,7 +147,7 @@ class MarkdownConversion {
     for (const raw of tokens) {
       if (raw.type === 'space' || this.omittedBlocks.has(raw)) continue;
       const token = raw as MarkedToken;
-      if (this.archive?.sectionMarkers && (token.type === 'paragraph' || token.type === 'html')) {
+      if (this.archive?.sectionMarkers && !this.archive.keepLeadingTitle && (token.type === 'paragraph' || token.type === 'html')) {
         const explicit = sectionMarker.exec(token.raw.trim())?.[1];
         if (explicit) { marker = { token, id: explicit }; continue; }
       }
@@ -260,6 +261,8 @@ class MarkdownConversion {
           break;
         }
         case 'br': content.push({ type: 'hardBreak' }); break;
+        // A loose task item keeps its checkbox inside the paragraph; the list item already records it.
+        case 'checkbox': break;
         case 'link': {
           const { href, preservePath } = this.resolveLink(token.autolink ? token.href : decodeDestination(token.href));
           const style = href ? { type: 'link', attrs: { href, ...(token.title ? { title: token.title } : {}) } } : undefined;

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Locator, type Response } from '@playwright/test';
 import type { IssueProjectMoveInput, IssueProjectMovePreview, IssueProjectMoveResult } from '../../shared/issue-project-move';
 import type { GitlabIssueRefreshResult, GitlabLink, GitlabSettings, Issue, Project, WorkspaceSnapshot } from '../../shared/types';
+import { issueSaveStatus, openActivityTab } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const repositoryId = 42;
@@ -129,8 +130,11 @@ test('360px 개발 활동에서 최신 실패 연결만 골라 티켓을 검토�
     const activityRequests: string[] = [];
     let acceptDiscard = false;
     page.on('dialog', dialog => { prompts.push(dialog.message()); void (acceptDiscard ? dialog.accept() : dialog.dismiss()); });
+    const rejectedTitleSaves: string[] = [];
     page.on('request', sent => {
       const url = new URL(sent.url());
+      // The title save that this test turns down is counted on its own.
+      if (sent.method() === 'PATCH' && url.pathname === `/api/issues/${first.id}`) { rejectedTitleSaves.push(sent.postData() ?? ''); return; }
       if (url.origin === new URL(baseUrl).origin || url.pathname.startsWith('/api/') &&
           (!['GET', 'HEAD'].includes(sent.method()) || /^\/api\/issues\/[^/]+\/gitlab-links\//u.test(url.pathname))) {
         activityRequests.push(`${sent.method()} ${url.pathname}`);
@@ -295,8 +299,7 @@ test('360px 개발 활동에서 최신 실패 연결만 골라 티켓을 검토�
     await expect(review(firstPanel).getByRole('status')).toHaveText('3개 중 1번째');
     await expectSelected(firstPanel, oldestPipeline);
 
-    await button(firstPanel, '작업 시간').click();
-    await expect(button(firstPanel, '작업 시간')).toHaveClass(/active/u);
+    await openActivityTab(firstPanel, '작업 시간');
     await page.goForward();
     await expect(page).toHaveURL(permalink.href);
     await expectSelected(firstPanel, oldestPipeline);
@@ -364,7 +367,11 @@ test('360px 개발 활동에서 최신 실패 연결만 골라 티켓을 검토�
     await expectSelected(firstPanel, manualMr);
     const title = firstPanel.getByRole('textbox', { name: '제목', exact: true });
     const comment = firstPanel.getByRole('textbox', { name: '댓글 내용', exact: true });
+    // Titles save on their own now; this one is turned down, so it stays unsaved and closing asks about it.
+    await page.route(url => url.pathname === `/api/issues/${first.id}`, route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 422, json: { error: '합성 제목 저장 거부' } }) : route.continue());
     await title.fill('저장하지 않은 티켓 제목');
+    await expect(issueSaveStatus(firstPanel)).toHaveText(/^저장하지 못했습니다/);
     await comment.fill('전송하지 않은 티켓 댓글');
     await json(await request.delete(`${firstLinksPath}/${encodeURIComponent(manualMr.id)}?${new URLSearchParams({
       expectedManualLinkId: manualMr.manualLinkId!,
@@ -380,7 +387,8 @@ test('360px 개발 활동에서 최신 실패 연결만 골라 티켓을 검토�
     await closeFirstPanel.click();
     await expect(firstPanel).toBeVisible();
     await expect(stale).toBeVisible();
-    expect(prompts).toEqual([expect.stringMatching(/저장하지 않은/u)]);
+    // Leaving tries the rejected title once more, so the question names the title save either way.
+    expect(prompts).toEqual([expect.stringMatching(/제목·본문/u)]);
     acceptDiscard = true;
     await closeFirstPanel.click();
     await expect(firstPanel).toHaveCount(0);
@@ -397,7 +405,9 @@ test('360px 개발 활동에서 최신 실패 연결만 골라 티켓을 검토�
       .filter(link => issueIds.has(link.issueId) && link.id !== manualMr.id)
       .map(link => link.id === oldestPipeline.id ? result.links[0] : link));
     expect(await settings()).toEqual(configured);
-    expect(prompts).toEqual([expect.stringMatching(/저장하지 않은/u), expect.stringMatching(/저장하지 않은/u)]);
+    expect(prompts).toEqual([expect.stringMatching(/제목·본문/u), expect.stringMatching(/제목·본문/u)]);
+    expect(rejectedTitleSaves.length).toBeGreaterThan(0);
+    expect(rejectedTitleSaves.every(body => JSON.parse(body).title === '저장하지 않은 티켓 제목')).toBe(true);
     expect(activityRequests).toEqual([`POST ${exactReviewPath}`, `POST ${exactRefreshPath}`]);
     expect(remoteCalls).toEqual([projectRead, pipelineRead, projectRead, pipelineRead].map(path => ({ method: 'GET', path, credential: token })));
   } finally {

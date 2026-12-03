@@ -23,6 +23,8 @@ export interface DocumentMarkdownExportResolvers {
 export interface TicketMarkdownLinks {
   href(href: string): string | undefined;
   reference(kind: 'issue' | 'document', id: string): string | undefined;
+  /** Render images as Markdown image syntax instead of a plain link (issue descriptions). */
+  embedImages?: boolean;
 }
 
 const diagnosticMessages = {
@@ -172,7 +174,7 @@ function attachmentTarget(href: string): { id: string; kind: AttachmentKind } | 
 }
 
 function listItem(marker: string, body: string): string {
-  const indent = ' '.repeat(marker.startsWith('- [') ? 2 : marker.length);
+  const indent = ' '.repeat(/^[-*] \[/u.test(marker) ? 2 : marker.length);
   return body.split('\n').map((line, index) => index === 0 ? `${marker}${line}` : line ? `${indent}${line}` : '').join('\n');
 }
 
@@ -305,7 +307,8 @@ class DocumentMarkdownRenderer {
     const alt = escapeMarkdownText(literal(node.attrs?.alt) || title || '첨부 이미지');
     if (this.ticket) {
       const href = encodeMarkdownHref(this.ticket.href(src));
-      return href ? link(alt, href) : alt;
+      if (!href) return alt;
+      return this.ticket.embedImages ? `!${link(alt, href, title)}` : link(alt, href);
     }
     if (this.standalone) {
       const href = standaloneHref(src, true);
@@ -395,7 +398,8 @@ class DocumentMarkdownRenderer {
     return `<table>\n<tbody>\n${body}\n</tbody>\n</table>`;
   }
 
-  private list(node: RichContent): string {
+  // `alternate` switches the bullet or delimiter so a list right after a list of the same family stays a separate list.
+  private list(node: RichContent, alternate = false): string {
     const attrs = node.attrs;
     const ordered = node.type === 'orderedList';
     const start = typeof attrs?.start === 'number' && Number.isSafeInteger(attrs.start) && attrs.start >= 0 && attrs.start <= 999_999_999 ? attrs.start : 1;
@@ -404,7 +408,9 @@ class DocumentMarkdownRenderer {
       return `<ol start="${start}" type="${attrs.type}">\n${items.join('\n')}\n</ol>`;
     }
     return (node.content ?? []).map((item, index) => {
-      const marker = ordered ? `${index === 0 ? start : 1}. ` : node.type === 'taskList' ? `- [${item.attrs?.checked === true ? 'x' : ' '}] ` : '- ';
+      const bullet = alternate ? '*' : '-';
+      const marker = ordered ? `${index === 0 ? start : 1}${alternate ? ')' : '.'} `
+        : node.type === 'taskList' ? `${bullet} [${item.attrs?.checked === true ? 'x' : ' '}] ` : `${bullet} `;
       return listItem(marker, this.blocks(item.content));
     }).join('\n');
   }
@@ -460,7 +466,21 @@ class DocumentMarkdownRenderer {
   }
 
   blocks(nodes: RichContent[] | undefined): string {
-    return (nodes ?? []).map(node => this.block(node)).filter(Boolean).join('\n\n');
+    if (!this.ticket) return (nodes ?? []).map(node => this.block(node)).filter(Boolean).join('\n\n');
+    // CommonMark joins adjacent lists that share a bullet character or delimiter; ticket Markdown must re-read as written.
+    const parts: string[] = [];
+    let previous: 'bullet' | 'ordered' | undefined;
+    let alternate = false;
+    for (const node of nodes ?? []) {
+      const family = node.type === 'orderedList' ? 'ordered' : node.type === 'bulletList' || node.type === 'taskList' ? 'bullet' : undefined;
+      const switched: boolean = family !== undefined && family === previous && !alternate;
+      const text = family ? this.list(node, switched) : this.block(node);
+      if (!text) continue;
+      parts.push(text);
+      previous = family;
+      alternate = switched;
+    }
+    return parts.join('\n\n');
   }
 }
 

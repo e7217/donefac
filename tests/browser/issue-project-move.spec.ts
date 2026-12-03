@@ -3,9 +3,16 @@ import { expect, test, type APIResponse, type Locator, type Page, type Response 
 import type { IssueProjectMovePreview, IssueProjectMoveResult } from '../../shared/issue-project-move';
 import type { Comment, Dependency, DocPage, GitlabSettings, Issue, IssueWorklogPage, LegacyPackageSummary, MigrationApplyResult,
   MigrationOptions, MigrationPreview, ResourceLink, WorklogEntry, WorkspaceSnapshot } from '../../shared/types';
+import { openActivityTab } from './issue-detail-helpers';
 
 const gitlabPath = '/api/integrations/gitlab';
 const button = (within: Locator | Page, name: string) => within.getByRole('button', { name, exact: true });
+
+/** 프로젝트 이동 is in the "업무 동작 더 보기" menu of the issue header. */
+async function openProjectMove(panel: Locator) {
+  await panel.getByRole('button', { name: '업무 동작 더 보기', exact: true }).click();
+  await panel.page().getByRole('menuitem', { name: '프로젝트 이동', exact: true }).click();
+}
 
 async function json<T>(response: APIResponse | Response, status?: number): Promise<T> {
   if (status === undefined) expect(response.ok(), await response.text()).toBeTruthy();
@@ -75,7 +82,7 @@ test('360px에서 연결된 업무를 검토해 프로젝트를 옮기고 기존
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/${oldHash}`);
     const panel = page.getByRole('dialog', { name: root.title, exact: true });
-    await button(panel, '프로젝트 이동').click();
+    await openProjectMove(panel);
     const move = page.getByRole('dialog', { name: '프로젝트 이동', exact: true });
     await expect(move).toBeVisible();
     const bounds = await move.boundingBox();
@@ -166,7 +173,7 @@ test('360px에서 연결된 업무를 검토해 프로젝트를 옮기고 기존
     await button(move, '프로젝트 이동 닫기').click();
     await expect(move).toHaveCount(0);
     await expect(panel.locator('.issue-panel-breadcrumb')).toContainText(moved.key);
-    await expect(button(panel, '프로젝트 이동')).toBeFocused();
+    await expect(button(panel, '업무 동작 더 보기')).toBeFocused();
     await page.goto(`/${oldHash}`);
     await expect(page).toHaveURL(url => url.hash === newHash);
     await expect(panel.locator('.issue-panel-breadcrumb')).toContainText(target.name);
@@ -214,7 +221,7 @@ test('360px에서 작업 기록이 있는 업무를 옮기고 대상 프로젝�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${source.id}/issues?issue=${issue.id}`);
     const issuePanel = page.getByRole('dialog', { name: issue.title, exact: true });
-    await button(issuePanel, '작업 시간').click();
+    await openActivityTab(issuePanel, '작업 시간');
     const worklogs = issuePanel.getByRole('region', { name: '업무 작업 기록', exact: true });
     const draft = worklogs.getByLabel('작업 기록 내용', { exact: true });
     await expect(worklogs.getByLabel('업무 총 작업 시간')).toHaveText('1시간 15분');
@@ -222,7 +229,7 @@ test('360px에서 작업 기록이 있는 업무를 옮기고 대상 프로젝�
 
     const move = page.getByRole('dialog', { name: '프로젝트 이동', exact: true });
     async function openPreview() {
-      await button(issuePanel, '프로젝트 이동').click();
+      await openProjectMove(issuePanel);
       await move.getByRole('combobox', { name: '대상 프로젝트', exact: true }).selectOption(target.id);
       const response = page.waitForResponse(result => new URL(result.url()).pathname === `/api/issues/${issue.id}/project-move/preview`);
       await button(move, '이동 미리보기').click();
@@ -231,7 +238,8 @@ test('360px에서 작업 기록이 있는 업무를 옮기고 대상 프로젝�
 
     await openPreview();
     await expect(button(move, '이동 적용')).toBeDisabled();
-    await expect(move.getByText(/저장하지 않은 업무 변경사항/u)).toBeVisible();
+    // The worklog draft lives in the 작업 시간 tab, and the move names it.
+    await expect(move.getByText(/작성 중인 작업 시간 기록/u)).toBeVisible();
     page.once('dialog', dialog => void dialog.accept());
     await button(move, '프로젝트 이동 닫기').click();
     await expect(draft).toHaveValue('저장하지 않은 작업 기록');
@@ -279,7 +287,7 @@ test('360px에서 작업 기록이 있는 업무를 옮기고 대상 프로젝�
     await expect(targetReport.getByRole('row').filter({ hasText: issue.title })).toContainText('1시간 15분');
     await movedLink.click();
     await expect(issuePanel.locator('.issue-panel-breadcrumb')).toContainText(movedKey);
-    await button(issuePanel, '작업 시간').click();
+    await openActivityTab(issuePanel, '작업 시간');
     await expect(worklogs.getByText(note, { exact: true })).toBeVisible();
   } finally {
     const response = await request.get(worklogsPath, { headers });
@@ -339,7 +347,7 @@ test('360px에서 Jira 이관 업무를 다른 프로젝트로 이동하고 원�
       .getByRole('link', { name: '원본 열기', exact: true });
     await expect(originalLink).toHaveAttribute('href', sourceUrl);
 
-    await button(panel, '프로젝트 이동').click();
+    await openProjectMove(panel);
     const move = page.getByRole('dialog', { name: '프로젝트 이동', exact: true });
     await move.getByRole('combobox', { name: '대상 프로젝트', exact: true }).selectOption(target.id);
     const posted = (operation: 'preview' | 'apply') => page.waitForResponse(response =>

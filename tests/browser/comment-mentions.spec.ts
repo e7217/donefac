@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Comment, DocPage, DocumentSelectionCommentResult, Issue, TeamNotificationPage, User, WorkspaceSnapshot } from '../../shared/types';
+import { openActivityTab } from './issue-detail-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, hasTouch: true });
 
@@ -153,18 +154,23 @@ test('360px 업무 댓글에서 동명이인을 이메일로 구분하고 멘션
     const followUp = await json<Comment>(await request.post('/api/comments', { headers: actor(author), data: {
       resourceType: 'issue', resourceId: issue.id, body: `@${name} 추가 확인`, mentions: [{ userId: recipient.id, from: 0, to: name.length + 1 }],
     } }), 201);
-    await panel.getByRole('button', { name: '작업 시간', exact: true }).click();
+    await openActivityTab(panel, '작업 시간');
     const draft = panel.getByRole('textbox', { name: '작업 기록 내용', exact: true });
     await draft.fill('아직 저장하지 않은 작업 시간 메모');
     await page.getByRole('button', { name: '알림', exact: true }).press('Enter');
     const alerts = page.getByRole('dialog', { name: '팀 알림', exact: true });
     const latest = alerts.getByRole('button').filter({ hasText: issue.title }).filter({ hasText: '업무 댓글에서 멘션' }).first();
-    await Promise.all([page.waitForEvent('dialog').then(dialog => dialog.dismiss()), latest.press('Enter')]);
-    await expect(draft).toHaveValue('아직 저장하지 않은 작업 시간 메모');
-    expect((await inbox(request, recipient)).find(item => item.commentId === followUp.id)?.readAt).toBeNull();
-
-    await Promise.all([page.waitForEvent('dialog').then(dialog => dialog.accept()), latest.press('Enter')]);
+    // The comment is in the same issue: opening it switches to the 댓글 tab without leaving, so nothing is asked and
+    // the worklog draft in the hidden 작업 시간 tab is kept.
+    let asked = 0;
+    const countDialog = (dialog: Dialog) => { asked += 1; void dialog.dismiss(); };
+    page.on('dialog', countDialog);
+    await latest.press('Enter');
     await expect(panel.locator(`#issue-comment-${followUp.id}`)).toBeFocused();
+    page.off('dialog', countDialog);
+    expect(asked).toBe(0);
+    await openActivityTab(panel, '작업 시간');
+    await expect(draft).toHaveValue('아직 저장하지 않은 작업 시간 메모');
     await expect.poll(async () => (await inbox(request, recipient)).find(item => item.commentId === followUp.id)?.readAt).toEqual(expect.any(String));
   } finally {
     await dispose(request, `/api/issues/${issue.id}`);

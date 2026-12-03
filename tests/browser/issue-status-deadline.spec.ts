@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { createCalendarMath } from '../../shared/calendar';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
+import { projectWorkflow } from '../../shared/workflow-helpers';
 import type { Issue, IssueBulkEditPreview, ProjectWorkflow, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton, setIssueProperty } from './issue-detail-helpers';
 
 function responseAt(page: Page, path: string, method: 'PATCH' | 'POST') {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === method);
@@ -11,7 +13,11 @@ function responseAt(page: Page, path: string, method: 'PATCH' | 'POST') {
 test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상세와 일괄 미리보기에 반영한다', async ({ page, request }) => {
   await page.setViewportSize({ width: 360, height: 820 });
   const workspace = (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
-  const project = workspace.projects.at(-1)!;
+  // Imported projects (left by other specs) may use their own statuses; pick one with the default ones.
+  const project = workspace.projects.filter(candidate => {
+    const ids = projectWorkflow(workspace, candidate.id).statuses.map(status => status.id);
+    return ids.includes('todo') && ids.includes('in_progress');
+  }).at(-1)!;
   const workflowPath = `/api/projects/${project.id}/workflow`;
   const original = (await (await request.get(workflowPath)).json()) as ProjectWorkflow;
   const calendar = (await (await request.get(`/api/projects/${project.id}/calendar`)).json()) as WorkCalendar;
@@ -47,29 +53,29 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const issuePath = `/api/issues/${created.id}`;
     await page.goto(`/#/${project.id}/issues?issue=${created.id}`);
     const panel = page.getByRole('dialog');
-    const date = panel.getByLabel('목표 마감일', { exact: true });
-    const status = panel.getByLabel('상태', { exact: true });
-    const saveIssue = panel.getByRole('button', { name: '변경사항 저장', exact: true });
-    await expect(date).toHaveValue('');
-    await status.selectOption(target.id);
+    const date = issuePropertyButton(await issueProperties(panel), '목표 마감일');
+    await expect(date).toHaveAccessibleName('목표 마감일: 미정');
     const enteredStatus = responseAt(page, issuePath, 'PATCH');
-    await saveIssue.click();
+    await setIssueProperty(panel, '상태', target.label);
     const entered = await enteredStatus;
     expect(entered.request().postDataJSON()).not.toHaveProperty('dueDate');
     expect(entered.ok(), await entered.text()).toBe(true);
     const updated: Issue = await entered.json();
     const expected = createCalendarMath(calendar).shift(reservationLocalDateTime(updated.updatedAt).slice(0, 10), days);
     expect(updated).toMatchObject({ status: target.id, dueDate: expected });
-    await expect(date).toHaveValue(expected);
+    await expect(date).toHaveAccessibleName(`목표 마감일: ${expected}`);
 
-    await status.selectOption('todo');
-    await date.fill('');
+    // Status and date now save one at a time: moving back to 할 일 keeps the date, and clearing it is its own save.
+    const revertedStatus = responseAt(page, issuePath, 'PATCH');
+    await setIssueProperty(panel, '상태', '할 일');
+    expect(await (await revertedStatus).json()).toMatchObject({ status: 'todo', dueDate: expected });
     const clearedDate = responseAt(page, issuePath, 'PATCH');
-    await saveIssue.click();
+    await setIssueProperty(panel, '목표 마감일', '');
     const cleared = await clearedDate;
     expect(cleared.request().postDataJSON()).toHaveProperty('dueDate', null);
     expect(cleared.ok(), await cleared.text()).toBe(true);
-    expect(await cleared.json()).toMatchObject({ dueDate: null });
+    expect(await cleared.json()).toMatchObject({ status: 'todo', dueDate: null });
+    await expect(date).toHaveAccessibleName('목표 마감일: 미정');
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
     await page.getByRole('textbox', { name: '업무 검색', exact: true }).fill(title);

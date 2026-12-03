@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { AttachmentHead, Issue, TrashPage, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 test('360px에서 업무를 휴지통으로 옮기고, 복원한 원래 업무를 열고, 영구 삭제를 확인한다', async ({ page, playwright, baseURL }) => {
   const requests = await playwright.request.newContext({ baseURL });
@@ -15,19 +16,29 @@ test('360px에서 업무를 휴지통으로 옮기고, 복원한 원래 업무�
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/issues?issue=${id}`);
-    const panel = page.getByRole('dialog', { name: title, exact: true });
+    // The dialog's name follows the saved title, so it is found by its title field.
+    const panel = issueDialog(page);
     const issueTitle = panel.getByRole('textbox', { name: '제목', exact: true });
-    const deleteButton = panel.getByRole('button', { name: '업무 삭제', exact: true });
-    const confirmArchive = panel.getByRole('button', { name: '휴지통으로 이동', exact: true });
+    const confirmation = page.getByRole('alertdialog', { name: `${issue.key} 업무를 휴지통으로 옮길까요?`, exact: true });
+    const confirmArchive = confirmation.getByRole('button', { name: '휴지통으로 이동', exact: true });
+    const openArchive = async () => {
+      await panel.getByRole('button', { name: '업무 동작 더 보기', exact: true }).click();
+      await page.getByRole('menuitem', { name: '휴지통으로 이동', exact: true }).click();
+      await expect(confirmation).toBeVisible();
+    };
     await expect(issueTitle).toHaveValue(title);
+    // Cancelling the trash confirmation keeps the title being typed; it is then autosaved and restored.
     await issueTitle.fill('취소하면 유지되는 업무 제목 초안');
-    await deleteButton.click();
-    await panel.getByRole('button', { name: '취소', exact: true }).click();
+    await openArchive();
+    await confirmation.getByRole('button', { name: '취소', exact: true }).click();
+    await expect(confirmation).toHaveCount(0);
     await expect(issueTitle).toHaveValue('취소하면 유지되는 업무 제목 초안');
+    await waitIssueSaved(panel);
     await issueTitle.fill(title);
+    await waitIssueSaved(panel);
 
     async function archive() {
-      await deleteButton.click();
+      await openArchive();
       const pending = page.waitForResponse(result => result.request().method() === 'DELETE' && new URL(result.url()).pathname === `/api/issues/${id}`);
       await confirmArchive.click();
       const archived = await pending;
@@ -56,7 +67,8 @@ test('360px에서 업무를 휴지통으로 옮기고, 복원한 원래 업무�
     expect((await restorePending).status()).toBe(200);
     await expect(row).toHaveCount(0);
     await page.getByRole('button', { name: '복원한 업무 열기', exact: true }).click();
-    await expect(panel.getByRole('textbox', { name: '설명', exact: true })).toHaveValue('복원한 원래 설명');
+    await expect(panel.getByRole('textbox', { name: '제목', exact: true })).toHaveValue(title);
+    await expect(panel.getByRole('textbox', { name: '본문', exact: true })).toHaveText('복원한 원래 설명');
     expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('issue')).toBe(id);
 
     await archive();

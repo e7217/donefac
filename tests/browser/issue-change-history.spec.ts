@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { editIssueBody, openActivityTab, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), (await response.text()).slice(0, 1200)).toBe(status);
@@ -36,22 +37,18 @@ test('360px에서 필드의 변경 전후를 더 읽고 티켓 편집 초안을 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const ticket = page.getByRole('dialog', { name: title, exact: true });
-    const priority = ticket.getByRole('combobox', { name: '우선순위', exact: true });
-    const assignee = ticket.getByRole('combobox', { name: '담당자', exact: true });
-    const description = ticket.getByRole('textbox', { name: '설명', exact: true });
-    const save = ticket.getByRole('button', { name: '변경사항 저장', exact: true });
-    await expect(priority).toHaveValue('medium');
-    await priority.selectOption('high');
-    await assignee.selectOption(peer.id);
-    const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await save.click();
-    const changed = await json<Issue>(await saving);
+    const description = ticket.getByRole('textbox', { name: '본문', exact: true });
+    // Each property saves on its own now, so priority and assignee are two history entries.
+    const savingPriority = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
+    await setIssueProperty(ticket, '우선순위', '높음');
+    expect(await json<Issue>(await savingPriority)).toMatchObject({ priority: 'high' });
+    const savingAssignee = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
+    await setIssueProperty(ticket, '담당자', peer.name);
+    const changed = await json<Issue>(await savingAssignee);
     expect(changed).toMatchObject({ priority: 'high', assigneeId: peer.id });
-    await expect(save).toBeDisabled();
     expect(historyRequests).toHaveLength(0);
 
-    await description.fill(draftDescription);
-    await ticket.getByRole('button', { name: '변경 이력', exact: true }).click();
+    await openActivityTab(ticket, '변경 이력');
     const history = ticket.getByRole('region', { name: '필드 변경 기록', exact: true });
     const entries = history.getByRole('list', { name: '필드 변경 목록', exact: true }).getByRole('listitem');
     await expect(entries).toHaveCount(20);
@@ -59,15 +56,15 @@ test('360px에서 필드의 변경 전후를 더 읽고 티켓 편집 초안을 
     await expect(newest.getByText(actor.name, { exact: true })).toBeVisible();
     await expect(newest).toContainText('변경 전');
     await expect(newest).toContainText('변경 후');
-    await expect(newest).toContainText('보통');
-    await expect(newest).toContainText('높음');
     await expect(newest).toContainText(peer.name);
     await expect(newest.locator('time')).toHaveAttribute('datetime', changed.updatedAt);
+    await expect(entries.nth(1)).toContainText('보통');
+    await expect(entries.nth(1)).toContainText('높음');
     await expect(ticket.getByRole('region', { name: 'Donefac 변경 이력', exact: true })).toBeVisible();
     expect(historyRequests).toHaveLength(1);
     await expect(history).not.toContainText(savedDescription);
     await history.getByRole('button', { name: '이전 변경 더 보기', exact: true }).click();
-    await expect(entries).toHaveCount(22);
+    await expect(entries).toHaveCount(23);
     expect(new URL(historyRequests[1]).searchParams.get('beforeVersion')).toBeTruthy();
     await expect(entries.last()).toContainText(firstDescription);
     await expect(entries.last()).toContainText(savedDescription);
@@ -75,9 +72,14 @@ test('360px에서 필드의 변경 전후를 더 읽고 티켓 편집 초안을 
     const panel = ticket.locator('.issue-panel-content');
     expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
 
-    await ticket.getByRole('button', { name: '상세 정보', exact: true }).click();
-    await expect(description).toHaveValue(draftDescription);
-    await expect(save).toBeEnabled();
+    // The body stays above the activity tabs: an edit made while reading history is kept and saved,
+    // and the history reloads with it.
+    await editIssueBody(ticket, draftDescription);
+    await waitIssueSaved(ticket);
+    await expect(entries.first()).toContainText(draftDescription);
+    await openActivityTab(ticket, '댓글');
+    await expect(description).toHaveText(draftDescription);
+    expect((await json<WorkspaceSnapshot>(await request.get('/api/workspace'))).issues.find(value => value.id === issue.id)?.description).toBe(draftDescription);
   } finally {
     const removed = await request.delete(issuePath, { headers });
     if (removed.ok()) {

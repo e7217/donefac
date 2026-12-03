@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { waitIssueSaved } from './issue-detail-helpers';
 
 async function readJson<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -43,16 +44,26 @@ test('360px 티켓에서 같은 제목의 문서를 공간과 상위 경로로 �
     await createDoc(null, prefix);
 
     await page.goto(`/#/${issueProject.id}/issues?issue=${issue.id}`);
-    const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    // The dialog's name follows the saved title, so it is found by its title field.
+    await expect(page.getByRole('dialog', { name: issue.title, exact: true })).toBeVisible();
+    const ticket = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const links = ticket.getByRole('region', { name: '연결된 문서', exact: true });
     const picker = links.getByRole('region', { name: '연결할 문서 선택', exact: true });
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
     const draftTitle = `${prefix} 작성 중인 제목`;
     const draftComment = '연결하는 동안 보존할 댓글';
+    // The title saves on its own; the comment stays an unsent draft while linking.
     await title.fill(draftTitle);
+    await waitIssueSaved(ticket);
+    const titled = (await snapshot()).issues.find(value => value.id === issue.id)!;
+    expect(titled).toMatchObject({ title: draftTitle, version: issue.version + 1 });
     await comment.fill(draftComment);
+    // The empty 연결된 문서 section opens from the action bar with its search focused.
+    await expect(links).toHaveCount(0);
+    await ticket.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '문서 연결', exact: true }).click();
     const search = picker.getByRole('searchbox', { name: '연결할 문서 검색', exact: true });
+    await expect(search).toBeFocused();
     await search.fill(prefix);
     const results = picker.getByRole('list', { name: '문서 검색 결과', exact: true });
     const candidates = results.getByRole('button');
@@ -92,7 +103,7 @@ test('360px 티켓에서 같은 제목의 문서를 공간과 상위 경로로 �
     await expect(title).toHaveValue(draftTitle);
     await expect(comment).toHaveValue(draftComment);
     const after = await snapshot();
-    expect(after.issues.find(value => value.id === issue.id)).toEqual(issue);
+    expect(after.issues.find(value => value.id === issue.id)).toEqual(titled);
     expect(after.resourceLinks.filter(link => link.issueId === issue.id)).toEqual([expect.objectContaining({ documentId: wanted.id })]);
     expect(after.activities.filter(item => item.resourceId === issue.id && item.action === '문서 연결')).toHaveLength(1);
     expect(attempts).toHaveLength(2);
@@ -203,7 +214,8 @@ test('360px 티켓에서 본문 참조 문서를 찾아 미리 보고 참조 삭
     const ticketHref = `/#/${issueProject.id}/issues?issue=${subject.id}`;
     const previewHref = `${ticketHref}&documentPreview=${source.id}`;
     await page.goto(ticketHref);
-    const ticket = page.getByRole('dialog', { name: subject.title, exact: true });
+    await expect(page.getByRole('dialog', { name: subject.title, exact: true })).toBeVisible();
+    const ticket = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const references = ticket.getByRole('region', { name: '본문에서 이 업무를 참조한 문서', exact: true });
     const titleAction = references.getByRole('button', { name: source.title, exact: true });
     const previewAction = references.getByRole('button', { name: `${source.title} 미리보기`, exact: true });
@@ -219,7 +231,9 @@ test('360px 티켓에서 본문 참조 문서를 찾아 미리 보고 참조 삭
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
     const draftTitle = `${prefix} 저장 전 제목`;
     const draftComment = `${prefix} 보내기 전 댓글`;
+    // The title saves on its own (the dialog is then named after it); the comment stays a draft.
     await title.fill(draftTitle);
+    await waitIssueSaved(ticket);
     await comment.fill(draftComment);
     const confirmations: string[] = [];
     page.on('dialog', async dialog => {
@@ -246,7 +260,7 @@ test('360px 티켓에서 본문 참조 문서를 찾아 미리 보고 참조 삭
     await page.goBack();
     await expectDrafts();
     await openReader();
-    const referencesInReader = reader.getByRole('button', { name: `참조 업무 열기 ${subject.key} ${subject.title}`, exact: true, includeHidden: true });
+    const referencesInReader = reader.getByRole('button', { name: `참조 업무 열기 ${subject.key} ${draftTitle}`, exact: true, includeHidden: true });
     await expect(referencesInReader).toHaveCount(3);
     const nestedReference = referencesInReader.last();
     await reader.getByText('접기 영역 안의 참조', { exact: true }).click();
@@ -274,7 +288,7 @@ test('360px 티켓에서 본문 참조 문서를 찾아 미리 보고 참조 삭
     await expect(storedReader.getByText(savedBody, { exact: true })).toBeVisible();
     await expect(stored).toHaveURL(previewHref);
     await storedReader.getByRole('button', { name: '문서 미리보기 닫기', exact: true }).click();
-    const storedTicket = stored.getByRole('dialog', { name: subject.title, exact: true });
+    const storedTicket = stored.getByRole('dialog', { name: draftTitle, exact: true });
     await storedTicket.getByRole('button', { name: source.title, exact: true }).click();
     await expect(stored.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(source.title);
 

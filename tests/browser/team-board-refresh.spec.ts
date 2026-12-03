@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import type { AutomationRule, AutomationRun, Dependency, DocPage, GitlabSettings, Issue, IssueViewGitlabFilter, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { projectWorkflow } from '../../shared/workflow-helpers';
+import { editIssueBody, issueProperties, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const board = (page: Page) => page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
@@ -143,6 +144,8 @@ test('GitLab 병합 후 열린 360px 팀 보드와 간트, 문서가 같은 업�
     const detail = page.getByRole('dialog', { name: ticket.title, exact: true });
     const merge = detail.locator('.gitlab-activity-row[data-gitlab-kind="merge_request"][data-gitlab-state="merged"]');
     await expect(merge).toContainText(`${ticket.key} synthetic MR`);
+    // At 360px "간트에서 일정 보기" is in the folded properties list.
+    await issueProperties(detail);
     await button(detail, '간트에서 일정 보기').click();
     await expect(page).toHaveURL(url => {
       const [path, search] = url.hash.split('?');
@@ -226,25 +229,42 @@ test('팀 보드 갱신을 편집 동안 멈추고 다시 열어 낡은 쓰기�
 
     await button(card(page, issue), `${issue.key} 업무 열기`).click();
     const detail = page.getByRole('dialog', { name: changed.title, exact: true });
-    const description = detail.getByLabel('설명', { exact: true });
-    await description.fill('아직 저장하지 않은 설명');
+    const description = detail.getByRole('textbox', { name: '본문', exact: true });
+    // The body autosaves. Its save is held, so closing meets a save that is not confirmed yet.
+    const releaseSave = Promise.withResolvers<void>();
+    const issueApi = (url: URL) => url.pathname === path;
+    await page.route(issueApi, async held => {
+      if (held.request().method() === 'PATCH') await releaseSave.promise;
+      await held.continue();
+    });
+    await editIssueBody(detail, '아직 저장하지 않은 설명');
     const pausedWithDetail = polls.length;
     const reviewing = await json<Issue>(await request.patch(path, { headers, data: { expectedVersion: changed.version, status: 'review' } }));
+    const bodySave = page.waitForRequest(sent => new URL(sent.url()).pathname === path && sent.method() === 'PATCH');
     await page.clock.runFor(31_000);
+    expect((await bodySave).postDataJSON()).toMatchObject({ expectedVersion: changed.version, description: '아직 저장하지 않은 설명' });
     expect(polls).toHaveLength(pausedWithDetail);
-    page.once('dialog', dialog => dialog.dismiss());
+    let leaving = '';
+    page.once('dialog', dialog => { leaving = dialog.message(); void dialog.dismiss(); });
     await closeDetails(detail).click();
-    await expect(description).toHaveValue('아직 저장하지 않은 설명');
+    await expect.poll(() => leaving).toContain('제목·본문을 저장하는 중');
+    await expect(description).toHaveText('아직 저장하지 않은 설명');
     expect(polls).toHaveLength(pausedWithDetail);
-    const resumeAfterDetail = page.waitForResponse(response => condition(response, 200));
-    page.once('dialog', dialog => dialog.accept());
+    // Saved over the colleague's newer status, my body neither overwrites that status nor is lost.
+    releaseSave.resolve();
+    await waitIssueSaved(detail);
+    const described = (await snapshot(request)).issues.find(item => item.id === issue.id)!;
+    expect(described).toMatchObject({ title: reviewing.title, status: 'review', description: '아직 저장하지 않은 설명',
+      version: reviewing.version + 1 });
+    // The saved body already refreshed the board's copy, so the resumed check may answer "unchanged".
+    const resumeAfterDetail = page.waitForResponse(response => condition(response, 200) || condition(response, 204));
     await closeDetails(detail).click();
     await resumeAfterDetail;
+    await expect(detail).toHaveCount(0);
     await expect(card(page, issue, 'review')).toBeVisible();
     await expect(page).toHaveURL(url => url.hash === route);
-    expect((await snapshot(request)).issues.find(item => item.id === issue.id)).toEqual(reviewing);
 
-    const done = await json<Issue>(await request.patch(path, { headers, data: { expectedVersion: reviewing.version, status: 'done' } }));
+    const done = await json<Issue>(await request.patch(path, { headers, data: { expectedVersion: described.version, status: 'done' } }));
     await page.route(fullWorkspaceUrl, route => route.fulfill({ status: 503, json: { error: 'synthetic workspace read failure' } }), { times: 1 });
     const failed = page.waitForResponse(response => fullWorkspaceUrl(new URL(response.url())) && response.status() === 503);
     await boardRefresh(page).click();
@@ -301,13 +321,13 @@ test('업무 상세를 여는 동안 도착한 이전 보드 응답이 저장 �
     const aborted = page.waitForEvent('requestfailed', sent => fullWorkspaceUrl(new URL(sent.url())));
     await button(card(page, issue), `${issue.key} 업무 열기`).click();
     const detail = page.getByRole('dialog', { name: issue.title, exact: true });
-    const description = detail.getByLabel('설명', { exact: true });
-    await description.fill('원격 보관 전까지 입력한 설명');
+    const description = detail.getByRole('textbox', { name: '본문', exact: true });
+    await editIssueBody(detail, '원격 보관 전까지 입력한 설명');
     const detailRoute = new URL(page.url()).hash;
     expect(new URLSearchParams(detailRoute.split('?')[1]).get('issue')).toBe(issue.id);
     release.resolve();
     expect((await aborted).failure()?.errorText).toContain('ERR_ABORTED');
-    await expect(description).toHaveValue('원격 보관 전까지 입력한 설명');
+    await expect(description).toHaveText('원격 보관 전까지 입력한 설명');
     await expect(page).toHaveURL(url => url.hash === detailRoute);
 
     const resumed = page.waitForResponse(response => condition(response, 200));

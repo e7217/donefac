@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, IssueRelation, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
 
 async function readJson<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -123,7 +124,7 @@ test('360px 팀 알림에서 다른 프로젝트의 차단 추가와 해소, 마
     await expect.poll(() => readAt(resolved.id)).toEqual(expect.any(String));
 
     await extendedAction.click();
-    await expect(detail.getByLabel('목표 마감일', { exact: true })).toHaveValue(newDate);
+    await expect(issuePropertyButton(await issueProperties(detail), '목표 마감일')).toHaveAccessibleName(`목표 마감일: ${newDate}`);
     await expect.poll(() => readAt(extended.id)).toEqual(expect.any(String));
   } finally {
     for (const issue of issues) {

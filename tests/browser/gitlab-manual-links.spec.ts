@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type Route } from '@playwright/test';
 import type { GitlabLink, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, revealGitlabSection, waitIssueSaved } from './issue-detail-helpers';
 
 test('360px 티켓에서 GitLab MR 연결의 설정 충돌과 응답 유실을 복구하고 초안을 유지한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -46,13 +47,16 @@ test('360px 티켓에서 GitLab MR 연결의 설정 충돌과 응답 유실을 �
     expect(config.ok(), await config.text()).toBeTruthy();
     const settings = await config.json() as GitlabSettings;
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
-    const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
+    const panel = issueDialog(page);
     const issueTitle = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const add = gitlab.getByRole('button', { name: 'GitLab 링크 추가', exact: true });
+    // The title saves on its own now; the comment stays an unsent draft through the GitLab link errors.
     await issueTitle.fill('저장 중인 티켓 제목 초안');
+    await waitIssueSaved(panel);
     await comment.fill('전송 전 댓글 초안');
+    // With no GitLab activity yet the section is hidden; it starts from the actions menu.
+    const gitlab = await revealGitlabSection(panel);
+    const add = gitlab.getByRole('button', { name: 'GitLab 링크 추가', exact: true });
     await add.click();
     const form = gitlab.getByRole('form', { name: 'GitLab 링크 추가', exact: true });
     const repository = form.getByRole('combobox', { name: 'GitLab 저장소' });
@@ -246,7 +250,8 @@ test('360px 티켓에서 번호 없는 브랜치와 커밋을 연결하고 브�
     expect(configured.ok(), await configured.text()).toBeTruthy();
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
-    const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
+    // With no GitLab activity yet the section is hidden; it starts from the actions menu.
+    const gitlab = await revealGitlabSection(panel);
     const add = gitlab.getByRole('button', { name: 'GitLab 링크 추가', exact: true });
     const refresh = gitlab.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true });
     const waitForPost = () => page.waitForResponse(response => new URL(response.url()).pathname === route && response.request().method() === 'POST');

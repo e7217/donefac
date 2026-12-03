@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Route } from '@playwright/test';
 import type { Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 
 async function projects(request: APIRequestContext) {
   const response = await request.get('/api/workspace');
@@ -17,7 +18,8 @@ async function createIssue(request: APIRequestContext, projectId: string, title:
 }
 
 async function removeIssue(request: APIRequestContext, issue: Issue) {
-  const response = await request.delete(`/api/issues/${issue.id}?expectedVersion=${issue.version}`);
+  // The ticket's title may have been saved during the test, so delete whatever version it has now.
+  const response = await request.delete(`/api/issues/${issue.id}`);
   if (response.ok()) await request.delete(`/api/trash/${(await response.json()).trashEntryId}`);
 }
 
@@ -52,16 +54,27 @@ test('간트 업무 위치 이동을 취소하면 초안을 유지하고 뒤로 
     await page.goto(`/${sharedPath}`);
     await expect(picker).toHaveValue(view.id);
     await expect(siblingRow).toHaveCount(0);
+    // Titles autosave, so an unsaved title is one whose save is turned down.
+    const rejectSave = async (route: Route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '합성 저장 거절' }) });
+    };
+    const issueApi = (url: URL) => /^\/api\/issues\/[^/]+$/.test(url.pathname);
+    await page.route(issueApi, rejectSave);
     await targetRow.getByRole('button', { name: new RegExp(target.title) }).click();
-    const drawer = page.getByRole('dialog', { name: target.title, exact: true });
-    await expect(drawer).toBeVisible();
+    // Found by its title field: the dialog's name follows the saved title.
+    const drawer = issueDialog(page);
+    await expect(drawer).toHaveAccessibleName(target.title);
     await expect.poll(parameters).toEqual({ savedView: view.id, issue: target.id });
     const previousPath = hash();
     const title = drawer.getByLabel('제목', { exact: true });
     const comment = drawer.getByLabel('댓글 내용', { exact: true });
     const openSchedule = drawer.getByRole('button', { name: '간트에서 일정 보기', exact: true });
-    await title.fill('작성 중인 간트 이동 검사 제목');
+    // The edited title keeps the original one, so the shared view still finds the ticket once it is saved.
+    const editedTitle = `${target.title} 작성 중인 간트 이동 검사 제목`;
+    await title.fill(editedTitle);
     await comment.fill('아직 보내지 않은 간트 이동 검사 댓글');
+    await expect(issueSaveStatus(drawer)).toHaveText(/^저장하지 못했습니다/);
 
     const declined = page.waitForEvent('dialog').then(async dialog => {
       const message = dialog.message();
@@ -69,9 +82,9 @@ test('간트 업무 위치 이동을 취소하면 초안을 유지하고 뒤로 
       return message;
     });
     await openSchedule.click();
-    expect(await declined).toContain('저장하지 않은 업무');
+    expect(await declined).toContain('제목·본문');
     await expect.poll(hash).toBe(previousPath);
-    await expect(title).toHaveValue('작성 중인 간트 이동 검사 제목');
+    await expect(title).toHaveValue(editedTitle);
     await expect(comment).toHaveValue('아직 보내지 않은 간트 이동 검사 댓글');
 
     const approved = page.waitForEvent('dialog').then(dialog => dialog.accept());
@@ -83,11 +96,14 @@ test('간트 업무 위치 이동을 취소하면 초안을 유지하고 뒤로 
     await expect(targetRow).toHaveAttribute('data-focused-issue', 'true');
     await expect(siblingRow).toBeVisible();
 
+    // The turned-down title was kept in this browser, so going back restores it instead of dropping it; it then saves.
+    await page.unroute(issueApi, rejectSave);
     await page.goBack();
     await expect.poll(hash).toBe(previousPath);
     await expect(drawer).toBeVisible();
-    await expect(title).toHaveValue(target.title);
+    await expect(title).toHaveValue(editedTitle);
     await expect(comment).toHaveValue('아직 보내지 않은 간트 이동 검사 댓글');
+    await waitIssueSaved(drawer);
     await expect(picker).toHaveValue(view.id);
     await expect(siblingRow).toHaveCount(0);
 
@@ -111,8 +127,10 @@ test('간트 업무 위치 이동을 취소하면 초안을 유지하고 뒤로 
     expect(chartHasFocus).toBe(false);
 
     const siblingComment = siblingDrawer.getByLabel('댓글 내용', { exact: true });
+    await page.route(issueApi, rejectSave);
     await siblingComment.fill('브라우저 뒤로 가기에서 보호할 댓글');
     await siblingDrawer.getByLabel('제목', { exact: true }).fill('브라우저 뒤로 가기에서 보호할 제목');
+    await expect(issueSaveStatus(siblingDrawer)).toHaveText(/^저장하지 못했습니다/);
     const declineBack = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
     await page.goBack();
     await declineBack;
@@ -123,6 +141,7 @@ test('간트 업무 위치 이동을 취소하면 초안을 유지하고 뒤로 
     await approveClose;
     await expect.poll(hash).toBe(focusPath);
     await expect(siblingDrawer).toHaveCount(0);
+    await page.unroute(issueApi, rejectSave);
     await expect(targetRow).toHaveAttribute('data-focused-issue', 'true');
 
     await picker.selectOption(view.id);

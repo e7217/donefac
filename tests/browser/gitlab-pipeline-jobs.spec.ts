@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const repositoryId = 42;
@@ -103,7 +104,7 @@ test('360px 티켓과 개발 화면에서 저장 내용을 유지하며 GitLab �
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
     const pipelineRow = gitlab.getByRole('region', { name: '파이프라인', exact: true }).locator('[data-gitlab-kind="pipeline"]');
     const open = pipelineRow.getByRole('button', { name: 'CI 작업 확인', exact: true });
@@ -111,7 +112,9 @@ test('360px 티켓과 개발 화면에서 저장 내용을 유지하며 GitLab �
     expect(requests).toHaveLength(0);
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
-    await title.fill('저장하지 않은 티켓 제목');
+    // The title saves on its own now; the comment stays an unsent draft through the job reads.
+    await title.fill('저장한 티켓 제목');
+    await waitIssueSaved(panel);
     await comment.fill('보내지 않은 댓글 본문');
     await open.press('Enter');
     const jobs = pipelineRow.getByRole('region', { name: 'GitLab CI 작업', exact: true });
@@ -229,7 +232,7 @@ test('360px 티켓과 개발 화면에서 저장 내용을 유지하며 GitLab �
     await expect(jobs.getByText('성공', { exact: true })).toBeVisible();
     await expect(jobs.getByRole('alert')).toHaveCount(0);
     await expect(job).toHaveCount(0);
-    await expect(title).toHaveValue('저장하지 않은 티켓 제목');
+    await expect(title).toHaveValue('저장한 티켓 제목');
     await expect(comment).toHaveValue(draft);
     await pipelineRow.getByRole('button', { name: 'CI 작업 닫기', exact: true }).press('Enter');
     await expect(jobs).toHaveCount(0);
@@ -256,7 +259,7 @@ test('360px 티켓과 개발 화면에서 저장 내용을 유지하며 GitLab �
 
     const final = await workspace();
     expect(final.gitlabLinks.find(link => link.id === saved?.id)).toEqual(refreshed);
-    expect(final.issues.find(item => item.id === issue.id)).toMatchObject({ title: issue.title, status: issue.status, version: issue.version });
+    expect(final.issues.find(item => item.id === issue.id)).toMatchObject({ title: '저장한 티켓 제목', status: issue.status, version: issue.version + 1 });
     expect(requests.filter(call => call.url.pathname === jobsPath)).toHaveLength(6);
     expect([5, 6]).toContain(requests.filter(call => call.url.pathname === bridgesPath).length);
     expect(new Set(requests.map(call => call.url.pathname))).toEqual(new Set([repositoryPath, pipelinePath, jobsPath, triggerJobsPath, bridgesPath]));

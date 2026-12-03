@@ -1,7 +1,22 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, IssueCloseAsDuplicateResult, IssueRelation, WorkspaceSnapshot } from '../../shared/types';
 import { allowedNextStatuses, projectWorkflow } from '../../shared/workflow-helpers';
+import { issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+
+/** The dialog's name follows the saved title, so the issue panel is found by its title field. */
+const issuePanel = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
+
+/** Shows the 업무 관계 section, which is hidden while empty: start an add from the action bar, then cancel it. */
+async function revealRelations(panel: Locator) {
+  const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
+  if (await relations.isVisible()) return relations;
+  await panel.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '업무 관계 추가', exact: true }).click();
+  const form = relations.getByRole('form', { name: '업무 관계 추가', exact: true });
+  await form.getByRole('button', { name: '취소', exact: true }).click();
+  await expect(form).toHaveCount(0);
+  return relations;
+}
 
 async function snapshot(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -46,15 +61,22 @@ test('360px 티켓에서 다른 프로젝트의 업무 관계를 편집하고 �
     const target = await issue(otherProject.id, `${prefix} 통합 선검증`);
     const path = `/api/issues/${source.id}/relations`;
     await page.goto(detailPath(source));
-    const panel = page.getByRole('dialog', { name: source.title, exact: true });
+    await expect(page.getByRole('dialog', { name: source.title, exact: true })).toBeVisible();
+    const panel = issuePanel(page);
     const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const add = relations.getByRole('button', { name: '업무 관계 추가', exact: true });
-    await expect(relations.getByText('연결된 업무 관계가 없습니다.', { exact: true })).toBeVisible();
+    // The title saves on its own; the comment stays an unsent draft throughout.
     await title.fill('편집 중인 티켓 제목');
+    await waitIssueSaved(panel);
+    const titled = (await snapshot(request)).issues.find(value => value.id === source.id)!;
+    expect(titled).toMatchObject({ title: '편집 중인 티켓 제목', version: source.version + 1 });
     await comment.fill('보내지 않은 업무 댓글');
-    await add.click();
+    // With no relations the section is hidden; the action bar opens its add form.
+    await page.waitForLoadState('networkidle');
+    await expect(relations).toHaveCount(0);
+    await panel.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '업무 관계 추가', exact: true }).click();
     const create = relations.getByRole('form', { name: '업무 관계 추가', exact: true });
     const search = create.getByRole('searchbox', { name: '연결할 업무 검색', exact: true });
     const picker = create.getByRole('combobox', { name: '연결할 업무', exact: true });
@@ -82,8 +104,8 @@ test('360px 티켓에서 다른 프로젝트의 업무 관계를 편집하고 �
       await reader.goto(detailPath(target));
       const reverse = reader.getByRole('region', { name: '업무 관계', exact: true });
       await expect(reverse.getByText('이 업무가 차단함', { exact: true })).toBeVisible();
-      await reverse.getByRole('button', { name: new RegExp(source.key) }).filter({ hasText: source.title }).click();
-      await expect(reader.getByRole('dialog', { name: source.title, exact: true })).toBeVisible();
+      await reverse.getByRole('button', { name: new RegExp(source.key) }).filter({ hasText: titled.title }).click();
+      await expect(reader.getByRole('dialog', { name: titled.title, exact: true })).toBeVisible();
     } finally {
       await reader.close();
     }
@@ -133,7 +155,7 @@ test('360px 티켓에서 다른 프로젝트의 업무 관계를 편집하고 �
     await expect(comment).toHaveValue('보내지 않은 업무 댓글');
     expect(new URL(page.url()).hash).toBe(detailPath(source).slice(1));
     const after = await snapshot(request);
-    for (const original of created) expect(after.issues.find(value => value.id === original.id)).toEqual(original);
+    for (const original of [titled, target]) expect(after.issues.find(value => value.id === original.id)).toEqual(original);
     expect(after.dependencies.filter(value => created.some(item => [value.predecessorId, value.successorId].includes(item.id)))).toEqual([]);
   } finally {
     for (const value of created.reverse()) {
@@ -177,11 +199,14 @@ test('업무 관계 수정 응답이 끊기면 같은 요청을 확인하고 이
 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/issues?issue=${source.id}`);
-    const panel = page.getByRole('dialog', { name: source.title, exact: true });
+    await expect(page.getByRole('dialog', { name: source.title, exact: true })).toBeVisible();
+    const panel = issuePanel(page);
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
+    // The title saves on its own; the comment stays an unsent draft.
     await title.fill('저장하지 않은 업무 제목');
+    await waitIssueSaved(panel);
     await comment.fill('등록하지 않은 업무 댓글');
     await relations.getByRole('button', { name: `${target.key} 관계 수정`, exact: true }).click();
     const form = relations.getByRole('form', { name: '업무 관계 수정', exact: true });
@@ -243,13 +268,18 @@ test('같은 프로젝트 차단 관계에서 동시 방향 변경을 확인하�
       new URL(response.url()).pathname === dependencyPath && response.request().method() === 'POST');
 
     await page.goto(`/#/${project.id}/issues?issue=${source.id}`);
-    const panel = page.getByRole('dialog', { name: source.title, exact: true });
+    await expect(page.getByRole('dialog', { name: source.title, exact: true })).toBeVisible({ timeout: 30_000 });
+    const panel = issuePanel(page);
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
     const trigger = relations.getByRole('button', { name: `${target.key} 일정 연결 검토`, exact: true });
     await expect(title).toHaveValue(source.title, { timeout: 30_000 });
+    // The title saves on its own; the comment stays an unsent draft.
     await title.fill('저장하지 않은 티켓 제목');
+    await waitIssueSaved(panel);
+    const titled = (await snapshot(request)).issues.find(value => value.id === source.id)!;
+    expect(titled).toMatchObject({ title: '저장하지 않은 티켓 제목', version: source.version + 1 });
     await comment.fill('보내지 않은 연결 검토 메모');
     await trigger.click();
 
@@ -310,7 +340,7 @@ test('같은 프로젝트 차단 관계에서 동시 방향 변경을 확인하�
     await expect(comment).toHaveValue('보내지 않은 연결 검토 메모');
     expect(await linkedDependencies()).toEqual([dependency]);
     const after = await snapshot(request);
-    for (const original of created) expect(after.issues.find(value => value.id === original.id)).toEqual(original);
+    for (const original of [titled, target]) expect(after.issues.find(value => value.id === original.id)).toEqual(original);
   } finally {
     for (const issue of created.reverse()) {
       const removed = await request.delete(`/api/issues/${issue.id}`);
@@ -346,15 +376,19 @@ test('360px 티켓에서 최신 타 프로젝트 원본을 확인하고 초안�
     const commentDraft = '작성 중인 중복 검토 댓글';
 
     await page.goto(`/#/${project.id}/issues?issue=${duplicate.id}`);
-    const panel = page.getByRole('dialog');
-    await expect(panel).toHaveAccessibleName(duplicate.title);
-    const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
+    await expect(page.getByRole('dialog')).toHaveAccessibleName(duplicate.title);
+    const panel = issuePanel(page);
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
-    const status = panel.getByRole('combobox', { name: '상태', exact: true });
+    // Title and status save on their own now; the comment stays an unsent draft.
     await title.fill(titleDraft);
+    await waitIssueSaved(panel);
     await comment.fill(commentDraft);
-    await status.selectOption(earlierStatus.id);
+    await setIssueProperty(panel, '상태', earlierStatus.label);
+    const statusButton = issuePropertyButton(await issueProperties(panel), '상태');
+    const edited = (await snapshot(request)).issues.find(value => value.id === duplicate.id)!;
+    expect(edited).toMatchObject({ title: titleDraft, status: earlierStatus.id, version: duplicate.version + 2 });
+    const relations = await revealRelations(panel);
     await relations.getByRole('button', { name: '중복으로 닫기', exact: true }).click();
 
     const close = relations.getByRole('form', { name: '중복으로 닫기', exact: true });
@@ -369,7 +403,8 @@ test('360px 티켓에서 최신 타 프로젝트 원본을 확인하고 초안�
     await expect(originalOption).toContainText(otherProject.name);
     await picker.selectOption(original.id);
     await destination.selectOption(closedStatus.id);
-    await expect(close.getByText('업무 상세에서 저장하지 않은 상태는 여기에서 선택한 상태로 바뀝니다.', { exact: true })).toBeVisible();
+    // The status was saved at once, so there is no unsaved status for the closing to replace.
+    await expect(close.getByText('업무 상세에서 저장하지 않은 상태는 여기에서 선택한 상태로 바뀝니다.', { exact: true })).toHaveCount(0);
 
     const updatedOriginalTitle = `${original.title} 최신`;
     const external = await request.patch(`/api/issues/${original.id}`, { data: { expectedVersion: original.version, title: updatedOriginalTitle } });
@@ -380,16 +415,16 @@ test('360px 티켓에서 최신 타 프로젝트 원본을 확인하고 초안�
     const rejected = await rejecting;
     expect(rejected.status(), await rejected.text()).toBe(409);
     expect(rejected.request().postDataJSON()).toMatchObject({ originalIssueId: original.id, status: closedStatus.id,
-      expectedVersion: duplicate.version, expectedOriginalVersion: original.version, expectedWorkflowVersion: workflow.version });
+      expectedVersion: edited.version, expectedOriginalVersion: original.version, expectedWorkflowVersion: workflow.version });
     await expect(close.getByRole('alert')).toContainText('원본 업무가 변경되었습니다.');
     await expect(apply).toBeDisabled();
     await expect(title).toHaveValue(titleDraft);
     await expect(comment).toHaveValue(commentDraft);
-    await expect(status).toHaveValue(earlierStatus.id);
+    await expect(statusButton).toHaveAccessibleName(`상태: ${earlierStatus.label}`);
     await expect(search).toHaveValue(original.key);
     await expect(picker).toHaveValue(original.id);
     await expect(destination).toHaveValue(closedStatus.id);
-    expect((await snapshot(request)).issues.find(value => value.id === duplicate.id)).toEqual(duplicate);
+    expect((await snapshot(request)).issues.find(value => value.id === duplicate.id)).toEqual(edited);
     const unchangedRelations = await request.get(`${issuePath}/relations`);
     expect(unchangedRelations.status(), await unchangedRelations.text()).toBe(200);
     expect(await unchangedRelations.json()).toEqual([]);
@@ -404,30 +439,24 @@ test('360px 티켓에서 최신 타 프로젝트 원본을 확인하고 초안�
     await apply.click();
     const closed = await closing;
     expect(closed.status(), await closed.text()).toBe(200);
-    expect(closed.request().postDataJSON()).toMatchObject({ expectedOriginalVersion: latestOriginal.version, status: closedStatus.id });
+    expect(closed.request().postDataJSON()).toMatchObject({ expectedVersion: edited.version, expectedOriginalVersion: latestOriginal.version, status: closedStatus.id });
     const result = await closed.json() as IssueCloseAsDuplicateResult;
-    expect(result.issue).toMatchObject({ id: duplicate.id, title: duplicate.title, status: closedStatus.id, version: duplicate.version + 1 });
+    expect(result.issue).toMatchObject({ id: duplicate.id, title: titleDraft, status: closedStatus.id, version: edited.version + 1 });
     expect(result.relation).toMatchObject({ origin: 'donefac', type: 'duplicates', sourceIssueId: duplicate.id, targetIssueId: original.id });
     await expect(close).toHaveCount(0);
     await expect(relations.getByRole('button', { name: '업무 관계 추가', exact: true })).toBeFocused();
     await expect(relations.getByText('이 업무가 중복임', { exact: true })).toBeVisible();
     await expect(title).toHaveValue(titleDraft);
     await expect(comment).toHaveValue(commentDraft);
-    await expect(status).toHaveValue(closedStatus.id);
+    await expect(statusButton).toHaveAccessibleName(`상태: ${closedStatus.label}`);
+    await expect(page.getByRole('dialog', { name: titleDraft, exact: true })).toBeVisible();
+    expect((await snapshot(request)).issues.find(value => value.id === duplicate.id)).toEqual(result.issue);
 
-    const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    const saved = await saving;
-    expect(saved.status(), await saved.text()).toBe(200);
-    expect(saved.request().postDataJSON()).toMatchObject({ expectedVersion: result.issue.version, title: titleDraft, status: closedStatus.id });
-    expect(await saved.json()).toMatchObject({ title: titleDraft, status: closedStatus.id, version: result.issue.version + 1 });
-    await expect(panel).toHaveAccessibleName(titleDraft);
-    await expect(comment).toHaveValue(commentDraft);
     await comment.fill('');
     const originalLink = relations.getByRole('button', { name: new RegExp(original.key) }).filter({ hasText: updatedOriginalTitle });
     await expect(originalLink).toContainText(otherProject.name);
     await originalLink.click();
-    await expect(panel).toHaveAccessibleName(updatedOriginalTitle);
+    await expect(page.getByRole('dialog', { name: updatedOriginalTitle, exact: true })).toBeVisible();
   } finally {
     await purgeCreatedIssues(request, created);
   }
@@ -467,12 +496,17 @@ for (const { name, editAfterClosure } of lostDuplicateResponseScenarios) {
       });
 
       await page.goto(`/#/${project.id}/issues?issue=${duplicate.id}`);
-      const panel = page.getByRole('dialog');
-      await expect(panel).toHaveAccessibleName(duplicate.title);
-      const relations = panel.getByRole('region', { name: '업무 관계', exact: true });
+      await expect(page.getByRole('dialog')).toHaveAccessibleName(duplicate.title);
+      const panel = issuePanel(page);
       const title = panel.getByRole('textbox', { name: '제목', exact: true });
       const titleDraft = `${prefix} 저장하지 않은 제목`;
-      await title.fill(titleDraft);
+      // Without a later edit, the title is saved before the closing. With one, it is typed after the lost answer,
+      // so its autosave meets the colleague's title.
+      if (!editAfterClosure) {
+        await title.fill(titleDraft);
+        await waitIssueSaved(panel);
+      }
+      const relations = await revealRelations(panel);
       await relations.getByRole('button', { name: '중복으로 닫기', exact: true }).click();
       const close = relations.getByRole('form', { name: '중복으로 닫기', exact: true });
       await close.getByRole('searchbox', { name: '원본 업무 검색', exact: true }).fill(original.key);
@@ -484,34 +518,39 @@ for (const { name, editAfterClosure } of lostDuplicateResponseScenarios) {
       expect(forwardedStatuses).toEqual([200]);
       await expect(apply).toBeDisabled();
 
-      const latestTitle = editAfterClosure ? `${prefix} 다른 작업자가 저장한 제목` : duplicate.title;
-      const latestVersion = duplicate.version + (editAfterClosure ? 2 : 1);
+      const closedVersion = duplicate.version + (editAfterClosure ? 1 : 2);
+      const latestTitle = editAfterClosure ? `${prefix} 다른 작업자가 저장한 제목` : titleDraft;
+      const latestVersion = closedVersion + (editAfterClosure ? 1 : 0);
+      const banner = panel.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' });
       if (editAfterClosure) {
         const updated = await request.patch(issuePath, {
-          headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: duplicate.version + 1, title: latestTitle },
+          headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: closedVersion, title: latestTitle },
         });
         expect(updated.status(), await updated.text()).toBe(200);
         expect(await updated.json()).toMatchObject({ title: latestTitle, version: latestVersion, status: closedStatus.id });
+        const rejected = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
+        await title.fill(titleDraft);
+        await title.press('Enter');
+        const response = await rejected;
+        expect(response.status(), await response.text()).toBe(409);
+        expect(response.request().postDataJSON()).toMatchObject({ title: titleDraft, expectedVersion: duplicate.version });
+        await expect(banner).toBeVisible();
       }
 
       await close.getByRole('button', { name: '최신 정보 확인', exact: true }).click();
       await expect(page.getByText('최신 업무에서 종료 상태와 원본 연결을 확인했습니다.', { exact: true })).toBeVisible();
       await expect(close).toHaveCount(0);
       await expect(title).toHaveValue(titleDraft);
-      await expect(panel).toHaveAccessibleName(latestTitle);
+      await expect(page.getByRole('dialog', { name: latestTitle, exact: true })).toBeVisible();
       await expect(relations.getByText('이 업무가 중복임', { exact: true })).toBeVisible();
+      await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName(`상태: ${closedStatus.label}`);
       if (editAfterClosure) {
-        await expect(panel.getByRole('alert').filter({ hasText: '최신 업무에 다른 변경이 있습니다.' })).toBeVisible();
-        await expect(panel.getByRole('alert').filter({ hasText: '다른 변경사항이 있습니다' }))
-          .toContainText(`편집 시작 버전은 ${duplicate.version}, 현재 버전은 ${latestVersion}입니다.`);
-        const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-        await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-        const rejected = await saving;
-        expect(rejected.status(), await rejected.text()).toBe(409);
-        expect(rejected.request().postDataJSON()).toMatchObject({ title: titleDraft, expectedVersion: duplicate.version });
+        // My title stays in the field and is not sent over the colleague's while the banner is up.
+        await expect(banner).toBeVisible();
+        await page.waitForTimeout(1_500);
         await expect(title).toHaveValue(titleDraft);
       } else {
-        await expect(panel.getByRole('combobox', { name: '상태', exact: true })).toHaveValue(closedStatus.id);
+        await expect(banner).toHaveCount(0);
       }
       expect(postCount).toBe(1);
       expect((await snapshot(request)).issues.find(issue => issue.id === duplicate.id)).toMatchObject({

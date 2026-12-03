@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type APIResponse, type BrowserContext, type Dialog, type Page } from '@playwright/test';
 import { documentReadingHash, documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, Issue, RichContent, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { issueSaveStatus } from './issue-detail-helpers';
 
 async function readJson<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -18,6 +19,14 @@ async function removeFixture(request: APIRequestContext, resource: 'issues' | 'd
     const { trashEntryId } = await deleted.json() as { trashEntryId: string };
     await request.delete(`/api/trash/${trashEntryId}`);
   }
+}
+
+/** Titles autosave, so an unsaved ticket title is one whose save is turned down. Applies to every page of the context. */
+async function rejectIssueSaves(context: BrowserContext, issueId: string) {
+  await context.route(url => url.pathname === `/api/issues/${issueId}`, async route => {
+    if (route.request().method() !== 'PATCH') return route.continue();
+    await route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '합성 저장 거절' }) });
+  });
 }
 
 function route(page: Page) {
@@ -78,8 +87,10 @@ test('360px 공유 보드에서 연결 문서를 미리 보고 티켓 초안을 
     const fullDocument = reader.getByRole('button', { name: '문서 공간에서 열기', exact: true });
     const draftTitle = `${prefix} 저장 전 제목`;
     const draftComment = `${prefix} 보내기 전 댓글`;
+    await rejectIssueSaves(context, subject.id);
     await title.fill(draftTitle);
     await comment.fill(draftComment);
+    await expect(issueSaveStatus(ticket)).toHaveText(/^저장하지 못했습니다/);
     page.on('dialog', handleDialog);
 
     const openReader = async () => {
@@ -144,7 +155,7 @@ test('360px 공유 보드에서 연결 문서를 미리 보고 티켓 초안을 
     await openReader();
     await fullDocument.click();
     await expect.poll(() => confirmations.length).toBe(1);
-    expect(confirmations[0]).toContain('저장하지 않은 업무 변경사항');
+    expect(confirmations[0]).toContain('제목·본문');
     await expect(reader).toBeVisible();
     await expect.poll(() => route(page)).toEqual({ path, query: previewQuery });
     await close.click();
@@ -241,8 +252,10 @@ test('360px 문서에서 열린 티켓의 연결 문서를 새 탭의 절에서 
     const trigger = ticket.getByRole('button', { name: `${linked.title} 미리보기`, exact: true });
     const draftTitle = `${prefix} 업무 제목 초안`;
     const draftComment = `${prefix} 업무 댓글 초안`;
+    await rejectIssueSaves(context, subject.id);
     await title.fill(draftTitle);
     await comment.fill(draftComment);
+    await expect(issueSaveStatus(ticket)).toHaveText(/^저장하지 못했습니다/);
     await trigger.click();
     const reader = page.getByRole('dialog', { name: '연결 문서 미리보기', exact: true });
     await expect(reader).toContainText(linkedBody);
@@ -304,7 +317,9 @@ test('360px 문서에서 열린 티켓의 연결 문서를 새 탭의 절에서 
     await expect(section).toHaveText(sectionTitle);
     await expect(linkedIssue).toBeFocused();
     expect(confirmations).toHaveLength(1);
-    expect(confirmations[0]).toContain('저장하지 않은 업무 변경사항');
+    expect(confirmations[0]).toContain('제목·본문');
+    const stored = await readJson<WorkspaceSnapshot>(await request.get('/api/workspace'));
+    expect(stored.issues.find(item => item.id === subject.id)?.title).toBe(subject.title);
   } finally {
     page.off('dialog', handleDialog);
     if (issue) await removeFixture(request, 'issues', issue.id);

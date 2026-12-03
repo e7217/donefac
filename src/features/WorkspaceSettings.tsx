@@ -6,6 +6,7 @@ import { api, post } from '../lib/api';
 import { cn } from '@/src/lib/utils';
 import { scrollEdgeMask, useScrollEdges } from '@/src/components/navigation/use-scroll-edges';
 import { clearGanttDateDrafts } from './gantt-date-draft-storage';
+import { clearIssueBodyDrafts } from './issue-body-draft';
 import { WorkspaceMemberEmailDialog } from './WorkspaceMemberEmailDialog';
 import type { PrepareMigration } from './MigrationApplySettings';
 import { SETTINGS_SECTIONS, type SettingsSectionId } from './workspace-settings-sections';
@@ -55,6 +56,7 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
     try {
       await post('/import', { data: importData });
       try { clearGanttDateDrafts(window.sessionStorage); } catch { /* The new restore generation also fences these drafts. */ }
+      clearIssueBodyDrafts(window.localStorage);
       for (const key of Object.keys(localStorage)) {
         if (key.startsWith('donefac:document-draft:') || key.startsWith('donefac:document-comment-draft:') ||
           key.startsWith('donefac:document-selection-comment-draft:')) localStorage.removeItem(key);

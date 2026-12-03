@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, IssueChildCreationResult, Project, ProjectIssueSchema, WorkspaceSnapshot } from '../../shared/types';
+import { editIssueBody, waitIssueSaved } from './issue-detail-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -44,16 +45,22 @@ test('360px에서 상위 업무의 초안을 유지한 채 하위 업무를 만�
     const children = parentDialog.getByRole('region', { name: '하위 업무', exact: true });
     const add = children.getByRole('button', { name: '하위 업무 추가', exact: true });
     const modal = page.getByRole('dialog', { name: '하위 업무 만들기', exact: true });
-    const parentDescription = parentDialog.getByRole('textbox', { name: '설명', exact: true });
+    const parentDescription = parentDialog.getByRole('textbox', { name: '본문', exact: true });
     const parentComment = parentDialog.getByRole('textbox', { name: '댓글 내용', exact: true });
-    await parentDescription.fill('부모 업무의 작성 중 설명');
+    // The body saves on its own; the comment stays an unsent draft while the child is created.
+    await editIssueBody(parentDialog, '부모 업무의 작성 중 설명');
+    await waitIssueSaved(parentDialog);
+    const savedParent = (await workspace(request)).issues.find(issue => issue.id === parent.id)!;
+    expect(savedParent).toMatchObject({ description: '부모 업무의 작성 중 설명', version: parent.version + 1 });
     await parentComment.fill('부모 업무의 미전송 댓글');
-    await add.click();
+    // The empty 하위 업무 section is hidden; the action bar opens the dialog and then shows it.
+    await expect(children).toHaveCount(0);
+    await parentDialog.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '하위 업무 추가', exact: true }).click();
     await expect(modal).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
     await expect(add).toBeFocused();
-    await expect(parentDescription).toHaveValue('부모 업무의 작성 중 설명');
+    await expect(parentDescription).toHaveText('부모 업무의 작성 중 설명');
 
     await add.click();
     const bounds = await modal.boundingBox();
@@ -94,15 +101,14 @@ test('360px에서 상위 업무의 초안을 유지한 채 하위 업무를 만�
     await expect(modal).toHaveCount(0);
     await expect(children.getByRole('button', { name: new RegExp(childTitle) })).toBeVisible();
     await expect(children).toContainText('완료 0개');
-    await expect(parentDescription).toHaveValue('부모 업무의 작성 중 설명');
+    await expect(parentDescription).toHaveText('부모 업무의 작성 중 설명');
     await expect(parentComment).toHaveValue('부모 업무의 미전송 댓글');
     const snapshot = await workspace(request);
-    expect(snapshot.issues.find(issue => issue.id === parent.id)).toEqual(parent);
+    expect(snapshot.issues.find(issue => issue.id === parent.id)).toEqual(savedParent);
     expect(snapshot.issues.filter(issue => issue.parentId === parent.id)).toEqual([result.issue]);
 
-    const confirmed = page.waitForEvent('dialog').then(dialog => dialog.accept());
+    // Nothing is unsaved: the body is saved and the comment draft is kept in this browser, so closing asks nothing.
     await parentDialog.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    await confirmed;
     await expect(parentDialog).toHaveCount(0);
     const titleFilter = page.getByRole('textbox', { name: '업무 검색', exact: true });
     await expect(page.locator(`tr[data-issue-id="${parent.id}"]`)).toContainText('하위 업무 1개');

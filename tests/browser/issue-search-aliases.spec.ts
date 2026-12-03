@@ -7,6 +7,7 @@ import type {
   SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot,
 } from '../../shared/types';
 import { applyGanttLink, reviewGanttLink } from './gantt-link-review';
+import { waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text'>, expected = 200): Promise<T> {
   const body = await response.text();
@@ -174,12 +175,18 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     expect(contentReferences(savedDoc.content).map(reference => reference.id).sort()).toEqual([first.issue.id, moved.id].sort());
 
     await page.goto(`/#/${anchor.projectId}/issues?issue=${anchor.id}`);
-    const ticket = page.getByRole('dialog', { name: anchor.title, exact: true });
+    await expect(page.getByRole('dialog', { name: anchor.title, exact: true })).toBeVisible();
+    // The dialog's name follows the saved title, so it is found by its title field.
+    const ticket = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const draftTicketTitle = '관계 검토 중 보존할 티켓 제목';
     const draftComment = '관계 검토 중 보존할 댓글';
     const ticketTitle = ticket.getByRole('textbox', { name: '제목', exact: true });
     const comment = ticket.getByRole('textbox', { name: '댓글 내용', exact: true });
+    // The title saves on its own; the comment stays an unsent draft while relations are added.
     await ticketTitle.fill(draftTicketTitle);
+    await waitIssueSaved(ticket);
+    const titledAnchor = (await snapshot()).issues.find(issue => issue.id === anchor.id)!;
+    expect(titledAnchor).toMatchObject({ title: draftTicketTitle, version: anchor.version + 1 });
     await comment.fill(draftComment);
     const relations = ticket.getByRole('region', { name: '업무 관계', exact: true });
     const addRelation = relations.getByRole('button', { name: '업무 관계 추가', exact: true });
@@ -193,7 +200,9 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     for (const [candidate, query, alias] of [
       [second, oldKeyQuery, jiraAlias], [{ issue: moved, project: destination }, movedQuery, moveAlias],
     ] as const) {
-      await addRelation.click();
+      // The empty 업무 관계 section starts from the action bar; afterwards its own button adds more.
+      if (await relations.count()) await addRelation.click();
+      else await ticket.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '업무 관계 추가', exact: true }).click();
       await relationSearch.fill(query);
       if (candidate.issue.id === second.issue.id) {
         await expect(option(current.id)).toHaveCount(1);
@@ -238,7 +247,7 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     await expect(ticketTitle).toHaveValue(draftTicketTitle);
     await expect(comment).toHaveValue(draftComment);
     expect((await json<IssueRelation[]>(await request.get(relationPath))).map(relation => relation.id).sort()).toEqual(relationIds.sort());
-    expect((await snapshot()).issues.find(issue => issue.id === anchor.id)).toEqual(anchor);
+    expect((await snapshot()).issues.find(issue => issue.id === anchor.id)).toEqual(titledAnchor);
   } finally {
     if (document) {
       const removed = await request.delete(`/api/documents/${document.id}`);

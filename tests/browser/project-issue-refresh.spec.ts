@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import { STATUS, type Issue, type SavedView, type WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issuePropertyButton } from './issue-detail-helpers';
 
 const workspaceUrl = (url: URL) => url.pathname === '/api/workspace';
 const conditionalUrl = (url: URL) => workspaceUrl(url) && url.searchParams.has('ganttSince');
@@ -143,19 +144,24 @@ test('프로젝트 목록의 지연된 갱신을 상세 초안에 적용하지 �
     const aborted = page.waitForEvent('requestfailed', sent => conditionalUrl(new URL(sent.url())));
     await opener.click();
     expect((await aborted).failure()?.errorText).toContain('ERR_ABORTED');
-    const details = page.getByRole('dialog', { name: issue.title, exact: true });
+    // Found by its title field: the dialog's name follows the saved title, which a colleague changes.
+    const details = issueDialog(page);
+    await expect(details).toHaveAccessibleName(issue.title);
     const title = details.getByLabel('제목', { exact: true });
-    const status = details.getByLabel('상태', { exact: true });
     await expect(title).toHaveValue(issue.title);
     const draft = `${data.prefix} 내가 편집 중인 제목`;
     await title.fill(draft);
     release.resolve();
     await page.clock.runFor(15_100);
     await expect(title).toHaveValue(draft);
-    await expect(status).toHaveValue(issue.status);
+    // Properties show the server copy, so the colleague's status is shown; only my title is held back from it.
+    await expect(issuePropertyButton(details, '상태')).toHaveAccessibleName(`상태: ${STATUS.review.label}`);
+    // My title's autosave met the colleague's newer title, so it is held for my choice instead of overwriting it.
+    await expect(details.getByRole('alert').filter({ hasText: '내가 쓴 제목은 그대로 남아 있고 아직 저장하지 않았습니다' })).toBeVisible();
     await expect(title).toBeFocused();
 
-    const latest = page.waitForResponse(response => conditionalResponse(response, 200));
+    // The conflict already loaded the colleague's copy, so the resumed check may answer "unchanged".
+    const latest = page.waitForResponse(response => conditionalResponse(response, 200) || conditionalResponse(response, 204));
     page.once('dialog', dialog => dialog.accept());
     await details.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await page.clock.runFor(100);

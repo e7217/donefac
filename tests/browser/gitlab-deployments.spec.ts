@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Response } from '@playwright/test';
 import { createApp } from '../../server/app.js';
 import type { AutomationRule, AutomationRun, GitlabDeploymentPage, GitlabDeploymentReviewResult, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 const integration = '/api/integrations/gitlab';
 const sha = 'ab'.repeat(20);
@@ -130,6 +131,8 @@ test('360px GitLab 배포가 저장소에 먼저 나타나고 MR 병합 확인 �
     expect(merged.linked).toBe(1);
     expect((await json<GitlabDeploymentPage>(await request.get(`/api/issues/${alternate.id}/gitlab-deployments`))).total).toBe(0);
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
+    // The GitLab section shows once the workspace knows the merged MR link; this page loaded it before the merge.
+    await page.reload();
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
     const deployments = panel.getByRole('region', { name: '연결된 GitLab 배포', exact: true });
     const rows = deployments.getByRole('list', { name: 'GitLab 배포 목록', exact: true }).getByRole('listitem');
@@ -267,21 +270,25 @@ test('360px 티켓에서 완료 웹훅을 받지 못한 배포를 확인해 일�
     const previousRuns = await json(await request.get(runsPath));
 
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
-    const panel = page.getByRole('dialog', { name: issue.title, exact: true });
+    const panel = issueDialog(page);
     const row = panel.getByRole('region', { name: '연결된 GitLab 배포', exact: true }).getByRole('listitem');
     const trigger = row.getByRole('button', { name: '이 배포로 상태 검토', exact: true });
     const feedback = panel.getByRole('group', { name: 'GitLab 상태 확인 결과', exact: true });
     const suggestion = feedback.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
-    const issueForm = panel.locator('form.issue-detail-form');
-    const status = issueForm.getByRole('combobox', { name: '상태', exact: true });
-    const title = issueForm.getByRole('textbox', { name: '제목', exact: true });
+    const title = panel.getByRole('textbox', { name: '제목', exact: true });
     const comment = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     await expect(row).toHaveAttribute('data-deployment-status', 'running', { timeout: 30_000 });
     await expect(suggestion).toHaveCount(0);
     const titleDraft = `${issue.title} 편집 초안`;
     const commentDraft = '전송하지 않은 배포 댓글';
+    // The title saves on its own before the review; the comment stays an unsent draft.
     await title.fill(titleDraft);
+    await waitIssueSaved(panel);
     await comment.fill(commentDraft);
+    const titled = (await workspace()).issues.find(value => value.id === issue?.id)!;
+    expect(titled).toMatchObject({ title: titleDraft, status: issue.status, version: issue.version + 1 });
+    const status = issuePropertyButton(await issueProperties(panel), '상태');
+    const statusBefore = await status.getAttribute('aria-label');
 
     async function review(button: Locator) {
       const response = page.waitForResponse(value => new URL(value.url()).pathname === reviewPath && value.request().method() === 'POST');
@@ -299,7 +306,7 @@ test('360px 티켓에서 완료 웹훅을 받지 못한 배포를 확인해 일�
     expect(checked).toMatchObject({ state: 'ready', deployment: { deploymentId, environment, status: 'success' } });
     if (checked.statusReview?.kind !== 'suggestion') throw new Error('선택한 GitLab 배포의 상태 제안이 없습니다.');
     const proposal = checked.statusReview.suggestion;
-    expect(proposal).toMatchObject({ issueId: issue.id, issueVersion: issue.version, fromStatus: issue.status, toStatus: 'done',
+    expect(proposal).toMatchObject({ issueId: issue.id, issueVersion: titled.version, fromStatus: issue.status, toStatus: 'done',
       rule: { id: rule.id }, evidence: { trigger: 'deployment.succeeded', occurredAt: finishedAt, deployment: { deploymentId, sha } } });
     await expect(feedback).toBeFocused();
     await expect(feedback.getByText(`${environment} 배포 #${deploymentId} · 확인한 상태`)).toContainText('성공');
@@ -307,31 +314,32 @@ test('360px 티켓에서 완료 웹훅을 받지 못한 배포를 확인해 일�
     await expect(suggestion.getByText('선택한 GitLab 배포 기준', { exact: true })).toBeVisible();
     await expect(suggestion).toContainText(`${environment} 배포 #${deploymentId}`);
     await expect(suggestion.getByRole('link', { name: 'GitLab 원본 열기', exact: true })).toHaveAttribute('href', `${projectUrl}/-/jobs/${jobId}`);
-    await expect(status).toHaveValue(issue.status);
+    await expect(status).toHaveAccessibleName(statusBefore!);
     await expect(title).toHaveValue(titleDraft);
     await expect(comment).toHaveValue(commentDraft);
-    expect((await workspace()).issues.find(value => value.id === issue?.id)).toEqual(issue);
+    expect((await workspace()).issues.find(value => value.id === issue?.id)).toEqual(titled);
 
-    await suggestion.getByRole('button', { name: '목표 상태로 편집', exact: true }).click();
-    await expect(status).toHaveValue('done');
-    await expect(status).toBeFocused();
-    await expect(title).toHaveValue(titleDraft);
-    await expect(comment).toHaveValue(commentDraft);
-    expect((await workspace()).issues.find(value => value.id === issue?.id)).toEqual(issue);
-    const startDate = '2027-03-10';
-    await issueForm.getByLabel('시작일', { exact: true }).fill(startDate);
-    const reviewingSchedule = page.waitForResponse(response => new URL(response.url()).pathname === `${issuePath}/schedule-save-preview` &&
-      response.request().method() === 'POST');
+    // 완료 needs no further fields, so staging the proposal saves it at once with the proposal token.
     const saving = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
-    await issueForm.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    const schedule = await json<{ previewId: string }>(await reviewingSchedule);
+    await suggestion.getByRole('button', { name: '목표 상태로 편집', exact: true }).click();
     const saved = await saving;
     expect(saved.request().postDataJSON()).toMatchObject({
-      expectedVersion: issue.version, title: titleDraft, status: 'done', startDate,
-      gitlabStatusSuggestionToken: proposal.token, schedulePreviewId: schedule.previewId,
+      expectedVersion: titled.version, status: 'done', gitlabStatusSuggestionToken: proposal.token,
     });
-    expect(await json<Issue>(saved)).toMatchObject({ status: 'done', title: titleDraft, startDate, version: issue.version + 1 });
-    const savedPanel = page.getByRole('dialog', { name: titleDraft, exact: true });
+    expect(await json<Issue>(saved)).toMatchObject({ status: 'done', title: titleDraft, version: titled.version + 1 });
+    await expect(status).toHaveAccessibleName('상태: 완료');
+    await expect(title).toHaveValue(titleDraft);
+    await expect(comment).toHaveValue(commentDraft);
+    // A start date is its own save now; it still goes through the schedule review and carries the reviewed preview.
+    const startDate = '2027-03-10';
+    const reviewingSchedule = page.waitForResponse(response => new URL(response.url()).pathname === `${issuePath}/schedule-save-preview` &&
+      response.request().method() === 'POST');
+    const datingRequest = page.waitForRequest(value => new URL(value.url()).pathname === issuePath && value.method() === 'PATCH');
+    await setIssueProperty(panel, '시작일', startDate);
+    const schedule = await json<{ previewId: string }>(await reviewingSchedule);
+    expect((await datingRequest).postDataJSON()).toMatchObject({ expectedVersion: titled.version + 1, startDate, schedulePreviewId: schedule.previewId });
+    expect((await workspace()).issues.find(value => value.id === issue?.id)).toMatchObject({ status: 'done', title: titleDraft, startDate, version: titled.version + 2 });
+    const savedPanel = panel;
     await expect(savedPanel.getByRole('textbox', { name: '댓글 내용', exact: true })).toHaveValue(commentDraft);
 
     laterFinishedAt = new Date().toISOString();
@@ -579,7 +587,8 @@ legacyDeploymentTest('360px에서 이전 파이프라인 배포를 보면서 티
     const trigger = row.getByRole('button', { name: '이 배포로 상태 검토', exact: true });
     const feedback = panel.getByRole('group', { name: 'GitLab 상태 확인 결과', exact: true });
     const suggestion = feedback.getByRole('region', { name: 'GitLab 상태 변경 제안', exact: true });
-    const status = panel.locator('form.issue-detail-form').getByRole('combobox', { name: '상태', exact: true });
+    const status = issuePropertyButton(await issueProperties(panel), '상태');
+    const statusBefore = await status.getAttribute('aria-label');
     const review = async () => {
       const reviewed = page.waitForResponse(response => new URL(response.url()).pathname === reviewPath && response.request().method() === 'POST');
       await trigger.click();
@@ -590,7 +599,7 @@ legacyDeploymentTest('360px에서 이전 파이프라인 배포를 보면서 티
     expect(unverified.statusReview).toBeUndefined();
     await expect(feedback).toContainText('이 배포와 티켓의 자동 연결을 확인할 수 없습니다.');
     await expect(suggestion).toHaveCount(0);
-    await expect(status).toHaveValue(issue.status);
+    await expect(status).toHaveAccessibleName(statusBefore!);
 
     const reverified = await pipeline('success', new Date().toISOString(), `${issue.key} 같은 파이프라인 확인`);
     expect(reverified).toMatchObject({ linked: 1, runs: [] });
@@ -607,7 +616,7 @@ legacyDeploymentTest('360px에서 이전 파이프라인 배포를 보면서 티
       issueId: issue.id, ruleId: rule.id, outcome: 'changed', context: { environment, objectId: String(deploymentId + 1) },
     }] });
     await page.reload();
-    await expect(status).toHaveValue('done');
+    await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName('상태: 완료');
     await expect(row).toHaveAttribute('data-deployment-status', 'success');
   } finally {
     mock.closeAllConnections();

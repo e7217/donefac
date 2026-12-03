@@ -5,6 +5,7 @@ import type {
   Issue, IssueChangeHistoryEntry, JiraDeadlineRecoveryReview, LegacyPackageSummary, MigrationApplyResult,
   MigrationOptions, MigrationPreview, SourceImport, SourceRecordArchive, WorkspaceSnapshot,
 } from '../../shared/types';
+import { issueDialog, issueProperties, issuePropertyButton, openActivityTab, waitIssueSaved } from './issue-detail-helpers';
 
 async function read<T>(response: Pick<APIResponse, 'status' | 'text'>, status = 200) {
   const text = await response.text();
@@ -80,24 +81,31 @@ test('Jira 원본 기록에서 검증한 마감일을 복구하고 응답 유실
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${projectId}/issues?issue=${candidate.id}`);
-    const panel = page.getByRole('dialog', { name: candidate.title, exact: true });
+    const panel = issueDialog(page);
     const title = panel.getByRole('textbox', { name: '제목', exact: true });
-    const due = panel.getByLabel('목표 마감일', { exact: true });
-    const source = panel.getByRole('button', { name: '원본 기록', exact: true });
-    const details = panel.getByRole('button', { name: '상세 정보', exact: true });
+    const properties = await issueProperties(panel);
+    const due = issuePropertyButton(properties, '목표 마감일');
     const recovery = panel.getByRole('region', { name: 'Jira 마감일 복구', exact: true });
     const open = recovery.getByRole('button', { name: 'Jira 마감일 복구', exact: true });
     const apply = recovery.getByRole('button', { name: '복구 적용', exact: true });
     const draft = `${candidate.title} 초안`;
-    await title.fill(draft);
-    await due.fill('2026-12-29');
-    await source.click();
+    // A due date that did not save stays shown over the saved one and blocks the recovery until it is dropped.
+    // (Dates save at once now, so the unsaved date is one whose save failed.)
+    const issuePath = `/api/issues/${candidate.id}`;
+    await page.route(url => url.pathname === issuePath, route => route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 422, json: { error: '합성 마감일 저장 실패' } }) : route.continue(), { times: 1 });
+    await due.click();
+    const duePicker = page.getByRole('dialog', { name: '목표 마감일 선택', exact: true });
+    await duePicker.getByLabel('목표 마감일', { exact: true }).fill('2026-12-29');
+    await duePicker.getByRole('button', { name: '적용', exact: true }).click();
+    await expect(properties.getByRole('alert')).toContainText('합성 마감일 저장 실패');
+    await expect(due).toHaveAccessibleName('목표 마감일: 2026-12-29');
+    await openActivityTab(panel, '원본 기록');
     await expect(recovery).toContainText(date);
     await expect(open).toBeDisabled();
-    await details.click();
-    await expect(due).toHaveValue('2026-12-29');
-    await due.fill('');
-    await source.click();
+    await properties.getByRole('button', { name: '되돌리기', exact: true }).click();
+    await expect(due).toHaveAccessibleName('목표 마감일: 미정');
+    await expect(open).toBeEnabled();
     await open.click();
     const reviewed = await readReview(candidate);
     let applied: Issue | undefined;
@@ -111,16 +119,18 @@ test('Jira 원본 기록에서 검증한 마감일을 복구하고 응답 유실
     await apply.click();
     await expect(recovery).toContainText('현재 마감일이 Jira 원본과 같습니다.');
     expect(applied).toMatchObject({ id: candidate.id, dueDate: date, version: candidate.version + 1 });
-    await details.click();
-    await expect(title).toHaveValue(draft);
-    await expect(due).toHaveValue(date);
-    const saved = page.waitForResponse(response => new URL(response.url()).pathname === `/api/issues/${candidate.id}` && response.request().method() === 'PATCH');
-    await panel.getByRole('button', { name: '변경사항 저장', exact: true }).click();
-    expect(await read<Issue>(await saved)).toMatchObject({ title: draft, dueDate: date });
+    await expect(due).toHaveAccessibleName(`목표 마감일: ${date}`);
+    // A title typed after the lost recovery answer saves on the recovered copy, keeping the recovered date.
+    const saved = page.waitForResponse(response => new URL(response.url()).pathname === issuePath && response.request().method() === 'PATCH');
+    await title.fill(draft);
+    const titled = await saved;
+    expect(titled.request().postDataJSON()).toMatchObject({ expectedVersion: applied!.version, title: draft });
+    expect(await read<Issue>(titled)).toMatchObject({ title: draft, dueDate: date, version: applied!.version + 1 });
+    await waitIssueSaved(panel);
 
     await page.goto(`/#/${projectId}/issues?issue=${cleared.id}`);
     const edited = page.getByRole('dialog', { name: cleared.title, exact: true });
-    await edited.getByRole('button', { name: '원본 기록', exact: true }).click();
+    await openActivityTab(edited, '원본 기록');
     const blockedRecovery = edited.getByRole('region', { name: 'Jira 마감일 복구', exact: true });
     await expect(blockedRecovery).toContainText(date);
     await expect(blockedRecovery.getByRole('button', { name: 'Jira 마감일 복구', exact: true })).toHaveCount(0);

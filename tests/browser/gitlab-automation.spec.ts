@@ -4,6 +4,7 @@ import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import type { AutomationRule,AutomationRun,GitlabSettings,GitlabSyncPreview,GitlabSyncResult,Issue,WorkspaceSnapshot } from '../../shared/types';
+import { issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
 
 test('자동화 미리보기는 업무를 유지하고 명시적으로 활성화한 규칙은 인증된 새 MR 이벤트를 적용한다',async({page,request})=>{
   const initial=await(await request.get('/api/workspace')).json() as WorkspaceSnapshot,project=initial.projects[0];
@@ -342,8 +343,10 @@ test('360px 티켓에서 MR 전에 GitLab 브랜치와 커밋을 확인하고 �
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(361);
 
     const draft = dialog.getByRole('textbox', { name: '제목', exact: true });
+    // The title saves on its own now; a GitLab refresh after that save keeps the edited title.
     const unsavedTitle = `${issue.title} 작성 중`;
     await draft.fill(unsavedTitle);
+    await waitIssueSaved(dialog);
     await push(initialHead, pushedHead, [{ id: pushedHead, title: commitTitle, message: commitTitle, url: commitUrl }]);
     await refresh.click();
     await expect(branches.locator('code')).toHaveText(pushedHead.slice(0, 8));
@@ -352,7 +355,6 @@ test('360px 티켓에서 MR 전에 GitLab 브랜치와 커밋을 확인하고 �
     await expect(commits).toContainText(branch);
     await expect(commits).not.toContainText('#0');
     await expect(draft).toHaveValue(unsavedTitle);
-    await draft.fill(issue.title);
 
     await push(pushedHead, zero);
     await refresh.click();
@@ -362,7 +364,7 @@ test('360px 티켓에서 MR 전에 GitLab 브랜치와 커밋을 확인하고 �
     await expect(commits.getByRole('link', { name: new RegExp(commitTitle) })).toHaveAttribute('href', commitUrl);
     await expect(gitlab.getByRole('region', { name: 'MR', exact: true })).toHaveCount(0);
     const saved = await workspace();
-    expect(saved.issues.find(value => value.id === issue.id)).toMatchObject({ title: issue.title, version: issue.version, status: issue.status });
+    expect(saved.issues.find(value => value.id === issue.id)).toMatchObject({ title: unsavedTitle, version: issue.version + 1, status: issue.status });
     expect(externalRequests).toEqual([]);
 
     await page.goto(`/#/${project.id}/development`);
@@ -575,7 +577,7 @@ test('360px에서 배포 환경을 미리 보고 일치하는 배포 성공을 �
     await expect(row).toContainText(`배포 #731 · 환경 ${environment}`);
     await row.getByRole('button', { name: issue.key, exact: true }).click();
     const panel = page.getByRole('dialog', { name: title, exact: true });
-    await expect(panel.getByRole('combobox', { name: '상태', exact: true })).toHaveValue('done');
+    await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName('상태: 완료');
     const history = panel.getByRole('region', { name: 'GitLab 상태 자동화 기록', exact: true });
     await expect(history).toContainText(`배포 #731 · 환경 ${environment}`);
   } finally {
@@ -704,7 +706,7 @@ test('360px에서 파이프라인 실행 유형과 참조 범위를 미리 보�
     await expect(row).toContainText('브랜치 · 푸시');
     await row.getByRole('button', { name: issue.key, exact: true }).click();
     const panel = page.getByRole('dialog', { name: title, exact: true });
-    await expect(panel.getByRole('combobox', { name: '상태', exact: true })).toHaveValue('done');
+    await expect(issuePropertyButton(await issueProperties(panel), '상태')).toHaveAccessibleName('상태: 완료');
     await expect(panel.getByRole('region', { name: 'GitLab 상태 자동화 기록', exact: true })).toContainText('브랜치 · 푸시');
   } finally {
     if (rule) {
