@@ -37,7 +37,10 @@ const conflictQuote = 'm-0 max-h-[8em] overflow-auto whitespace-pre-wrap [overfl
 const fieldLabel = 'grid min-w-0 gap-1 text-sm text-fg-secondary';
 const propertyGroup = 'm-0 grid min-w-0 gap-2 rounded-md border border-border-default p-2';
 const groupLegend = 'px-1 font-semibold';
-/* CommentMentionInput sets aria-controls only while its @mention list is showing. */
+/* CommentMentionInput sets aria-controls only while its @mention list is showing. Preventing that Escape keeps the
+   dialog open; the list still closes because CommentMentionInput ignores a prevention made above its caller
+   (`preventedAbove` in CommentMentions.tsx, a cross-area change recorded in plan-2-conflicts.md and covered by
+   issue-status-comment.spec.ts). */
 const OPEN_MENTION_FIELD = '[aria-haspopup="listbox"][aria-controls]';
 /* CommentMentionInput renders its own <textarea>; these are the Textarea primitive's classes. */
 const mentionTextarea = 'block min-h-16 w-full min-w-0 resize-y rounded-md border border-input bg-surface-1 px-2.5 py-1.5 text-sm text-fg-primary outline-none transition-colors placeholder:text-fg-placeholder focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-55';

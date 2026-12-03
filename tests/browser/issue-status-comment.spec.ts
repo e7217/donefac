@@ -120,6 +120,7 @@ test('360px 팀 보드에서 상태·담당자·멘션 댓글을 함께 저장�
     const option = mentions.getByRole('option').filter({ hasText: peer.email });
     await expect(option).toBeVisible();
     // Escape with the mention list open closes only the list: no discard prompt and the dialog stays.
+    // Relies on CommentMentionInput handling an Escape that the Radix dialog layer already prevented (`preventedAbove`).
     const prompts: string[] = [];
     const recordPrompt = (prompt: Dialog) => { prompts.push(prompt.message()); void prompt.dismiss(); };
     page.on('dialog', recordPrompt);
