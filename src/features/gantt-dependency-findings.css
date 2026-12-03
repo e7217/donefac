@@ -1,9 +1,4 @@
-.gantt-findings {
-  min-width: 0;
-  margin: 16px 0;
-  padding: 16px;
-  color: var(--fg-primary);
-}
+
 
 .gantt-findings-count {
   display: inline-grid;
@@ -19,7 +14,6 @@
   line-height: 1;
 }
 
-.gantt-findings-header,
 .gantt-findings-item-heading {
   display: flex;
   justify-content: space-between;
@@ -27,34 +21,8 @@
   gap: 8px;
 }
 
-.gantt-findings-header h2,
 .gantt-findings-item-heading h3 {
   margin: 0;
-}
-
-.gantt-findings-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--text-lg);
-}
-
-.gantt-findings-header h2 svg {
-  color: var(--warning-fg);
-}
-
-.gantt-findings-header p,
-.gantt-findings-empty {
-  margin: 4px 0 0;
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.gantt-findings-header .issue-icon-button {
-  flex: none;
-  width: 36px;
-  height: 36px;
 }
 
 .gantt-findings-summary {
@@ -163,44 +131,6 @@
   color: var(--warning-fg);
 }
 
-.gantt-findings-actions,
-.gantt-findings-pagination {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.gantt-findings-actions {
-  margin-top: auto;
-}
-
-.gantt-findings-actions .btn {
-  min-width: 0;
-  min-height: 36px;
-  padding-inline: 7px;
-  color: var(--brand-fg);
-  font-size: var(--text-xs);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.gantt-findings-actions .btn svg {
-  flex: none;
-}
-
-.gantt-findings-pagination {
-  justify-content: end;
-  margin-top: 6px;
-  color: var(--fg-secondary);
-  font-size: var(--text-xs);
-}
-
-.gantt-findings button:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 @media (max-width: 900px) {
   .gantt-findings-list {
     grid-template-columns: 1fr;
@@ -208,9 +138,6 @@
 }
 
 @media (max-width: 480px) {
-  .gantt-findings {
-    padding: 11px;
-  }
 
   .gantt-findings-summary {
     gap: 4px;

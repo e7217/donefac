@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { isoDay, todayDate } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
 import './gantt-date-range-picker.css';
 
 export type FixedDateEdge = { kind: 'start' | 'end'; date: string };
@@ -21,20 +22,20 @@ type DateRangePromptProps = {
 export function GanttDateRangePrompt({ issueKey, issueTitle, fixedEdge, fixedFromDraft, hasDraft, currentRange, firstDate, onReset, onCancel }: DateRangePromptProps) {
   const nextDate = fixedEdge ? fixedEdge.kind === 'end' ? '시작일' : '종료일' : firstDate ? '나머지 날짜' : '첫 날짜';
   return (
-    <section className="gantt-date-range-prompt" aria-label="차트 날짜 선택">
-      <div className="gantt-date-range-instructions">
+    <section className="my-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-brand-border bg-brand-subtle px-3 py-2.5 text-fg-primary" aria-label="차트 날짜 선택">
+      <div className="min-w-0 flex-[1_1_220px] text-sm [overflow-wrap:anywhere]">
         <strong>{issueKey} · {issueTitle}</strong>
-        {currentRange && <p>{hasDraft ? '입력 중인 일정' : '현재 일정'} {currentRange.start} ~ {currentRange.end}</p>}
-        <p role="status" aria-atomic="true">
+        {currentRange && <p className="mt-1 mb-0">{hasDraft ? '입력 중인 일정' : '현재 일정'} {currentRange.start} ~ {currentRange.end}</p>}
+        <p className="mt-1 mb-0" role="status" aria-atomic="true">
           {fixedEdge ? <>{fixedFromDraft && '입력한 '}{fixedEdge.kind === 'start' ? '시작일' : '종료일'} {fixedEdge.date} 유지 · </>
             : firstDate && <>첫 날짜 {firstDate} · </>}
           차트에서 {nextDate}{fixedEdge ? '을' : '를'} 선택하세요.
           {!fixedEdge && firstDate && ' 하루 일정은 같은 날짜를 고르세요.'}
         </p>
       </div>
-      <div className="gantt-date-range-prompt-actions">
-        {!fixedEdge && firstDate && <button className="btn" type="button" onClick={onReset}>시작점 다시 선택</button>}
-        <button className="btn btn-ghost" type="button" onClick={onCancel}>날짜 선택 취소</button>
+      <div className="flex flex-wrap gap-1.5">
+        {!fixedEdge && firstDate && <Button variant="outline" type="button" onClick={onReset}>시작점 다시 선택</Button>}
+        <Button variant="ghost" type="button" onClick={onCancel}>날짜 선택 취소</Button>
       </div>
     </section>
   );

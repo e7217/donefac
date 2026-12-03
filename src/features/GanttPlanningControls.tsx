@@ -5,7 +5,13 @@ import { CalendarDays, ChevronDown, ExternalLink, RefreshCw, Save, Search } from
 import type { FeatureProps, PlanningItem, PlanningKind } from '../../shared/types';
 import { PLANNING_META, PLANNING_STATUS_META, planningFields } from '../../shared/planning-helpers';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './gantt-planning-items.css';
+
+const editorAction = 'max-[480px]:flex-[1_1_100%]';
 
 export type GanttPlanningControlsProps = FeatureProps & {
   expanded: boolean;
@@ -81,9 +87,10 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
   return (
     <section className="gantt-planning-controls">
       <div className="gantt-planning-toggle-row">
-        <button
+        <Button
           type="button"
-          className="btn btn-ghost gantt-planning-toggle"
+          variant="ghost"
+          className="gantt-planning-toggle"
           aria-expanded={expanded}
           aria-controls="gantt-planning-panel"
           disabled={!isProject}
@@ -91,8 +98,8 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
         >
           <CalendarDays size={16} aria-hidden="true" />
           계획 일정
-          <ChevronDown size={15} className={expanded ? 'is-expanded' : ''} aria-hidden="true" />
-        </button>
+          <ChevronDown size={15} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
+        </Button>
         {!isProject ? (
           <span>프로젝트를 선택하면 계획 일정을 수정할 수 있습니다.</span>
         ) : (
@@ -112,14 +119,14 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
               <h3>계획 기간과 목표일</h3>
               <p>시작일과 종료일을 포함한 기간입니다. 업무 일정은 각 업무에서 수정하세요.</p>
             </div>
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
               onClick={() => select(null)}
               disabled={!selectedPlanningId}
             >
               전체 계획 업무 보기
-            </button>
+            </Button>
           </header>
 
           <div className="gantt-planning-layout">
@@ -127,8 +134,8 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
               <div className="gantt-planning-filters">
                 <label>
                   계획 종류
-                  <select
-                    className="field"
+                  <NativeSelect
+                    wrapperClassName="w-full"
                     aria-label="간트 계획 종류"
                     value={kind}
                     onChange={(event) => {
@@ -136,20 +143,20 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
                       setOffset(0);
                     }}
                   >
-                    <option value="all">모든 종류</option>
+                    <NativeSelectOption value="all">모든 종류</NativeSelectOption>
                     {KINDS.map((value) => (
-                      <option key={value} value={value}>
+                      <NativeSelectOption key={value} value={value}>
                         {PLANNING_META[value].label}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label>
                   이름 검색
-                  <span className="gantt-planning-search">
-                    <Search size={14} aria-hidden="true" />
-                    <input
-                      className="field"
+                  <span className="relative block">
+                    <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-tertiary" aria-hidden="true" />
+                    <Input
+                      className="pl-8"
                       aria-label="간트 계획 검색"
                       value={query}
                       onChange={(event) => {
@@ -162,11 +169,10 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
                 </label>
               </div>
               <label className="gantt-planning-archive">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={includeArchived}
-                  onChange={(event) => {
-                    setIncludeArchived(event.target.checked);
+                  onCheckedChange={(checked) => {
+                    setIncludeArchived(checked === true);
                     setOffset(0);
                   }}
                 />
@@ -214,24 +220,24 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
                   <span>
                     {start + 1}–{Math.min(start + PAGE_SIZE, visible.length)} / {visible.length}
                   </span>
-                  <button
-                    className="btn btn-ghost"
+                  <Button
+                    variant="ghost"
                     type="button"
                     disabled={start === 0}
                     onClick={() => setOffset(Math.max(0, start - PAGE_SIZE))}
                     aria-label="간트 계획 이전 페이지"
                   >
                     이전
-                  </button>
-                  <button
-                    className="btn btn-ghost"
+                  </Button>
+                  <Button
+                    variant="ghost"
                     type="button"
                     disabled={start + PAGE_SIZE >= visible.length}
                     onClick={() => setOffset(start + PAGE_SIZE)}
                     aria-label="간트 계획 다음 페이지"
                   >
                     다음
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -398,16 +404,16 @@ function PlanningDatesEditor({
           </span>
           <h4>{item?.name ?? '현재 목록에 없는 계획'}</h4>
         </div>
-        <button
+        <Button
           type="button"
-          className="btn btn-ghost"
+          variant="ghost"
           onClick={() => void reload()}
           disabled={busy}
           aria-label="계획 일정 최신 정보"
         >
           <RefreshCw size={14} aria-hidden="true" />
           최신 정보
-        </button>
+        </Button>
       </header>
       {!item && (
         <p className="gantt-planning-warning" role="status">
@@ -424,8 +430,7 @@ function PlanningDatesEditor({
         <div className="gantt-planning-date-fields">
           <label>
             시작일
-            <input
-              className="field"
+            <Input
               type="date"
               aria-label="계획 간트 시작일"
               value={draft.startDate ?? ''}
@@ -434,8 +439,7 @@ function PlanningDatesEditor({
           </label>
           <label>
             종료일
-            <input
-              className="field"
+            <Input
               type="date"
               aria-label="계획 간트 종료일"
               value={draft.endDate ?? ''}
@@ -444,8 +448,7 @@ function PlanningDatesEditor({
           </label>
           <label>
             목표일
-            <input
-              className="field"
+            <Input
               type="date"
               aria-label="계획 간트 목표일"
               value={draft.targetDate ?? ''}
@@ -463,24 +466,27 @@ function PlanningDatesEditor({
         )}
         <div className="gantt-planning-editor-actions">
           {props.onOpenPlanning ? (
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
+              className={editorAction}
               onClick={() => props.onOpenPlanning?.(itemId)}
             >
               <ExternalLink size={14} aria-hidden="true" />
               계획 상세 열기
-            </button>
+            </Button>
           ) : (
-            <a className="btn btn-ghost" href={`#/${encodeURIComponent(props.projectId)}/planning`}>
-              <ExternalLink size={14} aria-hidden="true" />
-              계획 상세 열기
-            </a>
+            <Button variant="ghost" className={`${editorAction} hover:no-underline`} asChild>
+              <a href={`#/${encodeURIComponent(props.projectId)}/planning`}>
+                <ExternalLink size={14} aria-hidden="true" />
+                계획 상세 열기
+              </a>
+            </Button>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy || !dirty}>
+          <Button type="submit" className={editorAction} disabled={busy || !dirty}>
             <Save size={14} aria-hidden="true" />
             {busy ? '저장 중…' : '계획 일정 저장'}
-          </button>
+          </Button>
         </div>
       </fieldset>
     </form>
