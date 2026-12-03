@@ -96,3 +96,27 @@ export function isSidebarShortcut(event: SidebarShortcutEvent): boolean {
   if (target && typeof target.closest === 'function' && target.closest(TEXT_ENTRY_SELECTOR)) return false;
   return true;
 }
+
+/** Open modal layers: native modal <dialog>, ARIA modal dialogs (legacy overlays, the issue panel) and Radix dialogs. */
+const MODAL_LAYER_SELECTOR = '[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], [data-slot="dialog-content"]';
+/** The mobile sidebar sheet is itself a dialog; Ctrl/⌘+B still closes it. */
+const MOBILE_SIDEBAR_SELECTOR = '[data-sidebar="sidebar"][data-mobile="true"]';
+/** A sidebar made inert by an open layer (the issue panel) must not change behind it. */
+const INERT_SIDEBAR_SELECTOR = '[data-slot="sidebar"][inert], [inert] [data-slot="sidebar"]';
+
+export type SidebarModalRoot = {
+  querySelector: (selector: string) => unknown;
+  querySelectorAll: (selector: string) => ArrayLike<{ matches: (selector: string) => boolean }>;
+};
+
+/**
+ * Ctrl/⌘+B must not collapse the sidebar (and save that state) while a modal layer is open or the
+ * sidebar is inert: the layout behind the modal would change without the user seeing why.
+ */
+export function sidebarShortcutBlocked(root: SidebarModalRoot): boolean {
+  let nativeModal: unknown;
+  try { nativeModal = root.querySelector('dialog:modal'); } catch { nativeModal = root.querySelector('dialog[open]'); }
+  if (nativeModal) return true;
+  if (Array.from(root.querySelectorAll(MODAL_LAYER_SELECTOR)).some(element => !element.matches(MOBILE_SIDEBAR_SELECTOR))) return true;
+  return Boolean(root.querySelector(INERT_SIDEBAR_SELECTOR));
+}

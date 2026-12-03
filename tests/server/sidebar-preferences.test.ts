@@ -12,7 +12,9 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
   SIDEBAR_STORAGE_KEY,
+  sidebarShortcutBlocked,
   writeSidebarPreferences,
+  type SidebarModalRoot,
   type SidebarShortcutEvent,
 } from '../../src/lib/sidebar-preferences.js';
 
@@ -104,4 +106,29 @@ test('Ctrl/Cmd+B toggles the sidebar outside text entry only', () => {
     assert.equal(isSidebarShortcut(shortcut({ target: target([selector]) })), false, selector);
   }
   assert.equal(isSidebarShortcut(shortcut({ target: target([], true) })), false, 'contenteditable host');
+});
+
+/** A fake document: `single` answers querySelector by selector, `layers` are the elements querySelectorAll returns. */
+function modalRoot({ single = {}, layers = [], modalPseudo = 'supported' }: {
+  single?: Record<string, boolean>;
+  layers?: { mobileSidebar?: boolean }[];
+  modalPseudo?: 'supported' | 'unsupported';
+} = {}): SidebarModalRoot {
+  return {
+    querySelector: selector => {
+      if (selector === 'dialog:modal' && modalPseudo === 'unsupported') throw new SyntaxError('unsupported');
+      return single[selector] ? {} : null;
+    },
+    querySelectorAll: () => layers.map(layer => ({ matches: (selector: string) => Boolean(layer.mobileSidebar) && selector.includes('data-mobile') })),
+  };
+}
+
+test('Ctrl/Cmd+B is blocked while a modal layer is open or the sidebar is inert', () => {
+  assert.equal(sidebarShortcutBlocked(modalRoot()), false, 'nothing open');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ single: { 'dialog:modal': true } })), true, 'native modal dialog');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ modalPseudo: 'unsupported', single: { 'dialog[open]': true } })), true, 'fallback without :modal');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ layers: [{}] })), true, 'Radix or aria-modal dialog');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ layers: [{ mobileSidebar: true }] })), false, 'the mobile sidebar sheet itself');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ layers: [{ mobileSidebar: true }, {}] })), true, 'a dialog over the mobile sheet');
+  assert.equal(sidebarShortcutBlocked(modalRoot({ single: { '[data-slot="sidebar"][inert], [inert] [data-slot="sidebar"]': true } })), true, 'inert sidebar');
 });

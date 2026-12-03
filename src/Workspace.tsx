@@ -703,6 +703,8 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         if (!document.querySelector(`dialog:modal, ${RADIX_DIALOG_SELECTOR}`) && !hasDocumentIssueOverlay(acceptedRouteRef.current) && !hasContextualIssueOverlay(acceptedRouteRef.current) &&
             !hasTeamBoardIssueOverlay(acceptedRouteRef.current) &&
             !acceptedRouteRef.current?.documentPreviewId && !boardIssueOpener.current) {
+          // The mobile sidebar sheet is modal and traps focus: close it so the search dialog is usable.
+          setSidebarOpen(false);
           setSearchOpen(value => !value);
         }
       }

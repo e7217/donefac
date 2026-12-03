@@ -104,6 +104,53 @@ test('입력칸과 문서 편집기 안의 Ctrl+B는 사이드바를 접지 않�
   }
 });
 
+test('사이드바는 보조 랜드마크이고 대화상자가 열려 있으면 Ctrl+B를 무시한다', async ({ page }) => {
+  await openIssues(page);
+  await expect(page.getByRole('complementary', { name: '사이드바', exact: true })).toBeVisible();
+
+  await page.locator('.workspace-content h1').first().click();
+  await page.keyboard.press('Control+k');
+  const search = page.getByRole('dialog', { name: '통합 검색', exact: true });
+  await expect(search).toBeVisible();
+  // Outside the search input, so only the open dialog keeps the shortcut from toggling.
+  await search.getByRole('button', { name: '검색 닫기', exact: true }).focus();
+  await page.keyboard.press('Control+b');
+  await expect(search).toBeVisible();
+  await expect(sidebar(page)).toHaveAttribute('data-state', 'expanded');
+  expect(await stored(page)).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+  await page.locator('.workspace-content h1').first().click();
+  await page.keyboard.press('Control+b');
+  await expect(sidebar(page)).toHaveAttribute('data-state', 'collapsed');
+});
+
+test('클릭 없이 끝난 끌기 뒤에도 손잡이의 다음 클릭은 사이드바를 접는다', async ({ page }) => {
+  await openIssues(page);
+  await page.evaluate(() => {
+    window.addEventListener('pointerdown', event => { (window as unknown as { lastPointerId: number }).lastPointerId = event.pointerId; }, { capture: true });
+  });
+  const box = await handle(page).boundingBox();
+  if (!box) throw new Error('resize handle is not visible');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y, { steps: 5 });
+  // The browser cancels the drag (as when the pointer leaves the window): no click follows on the handle.
+  await handle(page).evaluate(element => {
+    const pointerId = (window as unknown as { lastPointerId: number }).lastPointerId;
+    element.dispatchEvent(new PointerEvent('pointercancel', { pointerId, bubbles: true }));
+  });
+  await page.mouse.move(x + 400, y + 200);
+  await page.mouse.up();
+  await expect(handle(page)).toHaveAttribute('aria-valuenow', '242');
+  await expect(sidebar(page)).toHaveAttribute('data-state', 'expanded');
+
+  await handle(page).click();
+  await expect(sidebar(page)).toHaveAttribute('data-state', 'collapsed');
+});
+
 test('끌기는 200~360px로 제한하고 키보드로도 너비를 바꾸며 저장한다', async ({ page }) => {
   await openIssues(page);
   await expect(handle(page)).toHaveAttribute('aria-valuenow', '242');
@@ -185,6 +232,17 @@ test('360px에서는 사이드바가 시트로 열리고 닫히며 폭 조절 �
   await open.click();
   await sidebar(page).getByRole('button', { name: '메뉴 닫기', exact: true }).click();
   await expect(sidebar(page)).toHaveCount(0);
+
+  // Ctrl/⌘+K closes the modal menu sheet first, so the search dialog can take focus.
+  await open.click();
+  await expect(sidebar(page)).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await expect(sidebar(page)).toHaveCount(0);
+  const search = page.getByRole('dialog', { name: '통합 검색', exact: true });
+  await expect(search).toBeVisible();
+  await expect(search.getByRole('textbox', { name: '통합 검색어', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
 
   await open.click();
   await sidebar(page).locator('.project-navigation').getByRole('button', { name: '개요', exact: true }).click();

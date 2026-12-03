@@ -13,6 +13,7 @@ import {
   SIDEBAR_ICON_WIDTH,
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
+  sidebarShortcutBlocked,
   writeSidebarPreferences,
 } from '@/src/lib/sidebar-preferences';
 import { cn } from '@/src/lib/utils';
@@ -26,7 +27,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/src/
 /*
  * shadcn/ui Sidebar adapted for Donefac:
  * - collapsed state and width persist in localStorage 'donefac.sidebar.v1' (not a cookie);
- * - Ctrl/⌘+B is ignored in inputs, rich-text editors (TipTap bold), IME composition and handled events;
+ * - Ctrl/⌘+B is ignored in inputs, rich-text editors (TipTap bold), IME composition and handled events,
+ *   and while a modal layer is open or the sidebar is inert;
  * - SidebarResizeHandle replaces SidebarRail: drag or arrow keys resize (200–360px), a click toggles;
  * - mobile (< 681px) renders a Sheet whose open state can be controlled by the app;
  * - SidebarInset is a <div>, because each page already renders its own <main>.
@@ -101,7 +103,7 @@ function SidebarProvider({ defaultOpen, open: openProp, onOpenChange, openMobile
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!isSidebarShortcut(event)) return;
+      if (!isSidebarShortcut(event) || sidebarShortcutBlocked(document)) return;
       event.preventDefault();
       toggleSidebar();
     };
@@ -137,8 +139,10 @@ function SidebarProvider({ defaultOpen, open: openProp, onOpenChange, openMobile
   );
 }
 
-function Sidebar({ side = 'left', variant = 'sidebar', collapsible = 'offcanvas', className, children, ...props }:
+function Sidebar({ side = 'left', variant = 'sidebar', collapsible = 'offcanvas', landmarkLabel = '사이드바', className, children, ...props }:
   React.ComponentProps<'div'> & {
+    /** Accessible name of the desktop sidebar's complementary landmark. */
+    landmarkLabel?: string;
     side?: 'left' | 'right';
     variant?: 'sidebar' | 'floating' | 'inset';
     collapsible?: 'offcanvas' | 'icon' | 'none';
@@ -213,13 +217,15 @@ function Sidebar({ side = 'left', variant = 'sidebar', collapsible = 'offcanvas'
             : 'group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l',
         )}
       >
-        <div
+        {/* The complementary landmark the former <aside class="sidebar"> provided. */}
+        <aside
+          aria-label={landmarkLabel}
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
           className="flex h-full w-full min-w-0 flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm"
         >
           {children}
-        </div>
+        </aside>
       </div>
     </div>
   );
@@ -305,6 +311,9 @@ function SidebarResizeHandle({ className, label = '사이드바 너비 조절', 
       )}
       onPointerDown={event => {
         if (event.button !== 0) return;
+        // A drag that ended without a click (released outside the window, pointercancel) left the
+        // flag set; a new press starts a new gesture, so its click must not be swallowed.
+        suppressClick.current = false;
         event.currentTarget.setPointerCapture?.(event.pointerId);
         drag.current = { pointerId: event.pointerId, startX: event.clientX, startWidth: width, pending: width, moved: false };
         if (!collapsed) {
