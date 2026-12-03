@@ -6,7 +6,13 @@ import type { FeatureProps, IssueBulkEditPreview, IssueBulkEditResult, ProjectWo
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { errorMessage } from './schedule-utils';
-import './workflow-status-migration.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { settingsError } from './settings-card';
+
+const line = 'my-0.5 leading-[1.55] [overflow-wrap:anywhere]';
 
 const PAGE_SIZE = 25;
 type RequestKind = 'preview' | 'apply' | 'workflow' | 'refresh';
@@ -24,7 +30,6 @@ function discardMessage(uncertain: boolean) {
 export function WorkflowStatusMigration({ actorId, refresh, notify, savedWorkflow, users, onClose }: Props) {
   const titleId = useId();
   const descriptionId = `${titleId}-description`;
-  const dialog = useRef<HTMLDialogElement>(null);
   const fromInput = useRef<HTMLSelectElement>(null);
   const request = useRef<AbortController | null>(null);
   const [workflow, setWorkflow] = useState(savedWorkflow);
@@ -42,18 +47,9 @@ export function WorkflowStatusMigration({ actorId, refresh, notify, savedWorkflo
   const headers = { 'X-Actor-Id': actorId };
   const dirty = !applied && Boolean(fromStatusId || toStatusId || preview || applyUncertain);
 
-  useEffect(() => {
-    const element = dialog.current;
-    const previous = document.activeElement;
-    if (!element) return;
-    element.showModal();
-    fromInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element.close();
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
-    };
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
   }, []);
 
   useEffect(() => {
@@ -168,58 +164,63 @@ export function WorkflowStatusMigration({ actorId, refresh, notify, savedWorkflo
   const rows = preview?.rows.filter(row => !blockedOnly || row.outcome === 'blocked') ?? [];
   const pageCount = Math.ceil(rows.length / PAGE_SIZE);
   const locked = Boolean(busy || applyUncertain || applied);
-  return <dialog className="workflow-migration-dialog" ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <h2 id={titleId}><ArrowRightLeft size={19} aria-hidden="true" />상태 일괄 변경</h2>
-      <button className="btn btn-ghost" type="button" aria-label="상태 일괄 변경 닫기" onClick={close} disabled={Boolean(busy)}><X size={18} aria-hidden="true" /></button>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={descriptionId}
+      className="flex max-h-[88dvh] w-[min(650px,calc(100%-24px))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); fromInput.current?.focus({ preventScroll: true }); }}
+      onEscapeKeyDown={event => { event.preventDefault(); close(); }}
+      onInteractOutside={event => event.preventDefault()}>
+    <header className="flex items-center justify-between gap-2 border-b border-border-subtle px-[clamp(12px,4vw,22px)] py-2.5">
+      <DialogTitle className="flex items-center gap-2 text-xl"><ArrowRightLeft size={19} aria-hidden="true" className="text-brand" />상태 일괄 변경</DialogTitle>
+      <Button variant="ghost" size="icon" type="button" aria-label="상태 일괄 변경 닫기" onClick={close} disabled={Boolean(busy)}><X size={18} aria-hidden="true" /></Button>
     </header>
-    <div className="workflow-migration-body" aria-busy={Boolean(busy)}>
-      <p id={descriptionId}>같은 상태의 현재 업무를 다른 상태로 옮깁니다. 저장한 도착 상태의 필수 속성을 검사하고 담당자 자동 배정을 적용합니다.</p>
-      {applied ? <p role="status" className="workflow-migration-result"><strong>{applied.updated.length}개 업무의 상태를 변경했습니다.</strong></p> : <form onSubmit={review}>
-        <fieldset className="workflow-migration-inputs" disabled={locked}>
-          <label>출발 상태<select className="field" ref={fromInput} value={fromStatusId} onChange={event => {
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[clamp(12px,4vw,22px)] py-3 text-base" aria-busy={Boolean(busy)}>
+      <DialogDescription id={descriptionId} className={`${line} text-base text-fg-primary`}>같은 상태의 현재 업무를 다른 상태로 옮깁니다. 저장한 도착 상태의 필수 속성을 검사하고 담당자 자동 배정을 적용합니다.</DialogDescription>
+      {applied ? <p role="status" className={`${line} rounded-md bg-brand-subtle px-2.5 py-2`}><strong>{applied.updated.length}개 업무의 상태를 변경했습니다.</strong></p> : <form onSubmit={review}>
+        <fieldset className="mx-0 mt-3 mb-0 flex min-w-0 flex-wrap items-end gap-2 border-0 p-0" disabled={locked}>
+          <label className="flex min-w-0 flex-[1_1_140px] flex-col gap-1 text-sm">출발 상태<NativeSelect wrapperClassName="w-full" ref={fromInput} value={fromStatusId} onChange={event => {
             const value = event.currentTarget.value;
             setFromStatusId(value);
             if (value === toStatusId) setToStatusId('');
             setPreview(null); setError('');
-          }}><option value="">상태 선택</option>{workflow.statuses.map(status => <option key={status.id} value={status.id}>{status.label}</option>)}</select></label>
-          <label>도착 상태<select className="field" value={toStatusId} onChange={event => {
+          }}><option value="">상태 선택</option>{workflow.statuses.map(status => <option key={status.id} value={status.id}>{status.label}</option>)}</NativeSelect></label>
+          <label className="flex min-w-0 flex-[1_1_140px] flex-col gap-1 text-sm">도착 상태<NativeSelect wrapperClassName="w-full" value={toStatusId} onChange={event => {
             setToStatusId(event.currentTarget.value); setPreview(null); setError('');
-          }}><option value="">상태 선택</option>{workflow.statuses.filter(status => status.id !== fromStatusId).map(status => <option key={status.id} value={status.id}>{status.label}</option>)}</select></label>
-          <button className="btn" type="submit" disabled={!fromStatusId || !toStatusId || needsLatest}>{busy === 'preview' ? '확인 중…' : '변경 미리보기'}</button>
+          }}><option value="">상태 선택</option>{workflow.statuses.filter(status => status.id !== fromStatusId).map(status => <option key={status.id} value={status.id}>{status.label}</option>)}</NativeSelect></label>
+          <Button variant="outline" type="submit" disabled={!fromStatusId || !toStatusId || needsLatest}>{busy === 'preview' ? '확인 중…' : '변경 미리보기'}</Button>
         </fieldset>
       </form>}
-      {error && <p className="issue-form-error" role="alert">{error}</p>}
-      {needsLatest && !applied && <button className="btn workflow-migration-reload" type="button" onClick={reloadWorkflow} disabled={Boolean(busy)}><RefreshCw size={14} aria-hidden="true" />최신 상태 불러오기</button>}
-      {applied && error && <button className="btn workflow-migration-reload" type="button" onClick={() => void run('refresh', refresh)} disabled={Boolean(busy)}><RefreshCw size={14} aria-hidden="true" />최신 업무 다시 불러오기</button>}
-      {preview && !applied && <section className="workflow-migration-preview" aria-label="상태 이동 미리보기">
-        <h3>{statusName(fromStatusId)} → {statusName(toStatusId)}</h3>
-        <p role="status">변경 {preview.changed}개 · 차단 {preview.blocked}개</p>
+      {error && <p className={`${settingsError} mt-2.5 mb-0 [overflow-wrap:anywhere]`} role="alert">{error}</p>}
+      {needsLatest && !applied && <Button variant="outline" className="mt-2" type="button" onClick={reloadWorkflow} disabled={Boolean(busy)}><RefreshCw size={14} aria-hidden="true" />최신 상태 불러오기</Button>}
+      {applied && error && <Button variant="outline" className="mt-2" type="button" onClick={() => void run('refresh', refresh)} disabled={Boolean(busy)}><RefreshCw size={14} aria-hidden="true" />최신 업무 다시 불러오기</Button>}
+      {preview && !applied && <section className="mt-3 border-t border-border-subtle pt-2.5" aria-label="상태 이동 미리보기">
+        <h3 className="mt-0 mb-1 text-md">{statusName(fromStatusId)} → {statusName(toStatusId)}</h3>
+        <p role="status" className={line}>변경 {preview.changed}개 · 차단 {preview.blocked}개</p>
         {preview.blocked > 0 && <>
-          <p className="workflow-migration-blocked">차단된 업무의 사유를 해결한 뒤 다시 미리보기를 열어 주세요.</p>
-          <label className="workflow-migration-filter"><input type="checkbox" checked={blockedOnly} onChange={event => { setBlockedOnly(event.currentTarget.checked); setPage(0); }} />차단된 업무만 보기</label>
+          <p className={`${line} text-danger-fg`}>차단된 업무의 사유를 해결한 뒤 다시 미리보기를 열어 주세요.</p>
+          <label className="my-2 flex items-center gap-1.5"><Checkbox checked={blockedOnly} onCheckedChange={checked => { setBlockedOnly(checked === true); setPage(0); }} />차단된 업무만 보기</label>
         </>}
-        {!preview.rows.length && <p>출발 상태에 이동할 업무가 없습니다.</p>}
-        {rows.length > 0 && <ul className="workflow-migration-rows" aria-label="이동 대상 업무">
-          {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row => <li key={row.id}>
-            <div><a href={`#/${encodeURIComponent(workflow.projectId)}/issues?issue=${encodeURIComponent(row.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`${row.key} 업무 새 탭에서 열기`}>{row.key}</a> <strong>{row.title}</strong></div>
-            {row.reason && <p className="workflow-migration-blocked">{row.reason}</p>}
-            {row.after && row.before.assigneeId !== row.after.assigneeId && <p>담당자 {userName(row.before.assigneeId)} → {userName(row.after.assigneeId)}</p>}
+        {!preview.rows.length && <p className={line}>출발 상태에 이동할 업무가 없습니다.</p>}
+        {rows.length > 0 && <ul className="mt-2 mb-0 list-none p-0" aria-label="이동 대상 업무">
+          {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row => <li key={row.id} className="border-t border-border-subtle py-1.5 [overflow-wrap:anywhere]">
+            <div><a className="text-brand-fg underline" href={`#/${encodeURIComponent(workflow.projectId)}/issues?issue=${encodeURIComponent(row.id)}`} target="_blank" rel="noopener noreferrer" aria-label={`${row.key} 업무 새 탭에서 열기`}>{row.key}</a> <strong>{row.title}</strong></div>
+            {row.reason && <p className={`${line} text-danger-fg`}>{row.reason}</p>}
+            {row.after && row.before.assigneeId !== row.after.assigneeId && <p className={line}>담당자 {userName(row.before.assigneeId)} → {userName(row.after.assigneeId)}</p>}
           </li>)}
         </ul>}
-        {pageCount > 1 && <div className="workflow-migration-pagination">
-          <button className="btn" type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>이전 업무</button>
+        {pageCount > 1 && <div className="mt-2 flex items-center justify-between gap-2">
+          <Button variant="outline" type="button" disabled={page === 0} onClick={() => setPage(value => value - 1)}>이전 업무</Button>
           <span aria-live="polite">{page + 1} / {pageCount}</span>
-          <button className="btn" type="button" disabled={page + 1 === pageCount} onClick={() => setPage(value => value + 1)}>다음 업무</button>
+          <Button variant="outline" type="button" disabled={page + 1 === pageCount} onClick={() => setPage(value => value + 1)}>다음 업무</Button>
         </div>}
       </section>}
     </div>
-    <footer>
-      <button className="btn" type="button" onClick={close} disabled={Boolean(busy)}>닫기</button>
-      {preview && !applied && <button className="btn btn-primary" type="button" onClick={apply} disabled={!preview.previewId || preview.blocked > 0 || Boolean(busy) || needsLatest}>
+    <footer className="flex items-center justify-end gap-2 border-t border-border-subtle px-[clamp(12px,4vw,22px)] py-2.5">
+      <Button variant="outline" type="button" onClick={close} disabled={Boolean(busy)}>닫기</Button>
+      {preview && !applied && <Button type="button" onClick={apply} disabled={!preview.previewId || preview.blocked > 0 || Boolean(busy) || needsLatest}>
         {busy === 'apply' ? '적용 중…' : applyUncertain ? '적용 결과 다시 확인' : '상태 이동 적용'}
-      </button>}
+      </Button>}
     </footer>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }

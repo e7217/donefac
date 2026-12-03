@@ -7,7 +7,9 @@ import { isCalendarDate } from '../../shared/calendar';
 import { cycleCompletionRecordHash } from '../../shared/cycle-completion-address';
 import { api } from '../lib/api';
 import { errorMessage } from './schedule-utils';
-import './cycle-completion-history.css';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
 
 type RecordProps = Pick<FeatureProps, 'projectId' | 'actorId' | 'openIssue' | 'refresh'> & {
   onOpenCycleRetrospective: (id: string, recordId: string) => void;
@@ -51,12 +53,12 @@ export function CycleCompletionHistory(props: HistoryProps) {
     return () => window.removeEventListener('donefac:workspace-imported', close);
   }, []);
 
-  return <section className="cycle-history" aria-labelledby={headingId}>
-    <h3 id={headingId}>
-      <button className="btn btn-ghost cycle-history-toggle" type="button" aria-expanded={expanded} aria-controls={bodyId}
+  return <section className={HISTORY} aria-labelledby={headingId}>
+    <h3 id={headingId} className="m-0">
+      <Button variant="ghost" className="group h-auto w-full justify-start px-3 py-2.5" type="button" aria-expanded={expanded} aria-controls={bodyId}
         onClick={() => setExpanded(open => !open)}>
-        <History size={16} aria-hidden="true" />사이클 완료 기록<ChevronDown size={14} aria-hidden="true" />
-      </button>
+        <History aria-hidden="true" />사이클 완료 기록<ChevronDown className="ml-auto size-3.5 group-aria-expanded:rotate-180" aria-hidden="true" />
+      </Button>
     </h3>
     <div id={bodyId} hidden={!expanded}>
       {expanded && <HistoryBody key={`${props.projectId}:${props.actorId}:${props.cycle?.id ?? ''}`} {...props} />}
@@ -66,12 +68,12 @@ export function CycleCompletionHistory(props: HistoryProps) {
 
 export function CycleCompletionRecordView({ id, onClose, ...props }: RecordProps & { id: string; onClose: () => void }) {
   const headingId = useId();
-  return <section className="cycle-history-view" aria-labelledby={headingId}>
-    <div className="feature-heading">
-      <h1 id={headingId}>사이클 완료 기록</h1>
-      <button className="btn" type="button" onClick={onClose}><ArrowLeft size={15} aria-hidden="true" />사이클 계획으로</button>
+  return <section className="max-w-[900px]" aria-labelledby={headingId}>
+    <div className="mb-[29px] flex flex-wrap items-center justify-between gap-2">
+      <h1 id={headingId} className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[800px]:text-2xl">사이클 완료 기록</h1>
+      <Button variant="outline" type="button" onClick={onClose}><ArrowLeft aria-hidden="true" />사이클 계획으로</Button>
     </div>
-    <div className="cycle-history"><div className="cycle-history-body">
+    <div className={HISTORY}><div className={cn(BODY, 'border-t-0')}>
       <CompletionRecord {...props} id={id} direct />
     </div></div>
   </section>;
@@ -99,35 +101,35 @@ function HistoryBody({ cycle, ...props }: HistoryProps) {
     setRecordId(null);
   }
 
-  return <div className="cycle-history-body" aria-busy={!list}>
-    <div className="cycle-history-controls">
-      {cycle && <label>완료 기록 범위
-        <select className="field" value={scope} onChange={event => {
+  return <div className={BODY} aria-busy={!list}>
+    <div className="flex flex-wrap gap-2">
+      {cycle && <label className={CONTROL}>완료 기록 범위
+        <NativeSelect wrapperClassName="w-full" className="text-ellipsis" value={scope} onChange={event => {
           setScope(event.currentTarget.value === 'project' ? 'project' : 'cycle');
           changePage([]);
         }}>
           <option value="cycle">이 사이클</option>
           <option value="project">프로젝트 전체</option>
-        </select>
+        </NativeSelect>
       </label>}
-      {page && selected && <label>완료 기록 선택
-        <select className="field" value={selected.id} onChange={event => setRecordId(event.currentTarget.value)}>
+      {page && selected && <label className={CONTROL}>완료 기록 선택
+        <NativeSelect wrapperClassName="w-full" className="text-ellipsis" value={selected.id} onChange={event => setRecordId(event.currentTarget.value)}>
           {page.items.map(item => <option value={item.id} key={item.id}>{timestamp(item.completedAt)} · {item.cycle.name}</option>)}
-        </select>
+        </NativeSelect>
       </label>}
     </div>
     {!list && <p role="status">완료 기록을 불러오는 중입니다.</p>}
     {list && 'error' in list && <HistoryError message={list.error} onRetry={() => setListRetry(attempt => attempt + 1)} />}
     {page && !selected && <p role="status">{scope === 'cycle' ? '이 사이클에 저장된 완료 기록이 없습니다.' : '이 프로젝트에 저장된 완료 기록이 없습니다.'}</p>}
-    {page && (cursors.length > 0 || page.nextCursor) && <div className="cycle-history-pagination">
-      <button className="btn btn-ghost" type="button" disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>
-        <ArrowLeft size={14} aria-hidden="true" />더 최근 기록
-      </button>
-      <button className="btn btn-ghost" type="button" disabled={!page.nextCursor} onClick={() => {
+    {page && (cursors.length > 0 || page.nextCursor) && <div className={PAGINATION}>
+      <Button variant="ghost" size="sm" type="button" disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>
+        <ArrowLeft aria-hidden="true" />더 최근 기록
+      </Button>
+      <Button variant="ghost" size="sm" type="button" disabled={!page.nextCursor} onClick={() => {
         if (page.nextCursor) changePage([...cursors, page.nextCursor]);
       }}>
-        더 이전 기록<ArrowRight size={14} aria-hidden="true" />
-      </button>
+        더 이전 기록<ArrowRight aria-hidden="true" />
+      </Button>
     </div>}
     {selected && <CompletionRecord {...props} id={selected.id} />}
   </div>;
@@ -147,9 +149,9 @@ function CompletionRecord({ id, direct = false, projectId, actorId, issues, open
 }
 
 function HistoryError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return <div className="cycle-history-error">
-    <p className="issue-form-error" role="alert">{message}</p>
-    <button className="btn btn-ghost" type="button" onClick={onRetry}><RefreshCw size={14} aria-hidden="true" />기록 다시 읽기</button>
+  return <div>
+    <p className={FORM_ERROR} role="alert">{message}</p>
+    <Button variant="ghost" className="mt-1" type="button" onClick={onRetry}><RefreshCw aria-hidden="true" />기록 다시 읽기</Button>
   </div>;
 }
 
@@ -163,23 +165,24 @@ function RecordDetails({ record, liveIssues, openIssue, openRetrospective, openC
   }, [record.issues]);
   const { cycle, completedAt, actorName, destination, counts } = record;
   const Title = direct ? 'h2' : 'h4';
-  return <article className="cycle-history-record" aria-label="선택한 사이클 완료 기록">
-    <Title>{cycle.name}</Title>
-    <div className="cycle-history-record-actions">
+  return <article className={cn('grid min-w-0 gap-[7px] [&>p+p]:text-fg-tertiary', direct ? '' : 'border-t border-border-subtle pt-2.5')} aria-label="선택한 사이클 완료 기록">
+    <Title className="m-0 text-lg">{cycle.name}</Title>
+    <div className="flex flex-wrap items-start gap-1.5">
       <RetrospectiveAction savedDocumentId={record.retrospectiveDocumentId} path={`${recordPath}/retrospective`}
         actorId={actorId} refresh={refresh} openDocument={openRetrospective} />
-      {!direct && <a className="btn" href={cycleCompletionRecordHash(record.projectId, record.id)}>
-        <Link2 size={15} aria-hidden="true" />이 완료 기록 열기
-      </a>}
+      {!direct && <Button asChild variant="outline" className="hover:no-underline"><a href={cycleCompletionRecordHash(record.projectId, record.id)}>
+        <Link2 aria-hidden="true" />이 완료 기록 열기
+      </a></Button>}
     </div>
     <p><time dateTime={completedAt}>{timestamp(completedAt)}</time> · {actorName}</p>
-    {(cycle.startDate || cycle.endDate || cycle.targetDate) && <p className="cycle-history-dates">
+    {(cycle.startDate || cycle.endDate || cycle.targetDate) && <p className="flex flex-wrap gap-x-[9px] gap-y-0.5">
       {(cycle.startDate || cycle.endDate) && <span>당시 일정 {cycle.startDate ?? '미정'} ~ {cycle.endDate ?? '미정'}</span>}
       {cycle.targetDate && <span>목표일 {cycle.targetDate}</span>}
     </p>}
     <p>이월 대상 <strong>{destination?.name ?? '백로그 (사이클 미지정)'}</strong></p>
-    <ul className="cycle-history-counts" aria-label="당시 업무 집계">
-      {DISPOSITIONS.map(disposition => <li key={disposition} data-disposition={disposition}>{GROUP_NAMES[disposition]} {size(counts[disposition])}</li>)}
+    <ul className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-1 p-0" aria-label="당시 업무 집계">
+      {DISPOSITIONS.map(disposition => <li key={disposition} data-disposition={disposition}
+        className="rounded-sm border border-border-subtle bg-surface-1 px-[7px] py-[3px] data-[disposition=carry]:bg-warning-subtle data-[disposition=carry]:text-warning-fg data-[disposition=done]:bg-success-subtle">{GROUP_NAMES[disposition]} {size(counts[disposition])}</li>)}
     </ul>
     {DISPOSITIONS.map(disposition => groups[disposition].length > 0 && <RecordedIssueGroup key={disposition}
       name={GROUP_NAMES[disposition]} issues={groups[disposition]} liveIssues={liveIssues} openIssue={openIssue}
@@ -224,10 +227,10 @@ function RetrospectiveAction({ savedDocumentId, path, actorId, refresh, openDocu
   }
 
   return <div>
-    <button className="btn" type="button" disabled={busy} aria-busy={busy} onClick={() => void act()}>
-      <FileText size={15} aria-hidden="true" />{documentId ? '회고 문서 열기' : '회고 문서 만들기'}
-    </button>
-    {error && <p className="issue-form-error" role="alert">{error}</p>}
+    <Button variant="outline" type="button" disabled={busy} aria-busy={busy} onClick={() => void act()}>
+      <FileText aria-hidden="true" />{documentId ? '회고 문서 열기' : '회고 문서 만들기'}
+    </Button>
+    {error && <p className={FORM_ERROR} role="alert">{error}</p>}
   </div>;
 }
 
@@ -237,33 +240,33 @@ function RecordedIssueGroup({ name, issues, liveIssues, openIssue, openSchedule 
   const heading = useId();
   const [page, setPage] = useState(0);
   const offset = page * ISSUE_PAGE_SIZE;
-  return <section className="cycle-history-group" aria-labelledby={heading}>
-    <h5 id={heading}>{name}</h5>
-    <ul>
+  return <section aria-labelledby={heading}>
+    <h5 id={heading} className="mt-1.5 mb-1 text-sm">{name}</h5>
+    <ul className="m-0 list-none p-0">
       {issues.slice(offset, offset + ISSUE_PAGE_SIZE).map(issue => {
         const current = liveIssues.get(issue.id);
-        return <li key={issue.id}>
+        return <li key={issue.id} className="grid grid-cols-[minmax(0,1fr)_minmax(50px,auto)] items-start gap-x-[7px] gap-y-[3px] border-t border-border-subtle py-1.5">
           <div>
-            {current ? <button className="cycle-history-issue-link" type="button" aria-label={`${issue.key} ${issue.title}`} onClick={() => openIssue(issue.id)}>
-              <span className="issue-key">{issue.key}</span><strong>{issue.title}</strong>
-            </button> : <p className="cycle-history-static-issue">
-              <span className="issue-key">{issue.key}</span><strong>{issue.title}</strong><small>현재 업무 없음</small>
+            {current ? <button className="group flex min-h-[26px] max-w-full flex-wrap items-baseline gap-x-[5px] gap-y-0.5 text-left text-fg-primary" type="button" aria-label={`${issue.key} ${issue.title}`} onClick={() => openIssue(issue.id)}>
+              <span className="issue-key">{issue.key}</span><strong className="min-w-0 underline-offset-2 group-hover:underline group-focus-visible:underline">{issue.title}</strong>
+            </button> : <p className="flex flex-wrap items-baseline gap-x-[5px] gap-y-0.5">
+              <span className="issue-key">{issue.key}</span><strong>{issue.title}</strong><small className="text-fg-tertiary">현재 업무 없음</small>
             </p>}
-            <small className="cycle-history-assignee">당시 담당 {issue.assigneeName ?? '미지정'}</small>
+            <small className="block text-fg-tertiary">당시 담당 {issue.assigneeName ?? '미지정'}</small>
           </div>
-          <span className="cycle-history-status">{issue.statusLabel}</span>
+          <span className="max-w-[12ch] pt-[3px] text-right text-fg-tertiary">{issue.statusLabel}</span>
           {current && openSchedule && <CarryoverSchedule issue={current} openSchedule={openSchedule} />}
         </li>;
       })}
     </ul>
-    {issues.length > ISSUE_PAGE_SIZE && <div className="cycle-history-pagination">
+    {issues.length > ISSUE_PAGE_SIZE && <div className={PAGINATION}>
       <span aria-live="polite">{offset + 1}–{Math.min(offset + ISSUE_PAGE_SIZE, issues.length)} / {issues.length.toLocaleString('ko-KR')}</span>
-      <button className="btn btn-ghost" type="button" aria-label={`${name} 이전 페이지`} disabled={page === 0} onClick={() => setPage(page - 1)}>
-        <ArrowLeft size={14} aria-hidden="true" />
-      </button>
-      <button className="btn btn-ghost" type="button" aria-label={`${name} 다음 페이지`} disabled={offset + ISSUE_PAGE_SIZE >= issues.length} onClick={() => setPage(page + 1)}>
-        <ArrowRight size={14} aria-hidden="true" />
-      </button>
+      <Button variant="ghost" size="icon" type="button" aria-label={`${name} 이전 페이지`} disabled={page === 0} onClick={() => setPage(page - 1)}>
+        <ArrowLeft aria-hidden="true" />
+      </Button>
+      <Button variant="ghost" size="icon" type="button" aria-label={`${name} 다음 페이지`} disabled={offset + ISSUE_PAGE_SIZE >= issues.length} onClick={() => setPage(page + 1)}>
+        <ArrowRight aria-hidden="true" />
+      </Button>
     </div>}
   </section>;
 }
@@ -272,10 +275,16 @@ function CarryoverSchedule({ issue, openSchedule }: { issue: Issue; openSchedule
   const start = isCalendarDate(issue.startDate) ? issue.startDate : null;
   const end = isCalendarDate(issue.endDate) ? issue.endDate : null;
   const label = start && end ? '간트에서 일정 열기' : '간트에서 일정 입력';
-  return <div className="cycle-history-current-schedule">
+  return <div className="col-span-full flex flex-wrap items-center justify-between gap-x-2.5 gap-y-0.5 text-fg-tertiary">
     <p>현재 일정 · 시작일 {start ?? '미정'} · 종료일 {end ?? '미정'}</p>
-    <button className="btn btn-ghost" type="button" aria-label={`${issue.key} ${label}`} onClick={() => openSchedule(issue.id)}>
-      <SquareChartGantt size={14} aria-hidden="true" />{label}
-    </button>
+    <Button variant="ghost" size="sm" type="button" aria-label={`${issue.key} ${label}`} onClick={() => openSchedule(issue.id)}>
+      <SquareChartGantt aria-hidden="true" />{label}
+    </Button>
   </div>;
 }
+
+const HISTORY = 'mb-4 min-w-0 rounded-lg border border-border-subtle bg-surface-1 text-fg-primary';
+const BODY = 'grid gap-2.5 border-t border-border-subtle p-3 text-sm leading-normal [overflow-wrap:anywhere] [&_p]:m-0';
+const CONTROL = 'flex min-w-0 flex-[1_1_170px] flex-col gap-[3px] font-semibold';
+const PAGINATION = 'flex flex-wrap items-center gap-x-1.5 gap-y-1';
+const FORM_ERROR = 'rounded-md border border-danger-border bg-danger-subtle px-[13px] py-[11px] text-sm leading-[1.65] text-danger-fg';

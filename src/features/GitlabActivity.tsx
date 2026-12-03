@@ -18,6 +18,9 @@ import type { OpenIssueForReview } from '../lib/issue-review';
 import type { GitlabFollowUpActions } from './GitlabFollowUp';
 import './gitlab-activity.css';
 import './gitlab-pipeline-jobs.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { activityActions } from './gitlab-ui-classes';
 
 const kinds = [
   { kind: 'branch', label: '브랜치', Icon: GitBranch },
@@ -415,10 +418,10 @@ function BranchMergeRequests({ branch, target, revision, manualActions }: {
   }
 
   return <div className="gitlab-activity-inspection">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
+    <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
       aria-disabled={attaching || undefined} onClick={togglePanel}>
       <GitMerge aria-hidden="true" size={14} />{view ? '브랜치 MR 닫기' : '브랜치 MR 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab 브랜치 MR" aria-busy={busy || attaching}>
       {busy && <p role="status">GitLab 브랜치의 MR을 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">브랜치 또는 티켓이 변경되었습니다. MR을 다시 확인해 주세요.</p>}
@@ -436,7 +439,7 @@ function BranchMergeRequests({ branch, target, revision, manualActions }: {
         {result && !result.targetBranch && <p>대상 브랜치를 입력하고 확인해 주세요.{result.defaultBranch && <> 기본 브랜치 <code>{result.defaultBranch}</code></>}</p>}
         <div className="gitlab-branch-mr-field">
           <label>대상 브랜치
-            <input className="field" value={draft} maxLength={512} spellCheck={false} autoCapitalize="none" autoComplete="off"
+            <Input value={draft} maxLength={512} spellCheck={false} autoCapitalize="none" autoComplete="off"
               aria-invalid={Boolean(draft && !validDraft)} disabled={busy} onChange={event => setTargetDraft(event.target.value)}
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -445,7 +448,7 @@ function BranchMergeRequests({ branch, target, revision, manualActions }: {
                 }
               }} />
           </label>
-          <button className="btn btn-ghost" type="button" disabled={!validDraft || busy} onClick={verifyTarget}>대상 브랜치 확인</button>
+          <Button variant="ghost" type="button" disabled={!validDraft || busy} onClick={verifyTarget}>대상 브랜치 확인</Button>
         </div>
         {draft && !validDraft && <p className="gitlab-activity-inspection-warning">
           {draft === target.sourceBranch ? '소스 브랜치와 다른 대상 브랜치를 입력해 주세요.' : '올바른 GitLab 브랜치 이름을 입력해 주세요.'}
@@ -455,9 +458,9 @@ function BranchMergeRequests({ branch, target, revision, manualActions }: {
           : !newUrl && <p className="gitlab-activity-inspection-warning">새 GitLab MR 링크를 확인할 수 없습니다. 대상 브랜치를 다시 확인해 주세요.</p>)}
         {newUrl && result && <BranchMergeRequestCreation key={`${result.checkedAt}:${result.suggestedTitle}`} url={newUrl} title={result.suggestedTitle} />}
       </>}
-      <button type="button" className="btn btn-ghost" aria-disabled={busy || attaching} onClick={() => { if (!attaching) void load(requestedTarget); }}>
+      <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={busy || attaching} onClick={() => { if (!attaching) void load(requestedTarget); }}>
         <RefreshCw aria-hidden="true" size={14} />브랜치 MR 다시 확인
-      </button>
+      </Button>
     </section>}
   </div>;
 }
@@ -476,15 +479,15 @@ function ExistingBranchMergeRequest({ mr, linked, feedback, disabled, onAttach }
   return <li>
     <strong>{mr.title}</strong>
     <span>대상 브랜치 <code>{mr.targetBranch}</code></span>
-    <div className="gitlab-activity-actions">
-      <a ref={link} className="btn btn-ghost" href={mr.webUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" size={14} />MR !{mr.iid} 열기</a>
+    <div className={activityActions}>
+      <Button asChild variant="ghost"><a ref={link} href={mr.webUrl} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" size={14} />MR !{mr.iid} 열기</a></Button>
       {linked ? <span className="gitlab-activity-state" role="status">티켓에 연결됨</span> : onAttach &&
-        <button type="button" className="btn btn-ghost" aria-disabled={disabled}
+        <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={disabled}
           aria-label={`MR !${mr.iid} 티켓에 연결`} onClick={event => {
             if (disabled) return;
             transferFocus.current = document.activeElement === event.currentTarget;
             onAttach();
-          }}>{feedback?.kind === 'saving' ? '연결 중…' : `MR !${mr.iid} 티켓에 연결`}</button>}
+          }}>{feedback?.kind === 'saving' ? '연결 중…' : `MR !${mr.iid} 티켓에 연결`}</Button>}
     </div>
     {!linked && feedback?.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{feedback.message}</p>}
   </li>;
@@ -512,13 +515,13 @@ function BranchMergeRequestCreation({ url, title }: { url: URL; title: string })
 
   return <>
     <div className="gitlab-branch-mr-field">
-      <label>추천 MR 제목<input ref={titleInput} className="field" value={title} readOnly /></label>
-      <button type="button" className="btn btn-ghost" onClick={() => void copyTitle()}>MR 제목 복사</button>
+      <label>추천 MR 제목<Input ref={titleInput} value={title} readOnly /></label>
+      <Button variant="ghost" type="button" onClick={() => void copyTitle()}>MR 제목 복사</Button>
     </div>
     {copyStatus && <p role="status">{copyStatus}</p>}
-    <a className="btn btn-ghost" href={url.href} target="_blank" rel="noopener noreferrer">
+    <Button asChild variant="ghost"><a href={url.href} target="_blank" rel="noopener noreferrer">
       <ExternalLink aria-hidden="true" size={14} />GitLab에서 새 MR 열기
-    </a>
+    </a></Button>
   </>;
 }
 
@@ -545,19 +548,19 @@ function PipelineJobsInspection({ view, toggle, reload, disabled = false, childr
 }) {
   const panelId = useId();
   return <div className="gitlab-activity-inspection">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
+    <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
       aria-disabled={disabled || undefined} onClick={() => { if (!disabled) toggle(); }}>
       <Workflow aria-hidden="true" size={14} />{view ? 'CI 작업 닫기' : 'CI 작업 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab CI 작업" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab CI 작업을 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">파이프라인이 변경되었습니다. CI 작업을 다시 확인해 주세요.</p>}
       {view.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{view.message}</p>}
       {view.kind === 'ready' && children}
-      <button type="button" className="btn btn-ghost" aria-disabled={disabled || view.kind === 'loading'}
+      <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={disabled || view.kind === 'loading'}
         onClick={() => { if (!disabled) reload(); }}>
         <RefreshCw aria-hidden="true" size={14} />CI 작업 다시 확인
-      </button>
+      </Button>
     </section>}
   </div>;
 }
@@ -608,14 +611,14 @@ function PipelineJobRow({ job, target, commentActions, children }: {
       {reason && <span>{reason}</span>}
     </div>
     {children}
-    {commentActions && commentUrl && <button className="btn btn-ghost" type="button" disabled={commentActions.disabled}
+    {commentActions && commentUrl && <Button variant="ghost" type="button" disabled={commentActions.disabled}
       aria-label={`${job.name} 댓글 초안에 추가`} onClick={() => {
         const name = gitlabCommentCaption(job.name);
         const stage = gitlabCommentCaption(job.stage);
         const summary = [`GitLab CI 작업 #${job.id}`, `확인 상태 ${states.get(job.status) ?? '미확인'}`, stage ? `단계 ${stage}` : '', name]
           .filter(Boolean).join(' · ');
         commentActions.add({ href: commentUrl, body: `${summary}\n<${commentUrl}>` });
-      }}><MessageSquarePlus size={14} aria-hidden="true" />작업을 댓글 초안에 추가</button>}
+      }}><MessageSquarePlus size={14} aria-hidden="true" />작업을 댓글 초안에 추가</Button>}
   </li>;
 }
 
@@ -678,18 +681,18 @@ function PipelineTestReport({ target, revision }: { target: PipelineTestTarget; 
     cause => pipelineTestReportMessage(cause, '테스트 결과', Boolean(target.mergeRequestRevision)));
 
   return <div className="gitlab-activity-inspection">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
+    <Button variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
       <FlaskConical aria-hidden="true" size={14} />{view ? '테스트 결과 닫기' : '테스트 결과 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab 테스트 결과" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab 테스트 결과를 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">파이프라인이 변경되었습니다. 테스트 결과를 다시 확인해 주세요.</p>}
       {view.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{view.message}</p>}
       {view.kind === 'ready' && <PipelineTestReportResult result={view.result} target={target} revision={revision} />}
       <div className="gitlab-test-report-actions">
-        <button type="button" className="btn btn-ghost" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
+        <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
           <RefreshCw aria-hidden="true" size={14} />테스트 결과 다시 확인
-        </button>
+        </Button>
         <a className="gitlab-test-report-link" href={target.url.href} target="_blank" rel="noopener noreferrer">
           GitLab에서 파이프라인 열기 <ExternalLink aria-hidden="true" size={13} />
         </a>
@@ -750,9 +753,9 @@ function PipelineFailedTests({ target, revision }: { target: PipelineTestTarget;
     cause => pipelineTestReportMessage(cause, '실패 테스트 상세', Boolean(target.mergeRequestRevision)));
 
   return <div className="gitlab-failed-tests">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
+    <Button variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
       {view ? '실패 테스트 닫기' : '실패 테스트 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab 실패 테스트" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab 실패 테스트를 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">파이프라인이 변경되었습니다. 실패 테스트를 다시 확인해 주세요.</p>}
@@ -772,9 +775,9 @@ function PipelineFailedTests({ target, revision }: { target: PipelineTestTarget;
         {view.result.hasMore && <p>조회 범위가 제한되었습니다. 전체 테스트를 GitLab에서 확인해 주세요.</p>}
       </>}
       <div className="gitlab-test-report-actions">
-        <button type="button" className="btn btn-ghost" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
+        <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
           <RefreshCw aria-hidden="true" size={14} />실패 테스트 다시 확인
-        </button>
+        </Button>
         <a className="gitlab-test-report-link" href={target.url.href} target="_blank" rel="noopener noreferrer">
           GitLab 원본 파이프라인 열기 <ExternalLink aria-hidden="true" size={13} />
         </a>
@@ -805,9 +808,9 @@ function MergeRequestReview({ target, revision, directDiscussions, commentAction
 
   return <div className="gitlab-activity-inspection">
     {directDiscussions && <MergeRequestDiscussions target={target} revision={revision} commentActions={commentActions} />}
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
+    <Button variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
       <GitMerge aria-hidden="true" size={14} />{view ? 'MR 검토 닫기' : 'MR 검토 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab MR 검토" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab MR 검토 정보를 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">MR이 변경되었습니다. 검토 정보를 다시 확인해 주세요.</p>}
@@ -816,9 +819,9 @@ function MergeRequestReview({ target, revision, directDiscussions, commentAction
         <MergeRequestReviewResult result={view.result} url={target.url} />
         {!directDiscussions && <MergeRequestDiscussions target={target} revision={revision} commentActions={commentActions} />}
       </>}
-      <button type="button" className="btn btn-ghost" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
+      <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
         <RefreshCw aria-hidden="true" size={14} />MR 검토 다시 확인
-      </button>
+      </Button>
     </section>}
   </div>;
 }
@@ -897,10 +900,10 @@ function MergeRequestPipeline({ target, revision, mr, manualActions, commentActi
   const disabled = Boolean(manualActions?.disabled);
 
   return <div className="gitlab-activity-inspection">
-    <button type="button" className="btn btn-ghost" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
+    <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined}
       aria-disabled={disabled || undefined} onClick={() => { if (!disabled) toggle(); }}>
       <Workflow aria-hidden="true" size={14} />{view ? 'MR 최신 파이프라인 닫기' : 'MR 최신 파이프라인 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel gitlab-mr-pipeline-inspection"
       aria-label="GitLab MR 최신 파이프라인" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab에서 MR의 최신 파이프라인을 확인하고 있습니다.</p>}
@@ -908,10 +911,10 @@ function MergeRequestPipeline({ target, revision, mr, manualActions, commentActi
       {view.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{view.message}</p>}
       {view.kind === 'ready' && <MergeRequestPipelineDetails initial={view.result} target={target} revision={revision}
         mr={mr} manualActions={manualActions} commentActions={commentActions} reviewStatus={reviewStatus} />}
-      <button type="button" className="btn btn-ghost" aria-disabled={disabled || view.kind === 'loading'}
+      <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={disabled || view.kind === 'loading'}
         onClick={() => { if (!disabled) void load(); }}>
         <RefreshCw aria-hidden="true" size={14} />MR 최신 파이프라인 다시 확인
-      </button>
+      </Button>
     </section>}
   </div>;
 }
@@ -1007,18 +1010,18 @@ function MergeRequestPipelineAttachment({ result, mr, actions, reviewStatus, ver
   }
 
   return <>
-    <div className="gitlab-activity-actions">
+    <div className={activityActions}>
       {linked ? <>
         <span ref={status} tabIndex={-1} className="gitlab-activity-state" role="status">티켓에 연결됨</span>
-        {reviewStatus && <button ref={reviewButton} type="button" className="btn btn-ghost" aria-disabled={disabled || undefined}
+        {reviewStatus && <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" ref={reviewButton} type="button" aria-disabled={disabled || undefined}
           onClick={event => { if (!disabled) reviewStatus(linked, event.currentTarget); }}>
           <ClipboardCheck aria-hidden="true" size={14} />연결한 파이프라인으로 상태 검토
-        </button>}
-      </> : <button type="button" className="btn btn-ghost" aria-label="이 업무에 파이프라인 연결"
+        </Button>}
+      </> : <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-label="이 업무에 파이프라인 연결"
         aria-disabled={disabled || (current?.kind === 'failed' && current.stale) || undefined}
         onClick={event => void attach(event.currentTarget)}>
         {attaching ? '연결 중…' : '이 업무에 파이프라인 연결'}
-      </button>}
+      </Button>}
     </div>
     {!linked && current?.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{current.message}</p>}
   </>;
@@ -1092,18 +1095,18 @@ function MergeRequestDiscussions({ target, revision, commentActions }: {
   }, '연결된 MR의 미해결 토론 응답을 확인할 수 없습니다.', mergeRequestDiscussionsMessage);
 
   return <div className="gitlab-review-discussions">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
+    <Button variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
       {view ? '미해결 토론 닫기' : '미해결 토론 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab 미해결 토론" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab 미해결 토론을 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">MR이 변경되었습니다. 미해결 토론을 다시 확인해 주세요.</p>}
       {view.kind === 'failed' && <p className="gitlab-activity-inspection-warning" role="alert">{view.message}</p>}
       {view.kind === 'ready' && <MergeRequestDiscussionsResult result={view.result} url={target.url} commentActions={commentActions} />}
       <div className="gitlab-discussion-actions">
-        <button type="button" className="btn btn-ghost" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
+        <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
           <RefreshCw aria-hidden="true" size={14} />미해결 토론 다시 확인
-        </button>
+        </Button>
         <a className="gitlab-discussion-link" href={target.url.href} target="_blank" rel="noopener noreferrer">
           GitLab에서 MR 열기 <ExternalLink aria-hidden="true" size={13} />
         </a>
@@ -1134,13 +1137,13 @@ function MergeRequestDiscussionsResult({ result, url, commentActions }: {
             <a className="gitlab-discussion-link" href={noteUrl.href} target="_blank" rel="noopener noreferrer">
               GitLab에서 토론 열기 <ExternalLink aria-hidden="true" size={13} />
             </a>
-            {commentActions && commentUrl && <button className="btn btn-ghost" type="button" disabled={commentActions.disabled}
+            {commentActions && commentUrl && <Button variant="ghost" type="button" disabled={commentActions.disabled}
               aria-label={`토론 #${thread.noteId} 댓글 초안에 추가`} onClick={() => {
                 const filePath = thread.filePath ? gitlabCommentCaption(thread.filePath) : '';
                 const location = filePath && thread.line !== null ? `${filePath}:${thread.line} (${lineSide})` : filePath;
                 const summary = [`GitLab MR !${result.mergeRequestIid}`, `미해결 토론 #${thread.noteId}`, location].filter(Boolean).join(' · ');
                 commentActions.add({ href: commentUrl, body: `${summary}\n<${commentUrl}>` });
-              }}><MessageSquarePlus aria-hidden="true" size={14} />토론을 댓글 초안에 추가</button>}
+              }}><MessageSquarePlus aria-hidden="true" size={14} />토론을 댓글 초안에 추가</Button>}
           </div>
         </li>;
       })}
@@ -1194,9 +1197,9 @@ function MergeRequestChangedFiles({ target, revision }: { target: ReviewTarget; 
     oldPath.toLowerCase().includes(pathQuery) || newPath.toLowerCase().includes(pathQuery)) : files;
 
   return <div className="gitlab-activity-inspection">
-    <button className="btn btn-ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
+    <Button variant="ghost" type="button" aria-expanded={Boolean(view)} aria-controls={view ? panelId : undefined} onClick={toggle}>
       <FileDiff size={14} aria-hidden="true" />{view ? '변경 파일 닫기' : '변경 파일 확인'}
-    </button>
+    </Button>
     {view && <section id={panelId} className="gitlab-activity-inspection-panel" aria-label="GitLab MR 변경 파일" aria-busy={view.kind === 'loading'}>
       {view.kind === 'loading' && <p role="status">GitLab 변경 파일을 확인하고 있습니다.</p>}
       {view.kind === 'stale' && <p role="status">MR이 변경되었습니다. 변경 파일을 다시 확인해 주세요.</p>}
@@ -1207,7 +1210,7 @@ function MergeRequestChangedFiles({ target, revision }: { target: ReviewTarget; 
         </time></p>
         {files.length > 0 && <label className="gitlab-changed-file-search">
           조회한 파일 경로 검색
-          <input className="field" type="search" value={query} onChange={event => setQuery(event.target.value)} />
+          <Input type="search" value={query} onChange={event => setQuery(event.target.value)} />
         </label>}
         {pathQuery && files.length > 0 && visibleFiles.length > 0 && <p role="status">일치하는 파일 {visibleFiles.length}개</p>}
         {visibleFiles.length > 0 ? <ul className="gitlab-changed-file-list" role="list" aria-label="변경 파일" tabIndex={0}>
@@ -1232,9 +1235,9 @@ function MergeRequestChangedFiles({ target, revision }: { target: ReviewTarget; 
         {view.result.hasMore && <p>조회 범위가 제한되었습니다. 나머지 파일은 GitLab에서 확인해 주세요.</p>}
       </>}
       <div className="gitlab-discussion-actions">
-        <button type="button" className="btn btn-ghost" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
+        <Button className="aria-disabled:cursor-wait aria-disabled:opacity-55" variant="ghost" type="button" aria-disabled={view.kind === 'loading'} onClick={() => void load()}>
           <RefreshCw aria-hidden="true" size={14} />변경 파일 다시 확인
-        </button>
+        </Button>
         <a className="gitlab-discussion-link" href={changesUrl.href} target="_blank" rel="noopener noreferrer">
           GitLab에서 변경 열기 <ExternalLink aria-hidden="true" size={13} />
         </a>
@@ -1271,9 +1274,9 @@ export function GitlabActivityRefresh({ refresh, notify, disabled }: Pick<Featur
     }
   }
 
-  return <button className="btn btn-ghost gitlab-activity-refresh" type="button" aria-label="GitLab 활동 새로고침" disabled={busy || disabled} onClick={reload}>
+  return <Button variant="ghost" className="gitlab-activity-refresh" type="button" aria-label="GitLab 활동 새로고침" disabled={busy || disabled} onClick={reload}>
     <RefreshCw aria-hidden="true" size={15} />{busy ? '불러오는 중…' : '새로고침'}
-  </button>;
+  </Button>;
 }
 
 type IssueContext = { keys: ReadonlyMap<string, string>; openIssue: (link: GitlabLink, opener: HTMLButtonElement, selectActivity?: boolean) => void };
@@ -1363,9 +1366,9 @@ function ActivityGroup({ group, links, issueContext, issueVersions, heading: Hea
       checkedActivityTrigger={checkedActivity?.linkId === link.id ? checkedActivity.triggerRef : undefined}
       selectedRowRef={selection?.link === link ? selection.rowRef : undefined} />)}</ul>
     {pageCount > 1 && <nav className="gitlab-activity-pages" aria-label={`${group.label} 페이지 이동`}>
-      <button className="btn btn-ghost" type="button" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>이전</button>
+      <Button variant="ghost" type="button" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>이전</Button>
       <span role="status">{currentPage} / {pageCount} 페이지</span>
-      <button className="btn btn-ghost" type="button" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>다음</button>
+      <Button variant="ghost" type="button" disabled={currentPage === pageCount} onClick={() => changePage(currentPage + 1)}>다음</Button>
     </nav>}
   </section>;
 }
@@ -1448,9 +1451,10 @@ function ActivityRow({ link, issueContext, issueVersion, manualActions, statusAc
       {link.kind === 'merge_request' && state === 'opened' && <MergeReadiness value={link.mergeReadiness} />}
       {link.originalJiraKey && <span className="gitlab-activity-detail">원본 Jira 키 <code>{link.originalJiraKey}</code></span>}
       {link.manualLinkId && <span className="gitlab-activity-detail gitlab-activity-manual-label">수동 연결</span>}
-      {issueKey && issueContext && <button className="text-link gitlab-activity-issue" type="button"
+      {issueKey && issueContext && <Button variant="link" type="button"
+        className="gitlab-activity-issue mt-1 h-auto max-w-full p-0 text-sm font-normal whitespace-normal text-fg-secondary [overflow-wrap:anywhere] hover:text-brand-fg"
         data-gitlab-review-opener="issue"
-        onClick={event => issueContext.openIssue(link, event.currentTarget)}>{issueKey}</button>}
+        onClick={event => issueContext.openIssue(link, event.currentTarget)}>{issueKey}</Button>}
     </div>
     <div className="gitlab-activity-status">
       <span className="gitlab-activity-state">{gitlabActivityStateLabel(state)}</span>
@@ -1473,46 +1477,46 @@ function ActivityRow({ link, issueContext, issueVersion, manualActions, statusAc
       revision={JSON.stringify([link.state, link.updatedAt, link.sourceBranch, link.sourceSha, link.mergeReadiness?.state,
         link.mergeReadiness?.observedAt, link.mergeReadiness?.source])} />}
     {(issueKey || statusCheck || manual || onCopyActivityLink || commentUrl || followUp) && <div className="gitlab-activity-row-actions">
-      {issueKey && issueContext && <button className="btn btn-ghost" type="button"
+      {issueKey && issueContext && <Button variant="ghost" type="button"
         data-gitlab-review-opener="activity"
         onClick={event => issueContext.openIssue(link, event.currentTarget, true)}>
         <ArrowRight size={14} aria-hidden="true" />티켓에서 이 활동 보기
-      </button>}
-      {onCopyActivityLink && <button className="btn btn-ghost" type="button" onClick={() => onCopyActivityLink(link.id)}>
+      </Button>}
+      {onCopyActivityLink && <Button variant="ghost" type="button" onClick={() => onCopyActivityLink(link.id)}>
         <Link2 size={14} aria-hidden="true" />티켓 활동 링크 복사
-      </button>}
-      {commentActions && commentUrl && <button className="btn btn-ghost" type="button" disabled={commentActions.disabled}
+      </Button>}
+      {commentActions && commentUrl && <Button variant="ghost" type="button" disabled={commentActions.disabled}
         onClick={() => {
           const caption = gitlabCommentCaption(title);
           const activity = [`GitLab ${gitlabActivityKindLabel(link.kind)}`, number, link.kind === 'commit' && sha ? sha.slice(0, 8) : null]
             .filter(Boolean).join(' ');
           const summary = [activity, `저장 상태 ${states.get(state) ?? '미확인'}`, caption].filter(Boolean).join(' · ');
           commentActions.add({ href: commentUrl, body: `${summary}\n<${commentUrl}>` });
-        }}><MessageSquarePlus size={14} aria-hidden="true" />댓글 초안에 추가</button>}
-      {followUp && followUpActions && <button className="btn btn-ghost" type="button" disabled={followUpActions.disabled}
+        }}><MessageSquarePlus size={14} aria-hidden="true" />댓글 초안에 추가</Button>}
+      {followUp && followUpActions && <Button variant="ghost" type="button" disabled={followUpActions.disabled}
         data-gitlab-follow-up={link.id}
         onClick={event => followUpActions.open(followUp, event.currentTarget)}>
         <Plus size={14} aria-hidden="true" />후속 업무 만들기
-      </button>}
-      {statusCheck && <button ref={checkedActivityTrigger} className="btn btn-ghost" type="button" aria-label="이 GitLab 활동 상태 확인"
+      </Button>}
+      {statusCheck && <Button variant="ghost" ref={checkedActivityTrigger} type="button" aria-label="이 GitLab 활동 상태 확인"
         disabled={statusActionDisabled} aria-busy={refreshing || undefined}
         onClick={event => statusCheck.checkStatus(link, event.currentTarget)}>
         <RefreshCw size={14} aria-hidden="true" />{refreshing ? '확인 중…' : '상태 확인'}
-      </button>}
-      {reviewStatus && <button className="btn btn-ghost" type="button" aria-label="이 활동으로 상태 검토"
+      </Button>}
+      {reviewStatus && <Button variant="ghost" type="button" aria-label="이 활동으로 상태 검토"
         disabled={statusActionDisabled} aria-busy={reviewing || undefined}
         onClick={event => reviewStatus(link, event.currentTarget)}>
         <ClipboardCheck size={14} aria-hidden="true" />{reviewing ? '검토 중…' : '이 활동으로 상태 검토'}
-      </button>}
+      </Button>}
       {manual && <>
-        <button className="btn btn-ghost" type="button" aria-label="수동 연결 다시 확인" title="수동 연결 다시 확인"
+        <Button variant="ghost" type="button" aria-label="수동 연결 다시 확인" title="수동 연결 다시 확인"
           disabled={manual.disabled} onClick={event => manual.verify(link, event.currentTarget)}>
           <RefreshCw size={14} aria-hidden="true" />다시 확인
-        </button>
-        <button className="btn btn-ghost" type="button" aria-label="수동 연결 해제" title="수동 연결 해제"
+        </Button>
+        <Button variant="ghost" type="button" aria-label="수동 연결 해제" title="수동 연결 해제"
           disabled={manual.disabled} onClick={event => manual.unlink(link, event.currentTarget)}>
           <Unlink2 size={14} aria-hidden="true" />연결 해제
-        </button>
+        </Button>
       </>}
     </div>}
   </li>;

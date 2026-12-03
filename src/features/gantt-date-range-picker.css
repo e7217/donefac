@@ -1,45 +1,4 @@
-.gantt-issue-cell > .gantt-row-date-picker {
-  flex: 0 0 38px;
-  min-block-size: 38px;
-  margin-inline: 0;
-  color: var(--brand-fg);
-}
 
-.gantt-row-date-picker:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: -2px;
-}
-
-.gantt-date-range-prompt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 10px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--brand-border);
-  border-radius: var(--radius-md);
-  background: var(--brand-subtle);
-  color: var(--fg-primary);
-}
-
-.gantt-date-range-instructions {
-  flex: 1 1 220px;
-  min-width: 0;
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.gantt-date-range-instructions p {
-  margin: 4px 0 0;
-}
-
-.gantt-date-range-prompt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
 .gantt-date-range-lane {
   position: absolute;

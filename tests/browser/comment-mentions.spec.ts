@@ -118,6 +118,15 @@ test('360px 업무 댓글에서 동명이인을 이메일로 구분하고 멘션
     await field.fill(`🙂 검토 부탁 @${name}`);
     const choices = page.getByRole('listbox', { name: '팀원 멘션' });
     await expect(choices.getByRole('option')).toHaveCount(2);
+    // Arrow keys move the active option inside the list and wrap; focus stays in the comment box.
+    await expect(choices.getByRole('option').nth(0)).toHaveAttribute('aria-selected', 'true');
+    await field.press('ArrowDown');
+    await expect(choices.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+    await field.press('ArrowDown');
+    await expect(choices.getByRole('option').nth(0)).toHaveAttribute('aria-selected', 'true');
+    await field.press('ArrowUp');
+    await expect(choices.getByRole('option').nth(1)).toHaveAttribute('aria-selected', 'true');
+    await expect(field).toBeFocused();
     await field.press('Escape');
     await expect(choices).toBeHidden();
     await expect(panel).toBeVisible();

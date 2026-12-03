@@ -272,6 +272,14 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
     const selection = page.getByRole('combobox', { name: '프로젝트', exact: true });
     const row = (issue: Issue) => page.locator(`[data-issue-review-id="${issue.id}"]`);
     const badge = page.locator('.sidebar .nav-item').filter({ hasText: '내 업무' }).locator('.nav-count');
+    // At 360px the sidebar is a sheet that exists only while the menu is open.
+    async function withMenu<T>(read: () => Promise<T>): Promise<T> {
+      await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
+      const value = await read();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.sidebar')).toHaveCount(0);
+      return value;
+    }
     await participation.selectOption('subscribed');
     const retry = page.getByRole('button', { name: '구독 업무 다시 불러오기', exact: true });
     await expect(retry).toBeVisible();
@@ -281,7 +289,7 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
     await expect(row(watched).locator('.my-work-item-project')).toContainText('구독');
     await expect(row(assigned).locator('.my-work-item-project')).toContainText('담당');
     await expect(row(assigned).locator('.my-work-item-project')).toContainText('구독');
-    const beforeCount = Number(await badge.textContent());
+    const beforeCount = Number(await withMenu(() => badge.textContent()));
     await expect(row(other)).toHaveCount(0);
     await participation.selectOption('all');
     await expect(row(assigned)).toHaveCount(1);
@@ -299,7 +307,7 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
     await expect(selection).toHaveValue(projectB.id);
     await expect(participation).toHaveValue('subscribed');
     await expect(row(watched)).toHaveCount(0);
-    await expect(badge).toHaveText(String(beforeCount - 1));
+    await withMenu(() => expect(badge).toHaveText(String(beforeCount - 1)));
 
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(peer.id);
     await participation.selectOption('subscribed');

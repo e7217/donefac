@@ -14,12 +14,20 @@ import { issueSearchAliasLabel } from '../../shared/workspace-search';
 import { api, ApiError } from '../lib/api';
 import { GanttBlockerLinkPicker, type BlockerLinkSelection } from './GanttBlockerLinksDialog';
 import {
-  bulkLinkDateFields, GanttBulkChainFields, GanttBulkLinkDateFields, GanttBulkLinkFields,
+  bulkFieldClasses, bulkLinkDateFields, GanttBulkChainFields, GanttBulkLinkDateFields, GanttBulkLinkFields,
   type BulkLinkDateChoice, type BulkLinkDateField, type BulkLinkDateRow, type BulkLinkDraft,
   type BulkLinkOperation, type BulkLinkRule, type BulkLinkRuleChanges,
 } from './GanttBulkLinksDialog';
 import { scheduleUndoHeaders } from './schedule-undo';
-import './schedule-paste.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Textarea } from '@/src/components/ui/textarea';
+import { cn } from '@/src/lib/utils';
+import { ScheduleDialog, scheduleDialog as sd } from './ScheduleDialog';
 
 type BulkDates = {
   issues: readonly Issue[];
@@ -179,7 +187,7 @@ function ProjectScheduleEditDialog({
   const [notice, setNotice] = useState('');
   const [applied, setApplied] = useState<SchedulePasteApplyResult | null>(null);
   const [clock, setClock] = useState(() => Date.now());
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const pastePreviewButton = useRef<HTMLButtonElement>(null);
   const applyRecoveryButton = useRef<HTMLButtonElement>(null);
@@ -369,9 +377,8 @@ function ProjectScheduleEditDialog({
 
   useEffect(() => {
     mounted.current = true;
+    /* Initial focus moves in onOpenAutoFocus, once the portalled dialog content has mounted. */
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (blockerProjectFilter.current ?? anchorSearch.current ?? linkModeSelect.current ?? firstDateAction.current ?? textarea.current ??
-      pastePreviewButton.current ?? dialog.current)?.focus({ preventScroll: true });
     return () => {
       mounted.current = false;
       request.current?.abort();
@@ -414,44 +421,6 @@ function ProjectScheduleEditDialog({
     if ((focusTeamRecovery || bulkDates) && retryApply) onClose(true);
     else onClose();
   }, [blockerLinks, bulkDates, directLinks, draftId, focusTeamRecovery, isTeamPaste, notify, onClose, onDraftChange, retryApply]);
-
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-        return;
-      }
-      if (event.key !== 'Tab' || !dialog.current) return;
-      const focusable = Array.from(
-        dialog.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), summary, a[href], [tabindex="0"]',
-        ),
-      ).filter((element) => !element.matches(':disabled') && element.getClientRects().length > 0);
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (!first) {
-        event.preventDefault();
-        dialog.current.focus();
-      } else if (
-        event.shiftKey &&
-        (document.activeElement === first || !dialog.current.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        last?.focus();
-      } else if (
-        !event.shiftKey &&
-        (document.activeElement === last || !dialog.current.contains(document.activeElement))
-      ) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener('keydown', handleKey, true);
-    return () => document.removeEventListener('keydown', handleKey, true);
-  }, [close]);
 
   function resetReview(edited: boolean) {
     setApproved(false);
@@ -767,24 +736,24 @@ function ProjectScheduleEditDialog({
       : '직접 바꾼 시작일과 종료일을 유지합니다. 연결과 날짜가 영향을 주는 후행 업무는 현재 보기에 없어도 필요한 만큼 늦춥니다.'
     : '직접 바꾼 시작일과 종료일을 유지합니다. 각 프로젝트의 선후행 연결에 맞춰 후행 일정을 필요한 만큼 늦춥니다.';
   const followUpOption = (
-    <div className="schedule-paste-follow-up">
-      <label>
-        <input type="checkbox" checked={rescheduleSuccessors} aria-describedby="schedule-paste-follow-up-help"
-          onChange={event => updateSuccessorReview(event.currentTarget.checked)} />
+    <div className="my-3.5">
+      <label className={sd.checkboxLabel}>
+        <Checkbox checked={rescheduleSuccessors} aria-describedby="schedule-paste-follow-up-help"
+          onCheckedChange={checked => updateSuccessorReview(checked === true)} />
         후행 일정 함께 검토
       </label>
-      <p id="schedule-paste-follow-up-help">{followUpDescription}</p>
+      <p id="schedule-paste-follow-up-help" className={sd.help}>{followUpDescription}</p>
       {rescheduleSuccessors && !blockerLinks && (
-        <div className="schedule-paste-team-follow-up">
-          <label>
-            <input type="checkbox" checked={includeTeamBlockers} aria-describedby="schedule-paste-team-follow-up-help"
-              onChange={event => {
-                setIncludeTeamBlockers(event.currentTarget.checked);
+        <div className="mt-2.5 ml-6">
+          <label className={sd.checkboxLabel}>
+            <Checkbox checked={includeTeamBlockers} aria-describedby="schedule-paste-team-follow-up-help"
+              onCheckedChange={checked => {
+                setIncludeTeamBlockers(checked === true);
                 resetReview(true);
               }} />
             프로젝트 간 차단 포함
           </label>
-          <p id="schedule-paste-team-follow-up-help">
+          <p id="schedule-paste-team-follow-up-help" className={sd.help}>
             프로젝트 간 차단으로 이어진 후행 업무도 각 프로젝트의 근무일을 기준으로 검토합니다.
           </p>
         </div>
@@ -798,24 +767,24 @@ function ProjectScheduleEditDialog({
       ? '포함한 초안은 해당 업무의 같은 날짜 항목에서 위 공통 변경보다 우선합니다. 제외한 초안은 간트에 남습니다.'
       : undefined} />;
   return (
-    <div className="schedule-paste-overlay">
-      <section
-        ref={dialog}
-        className="schedule-paste-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="schedule-paste-title"
-        aria-describedby={scopeLabel ? 'schedule-paste-project schedule-paste-description' : 'schedule-paste-description'}
-        tabIndex={-1}
-      >
-        <header>
+    <ScheduleDialog
+      ref={dialog}
+      onDismiss={close}
+      aria-describedby={scopeLabel ? 'schedule-paste-project schedule-paste-description' : 'schedule-paste-description'}
+      onOpenAutoFocus={event => {
+        event.preventDefault();
+        (blockerProjectFilter.current ?? anchorSearch.current ?? linkModeSelect.current ?? firstDateAction.current ?? textarea.current ??
+          pastePreviewButton.current ?? dialog.current)?.focus({ preventScroll: true });
+      }}
+    >
+        <header className={sd.header}>
           <div>
-            <h2 id="schedule-paste-title">
+            <DialogTitle className={sd.title}>
               {directLinks ? <Link2 size={21} /> : bulkDates ? <CalendarRange size={21} /> : <ClipboardList size={21} />}
               {title}
-            </h2>
-            {scopeLabel && <p id="schedule-paste-project">{scopeLabel}</p>}
-            <p id="schedule-paste-description">
+            </DialogTitle>
+            {scopeLabel && <p id="schedule-paste-project" className={sd.lead}>{scopeLabel}</p>}
+            <p id="schedule-paste-description" className={sd.lead}>
               {blockerLinks
                 ? '차단하는 업무를 선행으로, 차단된 업무를 후행으로 연결합니다. 새 연결은 종료→시작(FS) · 0근무일이며 기존 연결은 유지합니다.'
                 : bulkLinks
@@ -828,26 +797,27 @@ function ProjectScheduleEditDialog({
               {isTeamBlocker && ' 같은 프로젝트 안의 차단 관계를 선택하세요. 서로 다른 프로젝트의 업무는 간트의 프로젝트 간 차단에서 검토합니다.'}
             </p>
           </div>
-          <button
-            className="btn btn-ghost"
+          <Button
+            variant="ghost"
+            size="icon"
             type="button"
             aria-label={`${title} 닫기`}
             disabled={Boolean(pending)}
             onClick={close}
           >
             <X size={20} />
-          </button>
+          </Button>
         </header>
 
-        <form id={formId} className="schedule-paste-input" onSubmit={preview}>
-          <fieldset disabled={editLocked}>
+        <form id={formId} className={sd.body} onSubmit={preview}>
+          <fieldset disabled={editLocked} className="m-0 min-w-0 border-0 p-0">
             {bulk && !clipboard && !(bulkLinks && chainMode) && (
-              <details className="schedule-bulk-targets">
-                <summary>선택한 업무 {bulkIssues.length}개{projectCount !== undefined && ` · 프로젝트 ${projectCount}개`}</summary>
-                <ul>
+              <details className="mb-4 rounded-md border border-border-default px-3 py-2 text-sm">
+                <summary className="cursor-pointer font-semibold">선택한 업무 {bulkIssues.length}개{projectCount !== undefined && ` · 프로젝트 ${projectCount}개`}</summary>
+                <ul className="mt-2 mb-0 max-h-44 overflow-auto pl-[1.1rem] [overflow-wrap:anywhere]">
                   {bulkIssues.map(issue => (
                     <li key={issue.id}>
-                      <span>{issue.key}</span> {issue.title}
+                      <span className="text-fg-secondary">{issue.key}</span> {issue.title}
                       <ScheduleProject project={selectedProjects?.get(issue.id)} />
                     </li>
                   ))}
@@ -855,11 +825,11 @@ function ProjectScheduleEditDialog({
               </details>
             )}
             {Boolean(unavailableTargets?.length) && (
-              <p className="schedule-paste-error" role="alert">
+              <p className={sd.error} role="alert">
                 선택한 업무가 삭제되었거나 다른 프로젝트로 이동했습니다. 간트에서 연결할 업무를 다시 선택해 주세요.
               </p>
             )}
-            {Boolean(clipboard?.unavailableKeys.length) && <p className="schedule-paste-error" role="alert">
+            {Boolean(clipboard?.unavailableKeys.length) && <p className={sd.error} role="alert">
               {clipboard?.unavailableKeys.join(', ')} 업무가 이동되거나 삭제되었습니다. 현재 간트에서 날짜를 다시 붙여넣으세요.
             </p>}
             {blockerLinks ? (
@@ -868,25 +838,25 @@ function ProjectScheduleEditDialog({
                 selection={blockerSelection} refreshKey={blockerRefreshKey} onChange={updateBlockers} />
             ) : bulkLinks ? (
               <>
-                <div className="schedule-bulk-date-fields">
-                  <label className="schedule-bulk-link-mode schedule-bulk-date-field">연결 방식
-                    <select ref={linkModeSelect} className="field" value={linkMode} onChange={event => {
+                <div className={bf.row}>
+                  <label className={cn(sd.label, 'mb-4 min-w-0 flex-[1_1_9rem]')}>연결 방식
+                    <NativeSelect ref={linkModeSelect} wrapperClassName="mt-1.5 w-full" className="font-normal" value={linkMode} onChange={event => {
                       const mode = event.currentTarget.value;
                       if (mode === 'anchor' || mode === 'chain') updateLinkMode(mode);
                     }}>
                       <option value="anchor" disabled={!anchors.length}>공통 기준 업무 연결</option>
                       <option value="chain">순서대로 연결</option>
-                    </select>
+                    </NativeSelect>
                   </label>
-                  <label className="schedule-bulk-link-mode schedule-bulk-date-field">연결 작업
-                    <select className="field" value={linkOperation} onChange={event => {
+                  <label className={cn(sd.label, 'mb-4 min-w-0 flex-[1_1_9rem]')}>연결 작업
+                    <NativeSelect wrapperClassName="mt-1.5 w-full" className="font-normal" value={linkOperation} onChange={event => {
                       const operation = event.currentTarget.value;
                       if (operation === 'add' || operation === 'update' || operation === 'remove') updateLinkOperation(operation);
                     }}>
                       <option value="add">새 연결 추가</option>
                       <option value="update">기존 연결 수정</option>
                       <option value="remove">기존 연결 해제</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                 </div>
                 {chainMode ? <GanttBulkChainFields issues={chainIssues} value={chainRule} onChange={updateChainRule} onMove={moveChainIssue}
@@ -899,16 +869,16 @@ function ProjectScheduleEditDialog({
               </>
             ) : bulkDates ? (
               <>
-                {!clipboard && <div className="schedule-bulk-date-fields">
+                {!clipboard && <div className={bf.row}>
                   {bulkFields.map(({ field, label }, index) => {
                     const entry = dates[field];
                     return (
-                      <div key={field} className="schedule-bulk-date-field">
-                        <label htmlFor={`schedule-bulk-${field}-action`}>{label}</label>
-                        <select
+                      <div key={field} className={bf.field}>
+                        <label htmlFor={`schedule-bulk-${field}-action`} className={bf.label}>{label}</label>
+                        <NativeSelect
                           ref={index === 0 ? firstDateAction : undefined}
                           id={`schedule-bulk-${field}-action`}
-                          className="field"
+                          wrapperClassName={cn('w-full', bf.control)}
                           aria-label={`${label} 변경`}
                           value={entry.action}
                           onChange={event => updateDate(field, { ...entry, action: event.target.value as DateAction })}
@@ -917,15 +887,15 @@ function ProjectScheduleEditDialog({
                           <option value="set">지정</option>
                           <option value="clear">삭제</option>
                           {field !== 'dueDate' && <option value="workdays" disabled={durationEndpoint !== null && durationEndpoint !== field}>근무일로 계산</option>}
-                        </select>
+                        </NativeSelect>
                         {entry.action === 'set' && (
-                          <input type="date" className="field" aria-label={`${label} 값`}
+                          <Input type="date" className={cn('mt-1.5 max-[440px]:m-0', bf.control)} aria-label={`${label} 값`}
                             max="9999-12-31" required value={entry.value}
                             onChange={event => updateDate(field, { ...entry, value: event.target.value })} />
                         )}
                         {entry.action === 'workdays' && <>
-                          <label htmlFor={`schedule-bulk-${field}-duration`}>근무일 수</label>
-                          <input id={`schedule-bulk-${field}-duration`} type="number" className="field" aria-label={`${label} 근무일 수`} inputMode="numeric"
+                          <label htmlFor={`schedule-bulk-${field}-duration`} className={cn(bf.label, 'mt-1.5')}>근무일 수</label>
+                          <Input id={`schedule-bulk-${field}-duration`} type="number" className={bf.control} aria-label={`${label} 근무일 수`} inputMode="numeric"
                             min={1} max={MAX_WORKING_DURATION_DAYS} step={1} required value={workingDays} onChange={event => {
                               setWorkingDays(event.currentTarget.value);
                               resetReview(true);
@@ -935,17 +905,17 @@ function ProjectScheduleEditDialog({
                     );
                   })}
                 </div>}
-                {durationEndpoint && <p className="muted">각 업무의 {durationEndpoint === 'endDate' ? '시작일' : '종료일'}과 프로젝트 달력으로 계산합니다. 포함한 간트 초안의 날짜가 우선합니다.</p>}
+                {durationEndpoint && <p className="my-2.5 text-fg-tertiary">각 업무의 {durationEndpoint === 'endDate' ? '시작일' : '종료일'}과 프로젝트 달력으로 계산합니다. 포함한 간트 초안의 날짜가 우선합니다.</p>}
                 {dateDraftFields}
                 {followUpOption}
               </>
             ) : (
               <>
-                <label htmlFor="schedule-paste-text">일정표 (TSV 또는 CSV)</label>
-                <textarea
+                <label htmlFor="schedule-paste-text" className={sd.label}>일정표 (TSV 또는 CSV)</label>
+                <Textarea
                   ref={textarea}
                   id="schedule-paste-text"
-                  className="field"
+                  className="min-h-[170px] font-mono leading-[1.65] [tab-size:4]"
                   aria-label="붙여넣을 일정표"
                   aria-describedby="schedule-paste-help"
                   value={text}
@@ -954,7 +924,7 @@ function ProjectScheduleEditDialog({
                   spellCheck={false}
                   rows={8}
                 />
-                <p id="schedule-paste-help">
+                <p id="schedule-paste-help" className="my-2.5 text-sm text-fg-secondary">
                   시작일, 종료일, 목표 마감일은 YYYY-MM-DD로 입력하세요. 날짜 칸에 <code>-</code>를 입력하면 삭제되고,
                   빈 칸은 기존 날짜를 유지합니다.
                   업무 키와 선행 업무는 현재 키, Jira 원래 키 또는 이동 전 키로 입력하세요.
@@ -963,8 +933,8 @@ function ProjectScheduleEditDialog({
                   {isTeamPaste && ' 선후행 업무는 같은 프로젝트에 속해야 합니다.'}
                 </p>
                 {followUpOption}
-                <details className="schedule-paste-examples">
-                  <summary>입력 예시 보기</summary>
+                <details className="mt-3 mb-4 rounded-md border border-border-default px-4 py-3 text-sm [&_p]:my-2.5 [&_pre]:overflow-x-auto [&_pre]:rounded-sm [&_pre]:bg-layer-1 [&_pre]:p-2.5 [&_pre]:whitespace-pre [&_pre]:[tab-size:4]">
+                  <summary className="cursor-pointer font-semibold">입력 예시 보기</summary>
                   <p>스프레드시트에서 헤더를 포함해 복사한 표는 탭으로 구분됩니다.</p>
                   <pre aria-label="TSV 일정 예시">
                     {'업무 키\t시작일\t종료일\t목표 마감일\t선행 업무\nPROJ-123\t2026-12-01\t2026-12-04\t2026-12-08\t\nPROJ-124\t2026-12-07\t2026-12-08\t-\tPROJ-123'}
@@ -991,48 +961,48 @@ function ProjectScheduleEditDialog({
               </>
             )}
             {managed ? (
-              <div className="schedule-bulk-date-actions">
-                <button ref={pastePreviewButton} className="btn btn-primary" type="submit" disabled={!canPreview}>
+              <div className={cn(bf.row, 'mt-3.5')}>
+                <Button ref={pastePreviewButton} type="submit" disabled={!canPreview}>
                   {pending === 'preview' ? '검토 중…' : directLinks ? '연결 미리보기' : '날짜 변경 미리보기'}
-                </button>
-                <button className="btn" type="button" onClick={() => void reloadTargets()}>
+                </Button>
+                <Button variant="outline" type="button" onClick={() => void reloadTargets()}>
                   <RefreshCw size={16} aria-hidden="true" /> 새로고침
-                </button>
+                </Button>
               </div>
             ) : (
-              <button ref={pastePreviewButton} className="btn btn-primary" type="submit" disabled={!canPreview}>
+              <Button ref={pastePreviewButton} type="submit" disabled={!canPreview}>
                 <RefreshCw size={16} />
                 {pending === 'preview' ? '검토 중…' : '붙여넣기 미리보기'}
-              </button>
+              </Button>
             )}
           </fieldset>
         </form>
 
-        <div className="schedule-paste-results">
+        <div className={`${sd.body} empty:hidden`}>
           {pending && (
-            <p className="schedule-paste-pending" role="status">
-              <Loader2 className="spin" size={17} />
+            <p className={sd.pending} role="status">
+              <Loader2 className="animate-spin" size={17} />
               {pending === 'preview' && blockerLinks ? '선택한 차단 관계의 선후행 연결을 검토하는 중입니다.'
                 : pending === 'preview' && bulkLinks ? editsLinkDates ? '선택한 날짜와 선후행 연결을 검토하는 중입니다.'
                   : '선택한 업무의 선후행 연결을 검토하는 중입니다.'
                 : pending === 'preview' && bulkDates ? '선택한 업무의 날짜를 검토하는 중입니다.' : pendingLabels[pending]}
             </p>
           )}
-          {notice && <p className="schedule-paste-success" role="status">{notice}</p>}
+          {notice && <p className={sd.success} role="status">{notice}</p>}
           {error && (
-            <p className="schedule-paste-error" role="alert">
+            <p className={sd.error} role="alert">
               {error}
             </p>
           )}
           {retryApply && retryApply.input === input && (
-            <p className="schedule-paste-stale">
+            <p className={sd.warning}>
               {preserveUnknownResult
                 ? '같은 미리보기 ID로 적용 여부와 되돌리기 정보를 확인합니다.'
                 : '같은 미리보기 ID로 다시 요청해 적용 여부와 되돌리기 정보를 확인합니다. 입력을 수정하거나 새 미리보기를 만들면 이 재시도는 초기화됩니다.'}
             </p>
           )}
           {applied && (
-            <p className="schedule-paste-success" role="status">
+            <p className={sd.success} role="status">
               {directLinks && applied.updated.length > 0 && `날짜 ${applied.updated.length}건을 변경했습니다. `}
               {directLinks ? (applied.dependencyChanges || !applied.updated.length
                 ? `${bulkLinkResultMessage(applied.dependencyChanges ?? 0, reviewedOperation)} ` : null)
@@ -1043,37 +1013,38 @@ function ProjectScheduleEditDialog({
             </p>
           )}
           {sheetConflicts.length > 0 && !applied && (
-            <section className="schedule-paste-sheet-conflicts" aria-label="일정표 값 비교">
-              <h3>같은 칸에서 바뀐 일정 값 {sheetConflicts.length}개</h3>
-              <p>칸마다 사용할 값을 고른 뒤 다시 미리보기를 만드세요.</p>
-              <PagedList label="일정표 값 비교" items={sheetConflicts} render={conflict => (
+            <section className={cn(sd.warning, 'text-fg-primary')} aria-label="일정표 값 비교">
+              <h3 className={sd.sectionTitle}>같은 칸에서 바뀐 일정 값 {sheetConflicts.length}개</h3>
+              <p className="my-2.5">칸마다 사용할 값을 고른 뒤 다시 미리보기를 만드세요.</p>
+              <PagedList label="일정표 값 비교" className="my-3 list-none p-0 [&>li+li]:border-t [&>li+li]:border-warning-border" items={sheetConflicts} render={conflict => (
                 <li key={conflict.id}>
-                  <label>
+                  <label className="grid justify-items-start gap-1.5 py-2.5 text-sm">
                     <strong>{conflict.line}행 · {conflict.key} · {conflict.label}</strong>
                     <span>내보낸 값 {conflict.original ?? '미정'} · 현재 {conflict.current ?? '미정'} · 입력 {conflict.input ?? '미정'}</span>
-                    <select className="field" aria-label={`${conflict.line}행 ${conflict.key} ${conflict.label} 선택`}
+                    <NativeSelect aria-label={`${conflict.line}행 ${conflict.key} ${conflict.label} 선택`}
                       value={sheetChoices[conflict.id] ?? ''} disabled={editLocked} onChange={event => updateSheetChoice(conflict.id, event.target.value)}>
                       <option value="">선택하세요</option>
                       <option value="current">현재 값 사용</option>
                       <option value="input">일정표 값 사용</option>
-                    </select>
+                    </NativeSelect>
                   </label>
                 </li>
               )} />
-              <button className="btn" type="submit" form={formId} disabled={editLocked || !canPreview}>
+              <Button variant="outline" type="submit" form={formId} disabled={editLocked || !canPreview}>
                 선택한 값으로 다시 미리보기
-              </button>
+              </Button>
             </section>
           )}
           {rejected && (inputErrors.length > 0 || rejectedMissingDependencies.length > 0) && (
-            <section className="schedule-paste-rejected" aria-label={directLinks ? '선후행 연결 오류' : bulkDates ? '선택 업무 날짜 오류' : '일정 붙여넣기 오류'}>
-              <h3>적용할 수 없는 입력 {inputErrors.length}건</h3>
-              <p>
+            <section className={sd.error} aria-label={directLinks ? '선후행 연결 오류' : bulkDates ? '선택 업무 날짜 오류' : '일정 붙여넣기 오류'}>
+              <h3 className={sd.sectionTitle}>적용할 수 없는 입력 {inputErrors.length}건</h3>
+              <p className="my-2.5">
                 오류를 수정하고 미리보기를 다시 만드세요. 이전 변경안이 있으면 아래에 참고용으로 남겨
                 둡니다.
               </p>
               <PagedList
                 label={directLinks ? '선후행 연결 오류' : bulkDates ? '업무 날짜 오류' : '붙여넣기 오류'}
+                className={`${listClass} [&_li>strong]:block`}
                 items={inputErrors}
                 render={(item, index) => (
                   <li key={index}>
@@ -1097,22 +1068,22 @@ function ProjectScheduleEditDialog({
           )}
           {result && (
             <section aria-label={directLinks ? '선후행 연결 변경 검토' : bulkDates ? '선택 업무 날짜 변경 검토' : '붙여넣기 변경 검토'}>
-              <div className="schedule-paste-review-heading">
+              <div className="mb-3 flex items-center justify-between gap-4 max-[700px]:flex-col max-[700px]:items-start max-[700px]:gap-2">
                 <div>
-                  <h3>
+                  <h3 className={sd.sectionTitle}>
                     {directLinks ? `${reviewedLinkDates ? `날짜 변경 ${result.changes.length}건 · 연결 ` : ''}${reviewedOperationLabel} ${dependencyChanges.length}건 · 유지 ${result.unchanged}건`
                       : bulkDates ? `변경 ${result.changes.length}개 · 유지 ${result.unchanged}개`
                         : `날짜 ${result.changes.length}건 · 업무 연결 ${dependencyChanges.length}건 · 유지 ${result.unchanged}행`}
                   </h3>
-                  {missingDependencies.length > 0 && <p>연결 없음 {missingDependencies.length}건</p>}
-                  {followUpIssues.size > 0 && <p>후행 일정 조정 {followUpIssues.size}건</p>}
-                  {result.projectIds && <p>대상 프로젝트 {result.projectIds.length}개</p>}
+                  {missingDependencies.length > 0 && <p className={reviewNote}>연결 없음 {missingDependencies.length}건</p>}
+                  {followUpIssues.size > 0 && <p className={reviewNote}>후행 일정 조정 {followUpIssues.size}건</p>}
+                  {result.projectIds && <p className={reviewNote}>대상 프로젝트 {result.projectIds.length}개</p>}
                   {result.expiresAt && (
-                    <p>검토 유효 시간 {new Date(result.expiresAt).toLocaleTimeString('ko-KR')}까지</p>
+                    <p className={reviewNote}>검토 유효 시간 {new Date(result.expiresAt).toLocaleTimeString('ko-KR')}까지</p>
                   )}
                 </div>
                 {result.previewId && (
-                  <span className={`schedule-paste-approval ${validReview ? 'is-valid' : ''}`}>
+                  <span className={`shrink-0 rounded-sm px-2.5 py-1 text-sm ${validReview ? 'bg-success-subtle text-success-fg' : 'bg-warning-subtle text-warning-fg'}`}>
                     {applied
                       ? '적용 완료'
                       : pending === 'apply'
@@ -1132,13 +1103,13 @@ function ProjectScheduleEditDialog({
                 )}
               </div>
               {!validReview && hasChanges(result) && !applied && !pending && !retryApply && (
-                <p className="schedule-paste-stale">
+                <p className={sd.warning}>
                   이전 검토 결과입니다. 현재 입력·업무 상태로 미리보기를 새로 만들어야 적용할 수
                   있습니다.
                 </p>
               )}
               {!hasChanges(result) && (
-                <p className="schedule-paste-noop">
+                <p className={sd.success}>
                   {directLinks ? `${mixedLinkReview ? '변경할 날짜나 ' : ''}${reviewedOperationLabel}할 선후행 연결이 없습니다.`
                     : bulkDates ? '선택한 업무에서 바꿀 날짜가 없습니다.' : '변경할 날짜나 업무 연결이 없습니다.'}
                 </p>
@@ -1154,17 +1125,18 @@ function ProjectScheduleEditDialog({
                   label={bulk && followUpIssues.size ? '선택 업무와 후행 업무 날짜 변경 목록' : undefined} />
               )}
               {dependencyChanges.length > 0 && (
-                <DependencyChangeTable changes={dependencyChanges} mode={directLinks ? reviewedOperation : 'paste'} teamProjects={teamProjects} />
+                <DependencyChangeTable changes={dependencyChanges} mode={directLinks ? reviewedOperation : 'paste'} teamProjects={teamProjects}
+                  className={result.changes.length > 0 ? 'mt-5' : undefined} />
               )}
               {retainedDependencies.length > 0 && <DependencyChangeTable changes={retainedDependencies} mode="retained"
-                teamProjects={teamProjects} showInputLine={!directLinks} />}
-              {!rejected && missingDependencies.length > 0 && <DependencyChangeTable changes={missingDependencies} mode="missing" />}
+                teamProjects={teamProjects} showInputLine={!directLinks} className="mt-5" />}
+              {!rejected && missingDependencies.length > 0 && <DependencyChangeTable changes={missingDependencies} mode="missing" className="mt-5" />}
             </section>
           )}
         </div>
 
-        <footer>
-          <span>
+        <footer className={sd.footer}>
+          <span className={sd.footerNote}>
             {applied
               ? '적용 후 간트에서 되돌리기를 사용할 수 있습니다.'
               : retryApply
@@ -1173,60 +1145,63 @@ function ProjectScheduleEditDialog({
                     : `검토한 선후행 연결을 한 번에 ${linkOperationLabel}합니다.`
                   : bulkDates ? '검토한 날짜만 한 번에 적용됩니다.' : '날짜와 업무 연결은 적용할 때 함께 변경됩니다.'}
           </span>
-          <button className="btn btn-ghost" type="button" disabled={Boolean(pending)} onClick={close}>
+          <Button variant="ghost" type="button" disabled={Boolean(pending)} onClick={close}>
             닫기
-          </button>
+          </Button>
           {applied ? (
-            <button
+            <Button
               ref={applyRecoveryButton}
-              className="btn btn-primary"
               type="button"
               disabled={Boolean(pending)}
               onClick={() => void retryReflection()}
             >
               적용 결과 화면에 반영
-            </button>
+            </Button>
           ) : retryApply && retryApply.input === input ? (
-            <button
+            <Button
               ref={applyRecoveryButton}
-              className="btn btn-primary"
               type="button"
               disabled={Boolean(pending)}
               onClick={() => void requestApply(retryApply.previewId, retryApply.input, true)}
             >
               적용 결과 다시 확인
-            </button>
+            </Button>
           ) : (
-            <button
-              className="btn btn-primary"
+            <Button
               type="button"
               disabled={Boolean(pending) || !validReview}
               onClick={() => void apply()}
             >
               <Check size={16} />
               {directLinks ? mixedLinkReview ? '날짜와 선후행 연결 적용' : '검토한 연결 적용' : '검토한 일정 적용'}
-            </button>
+            </Button>
           )}
         </footer>
-      </section>
-    </div>
+    </ScheduleDialog>
   );
 }
 
-function DateResult({ before, after }: { before: string | null; after: string | null }) {
+const bf = bulkFieldClasses;
+const reviewNote = 'my-2.5 text-sm text-fg-secondary';
+const listClass = 'mt-2 mb-0 pl-5 [&>li]:my-1.5 [&>li]:[overflow-wrap:anywhere]';
+const tableHead = 'h-auto whitespace-nowrap bg-layer-1 px-2.5 py-3 align-top text-sm font-medium text-fg-secondary';
+const tableRowHead = 'h-auto min-w-[180px] max-w-[260px] whitespace-normal px-2.5 py-3 align-top text-base font-normal text-fg-primary [overflow-wrap:anywhere]';
+const tableCell = 'px-2.5 py-3 align-top text-base';
+const smallLabel = 'block text-sm font-normal text-fg-secondary';
+
+function DateResult({ before, after, wrap = false }: { before: string | null; after: string | null; wrap?: boolean }) {
   const action = before === after ? '유지' : after === null ? '삭제' : before === null ? '추가' : '변경';
+  const tone = action === '삭제' ? 'text-danger-fg' : action === '유지' ? 'text-fg-tertiary' : 'text-brand-fg';
   return (
-    <span
-      className={`schedule-paste-date is-${action === '삭제' ? 'removed' : action === '유지' ? 'unchanged' : 'changed'}`}
-    >
-      <strong>{after || '미정'}</strong>
-      <small>{action}</small>
+    <span className={`flex flex-col gap-0.5 ${wrap ? 'whitespace-normal' : 'whitespace-nowrap'} ${tone}`}>
+      <strong className={`font-medium ${wrap ? '[overflow-wrap:anywhere]' : ''}`}>{after || '미정'}</strong>
+      <small className={`block text-sm font-normal ${action === '삭제' ? 'text-danger-fg' : 'text-fg-secondary'}`}>{action}</small>
     </span>
   );
 }
 
 function ScheduleProject({ project }: { project?: ProjectName }) {
-  return project ? <small className="schedule-bulk-project" data-schedule-project={project.id}>{project.name}</small> : null;
+  return project ? <small className="mt-0.5 mb-1 block text-sm font-normal text-fg-secondary [overflow-wrap:anywhere]" data-schedule-project={project.id}>{project.name}</small> : null;
 }
 
 function ScheduleKeyMappings({ mappings, teamProjects, projectLabel }: {
@@ -1235,19 +1210,19 @@ function ScheduleKeyMappings({ mappings, teamProjects, projectLabel }: {
   projectLabel?: string;
 }) {
   const label = '이전 업무 키 확인';
-  return <section className="schedule-paste-key-mappings" aria-label={label}>
-    <h4>{label} {mappings.length}건</h4>
-    {mappings.some(mapping => mapping.currentKeyConflict) && <p className="schedule-paste-key-guidance">
+  return <section className={`${sd.notice} border-border-default bg-layer-1`} aria-label={label}>
+    <h4 className="mb-2 text-md font-semibold">{label} {mappings.length}건</h4>
+    {mappings.some(mapping => mapping.currentKeyConflict) && <p className="my-2.5 text-sm text-warning-fg">
       입력한 키와 같은 이전 업무 키가 있습니다. 다른 업무가 대상이면 해당 업무의 현재 키로 바꾸거나 프로젝트 범위를 좁힌 뒤 미리보기를 다시 만드세요.
     </p>}
-    <PagedList label={label} items={mappings} render={mapping => {
+    <PagedList label={label} className="mt-1.5 mb-0 ps-5 [&>li]:[overflow-wrap:anywhere] [&>li+li]:mt-2" items={mappings} render={mapping => {
       const { inputKey, key, title, projectId, source, currentKeyConflict } = mapping;
       const inputLabel = source === 'current' ? `입력한 키 ${inputKey}` : issueSearchAliasLabel({ key: inputKey, source });
       const project = teamProjects?.get(projectId) ?? (projectLabel ? { id: projectId, name: projectLabel } : undefined);
       return <li key={inputKey}>
-        <div className="schedule-paste-key-input">
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-fg-secondary">
           <span>{inputLabel}</span>
-          {currentKeyConflict && <small className="schedule-paste-key-conflict">현재 키 우선</small>}
+          {currentKeyConflict && <small className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-warning-fg">현재 키 우선</small>}
         </div>
         <div>
           <span aria-hidden="true">→ </span><span className="sr-only">현재 업무 </span><strong>{key}</strong> {title}
@@ -1265,56 +1240,59 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
   const [offset, setOffset] = useState(0);
   const start = Math.min(offset, Math.max(0, Math.floor((changes.length - 1) / PAGE_SIZE) * PAGE_SIZE));
   const showDueDate = !bulk && changes.some(hasDueDateChange);
+  const head = bulk ? `${tableHead} whitespace-normal max-[440px]:px-1 max-[440px]:py-2 max-[440px]:text-sm` : tableHead;
+  const cell = bulk ? `${tableCell} max-[440px]:px-1 max-[440px]:py-2 max-[440px]:text-sm` : tableCell;
   return (
-    <div className={`schedule-paste-change-table${bulk ? ' schedule-bulk-date-table' : ''}`}>
-      <div className="schedule-paste-table-scroll" tabIndex={!bulk ? 0 : undefined}
+    <div>
+      <div className="overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" tabIndex={!bulk ? 0 : undefined}
         role={!bulk ? 'region' : undefined} aria-label={!bulk ? '일정 변경 표 스크롤' : undefined}>
-        <table aria-label={label ?? (bulk ? '선택 업무 날짜 변경 목록' : '붙여넣기 일정 변경 목록')}>
-          <thead>
-            <tr>
-              <th scope="col">업무</th>
-              {bulk ? bulkFields.map(({ field, label }) => <th key={field} scope="col">{label}</th>) : (
+        <Table aria-label={label ?? (bulk ? '선택 업무 날짜 변경 목록' : '붙여넣기 일정 변경 목록')} containerClassName="overflow-visible"
+          className={`text-base ${bulk ? 'table-fixed' : ''}`}>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className={head} scope="col">업무</TableHead>
+              {bulk ? bulkFields.map(({ field, label }) => <TableHead key={field} className={head} scope="col">{label}</TableHead>) : (
                 <>
-                  <th scope="col">현재 시작일</th>
-                  <th scope="col">변경 시작일</th>
-                  <th scope="col">현재 종료일</th>
-                  <th scope="col">변경 종료일</th>
-                  {showDueDate && <th scope="col">목표 마감일</th>}
+                  <TableHead className={head} scope="col">현재 시작일</TableHead>
+                  <TableHead className={head} scope="col">변경 시작일</TableHead>
+                  <TableHead className={head} scope="col">현재 종료일</TableHead>
+                  <TableHead className={head} scope="col">변경 종료일</TableHead>
+                  {showDueDate && <TableHead className={head} scope="col">목표 마감일</TableHead>}
                 </>
               )}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {changes.slice(start, start + PAGE_SIZE).map((change) => (
-              <tr key={change.id}>
-                <th scope="row">
-                  <small>{change.key}</small>
-                  <strong>{change.title}</strong>
+              <TableRow key={change.id} className="hover:bg-transparent">
+                <TableHead scope="row" className={cn(tableRowHead, bulk && 'min-w-0 max-[440px]:px-1 max-[440px]:py-2 max-[440px]:text-sm')}>
+                  <small className={smallLabel}>{change.key}</small>
+                  <strong className="mt-0.5 block font-medium">{change.title}</strong>
                   <ScheduleProject project={projects?.get(change.id) ?? (change.projectId ? teamProjects?.get(change.projectId) : undefined)} />
-                  {followUpIssues.has(change.id) && <small className="schedule-paste-follow-up-label">후행 조정</small>}
-                </th>
+                  {followUpIssues.has(change.id) && <span className="mt-1 inline-block rounded-sm bg-brand-subtle px-1.5 py-px text-sm font-normal text-brand-fg">후행 조정</span>}
+                </TableHead>
                 {bulk ? (
                   <>
-                    <DateChangeCell before={change.fromStart} after={change.toStart} />
-                    <DateChangeCell before={change.fromEnd} after={change.toEnd} />
+                    <DateChangeCell className={cell} before={change.fromStart} after={change.toStart} />
+                    <DateChangeCell className={cell} before={change.fromEnd} after={change.toEnd} />
                     {hasDueDateChange(change)
-                      ? <DateChangeCell before={change.fromDue ?? null} after={change.toDue ?? null} />
-                      : <td>유지</td>}
+                      ? <DateChangeCell className={cell} before={change.fromDue ?? null} after={change.toDue ?? null} />
+                      : <TableCell className={cell}>유지</TableCell>}
                   </>
                 ) : (
                   <>
-                    <td>{change.fromStart || '미정'}</td>
-                    <td><DateResult before={change.fromStart} after={change.toStart} /></td>
-                    <td>{change.fromEnd || '미정'}</td>
-                    <td><DateResult before={change.fromEnd} after={change.toEnd} /></td>
+                    <TableCell className={cell}>{change.fromStart || '미정'}</TableCell>
+                    <TableCell className={cell}><DateResult before={change.fromStart} after={change.toStart} /></TableCell>
+                    <TableCell className={cell}>{change.fromEnd || '미정'}</TableCell>
+                    <TableCell className={cell}><DateResult before={change.fromEnd} after={change.toEnd} /></TableCell>
                     {showDueDate && (hasDueDateChange(change)
-                      ? <DateChangeCell before={change.fromDue ?? null} after={change.toDue ?? null} /> : <td />)}
+                      ? <DateChangeCell className={cell} before={change.fromDue ?? null} after={change.toDue ?? null} /> : <TableCell className={cell} />)}
                   </>
                 )}
-              </tr>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
       {changes.length > PAGE_SIZE && (
         <Pagination label="일정 변경" offset={start} total={changes.length} onChange={setOffset} />
@@ -1323,12 +1301,13 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
   );
 }
 
-function DateChangeCell({ before, after }: { before: string | null; after: string | null }) {
+function DateChangeCell({ before, after, className }: { before: string | null; after: string | null; className: string }) {
+  const wrap = className.includes('max-[440px]');
   return (
-    <td className="schedule-paste-date-change">
-      {before !== after && <span className="schedule-paste-date-previous">{before || '미정'} →</span>}
-      <DateResult before={before} after={after} />
-    </td>
+    <TableCell className={className}>
+      {before !== after && <span className={`mb-0.5 block text-sm text-fg-secondary ${wrap ? '[overflow-wrap:anywhere]' : ''}`}>{before || '미정'} →</span>}
+      <DateResult before={before} after={after} wrap={wrap} />
+    </TableCell>
   );
 }
 
@@ -1341,51 +1320,54 @@ const dependencyTableLabels = {
   missing: '연결이 없는 업무 목록',
 };
 
-function DependencyChangeTable({ changes, mode, teamProjects, showInputLine = mode === 'paste' }: {
+function DependencyChangeTable({ changes, mode, teamProjects, showInputLine = mode === 'paste', className }: {
   changes: (SchedulePasteDependencyChange | SchedulePasteDependencyPair)[];
   mode: keyof typeof dependencyTableLabels;
   teamProjects?: ProjectLabels;
   showInputLine?: boolean;
+  className?: string;
 }) {
   const [offset, setOffset] = useState(0);
   const start = Math.min(offset, Math.max(0, Math.floor((changes.length - 1) / PAGE_SIZE) * PAGE_SIZE));
   const label = dependencyTableLabels[mode];
   const showProposedRule = mode !== 'missing' && mode !== 'retained';
   const proposedRuleLabel = mode === 'add' ? '추가할 연결' : mode === 'remove' ? '해제 후' : '변경할 연결';
+  const head = `${tableHead} whitespace-normal [overflow-wrap:anywhere]`;
+  const cell = `${tableCell} whitespace-normal [overflow-wrap:anywhere]`;
   return (
-    <div className="schedule-paste-change-table schedule-paste-dependency-table">
-      {mode !== 'paste' && <h4>{label}</h4>}
-      <table aria-label={label}>
-        <thead>
-          <tr>
-            <th scope="col">선행 → 후행 업무</th>
-            {mode !== 'missing' && <th scope="col">{mode === 'retained' ? '유지할 연결' : '현재 연결'}</th>}
-            {showProposedRule && <th scope="col">{proposedRuleLabel}</th>}
-          </tr>
-        </thead>
-        <tbody>
+    <div className={className}>
+      {mode !== 'paste' && <h4 className="mb-2 text-md font-semibold">{label}</h4>}
+      <Table aria-label={label} containerClassName="overflow-visible" className="table-fixed text-base">
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            <TableHead className={`${head} w-[42%]`} scope="col">선행 → 후행 업무</TableHead>
+            {mode !== 'missing' && <TableHead className={head} scope="col">{mode === 'retained' ? '유지할 연결' : '현재 연결'}</TableHead>}
+            {showProposedRule && <TableHead className={head} scope="col">{proposedRuleLabel}</TableHead>}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {changes.slice(start, start + PAGE_SIZE).map((change) => (
-            <tr key={change.line}>
-              <th scope="row">
-                {showInputLine && <small>입력 {change.line}행</small>}
+            <TableRow key={change.line} className="hover:bg-transparent">
+              <TableHead scope="row" className={`${tableRowHead} min-w-0 max-w-none`}>
+                {showInputLine && <small className={smallLabel}>입력 {change.line}행</small>}
                 {change.projectId && <ScheduleProject project={teamProjects?.get(change.projectId)} />}
-                <small>{change.predecessorKey}</small>
-                <strong>{change.predecessorTitle}</strong>
-                <ArrowDown className="schedule-paste-dependency-arrow" aria-hidden="true" size={14} />
-                <small>{change.successorKey}</small>
-                <strong>{change.successorTitle}</strong>
-              </th>
+                <small className={smallLabel}>{change.predecessorKey}</small>
+                <strong className="mt-0.5 block font-medium">{change.predecessorTitle}</strong>
+                <ArrowDown className="my-1.5 block text-fg-secondary" aria-hidden="true" size={14} />
+                <small className={smallLabel}>{change.successorKey}</small>
+                <strong className="mt-0.5 block font-medium">{change.successorTitle}</strong>
+              </TableHead>
               {'before' in change && <>
-                <td><DependencyRule rule={change.before} action={mode === 'retained' ? '유지' : undefined} /></td>
-                {showProposedRule && <td>
+                <TableCell className={cell}><DependencyRule rule={change.before} action={mode === 'retained' ? '유지' : undefined} /></TableCell>
+                {showProposedRule && <TableCell className={cell}>
                   <DependencyRule rule={change.after}
                     action={!change.after ? mode === 'remove' ? '해제' : '삭제' : !change.before ? '추가' : '변경'} />
-                </td>}
+                </TableCell>}
               </>}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
       {changes.length > PAGE_SIZE && (
         <Pagination label={mode === 'paste' ? '업무 연결 변경' : label} offset={start} total={changes.length} onChange={setOffset} />
       )}
@@ -1397,27 +1379,29 @@ function DependencyRule({ rule, action }: {
   rule: SchedulePasteDependencyChange['before'];
   action?: '추가' | '변경' | '삭제' | '해제' | '유지';
 }) {
+  const tone = action && action !== '유지' ? rule ? 'text-brand-fg' : 'text-danger-fg' : '';
   return (
-    <span className={`schedule-paste-dependency-rule${action && action !== '유지' ? rule ? ' is-changed' : ' is-removed' : ''}`}>
+    <span className={`flex flex-col gap-0.5 ${tone}`}>
       {rule ? (
         <>
-          <strong>{rule.type} · {DEPENDENCY_LABELS[rule.type]}</strong>
+          <strong className="font-medium">{rule.type} · {DEPENDENCY_LABELS[rule.type]}</strong>
           <span>{rule.lagDays > 0 ? '+' : ''}{rule.lagDays}근무일</span>
         </>
-      ) : <strong>연결 없음</strong>}
-      {action && <small>{action}</small>}
+      ) : <strong className="font-medium">연결 없음</strong>}
+      {action && <small className={`block text-sm font-normal ${tone === 'text-danger-fg' ? tone : 'text-fg-secondary'}`}>{action}</small>}
     </span>
   );
 }
 
 function WarningList({ warnings, label }: { warnings: string[]; label: string }) {
   return (
-    <section className="schedule-paste-warnings" aria-label={label}>
-      <h4>
+    <section className={sd.warning} aria-label={label}>
+      <h4 className="mb-2 text-md font-semibold">
         {label} {warnings.length}건
       </h4>
       <PagedList
         label={label}
+        className={listClass}
         items={warnings}
         render={(warning, index) => <li key={index}>{warning}</li>}
       />
@@ -1429,16 +1413,18 @@ function PagedList<T>({
   label,
   items,
   render,
+  className,
 }: {
   label: string;
   items: T[];
   render: (item: T, index: number) => ReactNode;
+  className?: string;
 }) {
   const [offset, setOffset] = useState(0);
   const start = Math.min(offset, Math.max(0, Math.floor((items.length - 1) / PAGE_SIZE) * PAGE_SIZE));
   return (
     <>
-      <ul>{items.slice(start, start + PAGE_SIZE).map(render)}</ul>
+      <ul className={className}>{items.slice(start, start + PAGE_SIZE).map(render)}</ul>
       {items.length > PAGE_SIZE && (
         <Pagination label={label} offset={start} total={items.length} onChange={setOffset} />
       )}
@@ -1458,28 +1444,28 @@ function Pagination({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="schedule-paste-pagination">
-      <span>
+    <div className="mt-3 flex items-center gap-2 text-sm">
+      <span className="mr-auto">
         {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} / {total}
       </span>
-      <button
-        className="btn btn-ghost"
+      <Button
+        variant="ghost"
         type="button"
         aria-label={`${label} 이전 페이지`}
         disabled={offset === 0}
         onClick={() => onChange(Math.max(0, offset - PAGE_SIZE))}
       >
         이전
-      </button>
-      <button
-        className="btn btn-ghost"
+      </Button>
+      <Button
+        variant="ghost"
         type="button"
         aria-label={`${label} 다음 페이지`}
         disabled={offset + PAGE_SIZE >= total}
         onClick={() => onChange(offset + PAGE_SIZE)}
       >
         다음
-      </button>
+      </Button>
     </div>
   );
 }

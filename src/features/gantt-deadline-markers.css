@@ -1,6 +1,5 @@
 .gantt-row-deadline,
-.gantt-deadline-marker,
-.gantt-deadline-legend-mark {
+.gantt-deadline-marker {
   --gantt-deadline-color: var(--brand-fg);
   --gantt-deadline-background: var(--brand-subtle);
 }
@@ -40,8 +39,7 @@
 .gantt-row-deadline:focus-visible,
 .gantt-deadline-marker:focus-visible { outline: 2px solid var(--gantt-deadline-color); outline-offset: 2px; }
 
-.gantt-deadline-marker,
-.gantt-deadline-legend-mark {
+.gantt-deadline-marker {
   display: inline-block;
   width: 9px;
   height: 10px;

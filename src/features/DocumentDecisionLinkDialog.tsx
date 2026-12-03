@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link2, X } from 'lucide-react';
 import type { DocumentIssueLinkResult, FeatureProps } from '../../shared/types';
 import { issueSearchAliasLabel, matchingIssueSearchAliases, normalizeWorkspaceSearchKey } from '../../shared/workspace-search';
@@ -8,6 +8,12 @@ import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
 import type { DecisionLinkAttempt, DecisionLinkSource } from './document-decision-link-attempt';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { decisionLinkDialogClass, keepEscapeInside } from './document-ui';
 import './document-decision-link.css';
 
 type Props = Pick<FeatureProps, 'data' | 'actorId' | 'refresh' | 'notify'> & {
@@ -26,8 +32,6 @@ const outcomeMessage = (attempt: DecisionLinkAttempt) => attempt.confirmedIssueK
 
 export function DocumentDecisionLinkDialog({ source, generation, initialAttempt, onAttemptChange,
   data, actorId, refresh, notify, onClose, reloadComments }: Props) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
@@ -67,14 +71,6 @@ export function DocumentDecisionLinkDialog({ source, generation, initialAttempt,
   }
   const linked = new Map(data.resourceLinks.filter(link => link.documentId === source.id).map(link => [link.issueId, link]));
   const projects = new Map(data.projects.map(value => [value.id, value.name]));
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    (initialAttempt ? submitButton.current : searchInput.current)?.focus({ preventScroll: true });
-    return () => element.close();
-  }, [initialAttempt]);
 
   useEffect(() => {
     function guard(event: Event) {
@@ -190,55 +186,58 @@ export function DocumentDecisionLinkDialog({ source, generation, initialAttempt,
     }
   }
 
-  return <dialog ref={dialog} className="document-decision-link-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
-    }}>
-    <form onSubmit={submit}>
-      <header className="document-decision-link-header">
-        <div><h2 id={titleId}>기존 업무에 결정 근거 연결</h2>
-          <p>{source.title} · {'comment' in source ? '댓글의 원문 저장본' : `버전 ${source.version}`}</p></div>
-        <button type="button" className="btn btn-ghost" aria-label="닫기" disabled={busy} onClick={close}><X size={19} aria-hidden="true" /></button>
-      </header>
-      <section className="document-decision-link-excerpt" aria-label={'comment' in source ? '댓글이 달린 본문' : '선택한 본문'}>
-        <blockquote tabIndex={0}>{excerpt.text}</blockquote>
-      </section>
-      {initialAttempt && !selected && <p className="document-decision-link-empty">연결을 요청한 업무 · {initialAttempt.issueLabel}</p>}
-      <fieldset disabled={busy || recovering || sourceConflict || replayRejected} className="document-decision-link-controls">
-        <div className="document-decision-link-filters">
-          <label>프로젝트<select className="field" value={project} onChange={event => { setProject(event.target.value); setSelectedId(''); setError(''); }}>
-            <option value="">모든 프로젝트</option>
-            {data.projects.map(value => <option key={value.id} value={value.id}>{value.name}</option>)}
-          </select></label>
-          <label>업무 키 또는 제목 검색<input ref={searchInput} className="field" placeholder="현재·이전 업무 키 또는 제목" value={query} onChange={event => setQuery(event.target.value)} /></label>
-        </div>
-        <fieldset className="document-decision-link-results">
-          <legend>연결할 업무</legend>
-          {choices.length ? <div className="document-decision-link-choices">
-            {choices.map(({ issue, aliases }) => {
-              const link = linked.get(issue.id);
-              return <label key={issue.id} className={`document-decision-link-choice${selectedId === issue.id ? ' is-selected' : ''}`}>
-                <input type="radio" name="decision-link-issue" aria-label={`${issue.key} ${issue.title}`} checked={selectedId === issue.id}
-                  onChange={() => { setSelectedId(issue.id); setError(''); }} />
-                <span><span className="document-decision-link-key">{issue.key}</span> {issue.title}
-                  <small>{projects.get(issue.projectId)}{link && (link.documentSource ? ' · 결정 근거 연결됨' : ' · 문서 연결됨')}</small>
-                  {aliases.length > 0 && <small>{aliases.map(issueSearchAliasLabel).join(' · ')}</small>}
-                </span>
-              </label>;
-            })}
-          </div> : <p className="document-decision-link-empty">검색 조건에 맞는 업무가 없습니다.</p>}
-          {matches.length > RESULTS_LIMIT && <p className="document-decision-link-empty">검색 결과 {matches.length}개 중 {RESULTS_LIMIT}개를 표시합니다.</p>}
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className={decisionLinkDialogClass}
+      onOpenAutoFocus={event => { event.preventDefault(); (initialAttempt ? submitButton.current : searchInput.current)?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside} onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
+      }}>
+      <form onSubmit={submit}>
+        <header className="flex items-start justify-between gap-2">
+          <div><DialogTitle className="text-xl leading-snug">기존 업무에 결정 근거 연결</DialogTitle>
+            <DialogDescription className="mt-1 text-base text-fg-secondary [overflow-wrap:anywhere]">{source.title} · {'comment' in source ? '댓글의 원문 저장본' : `버전 ${source.version}`}</DialogDescription></div>
+          <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={busy} onClick={close}><X aria-hidden="true" /></Button>
+        </header>
+        <section className="document-decision-link-excerpt" aria-label={'comment' in source ? '댓글이 달린 본문' : '선택한 본문'}>
+          <blockquote tabIndex={0}>{excerpt.text}</blockquote>
+        </section>
+        {initialAttempt && !selected && <p className="document-decision-link-empty">연결을 요청한 업무 · {initialAttempt.issueLabel}</p>}
+        <fieldset disabled={busy || recovering || sourceConflict || replayRejected} className="document-decision-link-controls">
+          <div className="document-decision-link-filters">
+            <label>프로젝트<NativeSelect wrapperClassName="w-full" className="max-[440px]:text-lg" value={project} onChange={event => { setProject(event.target.value); setSelectedId(''); setError(''); }}>
+              <NativeSelectOption value="">모든 프로젝트</NativeSelectOption>
+              {data.projects.map(value => <NativeSelectOption key={value.id} value={value.id}>{value.name}</NativeSelectOption>)}
+            </NativeSelect></label>
+            <label>업무 키 또는 제목 검색<Input ref={searchInput} className="max-[440px]:text-lg" placeholder="현재·이전 업무 키 또는 제목" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          </div>
+          <fieldset className="document-decision-link-results">
+            <legend>연결할 업무</legend>
+            {choices.length ? <RadioGroup name="decision-link-issue" value={selectedId} className="document-decision-link-choices gap-0"
+              onValueChange={value => { setSelectedId(value); setError(''); }}>
+              {choices.map(({ issue, aliases }) => {
+                const link = linked.get(issue.id);
+                return <label key={issue.id} className={`document-decision-link-choice${selectedId === issue.id ? ' is-selected' : ''}`}>
+                  <RadioGroupItem value={issue.id} className="mt-0.5" aria-label={`${issue.key} ${issue.title}`} />
+                  <span><span className="document-decision-link-key">{issue.key}</span> {issue.title}
+                    <small>{projects.get(issue.projectId)}{link && (link.documentSource ? ' · 결정 근거 연결됨' : ' · 문서 연결됨')}</small>
+                    {aliases.length > 0 && <small>{aliases.map(issueSearchAliasLabel).join(' · ')}</small>}
+                  </span>
+                </label>;
+              })}
+            </RadioGroup> : <p className="document-decision-link-empty">검색 조건에 맞는 업무가 없습니다.</p>}
+            {matches.length > RESULTS_LIMIT && <p className="document-decision-link-empty">검색 결과 {matches.length}개 중 {RESULTS_LIMIT}개를 표시합니다.</p>}
+          </fieldset>
         </fieldset>
-      </fieldset>
-      {displayedError && <p className="document-decision-link-error" role="alert">{displayedError}</p>}
-      <footer>
-        {recovering && <button type="button" className="btn btn-ghost" disabled={busy} onClick={endRecovery}>결과 확인 종료</button>}
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>취소</button>
-        <button ref={submitButton} type="submit" className="btn btn-primary"
-          disabled={busy || sourceConflict || replayRejected || (!recovering && (!selected || Boolean(issueError)))}>
-          <Link2 size={16} aria-hidden="true" />{busy ? '연결 중…' : recovery === 'workspace' ? '연결 목록 다시 불러오기' : recovering ? '연결 결과 다시 확인' : '선택한 업무에 연결'}
-        </button>
-      </footer>
-    </form>
-  </dialog>;
+        {displayedError && <p className="document-decision-link-error" role="alert">{displayedError}</p>}
+        <footer className="flex flex-wrap justify-end gap-2">
+          {recovering && <Button type="button" variant="ghost" disabled={busy} onClick={endRecovery}>결과 확인 종료</Button>}
+          <Button type="button" variant="ghost" disabled={busy} onClick={close}>취소</Button>
+          <Button ref={submitButton} type="submit"
+            disabled={busy || sourceConflict || replayRejected || (!recovering && (!selected || Boolean(issueError)))}>
+            <Link2 aria-hidden="true" />{busy ? '연결 중…' : recovery === 'workspace' ? '연결 목록 다시 불러오기' : recovering ? '연결 결과 다시 확인' : '선택한 업무에 연결'}
+          </Button>
+        </footer>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

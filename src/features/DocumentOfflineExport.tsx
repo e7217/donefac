@@ -3,6 +3,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { ArrowDownToLine, Loader2, X } from 'lucide-react';
 import type { DocPage, FeatureProps, Project } from '../../shared/types';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { docsZipControlClass, docsZipDialogClass, keepEscapeInside } from './document-ui';
 import './document-offline-export.css';
 
 export type DocumentOfflineExportScope = 'subtree' | 'project' | 'common';
@@ -52,7 +56,6 @@ function downloadZip(blob: Blob, filename: string) {
 
 export function DocumentOfflineExport({ document, project, initialScope, actorId, notify, onClose }: Props) {
   const uid = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const scopeInput = useRef<HTMLSelectElement>(null);
   const request = useRef<AbortController | null>(null);
   const [selectedScope, setScope] = useState<DocumentOfflineExportScope>(initialScope ??
@@ -64,16 +67,7 @@ export function DocumentOfflineExport({ document, project, initialScope, actorId
   const scope = (selectedScope === 'subtree' && !document) || (selectedScope === 'project' && !project) ? 'common' : selectedScope;
   const scopeName = scope === 'subtree' ? document?.title : scope === 'project' ? project?.name : undefined;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    scopeInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      element.close();
-    };
-  }, []);
+  useEffect(() => () => request.current?.abort(), []);
 
   function close() {
     request.current?.abort();
@@ -123,51 +117,55 @@ export function DocumentOfflineExport({ document, project, initialScope, actorId
     }
   }
 
-  return <dialog ref={dialog} className="document-offline-export" aria-labelledby={`${uid}-title`} aria-describedby={`${uid}-description`}
-    onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }}>
-    <header className="document-offline-export-heading">
-      <h2 id={`${uid}-title`}>문서 Markdown ZIP 내보내기</h2>
-      <button type="button" className="btn btn-ghost" aria-label="내보내기 닫기" onClick={close}>
-        <X size={20} aria-hidden="true" />
-      </button>
-    </header>
-    <p id={`${uid}-description`}>서버의 저장본 또는 승인·발행본으로 ZIP 파일을 만듭니다.</p>
-    <form className="document-offline-export-form" onSubmit={submit}>
-      <div>
-        <label htmlFor={`${uid}-scope`}>내보낼 범위</label>
-        <select id={`${uid}-scope`} className="field" ref={scopeInput} disabled={busy} value={scope}
-          aria-describedby={scopeName ? `${uid}-scope-name` : undefined}
-          onChange={event => { setScope(event.currentTarget.value as DocumentOfflineExportScope); clearResult(); }}>
-          {document && <option value="subtree">선택한 문서와 하위 문서</option>}
-          {project && <option value="project">현재 프로젝트 전체</option>}
-          <option value="common">팀 공통 문서 전체</option>
-        </select>
-        {scopeName && <p id={`${uid}-scope-name`}>{scopeName}</p>}
-      </div>
-      <div>
-        <label htmlFor={`${uid}-source`}>문서 버전</label>
-        <select id={`${uid}-source`} className="field" disabled={busy} value={source} aria-describedby={`${uid}-source-help`}
-          onChange={event => { setSource(event.currentTarget.value as Source); clearResult(); }}>
-          <option value="saved">최신 저장본</option>
-          <option value="published">최신 승인·발행본</option>
-        </select>
-        <p id={`${uid}-source-help`}>{source === 'saved' ? '서버에 저장된 가장 최근 문서 버전을 담습니다.'
-          : '승인과 발행을 마친 문서의 최신 발행본을 담습니다.'}</p>
-      </div>
-      {error && <p className="document-offline-export-error" role="alert">{error}</p>}
-      {busy && <p className="document-offline-export-status" role="status">ZIP 파일을 만드는 중입니다.</p>}
-      {downloaded && <p className="document-offline-export-status" role="status">{downloaded}</p>}
-      <div className="document-offline-export-actions">
-        <button type="submit" className="btn btn-primary" aria-disabled={busy}>
-          {busy ? <Loader2 size={16} className="spin" aria-hidden="true" /> : <ArrowDownToLine size={16} aria-hidden="true" />}
-          Markdown ZIP 내려받기
-        </button>
-      </div>
-    </form>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className={docsZipDialogClass}
+      onOpenAutoFocus={event => { event.preventDefault(); scopeInput.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside}
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
+      <header className="flex items-start justify-between gap-2">
+        <DialogTitle className="text-2xl leading-snug max-[480px]:text-xl">문서 Markdown ZIP 내보내기</DialogTitle>
+        <Button type="button" variant="ghost" size="icon" className="max-[480px]:size-11" aria-label="내보내기 닫기" onClick={close}>
+          <X aria-hidden="true" />
+        </Button>
+      </header>
+      <DialogDescription className="text-fg-secondary">서버의 저장본 또는 승인·발행본으로 ZIP 파일을 만듭니다.</DialogDescription>
+      <form className="document-offline-export-form" onSubmit={submit}>
+        <div>
+          <label htmlFor={`${uid}-scope`}>내보낼 범위</label>
+          <NativeSelect id={`${uid}-scope`} wrapperClassName="w-full" className={docsZipControlClass} ref={scopeInput} disabled={busy} value={scope}
+            aria-describedby={scopeName ? `${uid}-scope-name` : undefined}
+            onChange={event => { setScope(event.currentTarget.value as DocumentOfflineExportScope); clearResult(); }}>
+            {document && <NativeSelectOption value="subtree">선택한 문서와 하위 문서</NativeSelectOption>}
+            {project && <NativeSelectOption value="project">현재 프로젝트 전체</NativeSelectOption>}
+            <NativeSelectOption value="common">팀 공통 문서 전체</NativeSelectOption>
+          </NativeSelect>
+          {scopeName && <p id={`${uid}-scope-name`}>{scopeName}</p>}
+        </div>
+        <div>
+          <label htmlFor={`${uid}-source`}>문서 버전</label>
+          <NativeSelect id={`${uid}-source`} wrapperClassName="w-full" className={docsZipControlClass} disabled={busy} value={source} aria-describedby={`${uid}-source-help`}
+            onChange={event => { setSource(event.currentTarget.value as Source); clearResult(); }}>
+            <NativeSelectOption value="saved">최신 저장본</NativeSelectOption>
+            <NativeSelectOption value="published">최신 승인·발행본</NativeSelectOption>
+          </NativeSelect>
+          <p id={`${uid}-source-help`}>{source === 'saved' ? '서버에 저장된 가장 최근 문서 버전을 담습니다.'
+            : '승인과 발행을 마친 문서의 최신 발행본을 담습니다.'}</p>
+        </div>
+        {error && <p className="document-offline-export-error" role="alert">{error}</p>}
+        {busy && <p className="document-offline-export-status" role="status">ZIP 파일을 만드는 중입니다.</p>}
+        {downloaded && <p className="document-offline-export-status" role="status">{downloaded}</p>}
+        <div className="document-offline-export-actions">
+          <Button type="submit" className="max-[480px]:h-11 aria-disabled:cursor-wait aria-disabled:opacity-65" aria-disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ArrowDownToLine aria-hidden="true" />}
+            Markdown ZIP 내려받기
+          </Button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

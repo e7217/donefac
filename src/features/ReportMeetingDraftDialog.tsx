@@ -5,7 +5,12 @@ import type { DocPage, FeatureProps } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import './report-meeting-draft-dialog.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { REPORT_ERROR } from './report-styles';
 
 type ReportPage = { revision: string; items: readonly unknown[] };
 type Props<Report extends ReportPage> = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify' | 'openDocument'> & {
@@ -38,10 +43,10 @@ const errorMessage = (cause: unknown) => cause instanceof Error ? cause.message 
 
 export function ReportMeetingDraftDialog<Report extends ReportPage>({ report, initialTitle, initialDestinationId, destinations, savePath,
   requestFields, renderReport, selectItems, emptyNotice, actorId, refresh, notify, openDocument, reloadReport, onClose }: Props<Report>) {
-  const titleId = useId();
   const destinationNoticeId = useId();
   const itemDescriptionId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  /* Read during the first render, before the dialog takes focus, so closing returns focus to the opener. */
+  const [opener] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
   const input = useRef<HTMLInputElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const selectAll = useRef<HTMLButtonElement>(null);
@@ -69,19 +74,11 @@ export function ReportMeetingDraftDialog<Report extends ReportPage>({ report, in
   const selectionChanged = Boolean(selectItems && selection !== null && !allSelected);
   const dirty = editing && (titleChanged || destinationChanged || selectionChanged);
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener = document.activeElement;
-    element.showModal();
-    input.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   const canDiscard = useCallback(() => {
     if (stage.kind === 'recover') return window.confirm('초안이 저장됐을 수 있습니다. 새 초안을 만들기 전에 문서 목록에서 결과를 확인해 주세요. 계속할까요?');
@@ -233,65 +230,76 @@ export function ReportMeetingDraftDialog<Report extends ReportPage>({ report, in
     });
   }
 
-  return <dialog ref={dialog} className="report-meeting-draft-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <form onSubmit={submit}>
-      <header><h2 id={titleId}>회의 초안 만들기</h2></header>
-      <div className="report-meeting-draft-content">
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="block max-h-[calc(100dvh-24px)] w-[min(540px,calc(100%-24px))] max-w-none overflow-hidden p-0 [overflow-wrap:anywhere] sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+    <form onSubmit={submit} className="flex max-h-[inherit] flex-col">
+      <header className="flex-none border-b border-border-subtle px-4 py-[0.8rem]"><DialogTitle>회의 초안 만들기</DialogTitle></header>
+      <div className={CONTENT}>
         {saved ? <p role="status"><strong>{saved.title}</strong> 문서를 초안으로 저장했습니다.</p> : <>
-          <label>회의 초안 제목
-            <input className="field" ref={input} value={title} maxLength={TITLE_LIMIT} disabled={Boolean(busy)} readOnly={!editing}
+          <label className="font-semibold">회의 초안 제목
+            <Input className="text-base" ref={input} value={title} maxLength={TITLE_LIMIT} disabled={Boolean(busy)} readOnly={!editing}
               onChange={event => setTitle(event.target.value)} />
           </label>
-          {destinations && <label>저장 위치
-            <select className="field" value={destinationId ?? ''} disabled={Boolean(busy) || !editing}
+          {destinations && <label className="font-semibold">저장 위치
+            <NativeSelect wrapperClassName="w-full" className="text-base" value={destinationId ?? ''} disabled={Boolean(busy) || !editing}
               aria-describedby={destinationMissing && editing ? destinationNoticeId : undefined}
               onChange={event => setDestinationId(event.target.value || null)}>
               {destinationMissing && <option value={destinationId ?? ''} disabled>사용할 수 없는 저장 위치</option>}
               {destinations.map(destination => <option key={destination.id ?? ''} value={destination.id ?? ''}>{destination.name}</option>)}
-            </select>
+            </NativeSelect>
           </label>}
-          {destinationMissing && editing && <p className="reports-error" role="alert" id={destinationNoticeId}>저장할 문서 공간을 다시 선택해 주세요.</p>}
+          {destinationMissing && editing && <p className={REPORT_ERROR_IN_DIALOG} role="alert" id={destinationNoticeId}>저장할 문서 공간을 다시 선택해 주세요.</p>}
           {renderReport(scope)}
-          {selectItems && itemIds.length > 0 && <fieldset className="report-meeting-draft-selection" disabled={Boolean(busy) || stage.kind !== 'editing'}>
-            <legend>{selectItems.legend}</legend>
-            <div className="report-meeting-draft-selection-controls">
+          {selectItems && itemIds.length > 0 && <fieldset className="m-0 min-w-0 rounded-lg border border-border-default px-[0.7rem] py-2" disabled={Boolean(busy) || stage.kind !== 'editing'}>
+            <legend className="px-1 text-base font-semibold">{selectItems.legend}</legend>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p role="status">{selectedIds.length.toLocaleString('ko-KR')}건 선택</p>
-              <button ref={selectAll} type="button" className="btn" onClick={() => setSelection(new Set(allSelected ? [] : itemIds))}>
+              <Button ref={selectAll} type="button" variant="outline" onClick={() => setSelection(new Set(allSelected ? [] : itemIds))}>
                 {allSelected ? '선택 모두 해제' : '전체 선택'}
-              </button>
+              </Button>
             </div>
-            <ul>{scope.items.map((item, index) => {
+            <ul className="mt-2 mb-0 list-none p-0">{scope.items.map((item, index) => {
               const id = itemIds[index];
               const descriptionId = `${itemDescriptionId}-${index}`;
-              return <li key={id}>
-                <label><input type="checkbox" checked={selection === null || selection.has(id)} aria-describedby={descriptionId}
-                  onChange={event => {
+              return <li key={id} className="border-t border-border-subtle py-[0.45rem]">
+                <label className="flex cursor-pointer items-baseline gap-2 text-base font-semibold"><Checkbox className="relative top-[3px]" checked={selection === null || selection.has(id)} aria-describedby={descriptionId}
+                  onCheckedChange={checked => {
                     const next = new Set(selectedIds);
-                    if (event.currentTarget.checked) next.add(id);
+                    if (checked === true) next.add(id);
                     else next.delete(id);
                     setSelection(next);
                   }} />{selectItems.label(item)}</label>
-                <small id={descriptionId}>{selectItems.description(item)}</small>
+                <small id={descriptionId} className="block ps-6 text-sm text-fg-secondary">{selectItems.description(item)}</small>
               </li>;
             })}</ul>
           </fieldset>}
         </>}
         {busy && <p role="status">{busy === 'save' ? '회의 초안을 확인하는 중입니다.' : '최신 목록을 불러오는 중입니다.'}</p>}
-        {error && <p className="reports-error" role="alert" tabIndex={-1} ref={errorNotice}>{error}</p>}
+        {error && <p className={REPORT_ERROR_IN_DIALOG} role="alert" tabIndex={-1} ref={errorNotice}>{error}</p>}
         {notice && <p role="status">{notice}</p>}
       </div>
-      <footer>
-        <button type="button" className="btn btn-ghost" disabled={Boolean(busy)} onClick={close}>닫기</button>
-        {saved ? <button ref={primary} type="button" className="btn btn-primary" onClick={() => openDocument(saved.id)}>문서 열기</button>
-          : stage.kind === 'reflect' ? <button ref={primary} type="button" className="btn btn-primary" disabled={Boolean(busy)}
-            onClick={() => void run('refresh', signal => reflect(stage.document, signal))}>문서 목록 다시 불러오기</button>
-          : needsReload ? <button ref={primary} type="button" className="btn btn-primary" disabled={Boolean(busy)} onClick={reload}>최신 보고서 불러오기</button>
-          : stage.kind !== 'unavailable' && <button ref={primary} type="submit" className="btn btn-primary"
+      <footer className="flex flex-none flex-wrap justify-end gap-2 border-t border-border-subtle px-4 py-[0.8rem]">
+        <Button type="button" variant="ghost" disabled={Boolean(busy)} onClick={close}>닫기</Button>
+        {saved ? <Button ref={primary} type="button" onClick={() => openDocument(saved.id)}>문서 열기</Button>
+          : stage.kind === 'reflect' ? <Button ref={primary} type="button" disabled={Boolean(busy)}
+            onClick={() => void run('refresh', signal => reflect(stage.document, signal))}>문서 목록 다시 불러오기</Button>
+          : needsReload ? <Button ref={primary} type="button" disabled={Boolean(busy)} onClick={reload}>최신 보고서 불러오기</Button>
+          : stage.kind !== 'unavailable' && <Button ref={primary} type="submit"
             disabled={Boolean(busy) || !trimmed || trimmed.length > TITLE_LIMIT || (stage.kind !== 'recover' && (destinationMissing || emptySelection))}>
             {stage.kind === 'recover' ? '초안 저장 결과 다시 확인' : '회의 초안 저장'}
-          </button>}
+          </Button>}
       </footer>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }
+
+/* The report-specific summary (dl, details/summary, ol) comes from renderReport, so it is styled from the container. */
+const CONTENT = 'grid min-h-0 gap-3 overflow-auto overscroll-contain px-4 py-[0.8rem] [&_p]:m-0 [&_p]:text-base ' +
+  '[&_dl]:m-0 [&_dl]:grid [&_dl]:grid-cols-[repeat(auto-fit,minmax(min(100%,105px),1fr))] [&_dl]:gap-x-[0.7rem] [&_dl]:gap-y-2 [&_dl]:rounded-lg [&_dl]:bg-layer-1 [&_dl]:px-[0.8rem] [&_dl]:py-[0.65rem] [&_dl]:text-base ' +
+  '[&_dt]:text-sm [&_dt]:text-fg-secondary [&_dd]:mx-0 [&_dd]:mt-[0.15rem] [&_dd]:mb-0 [&_summary]:cursor-pointer [&_summary]:text-sm [&_summary]:text-brand-fg ' +
+  '[&_ol]:mt-[0.4rem] [&_ol]:mb-0 [&_ol]:grid [&_ol]:gap-[0.4rem] [&_ol]:ps-5 [&_ol]:text-base [&_li>p]:text-sm [&_li>p]:text-fg-secondary';
+const REPORT_ERROR_IN_DIALOG = `${REPORT_ERROR} my-0!`;

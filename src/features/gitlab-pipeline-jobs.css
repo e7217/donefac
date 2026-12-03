@@ -3,15 +3,6 @@
   min-width: 0;
 }
 
-.gitlab-activity-inspection .btn {
-  font-size: var(--text-sm);
-}
-
-.gitlab-activity-inspection .btn[aria-disabled='true'] {
-  opacity: 0.55;
-  cursor: wait;
-}
-
 .gitlab-activity-inspection-panel {
   display: grid;
   justify-items: start;
@@ -68,11 +59,6 @@
   display: grid;
   gap: 4px;
   width: min(100%, 320px);
-  min-width: 0;
-}
-
-.gitlab-changed-file-search > input {
-  width: 100%;
   min-width: 0;
 }
 
@@ -185,7 +171,6 @@
 }
 
 @media (max-width: 520px) {
-  .gitlab-activity-inspection .btn,
   .gitlab-pipeline-job-link,
   .gitlab-test-report-link,
   .gitlab-discussion-link {

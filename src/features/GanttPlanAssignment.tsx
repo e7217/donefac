@@ -6,6 +6,12 @@ import type { FeatureProps, Issue, PlanningItem, WorkspaceSnapshot } from '../..
 import { planningAssignmentBlock, planningFields, PLANNING_META } from '../../shared/planning-helpers';
 import { api } from '../lib/api';
 import { errorMessage } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { ScheduleDialog } from './ScheduleDialog';
 
 export interface GanttPlanAssignmentProps {
   data: FeatureProps['data'];
@@ -53,7 +59,7 @@ export function GanttPlanAssignment({ data, item, issues, actorId, refresh, onDr
   const [notice, setNotice] = useState('');
   const [committed, setCommitted] = useState<Result | null>(null);
   const mounted = useRef(true), busyRef = useRef(false);
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const draftId = `gantt-plan-assignment:${review.item.id}`;
   const idField = planningFields(review.item.kind).idField;
   const labelField = planningFields(review.item.kind).labelField;
@@ -73,26 +79,12 @@ export function GanttPlanAssignment({ data, item, issues, actorId, refresh, onDr
   useEffect(() => () => onDraftChange(draftId, false, false), [draftId, onDraftChange]);
   useEffect(() => {
     mounted.current = true;
+    /* The first control takes focus in onOpenAutoFocus, once the portalled dialog has mounted. */
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog.current?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')?.focus({ preventScroll: true });
     return () => { mounted.current = false; if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true }); };
   }, []);
 
   const close = useCallback(() => { if (!busyRef.current) onClose(); }, [onClose]);
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); return; }
-      if (event.key !== 'Tab' || !dialog.current) return;
-      const elements = Array.from(dialog.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex="0"]')).filter(element => element.getClientRects().length > 0);
-      const first = elements[0], last = elements.at(-1);
-      if (!first) { event.preventDefault(); dialog.current.focus(); }
-      else if (event.shiftKey && (document.activeElement === first || !dialog.current.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || !dialog.current.contains(document.activeElement))) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', handleKey, true);
-    return () => document.removeEventListener('keydown', handleKey, true);
-  }, [close]);
 
   function selectMode(next: Mode) {
     if (busyRef.current || committed || next === mode) return;
@@ -173,23 +165,56 @@ export function GanttPlanAssignment({ data, item, issues, actorId, refresh, onDr
     return mode === 'assign' && issue[idField] ? '기존 같은 종류 계획을 대체' : mode === 'assign' ? '이 계획에 연결' : '이 계획에서 해제';
   }
 
-  return <div className="issue-modal-overlay" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
-    <section className="gantt-preview-modal" role="dialog" aria-modal="true" aria-labelledby="gantt-plan-assignment-title" ref={dialog} tabIndex={-1}>
-      <header><div><span className="feature-eyebrow">{PLANNING_META[review.item.kind].label} · {review.item.name}</span><h2 id="gantt-plan-assignment-title">계획 업무 연결</h2><p>선택한 업무의 연결만 바꿉니다. 업무 날짜와 상태는 그대로 유지됩니다.</p></div><button type="button" className="issue-icon-button" aria-label="계획 업무 연결 닫기" disabled={Boolean(pending)} onClick={close}><X size={20} /></button></header>
+  /* A press on the backdrop closes it, as with the overlay it replaces; Escape goes through the same busy guard. */
+  return <ScheduleDialog ref={dialog} onDismiss={close} aria-describedby="gantt-plan-assignment-description"
+    className="block w-[730px] max-h-[90vh] rounded-2xl"
+    onPointerDownOutside={event => {
+      if ((event.detail.originalEvent.target as Element | null)?.closest('[data-slot=dialog-overlay]')) close();
+    }}
+    onOpenAutoFocus={event => {
+      event.preventDefault();
+      dialog.current?.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')?.focus({ preventScroll: true });
+    }}>
+      <header className="flex items-start justify-between gap-4 border-b border-border-subtle p-5"><div>
+        <span className="text-xs font-bold tracking-[1.9px] text-fg-tertiary max-[700px]:tracking-[1.3px]">{PLANNING_META[review.item.kind].label} · {review.item.name}</span>
+        <DialogTitle className="mt-2 text-2xl font-semibold tracking-[-0.5px]">계획 업무 연결</DialogTitle>
+        <p id="gantt-plan-assignment-description" className="mt-2 text-sm text-fg-tertiary">선택한 업무의 연결만 바꿉니다. 업무 날짜와 상태는 그대로 유지됩니다.</p></div>
+        <Button type="button" variant="ghost" size="icon" aria-label="계획 업무 연결 닫기" disabled={Boolean(pending)} onClick={close}><X size={20} /></Button></header>
       <form onSubmit={apply}>
-        <div className="issue-create-fields">
-          <fieldset disabled={Boolean(pending) || Boolean(committed)}><legend>연결 방식</legend><label className="gantt-checkbox-label"><input type="radio" name="gantt-plan-assignment-mode" checked={mode === 'assign'} disabled={Boolean(assignmentBlock)} onChange={() => selectMode('assign')} />이 계획에 연결</label><label className="gantt-checkbox-label"><input type="radio" name="gantt-plan-assignment-mode" checked={mode === 'remove'} onChange={() => selectMode('remove')} />이 계획에서 해제</label></fieldset>
-          {assignmentBlock && <p className="issue-section-empty">{blockingPlanLabel}에는 새 업무를 연결할 수 없습니다. 기존 연결은 해제할 수 있습니다.</p>}
-          <p className="issue-section-empty">선택 업무 {review.issues.length}개 · 변경 대상 {changes.length}개. 같은 종류의 다른 계획이 있으면 선택한 계획으로 대체합니다.</p>
-          {!committed && (remoteChanged || actorChanged) && <div className="issue-form-error" role="status"><AlertCircle size={14} />{actorChanged ? '작업자가 변경되었습니다. 최신 상태를 불러온 뒤 검토하세요.' : '검토 이후 다른 변경이 있습니다. 입력은 유지되며 적용할 때 버전을 확인합니다.'}</div>}
-          {!committed && !candidates.length && <p className="issue-section-empty">이 방식으로 변경할 업무가 없습니다. 이미 같은 연결인 업무는 다시 저장하지 않습니다.</p>}
-          {changes.length > 1000 && <div className="issue-form-error" role="alert">한 번에 최대 1,000개 업무까지 연결할 수 있습니다. 선택을 줄여 주세요.</div>}
-          {notice && <p className="issue-section-empty" role="status">{notice}</p>}
-          {error && <div className="issue-form-error" role="alert">{error}</div>}
+        <div className="flex flex-col gap-4 p-5">
+          <fieldset disabled={Boolean(pending) || Boolean(committed)} className="m-0 min-w-0 border-0 p-0"><legend className="mb-2 text-sm font-semibold">연결 방식</legend>
+            <RadioGroup name="gantt-plan-assignment-mode" className="flex flex-wrap gap-4" value={mode} onValueChange={next => selectMode(next === 'remove' ? 'remove' : 'assign')}>
+              <label className={choice}><RadioGroupItem value="assign" disabled={Boolean(assignmentBlock)} />이 계획에 연결</label>
+              <label className={choice}><RadioGroupItem value="remove" />이 계획에서 해제</label>
+            </RadioGroup></fieldset>
+          {assignmentBlock && <p className={note}>{blockingPlanLabel}에는 새 업무를 연결할 수 없습니다. 기존 연결은 해제할 수 있습니다.</p>}
+          <p className={note}>선택 업무 {review.issues.length}개 · 변경 대상 {changes.length}개. 같은 종류의 다른 계획이 있으면 선택한 계획으로 대체합니다.</p>
+          {!committed && (remoteChanged || actorChanged) && <div className={`flex items-center gap-1.5 ${formError}`} role="status"><AlertCircle size={14} />{actorChanged ? '작업자가 변경되었습니다. 최신 상태를 불러온 뒤 검토하세요.' : '검토 이후 다른 변경이 있습니다. 입력은 유지되며 적용할 때 버전을 확인합니다.'}</div>}
+          {!committed && !candidates.length && <p className={note}>이 방식으로 변경할 업무가 없습니다. 이미 같은 연결인 업무는 다시 저장하지 않습니다.</p>}
+          {changes.length > 1000 && <div className={formError} role="alert">한 번에 최대 1,000개 업무까지 연결할 수 있습니다. 선택을 줄여 주세요.</div>}
+          {notice && <p className={note} role="status">{notice}</p>}
+          {error && <div className={formError} role="alert">{error}</div>}
         </div>
-        <div className="gantt-preview-table"><table><thead><tr><th>업무</th><th>현재 {PLANNING_META[review.item.kind].label}</th><th>변경 내용</th></tr></thead><tbody>{review.issues.map(issue => <tr key={issue.id}><td><label><input type="checkbox" aria-label={`${issue.key} 계획 변경 선택`} checked={eligible(review, issue, mode) && selected.has(issue.id)} disabled={Boolean(pending) || Boolean(committed) || !eligible(review, issue, mode)} onChange={event => toggle(issue.id, event.target.checked)} /><span className="issue-key"> {issue.key}</span><strong title={issue.title}>{issue.title}</strong></label></td><td>{currentLabel(issue)}</td><td>{reason(issue)}</td></tr>)}</tbody></table></div>
-        <footer><span>{committed ? '저장된 연결은 다시 적용하지 않습니다.' : '계획과 각 업무의 검토 버전을 함께 확인합니다.'}</span><button className="btn btn-ghost" type="button" disabled={Boolean(pending)} onClick={close}>닫기</button>{committed ? <button className="btn" type="button" disabled={Boolean(pending)} onClick={() => void refreshCommitted()}><RefreshCw size={14} />{pending === 'refresh' ? '불러오는 중…' : '화면 다시 불러오기'}</button> : <><button className="btn" type="button" disabled={Boolean(pending)} onClick={() => void reload()}><RefreshCw size={14} />{pending === 'reload' ? '불러오는 중…' : '최신 상태 불러오기'}</button><button className="btn btn-primary" type="submit" disabled={Boolean(pending) || actorChanged || review.missingItem || !changes.length || changes.length > 1000}>{pending === 'apply' ? <LoaderCircle size={14} className="spin" /> : mode === 'assign' ? <Link2 size={14} /> : <Check size={14} />}{pending === 'apply' ? '적용 중…' : mode === 'assign' ? '계획 연결 적용' : '계획 연결 해제'}</button></>}</footer>
+        <div className="max-h-[45vh] overflow-auto px-6 pt-1.5 pb-6 max-[700px]:px-3"><Table className="text-left text-xs" containerClassName="overflow-visible">
+          <TableHeader><TableRow className="hover:bg-transparent"><TableHead className={head}>업무</TableHead><TableHead className={head}>현재 {PLANNING_META[review.item.kind].label}</TableHead><TableHead className={head}>변경 내용</TableHead></TableRow></TableHeader>
+          <TableBody>{review.issues.map(issue => <TableRow key={issue.id} className="hover:bg-transparent">
+            <TableCell className={`${cell} w-[44%]`}><label className="flex items-center gap-1.5">
+              <Checkbox aria-label={`${issue.key} 계획 변경 선택`} checked={eligible(review, issue, mode) && selected.has(issue.id)}
+                disabled={Boolean(pending) || Boolean(committed) || !eligible(review, issue, mode)} onCheckedChange={checked => toggle(issue.id, checked === true)} />
+              <span className="issue-key"> {issue.key}</span>
+              <strong title={issue.title} className="block max-w-[250px] truncate text-xs font-medium text-fg-secondary max-[700px]:max-w-[130px]">{issue.title}</strong></label></TableCell>
+            <TableCell className={cell}>{currentLabel(issue)}</TableCell><TableCell className={cell}>{reason(issue)}</TableCell></TableRow>)}</TableBody></Table></div>
+        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle px-5 py-4"><span className="mr-auto text-xs text-fg-tertiary max-[700px]:w-full">{committed ? '저장된 연결은 다시 적용하지 않습니다.' : '계획과 각 업무의 검토 버전을 함께 확인합니다.'}</span>
+          <Button variant="ghost" type="button" disabled={Boolean(pending)} onClick={close}>닫기</Button>
+          {committed ? <Button variant="outline" type="button" disabled={Boolean(pending)} onClick={() => void refreshCommitted()}><RefreshCw size={14} />{pending === 'refresh' ? '불러오는 중…' : '화면 다시 불러오기'}</Button>
+            : <><Button variant="outline" type="button" disabled={Boolean(pending)} onClick={() => void reload()}><RefreshCw size={14} />{pending === 'reload' ? '불러오는 중…' : '최신 상태 불러오기'}</Button>
+              <Button type="submit" disabled={Boolean(pending) || actorChanged || review.missingItem || !changes.length || changes.length > 1000}>{pending === 'apply' ? <LoaderCircle size={14} className="animate-spin" /> : mode === 'assign' ? <Link2 size={14} /> : <Check size={14} />}{pending === 'apply' ? '적용 중…' : mode === 'assign' ? '계획 연결 적용' : '계획 연결 해제'}</Button></>}</footer>
       </form>
-    </section>
-  </div>;
+  </ScheduleDialog>;
 }
+
+const choice = 'inline-flex items-center gap-1.5 text-xs text-fg-tertiary';
+const note = 'm-0 text-xs leading-[1.8] text-fg-tertiary';
+const formError = 'rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-[1.65] text-danger-fg';
+const head = 'h-auto px-2 py-3 text-xs font-normal text-fg-tertiary';
+const cell = 'px-2 py-3.5 text-xs leading-[1.8] text-fg-tertiary';

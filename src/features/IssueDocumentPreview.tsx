@@ -1,6 +1,8 @@
 'use client';
 
 import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
 import { ArrowUpRight, BookOpen, X } from 'lucide-react';
 import { documentReadingHash, savedDocumentSectionTitle } from '../../shared/document-sections';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
@@ -49,12 +51,9 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
   onClose: () => void;
   onOpenDocument: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const openDocumentButton = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const activeReference = useRef<HTMLButtonElement | null>(null);
-  const backdropPress = useRef(false);
   const [bodyReady, setBodyReady] = useState(false);
   const [readingSectionId, setReadingSectionId] = useState<string>();
   const [navigation, setNavigation] = useState<{ version: number; issueId: string; message: string }>();
@@ -63,14 +62,6 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
     [document.content, readingSectionId]);
   const readingHref = documentReadingHash(document.id, document.projectId ?? projectId,
     readingSectionTitle === undefined ? undefined : readingSectionId);
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => element.close();
-  }, []);
 
   useLayoutEffect(() => {
     activeReference.current?.removeAttribute('aria-current');
@@ -111,63 +102,61 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
     setNavigation({ version: document.version, issueId: referenceIssueId, message: `${references.length}곳 중 ${index + 1}번째 본문 참조` });
   }
 
-  return <dialog ref={dialog} className="issue-document-preview" aria-label="연결 문서 미리보기"
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onPointerDown={event => { backdropPress.current = event.target === event.currentTarget; }}
-    onClick={event => {
-      if (backdropPress.current && event.target === event.currentTarget) onClose();
-      backdropPress.current = false;
-    }}
-    onKeyDown={event => {
-      if (event.key === 'Escape') event.stopPropagation();
-      if (event.key === 'Tab') {
-        const first = closeButton.current;
-        const last = openDocumentButton.current;
-        if (event.shiftKey ? event.target === first : event.target === last) {
+  const footerButton = 'min-h-10';
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="flex max-h-[min(760px,calc(100dvh-24px))] w-[min(720px,calc(100%-24px))] max-w-none flex-col gap-0 overflow-hidden border-border-default p-0 sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); closeButton.current?.focus({ preventScroll: true }); }}
+      // IssuePanel restores focus itself (requestAnimationFrame); Radix's own restore would race it.
+      onCloseAutoFocus={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key === 'Escape') event.stopPropagation();
+        if ((event.ctrlKey || event.metaKey) && ['k', 's'].includes(event.key.toLowerCase())) {
           event.preventDefault();
-          (event.shiftKey ? last : first)?.focus();
-        }
-      }
-      if ((event.ctrlKey || event.metaKey) && ['k', 's'].includes(event.key.toLowerCase())) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }}>
-    <header className="issue-document-preview-header">
-      <div>
-        <p>현재 저장본 · 버전 {document.version} · 읽기 전용</p>
-        <h2>{document.title || '제목 없는 문서'}</h2>
-      </div>
-      <button ref={closeButton} type="button" className="btn btn-ghost" aria-label="문서 미리보기 닫기" onClick={onClose}>
-        <X size={19} aria-hidden="true" />
-      </button>
-    </header>
-    <div ref={body} className="issue-document-preview-body" role="region" aria-label="미리보기 본문" tabIndex={0}
-      onFocusCapture={event => {
-        const target = event.target;
-        if (target instanceof HTMLElement && target.matches(outlineHeading) && target.closest(outlineRoot)?.parentElement === event.currentTarget) {
-          setReadingSectionId(target.dataset.documentSectionId);
+          event.stopPropagation();
         }
       }}>
-      <Suspense fallback={<p role="status">문서를 불러오는 중…</p>}>
-        <DocumentReader data={data} actorId={actorId} document={document} openIssue={openIssue} openDocument={openDocument}
-          referenceIssueId={referenceIssueId} onReady={markBodyReady} />
-      </Suspense>
-    </div>
-    <footer className="issue-document-preview-footer">
-      {readingSectionTitle !== undefined && <p className="issue-document-preview-section">이어서 읽을 절 <strong>{readingSectionTitle || '제목 없는 절'}</strong></p>}
-      {referenceIssueId && <>
-        <span className="issue-document-preview-reference-status" role="status">
-          {navigation?.version === document.version && navigation.issueId === referenceIssueId ? navigation.message : ''}
-        </span>
-        <button type="button" className="btn" disabled={!bodyReady} onClick={moveToNextReference}>본문 참조로 이동</button>
-      </>}
-      <a className="btn" href={readingHref} target="_blank" rel="noopener noreferrer">
-        <BookOpen size={15} aria-hidden="true" />새 탭에서 저장본 읽기
-      </a>
-      <button ref={openDocumentButton} type="button" className="btn" onClick={onOpenDocument}>
-        문서 공간에서 열기 <ArrowUpRight size={15} aria-hidden="true" />
-      </button>
-    </footer>
-  </dialog>;
+      <DialogTitle className="sr-only">연결 문서 미리보기</DialogTitle>
+      <header className="flex flex-none items-start justify-between gap-3 border-b border-border-subtle px-5 py-4 max-[480px]:px-3.5">
+        <div className="min-w-0">
+          <p className="m-0 mb-1 text-sm text-fg-tertiary">현재 저장본 · 버전 {document.version} · 읽기 전용</p>
+          <h2 className="m-0 text-xl leading-snug [overflow-wrap:anywhere]">{document.title || '제목 없는 문서'}</h2>
+        </div>
+        <Button ref={closeButton} type="button" variant="ghost" size="icon" className="size-10 flex-none" aria-label="문서 미리보기 닫기" onClick={onClose}>
+          <X size={19} aria-hidden="true" />
+        </Button>
+      </header>
+      {/* `issue-document-preview-body` scopes the reference highlight inside the read-only document content. */}
+      <div ref={body} className="issue-document-preview-body min-h-0 min-w-0 overflow-auto overscroll-contain px-5 pt-4 pb-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand max-[480px]:px-3.5 [&>.document-outline]:mt-0"
+        role="region" aria-label="미리보기 본문" tabIndex={0}
+        onFocusCapture={event => {
+          const target = event.target;
+          if (target instanceof HTMLElement && target.matches(outlineHeading) && target.closest(outlineRoot)?.parentElement === event.currentTarget) {
+            setReadingSectionId(target.dataset.documentSectionId);
+          }
+        }}>
+        <Suspense fallback={<p role="status">문서를 불러오는 중…</p>}>
+          <DocumentReader data={data} actorId={actorId} document={document} openIssue={openIssue} openDocument={openDocument}
+            referenceIssueId={referenceIssueId} onReady={markBodyReady} />
+        </Suspense>
+      </div>
+      <footer className="flex flex-none flex-wrap justify-end gap-2 border-t border-border-subtle bg-surface-1 px-5 py-2.5 max-[480px]:px-3.5">
+        {readingSectionTitle !== undefined && <p className="m-0 w-full text-sm text-fg-tertiary [overflow-wrap:anywhere]">이어서 읽을 절 <strong>{readingSectionTitle || '제목 없는 절'}</strong></p>}
+        {referenceIssueId && <>
+          <span className="w-full text-sm text-fg-tertiary empty:absolute" role="status">
+            {navigation?.version === document.version && navigation.issueId === referenceIssueId ? navigation.message : ''}
+          </span>
+          <Button type="button" variant="outline" className={footerButton} disabled={!bodyReady} onClick={moveToNextReference}>본문 참조로 이동</Button>
+        </>}
+        <Button asChild variant="outline" className={footerButton}>
+          <a href={readingHref} target="_blank" rel="noopener noreferrer">
+            <BookOpen size={15} aria-hidden="true" />새 탭에서 저장본 읽기
+          </a>
+        </Button>
+        <Button type="button" variant="outline" className={footerButton} onClick={onOpenDocument}>
+          문서 공간에서 열기 <ArrowUpRight size={15} aria-hidden="true" />
+        </Button>
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }

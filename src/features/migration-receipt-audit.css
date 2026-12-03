@@ -3,7 +3,6 @@
 .migration-audit-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .45rem .65rem; }
 .migration-audit-heading > div { min-width: 0; }
 .migration-audit-heading h4 { margin: 0; }
-.migration-audit-heading .btn { max-width: 100%; white-space: normal; text-align: left; }
 .migration-audit h5 { margin: .65rem 0 .3rem; font-size: var(--text-base); }
 .migration-audit-completed { font-size: var(--text-sm); color: var(--success-fg); margin: .5rem 0; }
 .migration-audit-filter { display: block; max-width: 19rem; margin: 0 0 .65rem; }
@@ -13,7 +12,6 @@
 .migration-audit-status:is(.is-missing, .is-corrupt, .is-unreadable) { color: var(--danger-fg); background: var(--danger-subtle); }
 .migration-audit-status.is-mismatch { color: var(--danger-fg); background: var(--danger-subtle); }
 .migration-audit .migration-reconciliation-row code { overflow-wrap: anywhere; }
-.migration-audit .migration-reconciliation-row .btn svg { flex-shrink: 0; }
 
 .migration-audit-integrity {
   min-width: 0;

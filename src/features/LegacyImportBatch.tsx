@@ -6,6 +6,9 @@ import type { LegacyPackageSummary } from '../../shared/types';
 import { ApiError } from '../lib/api';
 import { LEGACY_FILE_ACCEPT, MAX_LEGACY_INSTANCE_LENGTH, legacyFileProblem, legacySizeLabel, uploadLegacyFile, type LegacyImportProduct } from './legacy-import-upload';
 import './legacy-import-batch.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 interface Props {
   actorId: string;
@@ -164,14 +167,14 @@ export function LegacyImportBatch({
   }
 
   return <div className="legacy-batch-entry">
-    <button className="btn" type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={locked}
-      onClick={() => setOpen(value => !value)}><Files size={16} aria-hidden="true" />여러 원본 파일 분석</button>
+    <Button variant="outline" type="button" aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={locked}
+      onClick={() => setOpen(value => !value)}><Files size={16} aria-hidden="true" />여러 원본 파일 분석</Button>
     {open && <section id={panelId} className="legacy-batch" aria-labelledby={headingId}>
       <header><h3 id={headingId}>여러 원본 파일 분석</h3>
         <p>ZIP·XML·CSV·JSON 파일을 최대 {MAX_FILES}개, 파일당 64 MiB까지 선택하세요. 같은 서버에서 받은 파일에는 같은 원본 인스턴스 식별값을 사용하세요.</p>
       </header>
       <label className="legacy-batch-picker">분석할 원본 파일 여러 개
-        <input ref={input} type="file" className="field" accept={LEGACY_FILE_ACCEPT} multiple disabled={locked}
+        <Input ref={input} className="py-0.5 file:mr-2 file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-fg-primary" type="file" accept={LEGACY_FILE_ACCEPT} multiple disabled={locked}
           onChange={event => addFiles(event.currentTarget.files)} />
       </label>
       {fileError && <p className="legacy-error" role="alert">{fileError}</p>}
@@ -188,33 +191,33 @@ export function LegacyImportBatch({
               <span className="legacy-batch-state">{labels[state]}</span>
             </div>
             <fieldset aria-label={`${row.file.name} 원본 설정`} disabled={locked || sealed || Boolean(fileProblem)}>
-              <label>원본 도구<select className="field" value={row.product}
+              <label>원본 도구<NativeSelect wrapperClassName="w-full" value={row.product}
                 onChange={event => update(row.id, { product: event.currentTarget.value as LegacyImportProduct, error: undefined })}>
                 <option value="auto">자동 판별</option><option value="jira">Jira</option><option value="confluence">Confluence</option>
-              </select></label>
-              <label>원본 인스턴스 식별값<input className="field" value={row.instanceKey} placeholder="예: jira-team-original"
+              </NativeSelect></label>
+              <label>원본 인스턴스 식별값<Input value={row.instanceKey} placeholder="예: jira-team-original"
                 maxLength={MAX_LEGACY_INSTANCE_LENGTH} onChange={event => update(row.id, { instanceKey: event.currentTarget.value, error: undefined })} /></label>
             </fieldset>
             {summary && <p className="legacy-batch-result">{summary.source.product === 'jira' ? 'Jira' : 'Confluence'} · 오류 {summary.errors}건 · 경고 {summary.warnings}건</p>}
             {error && <p className="legacy-error" role="alert">{error}</p>}
             <div className="legacy-batch-actions">
-              <button className="btn btn-ghost" type="button" disabled={locked} onClick={() => removeRow(row.id)}><Trash2 size={14} aria-hidden="true" />파일 제외</button>
-              {summary && <button className="btn btn-ghost" type="button" disabled={locked} onClick={() => onOpenPackage(summary.id)}>분석 상세 보기</button>}
-              {(state === 'failed' || state === 'unknown') && !fileProblem && <button className="btn" type="button" disabled={locked || !ready(row)}
-                onClick={() => void run([row])}>{state === 'unknown' ? '같은 요청으로 다시 확인' : '다시 분석'}</button>}
+              <Button className="max-[520px]:h-10" variant="ghost" type="button" disabled={locked} onClick={() => removeRow(row.id)}><Trash2 size={14} aria-hidden="true" />파일 제외</Button>
+              {summary && <Button className="max-[520px]:h-10" variant="ghost" type="button" disabled={locked} onClick={() => onOpenPackage(summary.id)}>분석 상세 보기</Button>}
+              {(state === 'failed' || state === 'unknown') && !fileProblem && <Button className="max-[520px]:h-10" variant="outline" type="button" disabled={locked || !ready(row)}
+                onClick={() => void run([row])}>{state === 'unknown' ? '같은 요청으로 다시 확인' : '다시 분석'}</Button>}
             </div>
           </li>;
         })}
       </ul>}
       {(running || progress) && <p className="legacy-batch-progress" role="status">{running ? (stopping ? '현재 파일의 분석을 마치면 중지합니다.' : '파일을 차례대로 분석하는 중입니다.') : progress}</p>}
       <div className="legacy-batch-actions legacy-batch-footer">
-        <button className="btn btn-primary" type="button" disabled={locked || !waiting.length} onClick={() => void run(waiting)}>
+        <Button className="max-[520px]:h-10" type="button" disabled={locked || !waiting.length} onClick={() => void run(waiting)}>
           <Upload size={16} aria-hidden="true" />원본 파일 순차 분석
-        </button>
-        {running && <button className="btn" type="button" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true); }}>현재 분석 후 중지</button>}
-        <button className="btn" type="button" disabled={locked || unresolved > 0 || !rows.length} onClick={() => void prepareMigration()}>
+        </Button>
+        {running && <Button className="max-[520px]:h-10" variant="outline" type="button" disabled={stopping} onClick={() => { stopRef.current = true; setStopping(true); }}>현재 분석 후 중지</Button>}
+        <Button className="max-[520px]:h-10" variant="outline" type="button" disabled={locked || unresolved > 0 || !rows.length} onClick={() => void prepareMigration()}>
           <ArrowDown size={15} aria-hidden="true" />분석한 패키지로 이관 매핑
-        </button>
+        </Button>
       </div>
       {unresolved > 0 && !running && <p className="legacy-batch-progress">분석 결과가 없는 파일 {unresolved}개가 있습니다. 남은 파일을 분석하거나 목록에서 제외하면 이관 매핑을 열 수 있습니다.</p>}
     </section>}

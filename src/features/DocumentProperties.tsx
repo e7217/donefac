@@ -11,7 +11,19 @@ import {
   type DocumentPropertiesOptions, type DocumentPropertyReportOptions,
 } from '../../shared/document-properties';
 import type { WorkspaceSnapshot } from '../../shared/types';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+import { nodeViewCheckboxClass } from './document-block-ui';
 import './document-properties.css';
+
+const formClass = 'grid gap-2.5 border-y border-border-subtle p-[11px] max-[440px]:px-2';
+const fieldsClass = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,155px),1fr))] items-start gap-2';
+const fieldClass = 'grid min-w-0 gap-1 text-sm text-fg-secondary';
+const checkClass = 'flex min-h-[30px] items-center gap-1.5 text-sm text-fg-secondary';
+const textareaClass = 'min-h-[52px]';
 
 type DraftTracker = (dirty: boolean) => void;
 type SettingsLifecycle = { onClose: () => void; onDraftChange: DraftTracker };
@@ -62,7 +74,7 @@ function SettingsForm({ label, submitLabel, outdated, error, disabled, cancel, l
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   children: ReactNode;
 }) {
-  return <form className="doc-properties-form" aria-label={label} onSubmit={onSubmit} onKeyDown={event => {
+  return <form className={formClass} aria-label={label} onSubmit={onSubmit} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
@@ -71,10 +83,10 @@ function SettingsForm({ label, submitLabel, outdated, error, disabled, cancel, l
     {children}
     {outdated ? <p className="doc-properties-error" role="alert">다른 곳에서 이 블록을 변경했습니다. 입력한 값은 유지됩니다.</p>
       : error && <p className="doc-properties-error" role="alert">{error}</p>}
-    <div className="doc-properties-form-actions">
-      <button type="button" className="btn btn-ghost" onClick={cancel}>취소</button>
-      {outdated && <button type="button" className="btn" onClick={loadLatest}>최신 설정 불러오기</button>}
-      <button type="submit" className="btn btn-primary" disabled={outdated || disabled}>{submitLabel}</button>
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <Button type="button" variant="ghost" onClick={cancel}>취소</Button>
+      {outdated && <Button type="button" variant="outline" onClick={loadLatest}>최신 설정 불러오기</Button>}
+      <Button type="submit" disabled={outdated || disabled}>{submitLabel}</Button>
     </div>
   </form>;
 }
@@ -114,10 +126,10 @@ function PropertyBlock<Fields extends object>({ label, title, summary, icon, set
       <strong>{title || label}</strong>
       {summary && <span>{summary}</span>}
       {(settings || onDelete) && <div className="doc-properties-actions">
-        {settings && <button ref={toggle} type="button" className="btn btn-ghost docs-icon-button" title={`${label} 설정`} aria-label={`${label} 설정`}
-          aria-expanded={open} onClick={toggleSettings}><SlidersHorizontal size={14} aria-hidden="true" /></button>}
-        {onDelete && <button type="button" className="btn btn-ghost docs-icon-button" title={`${label} 삭제`} aria-label={`${label} 삭제`}
-          onClick={() => { if (!dirty.current || window.confirm('적용하지 않은 설정을 버리고 블록을 삭제할까요?')) onDelete(); }}><X size={14} aria-hidden="true" /></button>}
+        {settings && <Button ref={toggle} type="button" variant="ghost" size="icon" title={`${label} 설정`} aria-label={`${label} 설정`}
+          aria-expanded={open} onClick={toggleSettings}><SlidersHorizontal className="size-3.5" aria-hidden="true" /></Button>}
+        {onDelete && <Button type="button" variant="ghost" size="icon" title={`${label} 삭제`} aria-label={`${label} 삭제`}
+          onClick={() => { if (!dirty.current || window.confirm('적용하지 않은 설정을 버리고 블록을 삭제할까요?')) onDelete(); }}><X className="size-3.5" aria-hidden="true" /></Button>}
       </div>}
     </header>
     {open && settings && Settings && <Settings {...settings.props} onDraftChange={trackDraft} onClose={closeSettings} />}
@@ -155,25 +167,25 @@ function PropertiesSettings({ options, onApply, onClose, onDraftChange }: Settin
   }
 
   return <SettingsForm {...state} label="문서 속성 설정" submitLabel="문서 속성 적용" onSubmit={submit}>
-    <div className="doc-properties-fields">
-      <label>속성 그룹<input ref={groupInput} value={draft.group} maxLength={MAX_DOCUMENT_PROPERTY_GROUP_LENGTH}
+    <div className={fieldsClass}>
+      <label className={fieldClass}>속성 그룹<Input ref={groupInput} value={draft.group} maxLength={MAX_DOCUMENT_PROPERTY_GROUP_LENGTH}
         onChange={event => state.update({ group: event.target.value })} /></label>
-      <label className="doc-properties-check"><input type="checkbox" checked={draft.hidden}
-        onChange={event => state.update({ hidden: event.target.checked })} />원본에서 숨기기</label>
+      <label className={checkClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.hidden}
+        onCheckedChange={checked => state.update({ hidden: checked === true })} />원본에서 숨기기</label>
     </div>
-    {draft.entries.map(({ name, value }, index) => <div key={index} className="doc-properties-entry-fields">
-      <label>속성 이름 {index + 1}<input ref={element => { entryNames.current[index] = element; }} value={name}
+    {draft.entries.map(({ name, value }, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-start gap-2 max-[440px]:grid-cols-[minmax(0,1fr)_auto]">
+      <label className={fieldClass}>속성 이름 {index + 1}<Input ref={element => { entryNames.current[index] = element; }} value={name}
         maxLength={MAX_DOCUMENT_PROPERTY_NAME_LENGTH} onChange={event => changeEntry(index, { name: event.target.value })} /></label>
-      <label>속성 값 {index + 1}<textarea rows={2} value={value} maxLength={MAX_DOCUMENT_PROPERTY_VALUE_LENGTH}
+      <label className={`${fieldClass} max-[440px]:col-start-1 max-[440px]:row-start-2`}>속성 값 {index + 1}<Textarea className={textareaClass} rows={2} value={value} maxLength={MAX_DOCUMENT_PROPERTY_VALUE_LENGTH}
         onChange={event => changeEntry(index, { value: event.target.value })} /></label>
-      <button type="button" className="btn btn-ghost docs-icon-button" aria-label={`속성 ${index + 1} 삭제`}
-        onClick={() => state.update({ entries: draft.entries.filter((_, position) => position !== index) })}><X size={14} aria-hidden="true" /></button>
+      <Button type="button" variant="ghost" size="icon" className="max-[440px]:col-start-2 max-[440px]:row-start-1 max-[440px]:self-end" aria-label={`속성 ${index + 1} 삭제`}
+        onClick={() => state.update({ entries: draft.entries.filter((_, position) => position !== index) })}><X className="size-3.5" aria-hidden="true" /></Button>
     </div>)}
-    <button type="button" className="btn doc-properties-add" disabled={draft.entries.length >= MAX_DOCUMENT_PROPERTY_ENTRIES} onClick={() => {
+    <Button type="button" variant="outline" className="w-fit" disabled={draft.entries.length >= MAX_DOCUMENT_PROPERTY_ENTRIES} onClick={() => {
       const index = draft.entries.length;
       state.update({ entries: [...draft.entries, { name: '', value: '' }] });
       requestAnimationFrame(() => entryNames.current[index]?.focus({ preventScroll: true }));
-    }}><Plus size={14} aria-hidden="true" />속성 추가</button>
+    }}><Plus aria-hidden="true" />속성 추가</Button>
   </SettingsForm>;
 }
 
@@ -236,50 +248,50 @@ function ReportSettings({ options, projects, onApply, onClose, onDraftChange }: 
 
   return <SettingsForm {...state} label="문서 속성 보고서 설정" submitLabel="보고서 설정 적용"
     disabled={Boolean(missingProjects.length || invalidSpaceCount)} onSubmit={submit}>
-    <div className="doc-properties-fields">
-      <label>보고서 제목<input ref={titleInput} maxLength={MAX_DOCUMENT_PROPERTY_REPORT_TITLE_LENGTH} value={draft.title}
+    <div className={fieldsClass}>
+      <label className={fieldClass}>보고서 제목<Input ref={titleInput} maxLength={MAX_DOCUMENT_PROPERTY_REPORT_TITLE_LENGTH} value={draft.title}
         onChange={event => state.update({ title: event.target.value })} /></label>
-      <label>문서 공간<select value={draft.projectIds ? multipleReportSpaces : draft.projectId ?? ''} onChange={event => {
+      <label className={fieldClass}>문서 공간<NativeSelect wrapperClassName="w-full" value={draft.projectIds ? multipleReportSpaces : draft.projectId ?? ''} onChange={event => {
         const scope = event.currentTarget.value;
         if (scope === multipleReportSpaces) state.update({ projectId: null, projectIds: [draft.projectId] });
         else state.update({ projectId: scope || null, projectIds: null });
       }}>
-        <option value="">팀 공통 문서</option>
-        {draft.projectIds === null && missingProjects.length > 0 && <option value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</option>}
-        {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-        <option value={multipleReportSpaces}>여러 문서 공간</option>
-      </select></label>
-      {draft.projectIds && <fieldset className="doc-properties-spaces">
-        <legend>집계할 문서 공간</legend>
-        <div className="doc-properties-space-choices">
+        <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>
+        {draft.projectIds === null && missingProjects.length > 0 && <NativeSelectOption value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</NativeSelectOption>}
+        {projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+        <NativeSelectOption value={multipleReportSpaces}>여러 문서 공간</NativeSelectOption>
+      </NativeSelect></label>
+      {draft.projectIds && <fieldset className="col-span-full m-0 min-w-0 rounded-md border border-border-default px-2 pt-1 pb-[7px]">
+        <legend className="text-sm text-fg-secondary">집계할 문서 공간</legend>
+        <div className="grid max-h-36 grid-cols-[repeat(auto-fit,minmax(min(100%,155px),1fr))] items-start gap-x-2 overflow-y-auto [overflow-wrap:anywhere]">
           {spaceChoices.map(({ id, name }) => {
             const checked = selectedSpaces.includes(id);
-            return <label className="doc-properties-check" key={id ?? ''}>
-              <input type="checkbox" checked={checked} disabled={!checked && selectedSpaces.length >= MAX_DOCUMENT_PROPERTY_REPORT_SPACES}
-                onChange={event => state.update({ projectIds: event.currentTarget.checked ? [...selectedSpaces, id] : selectedSpaces.filter(space => space !== id) })} />
+            return <label className={checkClass} key={id ?? ''}>
+              <Checkbox className={nodeViewCheckboxClass} checked={checked} disabled={!checked && selectedSpaces.length >= MAX_DOCUMENT_PROPERTY_REPORT_SPACES}
+                onCheckedChange={value => state.update({ projectIds: value === true ? [...selectedSpaces, id] : selectedSpaces.filter(space => space !== id) })} />
               {name}
             </label>;
           })}
         </div>
-        <p className="doc-properties-space-count" role="status">{selectedSpaces.length}곳 선택 · 2–{MAX_DOCUMENT_PROPERTY_REPORT_SPACES}곳 선택 가능</p>
+        <p className="mt-1! mb-0! text-xs text-fg-tertiary" role="status">{selectedSpaces.length}곳 선택 · 2–{MAX_DOCUMENT_PROPERTY_REPORT_SPACES}곳 선택 가능</p>
       </fieldset>}
-      {missingProjects.length > 0 && <p className="doc-properties-error doc-properties-space-error" role="alert">집계할 프로젝트를 찾을 수 없습니다. 문서 공간을 다시 선택해 주세요.</p>}
-      <label>속성 그룹<input value={draft.group} placeholder="모든 그룹" maxLength={MAX_DOCUMENT_PROPERTY_GROUP_LENGTH}
+      {missingProjects.length > 0 && <p className="doc-properties-error col-span-full" role="alert">집계할 프로젝트를 찾을 수 없습니다. 문서 공간을 다시 선택해 주세요.</p>}
+      <label className={fieldClass}>속성 그룹<Input value={draft.group} placeholder="모든 그룹" maxLength={MAX_DOCUMENT_PROPERTY_GROUP_LENGTH}
         onChange={event => state.update({ group: event.target.value })} /></label>
-      <label>라벨 일치 방식<select value={draft.match} onChange={event => state.update({ match: event.target.value as DocumentPropertyReportOptions['match'] })}>
-        <option value="all">모든 라벨</option><option value="any">라벨 하나 이상</option>
-      </select></label>
-      <label>문서 라벨<textarea rows={2} placeholder="한 줄에 라벨 하나" maxLength={MAX_DOCUMENT_LABELS * (MAX_DOCUMENT_LABEL_LENGTH + 1)}
+      <label className={fieldClass}>라벨 일치 방식<NativeSelect wrapperClassName="w-full" value={draft.match} onChange={event => state.update({ match: event.target.value as DocumentPropertyReportOptions['match'] })}>
+        <NativeSelectOption value="all">모든 라벨</NativeSelectOption><NativeSelectOption value="any">라벨 하나 이상</NativeSelectOption>
+      </NativeSelect></label>
+      <label className={fieldClass}>문서 라벨<Textarea className={textareaClass} rows={2} placeholder="한 줄에 라벨 하나" maxLength={MAX_DOCUMENT_LABELS * (MAX_DOCUMENT_LABEL_LENGTH + 1)}
         value={draft.labels} onChange={event => state.update({ labels: event.target.value })} /></label>
-      <label>표시 열<textarea rows={2} placeholder="한 줄에 속성 이름 하나 · 비우면 자동" maxLength={MAX_DOCUMENT_PROPERTY_ENTRIES * (MAX_DOCUMENT_PROPERTY_NAME_LENGTH + 1)}
+      <label className={fieldClass}>표시 열<Textarea className={textareaClass} rows={2} placeholder="한 줄에 속성 이름 하나 · 비우면 자동" maxLength={MAX_DOCUMENT_PROPERTY_ENTRIES * (MAX_DOCUMENT_PROPERTY_NAME_LENGTH + 1)}
         value={draft.columns} onChange={event => state.update({ columns: event.target.value })} /></label>
-      <label>정렬<select value={draft.sort} onChange={event => state.update({ sort: event.target.value as DocumentPropertyReportOptions['sort'] })}>
-        <option value="title">문서 제목</option><option value="updated">수정일</option>
-      </select></label>
-      <label>최대 행 수<input required type="number" min={1} max={MAX_DOCUMENT_PROPERTY_REPORT_LIMIT} value={draft.limit}
+      <label className={fieldClass}>정렬<NativeSelect wrapperClassName="w-full" value={draft.sort} onChange={event => state.update({ sort: event.target.value as DocumentPropertyReportOptions['sort'] })}>
+        <NativeSelectOption value="title">문서 제목</NativeSelectOption><NativeSelectOption value="updated">수정일</NativeSelectOption>
+      </NativeSelect></label>
+      <label className={fieldClass}>최대 행 수<Input required type="number" min={1} max={MAX_DOCUMENT_PROPERTY_REPORT_LIMIT} value={draft.limit}
         onChange={event => state.update({ limit: event.target.value })} /></label>
-      <label className="doc-properties-check"><input type="checkbox" checked={draft.descending}
-        onChange={event => state.update({ descending: event.target.checked })} />내림차순</label>
+      <label className={checkClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.descending}
+        onCheckedChange={checked => state.update({ descending: checked === true })} />내림차순</label>
     </div>
   </SettingsForm>;
 }
@@ -329,9 +341,9 @@ function ReportRows({ report, title, limit, documentId, openDocument, projectNam
     {(pageCount > 1 || count < report.total) && <footer className="doc-properties-pagination">
       <span role="status">{report.total.toLocaleString('ko-KR')}행 중 {(first + 1).toLocaleString('ko-KR')}–{(first + rows.length).toLocaleString('ko-KR')}행 표시</span>
       {pageCount > 1 && <div>
-        <button type="button" className="btn btn-ghost" aria-label="보고서 이전 페이지" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={14} aria-hidden="true" /></button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="보고서 이전 페이지" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="size-3.5" aria-hidden="true" /></Button>
         <span>{page} / {pageCount}</span>
-        <button type="button" className="btn btn-ghost" aria-label="보고서 다음 페이지" disabled={page >= pageCount} onClick={() => setPage(page + 1)}><ChevronRight size={14} aria-hidden="true" /></button>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="보고서 다음 페이지" disabled={page >= pageCount} onClick={() => setPage(page + 1)}><ChevronRight className="size-3.5" aria-hidden="true" /></Button>
       </div>}
     </footer>}
   </>;

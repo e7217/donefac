@@ -8,7 +8,14 @@ import { formatWorklogMinutes } from '../lib/worklogs';
 import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
 import { errorMessage } from './schedule-utils';
 import { scheduleUndoHeaders } from './schedule-undo';
-import './workload-level.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { cn } from '@/src/lib/utils';
+import { ScheduleDialog } from './ScheduleDialog';
+import { workloadStyles as ws } from './workload-styles';
 
 const WORKLOAD_LEVEL_DRAFT = 'workload-level';
 const PAGE_SIZE = 15;
@@ -47,7 +54,6 @@ export function WorkloadLevelDialog({ projectId, projectName, team, actorId, und
   selectedIssueIds, users, issues, onDraftChange, onClose, onApplied }: Props) {
   const titleId = useId();
   const descriptionId = `${titleId}-description`;
-  const dialog = useRef<HTMLDialogElement>(null);
   const assigneeInput = useRef<HTMLSelectElement>(null);
   const request = useRef<AbortController | null>(null);
   const [userId, setUserId] = useState(initialUserId);
@@ -73,15 +79,11 @@ export function WorkloadLevelDialog({ projectId, projectName, team, actorId, und
   const projectTitle = (id: string) => team?.projects.get(id)?.name ?? id;
 
   useEffect(() => {
-    const element = dialog.current;
+    /* The assignee select takes focus in onOpenAutoFocus, once the portalled dialog has mounted. */
     const previous = document.activeElement;
-    if (!element) return;
-    element.showModal();
-    assigneeInput.current?.focus({ preventScroll: true });
     return () => {
       request.current?.abort();
       request.current = null;
-      element.close();
       if (previous instanceof HTMLElement && previous.isConnected) previous.focus({ preventScroll: true });
     };
   }, []);
@@ -201,100 +203,119 @@ export function WorkloadLevelDialog({ projectId, projectName, team, actorId, und
   }
 
   const canApply = Boolean(preview && !preview.blocking.length && preview.changes.length && !expired && !applyRejected);
-  return <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId} className="workload-level-dialog" onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <div><h2 id={titleId}><CalendarClock size={20} aria-hidden="true" />{title}</h2><p>{projectName && <>{projectName} · </>}{startDate} ~ {endDate}</p></div>
-      <button className="issue-icon-button" type="button" aria-label={`${title} 닫기`} disabled={busy} onClick={close}><X size={20} /></button>
+  /* Modal like the native <dialog>.showModal() it replaces: the panel behind is inert. */
+  return <ScheduleDialog modal onDismiss={close} aria-describedby={descriptionId}
+    className="grid w-[min(660px,calc(100%-20px))] max-h-[min(88dvh,810px)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-2xl sm:max-w-[min(660px,calc(100%-20px))]"
+    onOpenAutoFocus={event => { event.preventDefault(); assigneeInput.current?.focus({ preventScroll: true }); }}>
+    <header className={cn(edge, 'justify-between border-b border-border-subtle')}>
+      <div><DialogTitle className="flex items-center gap-1.5 text-xl [&>svg]:text-brand-fg"><CalendarClock size={20} aria-hidden="true" />{title}</DialogTitle>
+        <p className={text}>{projectName && <>{projectName} · </>}{startDate} ~ {endDate}</p></div>
+      <Button variant="ghost" size="icon" type="button" aria-label={`${title} 닫기`} disabled={busy} onClick={close}><X size={20} /></Button>
     </header>
-    <div className="workload-level-body" aria-busy={busy}>
+    <div className="overflow-auto overscroll-contain px-[clamp(12px,3.5vw,22px)] py-3" aria-busy={busy}>
       <form onSubmit={requestPreview}>
-        <p id={descriptionId}>{team ? '모든 프로젝트의 작업량과 팀 가용 시간을 비교하고, 선택한 프로젝트의 업무만 각 프로젝트의 근무일과 마감일, 업무 연결을 지켜 뒤로 옮깁니다.' :
+        <p id={descriptionId} className={text}>{team ? '모든 프로젝트의 작업량과 팀 가용 시간을 비교하고, 선택한 프로젝트의 업무만 각 프로젝트의 근무일과 마감일, 업무 연결을 지켜 뒤로 옮깁니다.' :
           '근무일 수와 마감일, 업무 연결을 지키면서 가용 시간이 있는 날짜로 업무를 미룹니다.'}</p>
-        {team && <details className="workload-level-projects" open={team.projectIds.length <= 4}>
-          <summary>이동할 프로젝트 <small>{team.projectIds.length.toLocaleString('ko-KR')}개</small></summary>
-          <ul>{team.projectIds.map(id => <li key={id}>{projectTitle(id)}</li>)}</ul>
+        {team && <details className="mt-2 rounded-md bg-layer-1 px-2.5 py-1.5 text-sm" open={team.projectIds.length <= 4}>
+          <summary className="cursor-pointer font-semibold">이동할 프로젝트 <small className="ms-1 font-normal text-fg-secondary">{team.projectIds.length.toLocaleString('ko-KR')}개</small></summary>
+          <ul className="mt-1 mb-0 flex flex-wrap gap-x-3.5 gap-y-1 ps-4 [&>li]:min-w-0 [&>li]:[overflow-wrap:anywhere]">{team.projectIds.map(id => <li key={id}>{projectTitle(id)}</li>)}</ul>
         </details>}
-        <div className="workload-level-form-row">
-          <label>조정 대상 담당자
-            <select ref={assigneeInput} aria-label="조정 대상 담당자" className="field" value={userId}
+        <div className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="flex flex-[1_1_160px] flex-col gap-1 text-sm">조정 대상 담당자
+            <NativeSelect ref={assigneeInput} aria-label="조정 대상 담당자" wrapperClassName="w-full" value={userId}
               disabled={busy || receiptUnknown || Boolean(applied)} onChange={event => { setUserId(event.target.value); clearPreview(); }}>
               <option value="">전체 담당자</option>
               {availableUserIds.map(id => <option key={id} value={id}>{users.get(id)?.name ?? id}</option>)}
-            </select>
+            </NativeSelect>
           </label>
-          <button className="btn" type="submit" disabled={busy || loadBlocked || receiptUnknown || Boolean(applied)}>
+          <Button variant="outline" type="submit" disabled={busy || loadBlocked || receiptUnknown || Boolean(applied)}>
             <RefreshCw size={14} aria-hidden="true" />{pending === 'preview' ? '계산 중…' : '과부하 조정 미리보기'}
-          </button>
+          </Button>
         </div>
-        {selectedIds.length > 0 && <label className="workload-level-selected">
-          <input type="checkbox" checked={selectedOnly} disabled={busy || receiptUnknown || Boolean(applied)}
-            onChange={event => { setSelectedOnly(event.target.checked); clearPreview(); }} />
-          간트에서 선택한 업무만 이동 <small>({selectedIds.length.toLocaleString('ko-KR')}개)</small>
+        {selectedIds.length > 0 && <label className="mt-2 flex items-center gap-1.5 text-sm">
+          <Checkbox checked={selectedOnly} disabled={busy || receiptUnknown || Boolean(applied)}
+            onCheckedChange={checked => { setSelectedOnly(checked === true); clearPreview(); }} />
+          간트에서 선택한 업무만 이동 <small className="text-fg-secondary">({selectedIds.length.toLocaleString('ko-KR')}개)</small>
         </label>}
       </form>
       {preview && <>
         <WorkloadLevelSummary preview={preview} team={Boolean(team)} />
-        {projectCompletions.length > 0 && <section className="workload-level-section" aria-label="프로젝트별 계획 종료일">
-          <h3>프로젝트별 계획 종료일</h3>
-          <table className="workload-level-changes" aria-label="프로젝트별 계획 종료일">
-            <thead><tr><th scope="col">프로젝트</th><th scope="col">현재 종료일</th><th scope="col">제안 종료일</th></tr></thead>
-            <tbody>{projectCompletions.slice(completionPage * PAGE_SIZE, (completionPage + 1) * PAGE_SIZE).map(project => <tr key={project.projectId}>
-              <th scope="row">{projectTitle(project.projectId)}</th><td>{project.before ?? '미정'}</td><td>{project.after ?? '미정'}</td>
-            </tr>)}</tbody>
-          </table>
+        {projectCompletions.length > 0 && <section className={section} aria-label="프로젝트별 계획 종료일">
+          <h3 className={sectionTitle}>프로젝트별 계획 종료일</h3>
+          <Table className={changes.table} containerClassName="overflow-visible" aria-label="프로젝트별 계획 종료일">
+            <TableHeader><TableRow className="hover:bg-transparent"><TableHead scope="col" className={cn(changes.head, 'w-[43%]')}>프로젝트</TableHead><TableHead scope="col" className={changes.head}>현재 종료일</TableHead><TableHead scope="col" className={changes.head}>제안 종료일</TableHead></TableRow></TableHeader>
+            <TableBody>{projectCompletions.slice(completionPage * PAGE_SIZE, (completionPage + 1) * PAGE_SIZE).map(project => <TableRow key={project.projectId} className="hover:bg-transparent">
+              <TableHead scope="row" className={changes.rowHead}>{projectTitle(project.projectId)}</TableHead><TableCell className={changes.cell}>{project.before ?? '미정'}</TableCell><TableCell className={cn(changes.cell, changes.after)}>{project.after ?? '미정'}</TableCell>
+            </TableRow>)}</TableBody>
+          </Table>
           <ResultPaging title="프로젝트" count={projectCompletions.length} page={completionPage} disabled={busy} onChange={setCompletionPage} />
         </section>}
-        {preview.changes.length ? <section className="workload-level-section" aria-label="조정 제안 업무">
-          <h3>조정 제안 업무 <small>{preview.changes.length.toLocaleString('ko-KR')}개</small></h3>
-          <table className="workload-level-changes" aria-label="조정 제안 업무">
-            <thead><tr><th scope="col">업무</th><th scope="col">현재 일정</th><th scope="col">제안 일정</th></tr></thead>
-            <tbody>{preview.changes.slice(changePage * PAGE_SIZE, (changePage + 1) * PAGE_SIZE).map(change => {
+        {preview.changes.length ? <section className={section} aria-label="조정 제안 업무">
+          <h3 className={sectionTitle}>조정 제안 업무 <small className={sectionCount}>{preview.changes.length.toLocaleString('ko-KR')}개</small></h3>
+          <Table className={changes.table} containerClassName="overflow-visible" aria-label="조정 제안 업무">
+            <TableHeader><TableRow className="hover:bg-transparent"><TableHead scope="col" className={cn(changes.head, 'w-[43%]')}>업무</TableHead><TableHead scope="col" className={changes.head}>현재 일정</TableHead><TableHead scope="col" className={changes.head}>제안 일정</TableHead></TableRow></TableHeader>
+            <TableBody>{preview.changes.slice(changePage * PAGE_SIZE, (changePage + 1) * PAGE_SIZE).map(change => {
               const changedProjectId = 'projectId' in change && typeof change.projectId === 'string' ? change.projectId : issues.get(change.id)?.projectId;
-              return <tr key={change.id}>
-                <th scope="row">{team && changedProjectId && <span className="workload-level-project-name">{projectTitle(changedProjectId)}</span>}
-                  <small>{change.key}</small><span>{change.title}</span></th>
-                <td><DatePair start={change.fromStart} end={change.fromEnd} /></td><td><DatePair start={change.toStart} end={change.toEnd} /></td>
-              </tr>;
-            })}</tbody>
-          </table>
+              return <TableRow key={change.id} className="hover:bg-transparent">
+                <TableHead scope="row" className={changes.rowHead}>{team && changedProjectId && <span className="block text-xs font-normal text-fg-secondary">{projectTitle(changedProjectId)}</span>}
+                  <small className="block text-brand-fg">{change.key}</small><span>{change.title}</span></TableHead>
+                <TableCell className={changes.cell}><DatePair start={change.fromStart} end={change.fromEnd} /></TableCell>
+                <TableCell className={cn(changes.cell, changes.after)}><DatePair start={change.toStart} end={change.toEnd} /></TableCell>
+              </TableRow>;
+            })}</TableBody>
+          </Table>
           <ResultPaging title="업무" count={preview.changes.length} page={changePage} disabled={busy} onChange={setChangePage} />
-        </section> : <p className="workload-level-info">현재 조건에서 조정할 일정이 없습니다.</p>}
-        {preview.after.overloadedCells > 0 && <section className="workload-level-section workload-level-remaining" aria-label="남은 과부하">
-          <h3>남은 과부하 <small>{preview.after.overloadedCells.toLocaleString('ko-KR')} 담당자·일</small></h3>
-          <ul>{preview.remaining.slice(remainingPage * PAGE_SIZE, (remainingPage + 1) * PAGE_SIZE).map(conflict => <li key={`${conflict.userId}:${conflict.date}`}>
+        </section> : <p className={info}>현재 조건에서 조정할 일정이 없습니다.</p>}
+        {preview.after.overloadedCells > 0 && <section className={section} aria-label="남은 과부하">
+          <h3 className={sectionTitle}>남은 과부하 <small className={sectionCount}>{preview.after.overloadedCells.toLocaleString('ko-KR')} 담당자·일</small></h3>
+          <ul className="m-0 list-none p-0 [&>li]:flex [&>li]:flex-wrap [&>li]:gap-x-2.5 [&>li]:gap-y-0.5 [&>li]:border-t [&>li]:border-border-subtle [&>li]:py-1.5">{preview.remaining.slice(remainingPage * PAGE_SIZE, (remainingPage + 1) * PAGE_SIZE).map(conflict => <li key={`${conflict.userId}:${conflict.date}`}>
             <strong>{users.get(conflict.userId)?.name ?? conflict.userId} · <time dateTime={conflict.date}>{conflict.date}</time></strong>
-            <span>{formatWorklogMinutes(conflict.excessMinutes)} 초과</span>
-            <small>{conflict.issueIds.map(id => {
+            <span className="text-danger-fg">{formatWorklogMinutes(conflict.excessMinutes)} 초과</span>
+            <small className="basis-full text-fg-secondary [overflow-wrap:anywhere]">{conflict.issueIds.map(id => {
               const issue = issues.get(id);
               return issue && team ? `${projectTitle(issue.projectId)} · ${issue.key}` : issue?.key ?? id;
             }).join(', ')}</small>
           </li>)}</ul>
           <ResultPaging title="과부하" count={preview.remaining.length} page={remainingPage} disabled={busy} onChange={setRemainingPage} />
-          {preview.remaining.length < preview.after.overloadedCells && <p>남은 과부하 중 {preview.remaining.length}건의 업무 상세를 표시합니다.</p>}
+          {preview.remaining.length < preview.after.overloadedCells && <p className={text}>남은 과부하 중 {preview.remaining.length}건의 업무 상세를 표시합니다.</p>}
         </section>}
         <PreviewMessages preview={preview} />
-        {expired && !applied && !receiptUnknown && <p className="workload-level-info" role="status">미리보기가 만료되었습니다. 다시 계산해 주세요.</p>}
+        {expired && !applied && !receiptUnknown && <p className={info} role="status">미리보기가 만료되었습니다. 다시 계산해 주세요.</p>}
       </>}
-      {receiptUnknown && <p className="workload-level-info" role="status">같은 미리보기의 적용 기록을 다시 확인할 수 있습니다.</p>}
-      {error && <p className="workload-level-error" role="alert">{error}</p>}
+      {receiptUnknown && <p className={info} role="status">같은 미리보기의 적용 기록을 다시 확인할 수 있습니다.</p>}
+      {error && <p className={cn(info, 'bg-danger-subtle text-danger-fg')} role="alert">{error}</p>}
     </div>
-    <footer>
-      <span>적용 후 간트에서 되돌릴 수 있습니다.</span>
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={close}>닫기</button>
-      {applied ? <button className="btn btn-primary" type="button" disabled={busy} onClick={() => void run('refresh', signal => reflect(applied, signal))}>화면 다시 불러오기</button>
-        : receiptUnknown && preview ? <button className="btn btn-primary" type="button" disabled={busy}
-          onClick={() => void run('receipt', signal => checkReceipt(preview.previewId, signal))}>적용 결과 다시 확인</button>
-          : preview && <button className="btn btn-primary" type="button" disabled={busy || !canApply} onClick={apply}>
+    <footer className={cn(edge, 'flex-wrap justify-end border-t border-border-subtle')}>
+      <span className="mr-auto text-xs text-fg-secondary max-[400px]:basis-full">적용 후 간트에서 되돌릴 수 있습니다.</span>
+      <Button variant="ghost" type="button" disabled={busy} onClick={close}>닫기</Button>
+      {applied ? <Button type="button" disabled={busy} onClick={() => void run('refresh', signal => reflect(applied, signal))}>화면 다시 불러오기</Button>
+        : receiptUnknown && preview ? <Button type="button" disabled={busy}
+          onClick={() => void run('receipt', signal => checkReceipt(preview.previewId, signal))}>적용 결과 다시 확인</Button>
+          : preview && <Button type="button" disabled={busy || !canApply} onClick={apply}>
             <Check size={15} aria-hidden="true" />{pending === 'apply' ? '적용 중…' : '과부하 조정 적용'}
-          </button>}
+          </Button>}
     </footer>
-  </dialog>;
+  </ScheduleDialog>;
 }
 
+const edge = 'flex items-center gap-2 px-[clamp(12px,3.5vw,22px)] py-3';
+const text = 'mt-1 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]';
+const info = cn(text, 'mt-2.5 rounded-sm bg-layer-1 px-2 py-1.5');
+const section = 'mt-3.5 border-t border-border-subtle pt-2.5';
+const sectionTitle = 'mb-1 text-base font-semibold';
+const sectionCount = 'ml-1 text-xs font-normal text-fg-secondary';
+const changes = {
+  table: 'table-fixed text-left text-sm max-[400px]:text-xs',
+  head: 'h-auto bg-layer-1 p-1.5 align-top text-sm font-semibold whitespace-normal text-fg-secondary max-[400px]:px-1 max-[400px]:text-xs',
+  rowHead: 'h-auto p-1.5 align-top text-sm font-medium whitespace-normal text-fg-primary [overflow-wrap:anywhere] max-[400px]:px-1 max-[400px]:text-xs',
+  cell: 'p-1.5 align-top whitespace-nowrap tabular-nums max-[400px]:px-1',
+  after: 'font-semibold text-brand-fg',
+} as const;
+
 function WorkloadLevelSummary({ preview: { before, after }, team }: { preview: WorkloadLevelPreview; team: boolean }) {
-  return <section className="workload-level-section" aria-label="조정 전후 작업량">
-    <h3>조정 전후 작업량</h3>
-    <dl className="workload-level-summary">
+  return <section className={section} aria-label="조정 전후 작업량">
+    <h3 className={sectionTitle}>조정 전후 작업량</h3>
+    <dl className="m-0 rounded-md bg-brand-subtle px-2.5 py-2 [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-x-2.5 [&>div]:gap-y-1 [&>div]:py-0.5 [&_dd]:m-0 [&_dd]:font-semibold [&_dd]:tabular-nums">
       <div><dt>초과한 담당자·일</dt><dd>{before.overloadedCells.toLocaleString('ko-KR')} → {after.overloadedCells.toLocaleString('ko-KR')}</dd></div>
       <div><dt>초과 시간</dt><dd>{formatWorklogMinutes(before.excessMinutes)} → {formatWorklogMinutes(after.excessMinutes)}</dd></div>
       <div><dt>{team ? '전체 프로젝트 계획 종료일' : '프로젝트 계획 종료일'}</dt><dd>{before.completionDate ?? '미정'} → {after.completionDate ?? '미정'}</dd></div>
@@ -310,17 +331,17 @@ function ResultPaging({ title, count, page, disabled, onChange }: {
   title: string; count: number; page: number; disabled: boolean; onChange: (page: number) => void;
 }) {
   if (count <= PAGE_SIZE) return null;
-  return <div className="workload-page-actions" role="group" aria-label={`${title} 페이지`}>
+  return <div className={ws.pageActions} role="group" aria-label={`${title} 페이지`}>
     <span>{page * PAGE_SIZE + 1}~{Math.min((page + 1) * PAGE_SIZE, count)} / {count.toLocaleString('ko-KR')}</span>
-    <button className="btn btn-ghost" type="button" onClick={() => onChange(page - 1)} disabled={disabled || page === 0}>이전 {title}</button>
-    <button className="btn btn-ghost" type="button" onClick={() => onChange(page + 1)} disabled={disabled || (page + 1) * PAGE_SIZE >= count}>다음 {title}</button>
+    <Button variant="ghost" type="button" onClick={() => onChange(page - 1)} disabled={disabled || page === 0}>이전 {title}</Button>
+    <Button variant="ghost" type="button" onClick={() => onChange(page + 1)} disabled={disabled || (page + 1) * PAGE_SIZE >= count}>다음 {title}</Button>
   </div>;
 }
 
 function PreviewMessages({ preview }: { preview: WorkloadLevelPreview }) {
   if (!preview.blocking.length && !preview.warnings.length && !preview.reason) return null;
-  return <section className="workload-level-section workload-level-messages" aria-label="미리보기 안내">
-    {preview.reason === 'search-limit' && <p>계산 한도에 도달했습니다. 기간이나 담당자를 좁혀 다시 미리 보세요.</p>}
+  return <section className={cn(section, 'text-sm [&_details]:mt-1 [&_summary]:cursor-pointer [&_summary]:text-warning-fg [&_ul]:my-1 [&_ul]:ps-4.5 [&_ul]:[overflow-wrap:anywhere]')} aria-label="미리보기 안내">
+    {preview.reason === 'search-limit' && <p className={text}>계산 한도에 도달했습니다. 기간이나 담당자를 좁혀 다시 미리 보세요.</p>}
     {preview.blocking.length > 0 && <details open>
       <summary>적용할 수 없는 조건 {preview.blocking.length}건</summary>
       <PreviewMessageList messages={preview.blocking} />
@@ -335,6 +356,6 @@ function PreviewMessages({ preview }: { preview: WorkloadLevelPreview }) {
 function PreviewMessageList({ messages }: { messages: string[] }) {
   return <>
     <ul>{messages.slice(0, PAGE_SIZE).map((message, index) => <li key={index}>{message}</li>)}</ul>
-    {messages.length > PAGE_SIZE && <p>처음 {PAGE_SIZE}건을 표시합니다.</p>}
+    {messages.length > PAGE_SIZE && <p className={text}>처음 {PAGE_SIZE}건을 표시합니다.</p>}
   </>;
 }

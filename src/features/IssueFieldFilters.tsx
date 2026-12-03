@@ -17,7 +17,11 @@ import {
   parseIssueFieldFilter,
 } from '../../shared/issue-field-filter';
 import { afterAcceptedNavigation } from '../lib/navigation';
-import './issue-field-filters.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+
+const ruleLabel = 'grid min-w-0 gap-1 text-sm';
 
 export interface IssueFieldFiltersProps {
   schema: ProjectIssueSchema;
@@ -223,12 +227,12 @@ export function IssueFieldFilters({ schema, users, value, onApply, notify }: Iss
   if (!schema.fields.length && !appliedCount) return null;
   return (
     <section
-      className={`issue-field-filters ${open ? 'is-open' : ''}`}
+      className={`relative min-w-0 text-base text-fg-primary ${open ? 'block w-full flex-[1_0_100%]' : 'inline-block max-[800px]:block max-[800px]:w-full'}`}
       aria-label="사용자 정의 필드 필터"
     >
-      <div className="issue-field-filter-toolbar">
-        <button
-          className={`btn ${appliedCount ? 'issue-field-filter-active' : 'btn-ghost'}`}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant={appliedCount ? 'secondary' : 'ghost'}
           type="button"
           aria-label="사용자 정의 필드 필터 편집"
           aria-expanded={open}
@@ -237,79 +241,80 @@ export function IssueFieldFilters({ schema, users, value, onApply, notify }: Iss
             else setOpen(true);
           }}
         >
-          <Filter size={16} />
+          <Filter />
           필드 필터
           {appliedCount > 0 && (
-            <span>
+            <span className="pl-1 text-xs">
               {appliedCount}개 · {value?.match === 'any' ? '하나 이상' : '모두'}
             </span>
           )}
-        </button>
+        </Button>
         {appliedCount > 0 && (
-          <button
-            className="btn btn-ghost"
+          <Button
+            variant="ghost"
             type="button"
             aria-label="사용자 정의 필드 필터 모두 해제"
             onClick={clear}
           >
-            <X size={14} />
+            <X />
             해제
-          </button>
+          </Button>
         )}
       </div>
       {open && (
         <form
-          className="issue-field-filter-editor"
+          className="mt-3 max-h-[75vh] w-[min(840px,100%)] overflow-auto rounded-lg border border-border-default bg-surface-1 p-5 shadow-md max-[800px]:max-h-none max-[800px]:w-full"
           aria-label="사용자 정의 필드 필터 편집기"
           onSubmit={apply}
           noValidate
         >
-          <header>
+          <header className="mb-4 flex items-start justify-between gap-3">
             <div>
-              <h3>사용자 정의 필드 필터</h3>
-              <p>조건을 편집한 뒤 적용하면 업무 목록에 반영됩니다.</p>
+              <h3 className="m-0 text-md">사용자 정의 필드 필터</h3>
+              <p className="mt-1 mb-0 text-base text-fg-secondary">조건을 편집한 뒤 적용하면 업무 목록에 반영됩니다.</p>
             </div>
-            <button
-              className="btn btn-ghost"
+            <Button
+              variant="ghost"
+              size="icon"
               type="button"
               aria-label="필드 필터 편집 닫기"
               onClick={closeEditor}
             >
-              <X size={18} />
-            </button>
+              <X />
+            </Button>
           </header>
-          <div className="issue-field-filter-match">
-            <label>
+          <div className="mb-3.5 flex items-end justify-between gap-4">
+            <label className={`${ruleLabel} max-w-[340px] flex-1`}>
               조건 일치 방식
-              <select
-                className="field"
+              <NativeSelect
+                wrapperClassName="w-full"
                 aria-label="필드 필터 일치 방식"
                 value={draft.match}
                 onChange={(event) => update({ ...draft, match: event.target.value as Draft['match'] })}
               >
                 <option value="all">모든 조건 일치 (AND)</option>
                 <option value="any">하나 이상 일치 (OR)</option>
-              </select>
+              </NativeSelect>
             </label>
-            <span>
+            <span className="pb-2 text-sm whitespace-nowrap text-fg-tertiary">
               조건 {draft.rules.length} / {MAX_FIELD_FILTER_RULES}
             </span>
           </div>
-          <div className="issue-field-filter-rules" aria-label="필드 필터 조건 목록">
+          <div aria-label="필드 필터 조건 목록">
             {draft.rules.map((rule, index) => {
               const field = schema.fields.find((item) => item.id === rule.fieldId);
               const operators = field ? fieldFilterOperators(field.kind) : [rule.operator];
               return (
                 <div
-                  className="issue-field-filter-rule"
+                  className="grid grid-cols-[minmax(140px,1.25fr)_minmax(135px,1fr)_minmax(140px,1.2fr)_32px] items-end gap-2.5 border-t border-border-subtle py-3 max-[800px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_32px]"
                   key={rule.id}
                   role="group"
                   aria-label={`필터 조건 ${index + 1}`}
                 >
-                  <label>
+                  <label className={`${ruleLabel} max-[800px]:col-span-full`}>
                     필드
-                    <select
-                      className="field"
+                    <NativeSelect
+                      wrapperClassName="w-full"
                       aria-label={`필터 조건 ${index + 1} 필드`}
                       value={rule.fieldId}
                       onChange={(event) => changeField(rule, event.target.value)}
@@ -321,12 +326,12 @@ export function IssueFieldFilters({ schema, users, value, onApply, notify }: Iss
                           {item.archived ? ' · 보관됨' : ''}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
-                  <label>
+                  <label className={ruleLabel}>
                     비교
-                    <select
-                      className="field"
+                    <NativeSelect
+                      wrapperClassName="w-full"
                       aria-label={`필터 조건 ${index + 1} 비교`}
                       value={rule.operator}
                       onChange={(event) =>
@@ -343,10 +348,10 @@ export function IssueFieldFilters({ schema, users, value, onApply, notify }: Iss
                           {OPERATOR_LABELS[operator]}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                   {needsValue(rule.operator) ? (
-                    <label className="issue-field-filter-value">
+                    <label className={`${ruleLabel} max-[800px]:col-start-2`}>
                       값
                       <FilterValue
                         field={field}
@@ -357,54 +362,56 @@ export function IssueFieldFilters({ schema, users, value, onApply, notify }: Iss
                       />
                     </label>
                   ) : (
-                    <span className="issue-field-filter-no-value">비교값 없이 확인</span>
+                    <span className="flex min-h-8 items-center text-sm text-fg-tertiary">비교값 없이 확인</span>
                   )}
-                  <button
-                    className="btn btn-ghost issue-field-filter-remove"
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="max-[800px]:col-start-3"
                     type="button"
                     aria-label={`필터 조건 ${index + 1} 삭제`}
                     onClick={() =>
                       update({ ...draft, rules: draft.rules.filter((item) => item.id !== rule.id) })
                     }
                   >
-                    <Trash2 size={16} />
-                  </button>
+                    <Trash2 />
+                  </Button>
                 </div>
               );
             })}
             {!draft.rules.length && (
-              <p className="issue-field-filter-empty">필터할 필드를 조건으로 추가하세요.</p>
+              <p className="m-0 py-3.5 text-base text-fg-tertiary">필터할 필드를 조건으로 추가하세요.</p>
             )}
           </div>
-          <div className="issue-field-filter-add">
-            <button
-              className="btn btn-ghost"
+          <div className="my-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button
+              variant="ghost"
               type="button"
               aria-label="필드 필터 조건 추가"
               disabled={!schema.fields.length || draft.rules.length >= MAX_FIELD_FILTER_RULES}
               onClick={addRule}
             >
-              <Plus size={16} />
+              <Plus />
               조건 추가
-            </button>
-            <small>필드와 선택 항목은 이름이 바뀌어도 같은 ID로 유지됩니다.</small>
+            </Button>
+            <small className="text-sm text-fg-tertiary">필드와 선택 항목은 이름이 바뀌어도 같은 ID로 유지됩니다.</small>
           </div>
           {error && (
-            <p className="issue-field-filter-error" role="alert">
+            <p className="my-3.5 rounded-md border border-danger-border bg-danger-subtle px-3.5 py-3 text-sm text-danger-fg" role="alert">
               {error}
             </p>
           )}
-          <footer>
-            <button className="btn btn-ghost" type="button" onClick={closeEditor}>
+          <footer className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4">
+            <Button variant="ghost" type="button" onClick={closeEditor}>
               편집 취소
-            </button>
-            <button className="btn btn-ghost" type="button" onClick={clear}>
+            </Button>
+            <Button variant="ghost" type="button" onClick={clear}>
               필드 필터 모두 해제
-            </button>
-            <button className="btn btn-primary" type="submit">
-              <Check size={16} />
+            </Button>
+            <Button type="submit">
+              <Check />
               필드 필터 적용
-            </button>
+            </Button>
           </footer>
         </form>
       )}
@@ -425,21 +432,22 @@ function FilterValue({
   label: string;
   onChange: (value: string) => void;
 }) {
-  const common = { className: 'field', 'aria-label': label };
+  const common = { 'aria-label': label };
+  const select = { ...common, wrapperClassName: 'w-full' };
   if (field?.kind === 'checkbox')
     return (
-      <select {...common} value={value} onChange={(event) => onChange(event.target.value)}>
+      <NativeSelect {...select} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">값 선택</option>
         {value && value !== 'true' && value !== 'false' && (
           <option value={value}>{value} · 현재 값</option>
         )}
         <option value="true">예 (true)</option>
         <option value="false">아니요 (false)</option>
-      </select>
+      </NativeSelect>
     );
   if (field?.kind === 'select' || field?.kind === 'multi_select')
     return (
-      <select {...common} value={value} onChange={(event) => onChange(event.target.value)}>
+      <NativeSelect {...select} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">선택 항목 선택</option>
         {value && !field.options.some((option) => option.id === value) && (
           <option value={value}>{value} · 현재 정의 없음</option>
@@ -450,11 +458,11 @@ function FilterValue({
             {option.archived ? ' · 보관됨' : ''}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     );
   if (field?.kind === 'user')
     return (
-      <select {...common} value={value} onChange={(event) => onChange(event.target.value)}>
+      <NativeSelect {...select} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">사용자 선택</option>
         {value && !users.some((user) => user.id === value) && (
           <option value={value}>{value} · 현재 팀원 없음</option>
@@ -464,10 +472,10 @@ function FilterValue({
             {user.name}
           </option>
         ))}
-      </select>
+      </NativeSelect>
     );
   return (
-    <input
+    <Input
       {...common}
       type={field?.kind === 'date' ? 'date' : 'text'}
       inputMode={field?.kind === 'number' ? 'decimal' : field?.kind === 'url' ? 'url' : undefined}

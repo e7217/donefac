@@ -1,12 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Archive, FileStack, Plus, RotateCcw, X } from 'lucide-react';
 import type { DocPage, DocumentTemplateSummary, FeatureProps, WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
 import { DocumentTemplatePreview } from './DocumentTemplatePreview';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
+import {
+  templateActionsClass, templateDialogClass, templateDialogHeaderClass, templateDialogTextClass, templateDialogTitleClass,
+  templateFieldLabelClass, templateStatusClass,
+} from './document-block-ui';
 import './document-templates.css';
 
 type TemplateSource = Pick<DocPage, 'id' | 'title' | 'version' | 'projectId'>;
@@ -64,29 +73,32 @@ export function DocumentTemplatePicker({ catalog, reload, value, projectId, proj
   const selected = value && templates.find(template => template.id === value.id);
   const commonNames = new Set(templates.filter(template => template.projectId === null).map(template => template.name.normalize('NFC').toLowerCase()));
   const projectNames = new Set(templates.filter(template => template.projectId !== null).map(template => template.name.normalize('NFC').toLowerCase()));
-  if (catalog?.state === 'error' && !disabled) return <div className="document-template-picker-status">
-    <span role="status">{catalog.message}</span><button type="button" className="btn" onClick={reload}>팀 템플릿 다시 불러오기</button>
+  if (catalog?.state === 'error' && !disabled) return <div className={templateStatusClass}>
+    <span role="status">{catalog.message}</span><Button type="button" variant="outline" size="sm" onClick={reload}>팀 템플릿 다시 불러오기</Button>
   </div>;
   if (!templates.length && !value) return null;
-  return <div className="document-template-picker">
-    <label className="docs-modal-label">팀 템플릿
-      <select className="field" value={value?.id ?? ''} disabled={disabled || !catalog} onChange={event => {
+  return <div className="mb-3.5">
+    <label className={templateFieldLabelClass}>팀 템플릿
+      <NativeSelect wrapperClassName="w-full" value={value?.id ?? ''} disabled={disabled || !catalog} onChange={event => {
         onChoose(templates.find(template => template.id === event.target.value) ?? null);
       }}>
-        <option value="">선택하세요</option>
-        {value && !selected && <option value={value.id} disabled>{catalog ? '현재 사용할 수 없는 템플릿' : '템플릿 확인 중…'}</option>}
+        <NativeSelectOption value="">선택하세요</NativeSelectOption>
+        {value && !selected && <NativeSelectOption value={value.id} disabled>{catalog ? '현재 사용할 수 없는 템플릿' : '템플릿 확인 중…'}</NativeSelectOption>}
         {templates.map(template => {
           const key = template.name.normalize('NFC').toLowerCase();
           const disambiguated = commonNames.has(key) && projectNames.has(key);
           const scope = template.projectId === null ? '팀 공통' : projectName ?? '프로젝트';
-          return <option value={template.id} key={template.id}>{template.name}{disambiguated ? ` · ${scope}` : ''}</option>;
+          return <NativeSelectOption value={template.id} key={template.id}>{template.name}{disambiguated ? ` · ${scope}` : ''}</NativeSelectOption>;
         })}
-      </select>
+      </NativeSelect>
     </label>
     {value && selected?.version === value.version && <DocumentTemplatePreview key={JSON.stringify([projectId, value.id, value.version])}
       template={value} projectId={projectId} data={data} disabled={disabled} reloadCatalog={reload} />}
   </div>;
 }
+
+/* A saved template row: an aria-pressed toggle that spans two lines of detail. */
+const templateRowClass = 'h-auto w-full justify-start gap-2.5 rounded-lg border border-transparent bg-layer-1 px-2.5 py-2 text-left font-normal whitespace-normal text-fg-primary hover:text-fg-primary data-[state=on]:border-brand-border data-[state=on]:text-fg-primary disabled:opacity-65 [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere] [&_small]:mt-0.5 [&_small]:block [&_small]:text-xs [&_small]:text-fg-tertiary [&_strong]:block [&_strong]:text-base';
 
 type ManagerProps = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
   projectId: string | null;
@@ -97,8 +109,6 @@ type ManagerProps = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
 };
 
 export function DocumentTemplatesManager({ projectId, scopeLabel, source, latestSource, actorId, refresh, notify, onClose }: ManagerProps) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
@@ -125,14 +135,6 @@ export function DocumentTemplatesManager({ projectId, scopeLabel, source, latest
   const normalizedName = name.trim().normalize('NFC');
   const nameChanged = normalizedName !== (selected?.name ?? approvedSource?.title.slice(0, TEMPLATE_NAME_LIMIT).toWellFormed().trim().normalize('NFC') ?? '');
   useLayoutEffect(() => { dirty.current = nameChanged; }, [nameChanged]);
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    (source ? nameInput.current : closeButton.current)?.focus({ preventScroll: true });
-    return () => element.close();
-  }, [source]);
 
   useEffect(() => {
     if (recovering && !busy) submitButton.current?.focus({ preventScroll: true });
@@ -275,63 +277,66 @@ export function DocumentTemplatesManager({ projectId, scopeLabel, source, latest
     }
   }
 
-  return <dialog ref={dialog} className="document-templates-dialog" aria-labelledby={titleId} onCancel={event => {
-    event.preventDefault(); close();
-  }} onKeyDown={event => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
-  }}>
-    <header className="document-templates-header">
-      <div><h2 id={titleId}>팀 문서 템플릿</h2><p>{scopeLabel}</p></div>
-      <button ref={closeButton} className="btn btn-ghost docs-icon-button" type="button" aria-label="닫기" disabled={busy} onClick={close}><X size={18} aria-hidden="true" /></button>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className={templateDialogClass}
+      onOpenAutoFocus={event => { event.preventDefault(); (source ? nameInput.current : closeButton.current)?.focus({ preventScroll: true }); }}
+      onInteractOutside={event => event.preventDefault()}
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
+      }}>
+    <header className={templateDialogHeaderClass}>
+      <div><DialogTitle className={templateDialogTitleClass}>팀 문서 템플릿</DialogTitle><DialogDescription className={templateDialogTextClass}>{scopeLabel}</DialogDescription></div>
+      <Button ref={closeButton} variant="ghost" size="icon" type="button" aria-label="닫기" disabled={busy} onClick={close}><X className="size-[18px]" aria-hidden="true" /></Button>
     </header>
-    {approvedSource && <p className="document-templates-source">{approvedSource.title} · 저장본 {approvedSource.version}</p>}
-    {(approvedSource || selected) && <form className="document-templates-form" onSubmit={submit}>
-      <label className="docs-modal-label">템플릿 이름
-        <input ref={nameInput} className="field" maxLength={TEMPLATE_NAME_LIMIT} required value={name}
+    {approvedSource && <p className={templateDialogTextClass}>{approvedSource.title} · 저장본 {approvedSource.version}</p>}
+    {(approvedSource || selected) && <form className="mt-4" onSubmit={submit}>
+      <label className={`${templateFieldLabelClass} mb-2.5`}>템플릿 이름
+        <Input ref={nameInput} maxLength={TEMPLATE_NAME_LIMIT} required value={name}
           onChange={event => setName(event.target.value)} disabled={busy || recovering} />
       </label>
-      <div className="document-template-actions">
-        <button ref={submitButton} className="btn btn-primary" type="submit" disabled={busy || !normalizedName || registrationRejected ||
+      <div className={templateActionsClass}>
+        <Button ref={submitButton} size="sm" type="submit" disabled={busy || !normalizedName || registrationRejected ||
           (selected ? !nameChanged || templateChanged : !recovering && sourceChanged)}>
           {busy ? '저장 중…' : recovering ? '저장 다시 확인' : selected ? '이름 저장' : '템플릿 저장'}
-        </button>
+        </Button>
         {selected && <>
-          {approvedSource && <button className="btn" type="button" disabled={busy || templateChanged || sourceChanged} onClick={() => {
+          {approvedSource && <Button variant="outline" size="sm" type="button" disabled={busy || templateChanged || sourceChanged} onClick={() => {
             if (window.confirm('이 템플릿 본문을 현재 문서의 저장본으로 교체할까요?')) {
               void updateTemplate({ sourceDocumentId: approvedSource.id, expectedDocumentVersion: approvedSource.version });
             }
-          }}>저장본으로 본문 교체</button>}
-          <button className="btn" type="button" disabled={busy || templateChanged} onClick={() => void updateTemplate({ archived: !selected.archived })}>
-            {selected.archived ? <RotateCcw size={14} aria-hidden="true" /> : <Archive size={14} aria-hidden="true" />}{selected.archived ? '복원' : '보관'}
-          </button>
-          {approvedSource && <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => choose(null)}><Plus size={14} aria-hidden="true" />새 템플릿 등록</button>}
+          }}>저장본으로 본문 교체</Button>}
+          <Button variant="outline" size="sm" type="button" disabled={busy || templateChanged} onClick={() => void updateTemplate({ archived: !selected.archived })}>
+            {selected.archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}{selected.archived ? '복원' : '보관'}
+          </Button>
+          {approvedSource && <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={() => choose(null)}><Plus aria-hidden="true" />새 템플릿 등록</Button>}
         </>}
       </div>
     </form>}
     {error && <p className="document-template-error" role="alert">{error}</p>}
-    {sourceChanged && !recovering && <div className="document-template-picker-status">
+    {sourceChanged && !recovering && <div className={templateStatusClass}>
       <span>{sourceAvailable ? '서버의 최신 문서 저장본을 다시 확인해 주세요.' : '현재 공간에서 원본 문서를 찾을 수 없습니다.'}</span>
-      {canReviewSource ? <button type="button" className="btn" disabled={busy} onClick={acceptLatestSource}>최신 저장본 사용</button>
-        : sourceAvailable && <button type="button" className="btn" disabled={busy} onClick={() => void refresh().catch(cause => {
+      {canReviewSource ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={acceptLatestSource}>최신 저장본 사용</Button>
+        : sourceAvailable && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void refresh().catch(cause => {
           setError(cause instanceof Error ? cause.message : '원본 문서를 새로 불러오지 못했습니다.');
-        })}>문서 다시 불러오기</button>}
+        })}>문서 다시 불러오기</Button>}
     </div>}
-    {templateChanged && <div className="document-template-picker-status">
+    {templateChanged && <div className={templateStatusClass}>
       <span>{currentTemplate ? `템플릿이 버전 ${currentTemplate.version}으로 변경됐습니다.` : '현재 템플릿을 다시 확인해 주세요.'}</span>
-      {currentTemplate && <button type="button" className="btn" disabled={busy} onClick={acceptLatestTemplate}>최신 템플릿 사용</button>}
+      {currentTemplate && <Button type="button" variant="outline" size="sm" disabled={busy} onClick={acceptLatestTemplate}>최신 템플릿 사용</Button>}
     </div>}
-    <section className="document-templates-list" aria-label="저장한 템플릿">
-      {catalog?.state === 'error' && <div className="document-template-picker-status">
-        <span role="status">{catalog.message}</span><button className="btn" type="button" onClick={reload}>템플릿 다시 불러오기</button>
+    <section className="mt-4 border-t border-border-subtle pt-3 [&>p]:my-1.5 [&>p]:text-sm [&>p]:text-fg-secondary" aria-label="저장한 템플릿">
+      {catalog?.state === 'error' && <div className={templateStatusClass}>
+        <span role="status">{catalog.message}</span><Button variant="outline" size="sm" type="button" onClick={reload}>템플릿 다시 불러오기</Button>
       </div>}
       {!catalog && <p role="status">템플릿을 불러오는 중…</p>}
-      {catalog?.state === 'ready' && (templates.length ? <ul>{templates.map(template => <li key={template.id}>
-        <button className="document-template-row" type="button" aria-label={template.name} aria-pressed={selected?.id === template.id}
-          disabled={busy || recovering} onClick={() => choose(template)}>
+      {catalog?.state === 'ready' && (templates.length ? <ul className="m-0 grid list-none gap-1 p-0">{templates.map(template => <li key={template.id}>
+        <Toggle className={templateRowClass} type="button" aria-label={template.name} pressed={selected?.id === template.id}
+          disabled={busy || recovering} onPressedChange={() => choose(template)}>
           <FileStack size={16} aria-hidden="true" /><span><strong>{template.name}</strong><small>버전 {template.version}{template.archived ? ' · 보관' : ''}</small>
             <small>{template.sourceTitle} · 저장본 {template.sourceVersion}{(template.attachmentCount ?? 0) > 0 ? ` · 첨부 ${template.attachmentCount}개` : ''}</small></span>
-        </button>
+        </Toggle>
       </li>)}</ul> : <p>이 공간에 저장한 템플릿이 없습니다.</p>)}
     </section>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }

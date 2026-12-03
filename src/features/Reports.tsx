@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BarChart3, CalendarDays, FileText, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
 import type {
   DeliveryBlockerDraftScope,
@@ -24,6 +24,14 @@ import { FieldBreakdownReport } from './FieldBreakdownReport';
 import { DeliveryBlockersReport } from './DeliveryBlockersReport';
 import { DecisionFollowUpsReport } from './DecisionFollowUpsReport';
 import { reportDuration, StatusDurationReport } from './ReportStatusDuration';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+import { cn } from '@/src/lib/utils';
+import { REPORT_CARD, REPORT_ERROR, REPORT_H2, REPORT_ISSUE_LINK, REPORT_MISSING_ISSUE, REPORT_NO_ROWS, REPORT_PAGE, REPORT_PAGINATION,
+  REPORT_ROW, REPORT_STATUS, REPORT_SWATCH, REPORT_TABLE, REPORT_TD, REPORT_TH } from './report-styles';
 import './reports.css';
 
 type Props = FeatureProps & {
@@ -326,7 +334,7 @@ function ProjectReports(props: Props) {
   }
   if (!validProject)
     return (
-      <div className="reports-feature">
+      <div className={REPORT_PAGE}>
         <h1>보고서</h1>
         <p>프로젝트를 선택하면 업무 현황과 관측한 기간 지표를 확인할 수 있습니다.</p>
       </div>
@@ -365,115 +373,69 @@ function ProjectReports(props: Props) {
         !window.dispatchEvent(new Event('donefac:navigate', {cancelable:true}))) return;
     setView(next);
   }
+  // Panels stay outside the Tabs root, so each trigger keeps its own id and aria-controls for the section below.
+  const tab = (value: typeof view, label: ReactNode) => <TabsTrigger value={value} id={`report-${value}-tab`}
+    aria-controls={`report-${value}-panel`} disabled={creating} className="h-10">
+    {label}
+  </TabsTrigger>;
   return (
-    <div className="reports-feature">
-      <header className="reports-page-heading">
+    <div className={REPORT_PAGE}>
+      <header className="mb-[1.3rem]">
         <div>
-          <h1>
+          <h1 className="my-[0.3rem] flex items-center gap-[0.65rem] text-3xl">
             <BarChart3 size={25} />
             보고서
           </h1>
-          <p>현재 업무와 관측한 흐름을 확인하고 팀 공유 초안으로 남기세요.</p>
+          <p className="my-2 text-base text-fg-secondary">현재 업무와 관측한 흐름을 확인하고 팀 공유 초안으로 남기세요.</p>
         </div>
       </header>
-      <div className="reports-tabs" role="tablist" aria-label="보고서 보기">
-        <button
-          role="tab"
-          id="report-live-tab"
-          aria-controls="report-live-panel"
-          aria-selected={view === 'live'}
-          disabled={creating}
-          onClick={() => showView('live')}
-        >
-          현재 조회
-        </button>
-        <button
-          role="tab"
-          id="report-saved-tab"
-          aria-controls="report-saved-panel"
-          aria-selected={view === 'saved'}
-          disabled={creating}
-          onClick={() => showView('saved')}
-        >
-          저장한 보고서 <span>{snapshots.length}</span>
-        </button>
-        <button
-          role="tab"
-          id="report-worklogs-tab"
-          aria-controls="report-worklogs-panel"
-          aria-selected={view === 'worklogs'}
-          disabled={creating}
-          onClick={() => showView('worklogs')}
-        >
-          작업 시간
-        </button>
-        <button
-          role="tab"
-          id="report-fields-tab"
-          aria-controls="report-fields-panel"
-          aria-selected={view === 'fields'}
-          disabled={creating}
-          onClick={() => showView('fields')}
-        >
-          필드 집계
-        </button>
-        <button
-          role="tab"
-          id="report-blockers-tab"
-          aria-controls="report-blockers-panel"
-          aria-selected={view === 'blockers'}
-          disabled={creating}
-          onClick={() => showView('blockers')}
-        >
-          진행 차단
-        </button>
-        <button
-          role="tab"
-          id="report-decisions-tab"
-          aria-controls="report-decisions-panel"
-          aria-selected={view === 'decisions'}
-          disabled={creating}
-          onClick={() => showView('decisions')}
-        >
-          결정 후속 업무
-        </button>
-      </div>
+      {/* Manual activation: showView may ask to leave unsaved work, so focus alone must not switch views. */}
+      <Tabs value={view} onValueChange={next => showView(next as typeof view)} activationMode="manual" className="mb-5">
+        <TabsList aria-label="보고서 보기" className="flex w-full flex-wrap justify-start">
+          {tab('live', '현재 조회')}
+          {tab('saved', <>저장한 보고서 <span className="text-sm">{snapshots.length}</span></>)}
+          {tab('worklogs', '작업 시간')}
+          {tab('fields', '필드 집계')}
+          {tab('blockers', '진행 차단')}
+          {tab('decisions', '결정 후속 업무')}
+        </TabsList>
+      </Tabs>
       {view === 'live' ? (
         <section role="tabpanel" id="report-live-panel" aria-labelledby="report-live-tab">
-          <form className="card reports-query" aria-label="보고서 조회 조건" onSubmit={submitQuery}>
-            <fieldset disabled={creating || reportLoading}>
-              <div className="reports-query-heading">
-                <h2>
+          <form className={cn(REPORT_CARD, 'p-[1.4rem] max-[780px]:p-4')} aria-label="보고서 조회 조건" onSubmit={submitQuery}>
+            <fieldset className={FIELDSET} disabled={creating || reportLoading}>
+              <div className="mb-4 flex items-center justify-between gap-4 max-[780px]:flex-col max-[780px]:items-start max-[780px]:gap-[0.35rem]">
+                <h2 className={cn(REPORT_H2, 'flex items-center gap-2')}>
                   <SlidersHorizontal size={18} />
                   조회 조건
                 </h2>
-                <span>최대 92일 · 양 끝 날짜 포함</span>
+                <span className="text-sm text-fg-secondary">최대 92일 · 양 끝 날짜 포함</span>
               </div>
-              <div className="reports-query-grid">
-                <label>
+              <div className="grid grid-cols-[repeat(2,minmax(130px,1fr))_minmax(155px,1.3fr)_repeat(2,minmax(130px,1fr))] gap-[0.85rem] max-[1150px]:grid-cols-3 max-[780px]:grid-cols-2">
+                <label className={LABEL}>
                   시작일
-                  <input
+                  <Input
                     type="date"
-                    className="field"
+                    className={FIELD}
                     aria-label="보고서 시작일"
                     value={query.startDate}
                     onChange={(event) => setQuery({ ...query, startDate: event.target.value })}
                   />
                 </label>
-                <label>
+                <label className={LABEL}>
                   종료일
-                  <input
+                  <Input
                     type="date"
-                    className="field"
+                    className={FIELD}
                     aria-label="보고서 종료일"
                     value={query.endDate}
                     onChange={(event) => setQuery({ ...query, endDate: event.target.value })}
                   />
                 </label>
-                <label>
+                <label className={cn(LABEL, 'max-[780px]:col-span-full')}>
                   집계 시간대
-                  <input
-                    className="field"
+                  <Input
+                    className={FIELD}
                     aria-label="보고서 시간대"
                     value={query.timeZone}
                     maxLength={100}
@@ -487,10 +449,10 @@ function ProjectReports(props: Props) {
                     <option value="Europe/London" />
                   </datalist>
                 </label>
-                <label>
+                <label className={LABEL}>
                   업무 유형
-                  <select
-                    className="field"
+                  <NativeSelect
+                    wrapperClassName={SELECT_WRAPPER}
                     aria-label="보고서 업무 유형"
                     value={query.issueType ?? ''}
                     onChange={(event) => setQuery({ ...query, issueType: event.target.value || null })}
@@ -505,12 +467,12 @@ function ProjectReports(props: Props) {
                         {type.archived ? ' · 보관됨' : ''}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
-                <label>
+                <label className={LABEL}>
                   담당자
-                  <select
-                    className="field"
+                  <NativeSelect
+                    wrapperClassName={SELECT_WRAPPER}
                     aria-label="보고서 담당자"
                     value={query.assigneeId ?? ''}
                     onChange={(event) => setQuery({ ...query, assigneeId: event.target.value || null })}
@@ -524,25 +486,25 @@ function ProjectReports(props: Props) {
                         {user.name}
                       </option>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               </div>
-              <div className="reports-form-actions">
-                <span>
+              <div className="mt-4 flex items-center justify-between gap-4 max-[780px]:flex-col max-[780px]:items-start">
+                <span className="text-sm text-warning-fg">
                   {validation ||
                     (!sameQuery(query, report?.query || initial) && report
                       ? '조건이 변경되었습니다. 조회하면 아래 결과를 갱신합니다.'
                       : '')}
                 </span>
-                <button className="btn btn-primary" type="submit" disabled={Boolean(validation)}>
-                  <RefreshCw size={16} />
+                <Button className="shrink-0" type="submit" disabled={Boolean(validation)}>
+                  <RefreshCw />
                   {reportLoading ? '조회 중…' : '보고서 조회'}
-                </button>
+                </Button>
               </div>
             </fieldset>
           </form>
           {reportError && (
-            <p className="reports-error" role="alert">
+            <p className={REPORT_ERROR} role="alert">
               {reportError}
             </p>
           )}
@@ -550,21 +512,21 @@ function ProjectReports(props: Props) {
           {report && (
             <ReportBody report={report} data={data} openIssue={props.openIssue} frozen={false} />
           )}
-          <form className="card reports-create" aria-label="공유 보고서 초안 만들기" onSubmit={create}>
-            <fieldset disabled={creating || reportLoading}>
+          <form className={cn(REPORT_CARD, 'mt-[1.3rem] p-[1.4rem] max-[780px]:p-4')} aria-label="공유 보고서 초안 만들기" onSubmit={create}>
+            <fieldset className={FIELDSET} disabled={creating || reportLoading}>
               <div>
-                <h2>
+                <h2 className={cn(REPORT_H2, 'flex items-center gap-2')}>
                   <FileText size={19} />팀 공유 초안
                 </h2>
-                <p>
+                <p className="mt-2 mb-4 text-base text-fg-secondary">
                   저장할 때 서버가 현재 입력한 조건으로 다시 집계하고, 고정한 보고서와 문서 초안을 함께
                   만듭니다.
                 </p>
               </div>
-              <label>
+              <label className={cn(LABEL, 'mb-[0.9rem] block max-w-[650px]')}>
                 공유 초안 제목
-                <input
-                  className="field"
+                <Input
+                  className={FIELD}
                   aria-label="공유 보고서 제목"
                   value={requestedTitle}
                   maxLength={200}
@@ -573,18 +535,17 @@ function ProjectReports(props: Props) {
                 />
               </label>
               {createError && (
-                <p role="alert" className="reports-error">
+                <p role="alert" className={REPORT_ERROR}>
                   {createError}
                 </p>
               )}
-              <button
-                className="btn btn-primary"
+              <Button
                 disabled={!requestedTitle.trim() || Boolean(validation)}
                 type="submit"
               >
-                <FileText size={16} />
+                <FileText />
                 {creating ? '공유 초안 저장 중…' : '공유 초안 저장'}
-              </button>
+              </Button>
             </fieldset>
           </form>
         </section>
@@ -609,23 +570,24 @@ function ProjectReports(props: Props) {
         </section>
       ) : (
         <section role="tabpanel" id="report-saved-panel" aria-labelledby="report-saved-tab">
-          <div className="reports-saved-layout">
-            <aside className="card reports-snapshot-list" aria-label="저장한 보고서 목록">
-              <header>
-                <h2>저장한 보고서</h2>
-                <button
-                  className="btn btn-ghost"
+          <div className="grid grid-cols-[285px_minmax(0,1fr)] items-start gap-[1.2rem] max-[1150px]:grid-cols-[240px_minmax(0,1fr)] max-[780px]:grid-cols-1">
+            <aside className={cn(REPORT_CARD, 'p-4 max-[780px]:max-h-[450px] max-[780px]:overflow-auto [&>p]:text-sm')} aria-label="저장한 보고서 목록">
+              <header className="flex items-center justify-between gap-2">
+                <h2 className={REPORT_H2}>저장한 보고서</h2>
+                <Button
+                  variant="ghost"
+                  size="icon"
                   disabled={listLoading || creating}
                   onClick={() => void loadList()}
                   aria-label="저장한 보고서 새로고침"
                 >
-                  <RefreshCw size={16} />
-                </button>
+                  <RefreshCw />
+                </Button>
               </header>
-              <label className="reports-search">
-                <Search size={16} />
-                <input
-                  className="field"
+              <label className="relative mt-[0.35rem] mb-[0.7rem] block">
+                <Search size={16} className="pointer-events-none absolute top-1/2 left-[0.7rem] -translate-y-1/2 text-fg-tertiary" />
+                <Input
+                  className="pl-8"
                   aria-label="저장한 보고서 검색"
                   value={snapshotSearch}
                   onChange={(event) => {
@@ -637,14 +599,15 @@ function ProjectReports(props: Props) {
                 />
               </label>
               {listError && (
-                <p role="alert" className="reports-error">
+                <p role="alert" className={REPORT_ERROR}>
                   {listError} 기존 목록은 유지됩니다.
                 </p>
               )}
               {listLoading && <p role="status">저장 목록을 불러오는 중…</p>}
               {visibleSnapshots.slice(listStart, listStart + 25).map((value) => (
                 <button
-                  className={`reports-snapshot-row ${value.id === selected?.id ? 'is-selected' : ''}`}
+                  className={cn('my-[0.4rem] flex w-full flex-col gap-1 rounded-lg border border-border-default bg-layer-1 p-[0.8rem] text-left text-base text-fg-primary [&>:is(span,small)]:text-sm [&>:is(span,small)]:text-fg-secondary',
+                    value.id === selected?.id && 'border-brand bg-selected')}
                   key={value.id}
                   onClick={() => void loadSnapshot(value.id)}
                   disabled={creating}
@@ -660,65 +623,63 @@ function ProjectReports(props: Props) {
                 <p>아직 조건에 맞는 저장 보고서가 없습니다.</p>
               )}
               {visibleSnapshots.length > 25 && (
-                <div className="reports-pagination">
+                <div className={REPORT_PAGINATION}>
                   <span>
                     {listStart + 1}–{Math.min(listStart + 25, visibleSnapshots.length)} /{' '}
                     {visibleSnapshots.length}
                   </span>
-                  <button
-                    className="btn btn-ghost"
+                  <Button
+                    variant="ghost"
                     disabled={listStart === 0}
                     onClick={() => setSnapshotOffset(Math.max(0, listStart - 25))}
                   >
                     이전
-                  </button>
-                  <button
-                    className="btn btn-ghost"
+                  </Button>
+                  <Button
+                    variant="ghost"
                     disabled={listStart + 25 >= visibleSnapshots.length}
                     onClick={() => setSnapshotOffset(listStart + 25)}
                   >
                     다음
-                  </button>
+                  </Button>
                 </div>
               )}
             </aside>
-            <div className="reports-snapshot-detail">
+            <div className="min-w-0">
               {detailLoading && <p role="status">저장한 보고서를 불러오는 중…</p>}
               {detailError && (
-                <p className="reports-error" role="alert">
+                <p className={REPORT_ERROR} role="alert">
                   {detailError}
                 </p>
               )}
               {selected ? (
                 <>
-                  <header className="card reports-saved-heading">
-                    <span className="reports-fixed-badge">저장한 시점의 보고서</span>
-                    <h2>{selected.title}</h2>
-                    <p>
+                  <header className={cn(REPORT_CARD, 'p-[1.4rem] max-[780px]:p-4')}>
+                    <span className="rounded-sm bg-brand-subtle px-[0.55rem] py-1 text-xs font-semibold text-brand-fg">저장한 시점의 보고서</span>
+                    <h2 className="mt-[0.65rem] mb-[0.3rem] text-xl leading-[1.4] [overflow-wrap:anywhere]">{selected.title}</h2>
+                    <p className="mt-[0.3rem] mb-[0.8rem] text-sm text-fg-secondary">
                       {time(selected.createdAt)} 저장 ·{' '}
                       {data.users.find((user) => user.id === selected.actorId)?.name || selected.actorId}
                     </p>
-                    <div>
-                      <button
-                        className="btn btn-primary"
+                    <div className="flex flex-wrap gap-2">
+                      <Button
                         disabled={
                           creating ||
                           !data.documents.some((document) => document.id === selected.documentId)
                         }
                         onClick={() => props.openDocument(selected.documentId)}
                       >
-                        <FileText size={16} />
+                        <FileText />
                         공유 문서 초안 열기
-                      </button>
-                      <a
-                        className="btn btn-ghost"
-                        href={`#/${encodeURIComponent(projectId)}/reports/${encodeURIComponent(selected.id)}`}
-                      >
-                        보고서 고정 링크
-                      </a>
+                      </Button>
+                      <Button asChild variant="ghost" className="hover:no-underline">
+                        <a href={`#/${encodeURIComponent(projectId)}/reports/${encodeURIComponent(selected.id)}`}>
+                          보고서 고정 링크
+                        </a>
+                      </Button>
                     </div>
                     {!data.documents.some((document) => document.id === selected.documentId) && (
-                      <small>공유 문서가 현재 목록에 없습니다. 보고서는 그대로 보존됩니다.</small>
+                      <small className="mt-[0.7rem] block text-sm">공유 문서가 현재 목록에 없습니다. 보고서는 그대로 보존됩니다.</small>
                     )}
                   </header>
                   <ReportBody
@@ -731,10 +692,10 @@ function ProjectReports(props: Props) {
                 </>
               ) : (
                 !detailLoading && (
-                  <div className="card reports-empty">
-                    <CalendarDays size={30} />
-                    <h2>저장한 보고서를 선택하세요</h2>
-                    <p>저장 이후 업무가 바뀌어도 당시 집계와 조건을 확인할 수 있습니다.</p>
+                  <div className={cn(REPORT_CARD, 'px-4 py-12 text-center text-fg-secondary')}>
+                    <CalendarDays size={30} className="mx-auto text-fg-placeholder" />
+                    <h2 className={REPORT_H2}>저장한 보고서를 선택하세요</h2>
+                    <p className="text-base">저장 이후 업무가 바뀌어도 당시 집계와 조건을 확인할 수 있습니다.</p>
                   </div>
                 )
               )}
@@ -745,6 +706,11 @@ function ProjectReports(props: Props) {
     </div>
   );
 }
+
+const FIELDSET = 'm-0 min-w-0 border-0 p-0';
+const LABEL = 'text-sm';
+const FIELD = 'mt-[0.35rem]';
+const SELECT_WRAPPER = 'mt-[0.35rem] w-full';
 
 function ReportBody({
   report,
@@ -775,13 +741,13 @@ function ReportBody({
   const partial = report.days.filter((day) => day.coverage === 'partial').length,
     unknown = report.days.filter((day) => day.coverage === 'unobserved').length;
   return (
-    <section className="reports-result" aria-label={frozen ? '저장 보고서 집계' : '현재 보고서 집계'}>
-      <header className="reports-asof">
+    <section aria-label={frozen ? '저장 보고서 집계' : '현재 보고서 집계'}>
+      <header className={cn(SECTION_ROW, 'my-[1.3rem] items-start')}>
         <div>
-          <strong>
+          <strong className="block text-base">
             {report.query.startDate} – {report.query.endDate}
           </strong>
-          <span>
+          <span className="mt-1 block text-sm text-fg-secondary">
             {report.query.timeZone} · 유형 {report.query.issueType || '전체'} · 담당자{' '}
             {report.query.assigneeId
               ? data.users.find((user) => user.id === report.query.assigneeId)?.name ||
@@ -789,42 +755,42 @@ function ReportBody({
               : '전체'}
           </span>
         </div>
-        <span>
+        <span className="block text-sm text-fg-secondary">
           {frozen ? '고정 집계' : '표시 중인 집계'} · {time(report.generatedAt, report.query.timeZone)}
         </span>
       </header>
-      <div className="reports-section-heading">
-        <h2>현재 현황</h2>
-        <span>{time(report.generatedAt, report.query.timeZone)} 기준</span>
+      <div className={cn(SECTION_ROW, 'mt-[1.4rem] mb-[0.8rem]')}>
+        <h2 className={REPORT_H2}>현재 현황</h2>
+        <span className="text-sm text-fg-secondary">{time(report.generatedAt, report.query.timeZone)} 기준</span>
       </div>
-      <div className="reports-stat-grid">
+      <div className={STAT_GRID}>
         <Stat label="현재 업무" value={report.current.total} />
         <Stat label="진행 중" value={report.current.state.in_progress} />
         <Stat label="기한 초과" value={report.current.overdue} />
         <Stat label="다가오는 기한" value={report.current.dueSoon} detail="오늘부터 7일 후까지" />
       </div>
-      <p className="reports-method">
+      <p className={METHOD}>
         기한 초과·다가오는 기한은 미완료 업무의 목표 마감일을 우선하며, 없으면 종료일을 사용합니다.
       </p>
-      <div className="reports-state-summary" aria-label="현재 상태 분포">
+      <div className={INLINE_LIST} aria-label="현재 상태 분포">
         {CATEGORIES.map((category) => (
-          <span key={category}>
-            <i style={{ background: META[category].color }} />
-            {META[category].label} <strong>{report.current.state[category]}</strong>
+          <span key={category} className="inline-flex items-center gap-[0.35rem]">
+            <i className={REPORT_SWATCH} style={{ background: META[category].color }} />
+            {META[category].label} <strong className="ml-0.5">{report.current.state[category]}</strong>
           </span>
         ))}
       </div>
-      <div className="reports-section-heading">
-        <h2>선택 기간의 관측 기록</h2>
-        <span>관측 시점 담당자·유형으로 집계</span>
+      <div className={cn(SECTION_ROW, 'mt-[1.4rem] mb-[0.8rem]')}>
+        <h2 className={REPORT_H2}>선택 기간의 관측 기록</h2>
+        <span className="text-sm text-fg-secondary">관측 시점 담당자·유형으로 집계</span>
       </div>
-      <p className="reports-coverage-note">
+      <p className="mt-[0.8rem] mb-4 border-l-[3px] border-brand-border bg-brand-subtle px-4 py-[0.9rem] text-base">
         관측 완료 {report.days.length - partial - unknown}일 · 일부 관측 {partial}일 · 미관측 {unknown}
         일. 일별 상태는 관측한 시점까지 표시합니다.
         {report.observedThrough &&
           ` 마지막 관측 ${time(report.observedThrough, report.query.timeZone)}.`}
       </p>
-      <div className="reports-stat-grid">
+      <div className={STAT_GRID}>
         <Stat label="생성" value={report.period.created} />
         <Stat label="완료한 업무" value={report.period.completedIssues} />
         <Stat label="재오픈 전이" value={report.period.reopened} />
@@ -834,73 +800,71 @@ function ReportBody({
           detail={`실제 관측 ${report.period.cycleSamples}개 표본`}
         />
       </div>
-      <div className="reports-period-details">
+      <div className={cn(INLINE_LIST, '[&>span]:border-r [&>span]:border-border-default [&>span]:pr-4 [&>span:last-child]:border-0')}>
         <span>완료 전이 {report.period.completionTransitions}</span>
         <span>같은 업무의 추가 완료 {report.period.repeatedCompletions}</span>
         <span>삭제 {report.period.deleted}</span>
         <span>워크플로 재분류 {report.period.reclassified}</span>
       </div>
-      <p className="reports-method">
+      <p className={METHOD}>
         진행→완료 시간은 같은 관측 구간의 실제 진입·완료를 모두 확인한 표본만 사용합니다. 최초 상태에서
         시간을 역산하지 않습니다.
       </p>
       <DailyCharts days={report.days} />
       <details
-        className="card reports-daily-table"
+        className={cn(REPORT_CARD, 'my-4 px-[1.2rem] py-4')}
         onToggle={(event) => setShowTable(event.currentTarget.open)}
       >
-        <summary>일별 수치 표로 보기</summary>
+        <summary className="cursor-pointer text-base font-semibold">일별 수치 표로 보기</summary>
         {showTable && (
-          <div className="reports-table-scroll">
-            <table aria-label="일별 보고서 수치">
-              <thead>
-                <tr>
-                  <th>날짜</th>
-                  <th>관측</th>
-                  {CATEGORIES.map((category) => (
-                    <th key={category}>{META[category].label}</th>
-                  ))}
-                  <th>생성</th>
-                  <th>완료 전이</th>
-                  <th>재오픈</th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.days.map((day) => (
-                  <tr key={day.date}>
-                    <th scope="row">{day.date}</th>
-                    <td>{COVERAGE[day.coverage]}</td>
-                    {CATEGORIES.map((category) => (
-                      <td key={category}>{day.state === null ? '값 없음' : day.state[category]}</td>
-                    ))}
-                    <td>{day.coverage === 'unobserved' ? '값 없음' : day.created}</td>
-                    <td>{day.coverage === 'unobserved' ? '값 없음' : day.completed}</td>
-                    <td>{day.coverage === 'unobserved' ? '값 없음' : day.reopened}</td>
-                  </tr>
+          <Table aria-label="일별 보고서 수치" containerClassName="overflow-auto" className={REPORT_TABLE}>
+            <TableHeader>
+              <TableRow className={REPORT_ROW}>
+                <TableHead className={REPORT_TH}>날짜</TableHead>
+                <TableHead className={REPORT_TH}>관측</TableHead>
+                {CATEGORIES.map((category) => (
+                  <TableHead className={REPORT_TH} key={category}>{META[category].label}</TableHead>
                 ))}
-              </tbody>
-            </table>
-          </div>
+                <TableHead className={REPORT_TH}>생성</TableHead>
+                <TableHead className={REPORT_TH}>완료 전이</TableHead>
+                <TableHead className={REPORT_TH}>재오픈</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {report.days.map((day) => (
+                <TableRow className={REPORT_ROW} key={day.date}>
+                  <TableHead scope="row" className={REPORT_TH}>{day.date}</TableHead>
+                  <TableCell className={REPORT_TD}>{COVERAGE[day.coverage]}</TableCell>
+                  {CATEGORIES.map((category) => (
+                    <TableCell className={REPORT_TD} key={category}>{day.state === null ? '값 없음' : day.state[category]}</TableCell>
+                  ))}
+                  <TableCell className={REPORT_TD}>{day.coverage === 'unobserved' ? '값 없음' : day.created}</TableCell>
+                  <TableCell className={REPORT_TD}>{day.coverage === 'unobserved' ? '값 없음' : day.completed}</TableCell>
+                  <TableCell className={REPORT_TD}>{day.coverage === 'unobserved' ? '값 없음' : day.reopened}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </details>
       {report.statusDuration ? <StatusDurationReport key={`${frozen ? report.generatedAt : ''}:${JSON.stringify(report.query)}`}
         data={data} report={report.statusDuration} projectId={report.query.projectId} frozen={frozen}
         openIssue={openIssue} formatTime={value => time(value, report.query.timeZone)} />
-        : frozen && <p className="reports-method">이 보관본에는 상태별 체류 시간 기록이 없습니다.</p>}
-      <section className="card reports-drilldown" aria-label="보고서 업무 상세">
-        <header>
+        : frozen && <p className={METHOD}>이 보관본에는 상태별 체류 시간 기록이 없습니다.</p>}
+      <section className={cn(REPORT_CARD, 'my-[1.2rem] p-[1.3rem] max-[780px]:p-4')} aria-label="보고서 업무 상세">
+        <header className="flex justify-between gap-4">
           <div>
-            <h2>업무별 관측 내역</h2>
-            <p>
+            <h2 className={REPORT_H2}>업무별 관측 내역</h2>
+            <p className="mt-[0.45rem] mb-[0.8rem] text-base text-fg-secondary">
               기간에 관측된 업무와 현재 조건에 맞는 업무를 함께 표시합니다. 상태·제목은 해당 관측 내역을
               따릅니다.
             </p>
           </div>
-          <span>{rows.length.toLocaleString()}개</span>
+          <span className="text-sm whitespace-nowrap">{rows.length.toLocaleString()}개</span>
         </header>
-        <div className="reports-row-filters">
-          <input
-            className="field"
+        <div className="mt-2 mb-4 flex gap-[0.8rem] max-[780px]:flex-col">
+          <Input
+            className="flex-1"
             aria-label="보고서 업무 검색"
             placeholder="업무 번호·제목·상태 검색"
             value={search}
@@ -909,8 +873,8 @@ function ReportBody({
               setOffset(0);
             }}
           />
-          <select
-            className="field"
+          <NativeSelect
+            wrapperClassName="w-full max-w-[180px] max-[780px]:max-w-none"
             aria-label="보고서 업무 관측 필터"
             value={filter}
             onChange={(event) => {
@@ -922,20 +886,20 @@ function ReportBody({
             <option value="completed">완료 관측</option>
             <option value="reopened">재오픈 관측</option>
             <option value="deleted">삭제된 업무</option>
-          </select>
+          </NativeSelect>
         </div>
-        <div className="reports-table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>업무</th>
-                <th>관측 상태</th>
-                <th>완료 / 재오픈</th>
-                <th>마지막 관측 완료</th>
-                <th>해당 완료의 진행→완료</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="min-w-0 overflow-auto">
+          <Table className={REPORT_TABLE} containerClassName="overflow-visible">
+            <TableHeader>
+              <TableRow className={REPORT_ROW}>
+                <TableHead className={REPORT_TH}>업무</TableHead>
+                <TableHead className={REPORT_TH}>관측 상태</TableHead>
+                <TableHead className={REPORT_TH}>완료 / 재오픈</TableHead>
+                <TableHead className={REPORT_TH}>마지막 관측 완료</TableHead>
+                <TableHead className={REPORT_TH}>해당 완료의 진행→완료</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {rows.slice(start, start + 50).map((row) => (
                 <IssueRow
                   key={row.issue.issueId}
@@ -945,30 +909,30 @@ function ReportBody({
                   timeZone={report.query.timeZone}
                 />
               ))}
-            </tbody>
-          </table>
-          {!rows.length && <p className="reports-no-rows">조건에 맞는 업무가 없습니다.</p>}
+            </TableBody>
+          </Table>
+          {!rows.length && <p className={REPORT_NO_ROWS}>조건에 맞는 업무가 없습니다.</p>}
         </div>
-        <div className="reports-pagination">
+        <div className={REPORT_PAGINATION}>
           <span>
             {rows.length ? start + 1 : 0}–{Math.min(start + 50, rows.length)} / {rows.length}
           </span>
-          <button
-            className="btn btn-ghost"
+          <Button
+            variant="ghost"
             aria-label="보고서 업무 이전 페이지"
             disabled={start === 0}
             onClick={() => setOffset(Math.max(0, start - 50))}
           >
             이전
-          </button>
-          <button
-            className="btn btn-ghost"
+          </Button>
+          <Button
+            variant="ghost"
             aria-label="보고서 업무 다음 페이지"
             disabled={start + 50 >= rows.length}
             onClick={() => setOffset(start + 50)}
           >
             다음
-          </button>
+          </Button>
         </div>
       </section>
     </section>
@@ -976,10 +940,10 @@ function ReportBody({
 }
 function Stat({ label, value, detail }: { label: string; value: string | number; detail?: string }) {
   return (
-    <div className="card reports-stat" aria-label={label}>
-      <span>{label}</span>
-      <strong>{typeof value === 'number' ? value.toLocaleString() : value}</strong>
-      {detail && <small>{detail}</small>}
+    <div className={cn(REPORT_CARD, 'flex flex-col items-start gap-[0.4rem] px-[1.2rem] py-[1.1rem] max-[780px]:p-4')} aria-label={label}>
+      <span className="text-sm text-fg-secondary">{label}</span>
+      <strong className="text-3xl leading-[1.3] font-semibold text-fg-primary max-[780px]:text-2xl">{typeof value === 'number' ? value.toLocaleString() : value}</strong>
+      {detail && <small className="text-sm text-fg-secondary">{detail}</small>}
     </div>
   );
 }
@@ -996,15 +960,15 @@ function IssueRow({
 }) {
   const available = !row.deleted && data.issues.some((issue) => issue.id === row.issue.issueId);
   return (
-    <tr>
-      <td>
+    <TableRow className={REPORT_ROW}>
+      <TableCell className={REPORT_TD}>
         {available ? (
-          <button className="reports-issue-link" onClick={() => openIssue(row.issue.issueId)}>
+          <button className={REPORT_ISSUE_LINK} onClick={() => openIssue(row.issue.issueId)}>
             <strong>{row.issue.key}</strong>
             <span>{row.issue.title}</span>
           </button>
         ) : (
-          <span className="reports-missing-issue">
+          <span className={REPORT_MISSING_ISSUE}>
             <strong>{row.issue.key}</strong>
             {row.issue.title}
             <small>현재 업무를 열 수 없음</small>
@@ -1012,21 +976,27 @@ function IssueRow({
         )}
         {row.deleted && <small>삭제됨</small>}
         {row.movedOut && <small>다른 프로젝트로 이동</small>}
-      </td>
-      <td>
-        <span className="reports-status">
-          <i style={{ background: META[row.issue.category].color }} />
+      </TableCell>
+      <TableCell className={REPORT_TD}>
+        <span className={REPORT_STATUS}>
+          <i className={REPORT_SWATCH} style={{ background: META[row.issue.category].color }} />
           {row.issue.statusLabel}
         </span>
-      </td>
-      <td>
+      </TableCell>
+      <TableCell className={REPORT_TD}>
         {row.completed} / {row.reopened}
-      </td>
-      <td>{time(row.lastCompletedAt, timeZone)}</td>
-      <td>{reportDuration(row.cycleHours)}</td>
-    </tr>
+      </TableCell>
+      <TableCell className={REPORT_TD}>{time(row.lastCompletedAt, timeZone)}</TableCell>
+      <TableCell className={REPORT_TD}>{reportDuration(row.cycleHours)}</TableCell>
+    </TableRow>
   );
 }
+
+const SECTION_ROW = 'flex items-center justify-between gap-4 max-[780px]:flex-col max-[780px]:items-start max-[780px]:gap-[0.35rem]';
+const STAT_GRID = 'grid grid-cols-4 gap-[0.85rem] max-[780px]:grid-cols-2';
+const METHOD = 'mt-[0.6rem] mb-[1.1rem] text-sm text-fg-secondary';
+const INLINE_LIST = 'my-[0.85rem] flex flex-wrap gap-x-4 gap-y-[0.45rem] text-sm';
+
 function DailyCharts({ days }: { days: ReportDay[] }) {
   const maxState = Math.max(
       1,
@@ -1036,21 +1006,21 @@ function DailyCharts({ days }: { days: ReportDay[] }) {
     ),
     maxFlow = Math.max(1, ...days.flatMap((day) => [day.created, day.completed, day.reopened]));
   return (
-    <div className="reports-charts">
-      <section className="card reports-chart" aria-label="일별 상태 흐름">
+    <div className="my-[1.3rem] grid grid-cols-2 gap-4 max-[1150px]:grid-cols-1">
+      <section className={cn(REPORT_CARD, 'p-[1.2rem]')} aria-label="일별 상태 흐름">
         <header>
-          <h2>일별 상태 흐름</h2>
-          <p>각 날짜 종료 직전의 관측 상태 · 오늘은 집계 시점까지</p>
+          <h2 className={REPORT_H2}>일별 상태 흐름</h2>
+          <p className={CHART_NOTE}>각 날짜 종료 직전의 관측 상태 · 오늘은 집계 시점까지</p>
         </header>
-        <div className="reports-chart-legend">
+        <div className={LEGEND}>
           {CATEGORIES.map((category) => (
-            <span key={category}>
-              <i style={{ background: META[category].color }} />
+            <span key={category} className="inline-flex items-center gap-[0.35rem]">
+              <i className={REPORT_SWATCH} style={{ background: META[category].color }} />
               {META[category].label}
             </span>
           ))}
         </div>
-        <div className="reports-chart-scroll">
+        <div className="overflow-x-auto pb-[0.4rem]">
           <div className="reports-chart-plot" style={{ minWidth: Math.max(420, days.length * 38) }}>
             {days.map((day) => (
               <div className={`reports-chart-day is-${day.coverage}`} key={day.date}>
@@ -1084,26 +1054,26 @@ function DailyCharts({ days }: { days: ReportDay[] }) {
           </div>
         </div>
       </section>
-      <section className="card reports-chart" aria-label="일별 생성 완료 재오픈">
+      <section className={cn(REPORT_CARD, 'p-[1.2rem]')} aria-label="일별 생성 완료 재오픈">
         <header>
-          <h2>생성 · 완료 · 재오픈</h2>
-          <p>관측된 전이 수 · 같은 업무의 반복 완료 포함</p>
+          <h2 className={REPORT_H2}>생성 · 완료 · 재오픈</h2>
+          <p className={CHART_NOTE}>관측된 전이 수 · 같은 업무의 반복 완료 포함</p>
         </header>
-        <div className="reports-chart-legend">
-          <span>
-            <i style={{ background: 'var(--chart-2)' }} />
+        <div className={LEGEND}>
+          <span className="inline-flex items-center gap-[0.35rem]">
+            <i className={cn(REPORT_SWATCH, 'bg-chart-2')} />
             생성
           </span>
-          <span>
-            <i style={{ background: 'var(--chart-1)' }} />
+          <span className="inline-flex items-center gap-[0.35rem]">
+            <i className={cn(REPORT_SWATCH, 'bg-chart-1')} />
             완료 전이
           </span>
-          <span>
-            <i style={{ background: 'var(--chart-8)' }} />
+          <span className="inline-flex items-center gap-[0.35rem]">
+            <i className={cn(REPORT_SWATCH, 'bg-chart-8')} />
             재오픈
           </span>
         </div>
-        <div className="reports-chart-scroll">
+        <div className="overflow-x-auto pb-[0.4rem]">
           <div className="reports-chart-plot" style={{ minWidth: Math.max(420, days.length * 38) }}>
             {days.map((day) => (
               <div className={`reports-chart-day is-${day.coverage}`} key={day.date}>
@@ -1146,3 +1116,6 @@ function DailyCharts({ days }: { days: ReportDay[] }) {
     </div>
   );
 }
+
+const CHART_NOTE = 'mt-[0.3rem] mb-[0.7rem] text-sm text-fg-secondary';
+const LEGEND = 'mb-4 flex flex-wrap gap-x-[0.8rem] gap-y-2 text-sm';

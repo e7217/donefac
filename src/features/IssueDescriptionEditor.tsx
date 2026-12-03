@@ -6,6 +6,10 @@ import { lexer, type MarkedToken, type Token } from 'marked';
 import { parseDocumentHash } from '../../shared/document-sections';
 import type { IssueDescriptionFormat } from '../../shared/types';
 import { MigratedDescriptionLink, MigratedDescriptionLinks, type MigratedDocumentLinks } from './MigratedDescriptionLinks';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Toggle } from '@/src/components/ui/toggle';
 import './issue-description-editor.css';
 
 export type IssueDescriptionEditorProps = {
@@ -228,11 +232,12 @@ export function IssueDescriptionEditor({ value, format, onChange, onFormatChange
     });
   }
 
-  return <div className="issue-description-editor">
-    <div className="issue-description-editor-header">
-      {onFormatChange && <div className="issue-description-format">
+  const touch = 'max-[480px]:h-11';
+  return <div className="grid min-w-0 gap-1.5">
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      {onFormatChange && <div className="flex flex-wrap items-center gap-1.5 text-sm text-fg-secondary">
         <label htmlFor={`${uid}-format`}>설명 서식</label>
-        <select id={`${uid}-format`} className="field" value={formatted ? 'markdown' : MINIMUM_FORMAT} disabled={disabled}
+        <NativeSelect id={`${uid}-format`} wrapperClassName="max-w-full" className={touch} value={formatted ? 'markdown' : MINIMUM_FORMAT} disabled={disabled}
           onChange={event => {
             setView('edit');
             setToolMessage('');
@@ -240,22 +245,22 @@ export function IssueDescriptionEditor({ value, format, onChange, onFormatChange
           }}>
           <option value="plain">일반 텍스트</option>
           <option value="markdown">Markdown</option>
-        </select>
+        </NativeSelect>
       </div>}
-      {formatted && <div className="issue-description-mode" role="group" aria-label="설명 보기">
-        <button className="btn btn-ghost" type="button" aria-pressed={!showPreview} disabled={disabled} onClick={() => setView('edit')}>편집</button>
-        <button className="btn btn-ghost" type="button" aria-pressed={showPreview} disabled={disabled} onClick={() => setView('preview')}>미리보기</button>
+      {formatted && <div className="flex flex-wrap items-center gap-1" role="group" aria-label="설명 보기">
+        <Toggle className={touch} pressed={!showPreview} disabled={disabled} onPressedChange={() => setView('edit')}>편집</Toggle>
+        <Toggle className={touch} pressed={showPreview} disabled={disabled} onPressedChange={() => setView('preview')}>미리보기</Toggle>
       </div>}
     </div>
-    <div className="issue-description-source" hidden={showPreview}>
-      <label htmlFor={`${uid}-source`} className="issue-form-label">{sourceLabel ?? '설명'}</label>
-      {formatted && <div className="issue-description-toolbar" role="group" aria-label="Markdown 서식">
-        {tools.map(({ id, label, icon: Icon }) => <button className="btn btn-ghost" type="button" disabled={disabled}
+    <div hidden={showPreview}>
+      <label htmlFor={`${uid}-source`} className="mb-1 block text-xs font-medium text-fg-tertiary">{sourceLabel ?? '설명'}</label>
+      {formatted && <div className="mt-1 mb-0.5 flex flex-wrap items-center gap-1" role="group" aria-label="Markdown 서식">
+        {tools.map(({ id, label, icon: Icon }) => <Button variant="ghost" size="icon" className="max-[480px]:size-11" type="button" disabled={disabled}
           aria-label={label} title={label} key={id} onMouseDown={event => event.preventDefault()} onClick={() => applyFormat(id)}>
           <Icon size={15} aria-hidden="true" />
-        </button>)}
+        </Button>)}
       </div>}
-      <textarea id={`${uid}-source`} className="field issue-description-input" ref={input} name={name} value={value} disabled={disabled}
+      <Textarea id={`${uid}-source`} ref={input} name={name} value={value} disabled={disabled}
         placeholder={DESCRIPTION_PLACEHOLDER} rows={5} maxLength={MAX_DESCRIPTION} onChange={event => {
           if (toolMessage) setToolMessage('');
           onChange(event.currentTarget.value);

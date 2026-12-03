@@ -3,7 +3,12 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Copy, Link2 } from 'lucide-react';
 import type { DocumentTocLayout } from '../../shared/document-nodes';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
 import './document-outline.css';
+
+/* Copy/create section link buttons: a 36px column beside each entry; a disabled one keeps its title hint. */
+const outlineLinkClass = 'h-auto w-9 flex-none rounded-sm text-brand-fg hover:text-brand-fg disabled:pointer-events-auto disabled:cursor-default max-[560px]:w-11';
 
 export type DocumentOutlineEntry<Target extends string | number = string> = {
   target: Target;
@@ -54,16 +59,16 @@ export function OutlineEntries<Target extends string | number>({ entries, onNavi
           <button className="document-outline-entry" type="button" onMouseDown={onMouseDown} onClick={() => onNavigate(target)}>
             {label}
           </button>
-          {sectionId && onCopySectionLink && <button className="document-outline-link" type="button"
+          {sectionId && onCopySectionLink && <Button variant="ghost" size="icon-sm" className={outlineLinkClass} type="button"
             aria-label={`절 링크 복사 ${label}`} title={sectionLinkPending ? '절 링크 저장 후 복사할 수 있습니다.' : '절 링크 복사'}
             disabled={sectionLinkPending} onMouseDown={onMouseDown} onClick={() => onCopySectionLink(sectionId)}>
-            <Copy size={15} aria-hidden="true" />
-          </button>}
-          {!sectionId && onCreateSectionLink && <button className="document-outline-link" type="button"
+            <Copy className="size-[15px]" aria-hidden="true" />
+          </Button>}
+          {!sectionId && onCreateSectionLink && <Button variant="ghost" size="icon-sm" className={outlineLinkClass} type="button"
             aria-label={`절 링크 만들기 ${label}`} title="절 링크 만들기"
             onMouseDown={onMouseDown} onClick={() => onCreateSectionLink(target)}>
-            <Link2 size={15} aria-hidden="true" />
-          </button>}
+            <Link2 className="size-[15px]" aria-hidden="true" />
+          </Button>}
         </li>;
       })}
     </ol>
@@ -108,7 +113,7 @@ export function DocumentOutline<Target extends string | number>({ entries, onNav
       </p>}
       {feedback?.copied === true && <p className="document-outline-link-feedback" role="status">절 링크를 복사했습니다.</p>}
       {feedback?.copied === false && <div className="document-outline-link-feedback">
-        <label>절 링크 주소<input ref={fallback} className="field" readOnly value={feedback.href} onFocus={event => event.currentTarget.select()} /></label>
+        <label>절 링크 주소<Input ref={fallback} className="mt-1" readOnly value={feedback.href} onFocus={event => event.currentTarget.select()} /></label>
       </div>}
     </>}
   </details>;

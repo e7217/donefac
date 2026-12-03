@@ -9,6 +9,16 @@ import {
   searchWorkspace, workspaceSearchLabels, type WorkspaceSearchFilters,
 } from '../../shared/workspace-search';
 import { useAtlassianSearch } from '../lib/use-atlassian-search';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import {
+  searchIssueKey, searchResultArrow, searchResultButton, searchResultContent, searchResultExcerpt, searchResultLabel, searchResultLabels,
+  searchResultList, searchResultPath, searchResultsHeading, searchResultsTitle, searchResultTitle,
+} from './search-result-styles';
+
+const filterLabel = 'grid min-w-0 gap-1.5 text-sm font-semibold text-fg-secondary';
+const filterControl = 'font-normal max-[520px]:h-11';
 
 type Props = Pick<FeatureProps, 'refresh'> & {
   data: WorkspaceSnapshot;
@@ -75,34 +85,34 @@ export function WorkspaceSearch({ data, filters, onChange, openIssue, openDocume
     if (onChange({ ...filters, page })) focusResults();
   }
 
-  return <div className="page workspace-search-page">
+  return <div className="page max-w-[1120px]!">
     <div className="page-heading"><h1>업무·문서 검색</h1></div>
-    <form className="card workspace-search-filters" aria-label="업무·문서 검색 조건" onSubmit={submit}>
-      <label className="workspace-search-query">검색어
-        <input className="field" type="search" value={draft.query} maxLength={WORKSPACE_SEARCH_INPUT_LIMIT}
+    <form data-slot="card" className="grid grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))_auto] items-end gap-2.5 rounded-xl border border-border-subtle bg-surface-1 px-4 py-3.5 shadow-xs max-[900px]:grid-cols-[repeat(3,minmax(0,1fr))_auto] max-[520px]:grid-cols-2 max-[520px]:p-3" aria-label="업무·문서 검색 조건" onSubmit={submit}>
+      <label className={`${filterLabel} max-[900px]:col-span-full`}>검색어
+        <Input className={filterControl} type="search" value={draft.query} maxLength={WORKSPACE_SEARCH_INPUT_LIMIT}
           placeholder="업무 번호, 제목, 본문, 원본 주소"
           onChange={event => setDraft({ ...draft, query: event.currentTarget.value })} />
       </label>
-      <label>검색 대상
-        <select className="field" value={draft.kind} onChange={event => {
+      <label className={filterLabel}>검색 대상
+        <NativeSelect wrapperClassName="w-full" className={filterControl} value={draft.kind} onChange={event => {
           const kind = event.currentTarget.value === 'issue' ? 'issue' : event.currentTarget.value === 'document' ? 'document' : 'all';
           setDraft({ ...draft, kind, label: kind === 'document' ? draft.label : '' });
         }}>
           <option value="all">전체</option>
           <option value="issue">업무</option>
           <option value="document">문서</option>
-        </select>
+        </NativeSelect>
       </label>
-      <label>검색 공간
-        <select className="field" value={draft.scope} onChange={event => changeScope(event.currentTarget.value)}>
+      <label className={filterLabel}>검색 공간
+        <NativeSelect wrapperClassName="w-full" className={filterControl} value={draft.scope} onChange={event => changeScope(event.currentTarget.value)}>
           <option value="">전체 공간</option>
           <option value="common">팀 공통</option>
           {missingScope && <option value={draft.scope} disabled>현재 목록에 없는 공간</option>}
           {projects.map(project => <option key={project.id} value={`project:${project.id}`}>{project.name}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <label>문서 라벨
-        <select className="field" value={draft.label} disabled={draft.kind === 'issue'}
+      <label className={filterLabel}>문서 라벨
+        <NativeSelect wrapperClassName="w-full" className={filterControl} value={draft.label} disabled={draft.kind === 'issue'}
           onChange={event => {
             const label = event.currentTarget.value;
             setDraft({ ...draft, label, kind: label ? 'document' : draft.kind });
@@ -110,17 +120,17 @@ export function WorkspaceSearch({ data, filters, onChange, openIssue, openDocume
           <option value="">모든 라벨</option>
           {missingLabel && <option value={draft.label} disabled>{draft.label} (현재 목록에 없음)</option>}
           {labels.map(label => <option key={label.key} value={label.key}>{label.name}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      <button className="btn btn-primary" type="submit"><Search size={16} aria-hidden="true" />검색</button>
+      <Button className="max-[520px]:h-11" type="submit"><Search size={16} aria-hidden="true" />검색</Button>
     </form>
-    <section className="card workspace-search-results" aria-labelledby={resultsId}>
-      <header className="workspace-search-results-heading">
-        <h2 id={resultsId} tabIndex={-1} ref={resultsHeading}>검색 결과</h2>
-        <p role="status">{lookup.pending ? '원본 주소를 찾는 중…' : lookup.failed ? '' :
+    <section data-slot="card" className="mt-3.5 min-w-0 rounded-xl border border-border-subtle bg-surface-1 shadow-xs" aria-labelledby={resultsId}>
+      <header className={searchResultsHeading}>
+        <h2 id={resultsId} tabIndex={-1} ref={resultsHeading} className={searchResultsTitle}>검색 결과</h2>
+        <p role="status" className="m-0 text-sm text-fg-tertiary tabular-nums">{lookup.pending ? '원본 주소를 찾는 중…' : lookup.failed ? '' :
           `검색 결과 ${results.total.toLocaleString('ko-KR')}건`}</p>
       </header>
-      {results.items.length > 0 ? <ul className="workspace-search-result-list" role="list">
+      {results.items.length > 0 ? <ul className={searchResultList} role="list">
         {results.items.map((result, index) => {
           const detailId = `${resultsId}-${index}`;
           if (result.kind === 'issue') {
@@ -128,20 +138,20 @@ export function WorkspaceSearch({ data, filters, onChange, openIssue, openDocume
             const project = projectsById.get(issue.projectId);
             const status = statusMeta(data, issue.projectId, issue.status);
             return <li key={`issue:${issue.id}`}>
-              <button type="button" className="workspace-search-result" aria-label={commentId ? `${issue.key} ${issue.title} 댓글 열기` : `${issue.key} 업무 열기`}
+              <button type="button" className={searchResultButton} aria-label={commentId ? `${issue.key} ${issue.title} 댓글 열기` : `${issue.key} 업무 열기`}
                 aria-describedby={detailId} onClick={() => openIssue(issue.id, commentId)}>
                 <CircleDot size={18} style={{ color: status.color }} aria-hidden="true" />
-                <span className="workspace-search-result-content" id={detailId}>
-                  <span className="workspace-search-result-title"><span className="workspace-search-issue-key">{issue.key}</span><strong>{issue.title}</strong></span>
-                  <span className="workspace-search-result-path">{project?.name ?? '프로젝트'} · {status.label}</span>
-                  {(matchedAliases || matchedGitlab || lookup.label) && <span className="workspace-search-result-labels">
-                    {matchedAliases?.map(alias => <span key={`${alias.source}:${alias.key}`} className="workspace-search-label">{issueSearchAliasLabel(alias)}</span>)}
-                    {matchedGitlab && <span className="workspace-search-label">{matchedGitlab}</span>}
-                    {lookup.label && <span className="workspace-search-label">{lookup.label}</span>}
+                <span className={searchResultContent} id={detailId}>
+                  <span className={searchResultTitle}><span className={searchIssueKey}>{issue.key}</span><strong>{issue.title}</strong></span>
+                  <span className={searchResultPath}>{project?.name ?? '프로젝트'} · {status.label}</span>
+                  {(matchedAliases || matchedGitlab || lookup.label) && <span className={searchResultLabels}>
+                    {matchedAliases?.map(alias => <span key={`${alias.source}:${alias.key}`} className={searchResultLabel}>{issueSearchAliasLabel(alias)}</span>)}
+                    {matchedGitlab && <span className={searchResultLabel}>{matchedGitlab}</span>}
+                    {lookup.label && <span className={searchResultLabel}>{lookup.label}</span>}
                   </span>}
-                  {excerpt && <span className="workspace-search-excerpt">{excerpt}</span>}
+                  {excerpt && <span className={searchResultExcerpt}>{excerpt}</span>}
                 </span>
-                <ChevronRight size={16} aria-hidden="true" className="workspace-search-result-arrow" />
+                <ChevronRight size={16} aria-hidden="true" className={searchResultArrow} />
               </button>
             </li>;
           }
@@ -150,33 +160,33 @@ export function WorkspaceSearch({ data, filters, onChange, openIssue, openDocume
           const space = document.projectId === null ? '팀 공통' : projectsById.get(document.projectId)?.name ?? '프로젝트';
           const path = [space, ...parentTitles].join(' › ');
           return <li key={`document:${document.id}`}>
-            <button type="button" className="workspace-search-result" aria-label={`${title} ${commentId ? '댓글' : '문서'} 열기 · ${path}`}
+            <button type="button" className={searchResultButton} aria-label={`${title} ${commentId ? '댓글' : '문서'} 열기 · ${path}`}
               aria-describedby={excerpt ? detailId : undefined} onClick={() => openDocument(document.id, sectionId, commentId)}>
               <BookOpen size={18} aria-hidden="true" />
-              <span className="workspace-search-result-content">
-                <span className="workspace-search-result-title"><strong>{title}</strong></span>
-                <span className="workspace-search-result-path">{path}</span>
-                {excerpt && <span className="workspace-search-excerpt" id={detailId}>{excerpt}</span>}
-                {document.labels?.length || lookup.label ? <span className="workspace-search-result-labels">
-                  {lookup.label && <span className="workspace-search-label">{lookup.label}</span>}
-                  {document.labels?.map(label => <span key={label} className="workspace-search-label">{label}</span>)}
+              <span className={searchResultContent}>
+                <span className={searchResultTitle}><strong>{title}</strong></span>
+                <span className={searchResultPath}>{path}</span>
+                {excerpt && <span className={searchResultExcerpt} id={detailId}>{excerpt}</span>}
+                {document.labels?.length || lookup.label ? <span className={searchResultLabels}>
+                  {lookup.label && <span className={searchResultLabel}>{lookup.label}</span>}
+                  {document.labels?.map(label => <span key={label} className={searchResultLabel}>{label}</span>)}
                 </span> : null}
               </span>
-              <ChevronRight size={16} aria-hidden="true" className="workspace-search-result-arrow" />
+              <ChevronRight size={16} aria-hidden="true" className={searchResultArrow} />
             </button>
           </li>;
         })}
-      </ul> : !lookup.pending && !lookup.failed && <p className="workspace-search-empty">{hasSearchTerm ? '조건에 맞는 업무나 문서가 없습니다.' : '검색어를 입력하거나 문서 라벨을 선택하세요.'}</p>}
-      {lookup.failed && <div className="workspace-search-empty">
+      </ul> : !lookup.pending && !lookup.failed && <p className="m-0 border-t border-border-subtle px-4 py-5.5 text-base text-fg-tertiary">{hasSearchTerm ? '조건에 맞는 업무나 문서가 없습니다.' : '검색어를 입력하거나 문서 라벨을 선택하세요.'}</p>}
+      {lookup.failed && <div className="border-t border-border-subtle px-4 py-5.5 text-base text-fg-tertiary">
         <p role="alert">원본 주소를 확인하지 못했습니다.</p>
-        <button className="btn" type="button" onClick={lookup.retry}>다시 검색</button>
+        <Button variant="outline" type="button" onClick={lookup.retry}>다시 검색</Button>
       </div>}
-      {results.pageCount > 1 && <nav className="workspace-search-pagination" aria-label="검색 결과 페이지">
-        <button className="btn" type="button" disabled={results.page <= DEFAULT_WORKSPACE_SEARCH_FILTERS.page}
-          aria-label="검색 결과 이전 페이지" onClick={() => movePage(results.page - 1)}><ChevronLeft size={15} aria-hidden="true" />이전</button>
-        <span>{results.page} / {results.pageCount} 페이지</span>
-        <button className="btn" type="button" disabled={results.page >= results.pageCount}
-          aria-label="검색 결과 다음 페이지" onClick={() => movePage(results.page + 1)}>다음<ChevronRight size={15} aria-hidden="true" /></button>
+      {results.pageCount > 1 && <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 border-t border-border-subtle px-4 py-3" aria-label="검색 결과 페이지">
+        <Button variant="outline" className="max-[520px]:h-11" type="button" disabled={results.page <= DEFAULT_WORKSPACE_SEARCH_FILTERS.page}
+          aria-label="검색 결과 이전 페이지" onClick={() => movePage(results.page - 1)}><ChevronLeft size={15} aria-hidden="true" />이전</Button>
+        <span className="text-sm text-fg-tertiary tabular-nums">{results.page} / {results.pageCount} 페이지</span>
+        <Button variant="outline" className="max-[520px]:h-11" type="button" disabled={results.page >= results.pageCount}
+          aria-label="검색 결과 다음 페이지" onClick={() => movePage(results.page + 1)}>다음<ChevronRight size={15} aria-hidden="true" /></Button>
       </nav>}
     </section>
   </div>;

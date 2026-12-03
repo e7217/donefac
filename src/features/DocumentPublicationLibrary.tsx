@@ -15,7 +15,13 @@ import type {
   FeatureProps,
 } from '../../shared/types';
 import { api } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './document-publication-library.css';
+
+const scopeLabelClass = 'grid min-w-0 max-w-[300px] flex-[1_1_170px] gap-1.5 text-sm font-semibold max-[600px]:max-w-none max-[600px]:flex-[1_1_100%]';
 
 export interface DocumentPublicationLibraryProps extends FeatureProps {
   tab: DocumentPublicationListTab;
@@ -206,16 +212,16 @@ function PublicationListView({
           </h1>
           <p>팀의 문서 검토와 발행본을 한곳에서 확인하세요.</p>
         </div>
-        <button
+        <Button
           type="button"
-          className="btn btn-ghost"
+          variant="ghost"
           aria-label="검토·발행 목록 새로고침"
           disabled={loading || debouncePending}
           onClick={() => void load()}
         >
-          <RefreshCw size={15} aria-hidden="true" />
+          <RefreshCw aria-hidden="true" />
           새로고침
-        </button>
+        </Button>
       </header>
 
       <div className="publication-library-tabs" role="tablist" aria-label="검토·발행 목록 종류">
@@ -244,51 +250,51 @@ function PublicationListView({
         })}
       </div>
 
-      <div className="publication-library-filters">
-        <div className="publication-library-scope">
-          <label>
+      <div className="my-6 flex flex-wrap items-end justify-between gap-[18px]">
+        <div className="flex min-w-0 flex-[1_1_400px] items-end gap-3 max-[600px]:w-full max-[600px]:flex-[1_1_100%] max-[600px]:flex-wrap">
+          <label className={scopeLabelClass}>
             조회 범위
-            <select
-              className="field"
+            <NativeSelect
+              wrapperClassName="w-full"
               aria-label="검토·발행 조회 범위"
               value={criteria.scope}
               onChange={event => onCriteriaChange({ ...criteria, scope: event.currentTarget.value as Scope, query: searchQuery, offset: 0 }, 'push')}
             >
-              <option value="workspace">전체 워크스페이스</option>
-              <option value="project" disabled={!data.projects.length}>
+              <NativeSelectOption value="workspace">전체 워크스페이스</NativeSelectOption>
+              <NativeSelectOption value="project" disabled={!data.projects.length}>
                 프로젝트
-              </option>
-              <option value="common">공통 문서</option>
-            </select>
+              </NativeSelectOption>
+              <NativeSelectOption value="common">공통 문서</NativeSelectOption>
+            </NativeSelect>
           </label>
           {criteria.scope === 'project' && (
-            <label>
+            <label className={scopeLabelClass}>
               프로젝트
-              <select
-                className="field"
+              <NativeSelect
+                wrapperClassName="w-full"
                 aria-label="검토·발행 프로젝트"
                 value={criteria.projectId}
                 onChange={event => onCriteriaChange({ ...criteria, projectId: event.currentTarget.value, query: searchQuery, offset: 0 }, 'push')}
               >
                 {criteria.projectId && !selectedProject && (
-                  <option value={criteria.projectId}>현재 목록에 없는 프로젝트</option>
+                  <NativeSelectOption value={criteria.projectId}>현재 목록에 없는 프로젝트</NativeSelectOption>
                 )}
                 {data.projects.map((project) => (
-                  <option key={project.id} value={project.id}>
+                  <NativeSelectOption key={project.id} value={project.id}>
                     {project.key} · {project.name}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           )}
         </div>
-        <form className="publication-library-search" role="search" onSubmit={submitSearch}>
-          <label>
+        <form className="flex min-w-0 max-w-[480px] flex-[1_1_330px] items-end gap-3 max-[600px]:w-full max-[600px]:max-w-none max-[600px]:flex-[1_1_100%]" role="search" onSubmit={submitSearch}>
+          <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-semibold">
             문서 제목 검색
-            <span>
-              <Search size={16} aria-hidden="true" />
-              <input
-                className="field"
+            <span className="relative block">
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-[11px] -translate-y-1/2 text-fg-tertiary" />
+              <Input
+                className="pl-[34px] font-normal"
                 aria-label="검토·발행 문서 검색"
                 value={search.value}
                 onChange={event => setSearch({ ...search, value: event.currentTarget.value })}
@@ -300,17 +306,17 @@ function PublicationListView({
               />
             </span>
           </label>
-          <button type="submit" className="btn" aria-label="검토·발행 검색 실행">
+          <Button type="submit" variant="outline" aria-label="검토·발행 검색 실행">
             검색
-          </button>
+          </Button>
         </form>
       </div>
 
-      <div
+      <Card
         id="publication-library-results"
         role="tabpanel"
         aria-label={TAB_LABELS[tab]}
-        className="publication-library-results"
+        className="block min-w-0 gap-0 rounded-2xl border-border-default p-6 shadow-none max-[600px]:p-[17px]"
       >
         <div className="publication-library-result-heading">
           <div>
@@ -423,27 +429,27 @@ function PublicationListView({
               {result.items.length ? result.offset + result.items.length : 0} /{' '}
               {result.total.toLocaleString('ko-KR')}
             </span>
-            <button
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
               aria-label="검토·발행 이전 페이지"
               disabled={!usableResult || result.offset === 0}
               onClick={() => changePage(Math.max(0, result.offset - PAGE_SIZE))}
             >
               이전
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn btn-ghost"
+              variant="ghost"
               aria-label="검토·발행 다음 페이지"
               disabled={!usableResult || result.offset + PAGE_SIZE >= result.total || result.offset + PAGE_SIZE > DOCUMENT_PUBLICATION_MAX_OFFSET}
               onClick={() => changePage(result.offset + PAGE_SIZE)}
             >
               다음
-            </button>
+            </Button>
           </nav>
         )}
-      </div>
+      </Card>
     </section>
   );
 }

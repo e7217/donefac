@@ -17,6 +17,10 @@ import type { FeatureProps, SavedView, WorkspaceSnapshot } from '../../shared/ty
 import { statusMeta } from '../../shared/workflow-helpers';
 import { useIssueViewDate } from '../lib/use-issue-view-date';
 import { JiraSavedViewDialog } from './JiraSavedViewDialog';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { referenceChooserClass, referenceChooserDescriptionClass, referenceChooserHeaderClass, referenceChooserTitleClass } from './document-block-ui';
 import { insertDocumentSlashBlocks, restoreDocumentSlashFocus, useDocumentSlashRange, type DocumentSlashAnchor } from './document-slash-insertion';
 
 type IssueBlockType = 'issueList' | 'issueSummary';
@@ -87,8 +91,8 @@ export function IssueListCard({ data, attrs, actorId, openIssue, limit = DOCUMEN
       <div className="doc-issue-list-caption"><small>업무 목록</small><strong>{label}</strong></div>
       {!unavailable && <span className="doc-issue-list-count">{count.toLocaleString('ko-KR')}개</span>}
       {onEdit && onDelete && <div className="doc-issue-list-actions">
-        <button type="button" className="btn btn-ghost docs-icon-button" title="업무 목록 설정" aria-label="업무 목록 설정" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onEdit(); }}><SlidersHorizontal size={14} /></button>
-        <button type="button" className="btn btn-ghost docs-icon-button" title="업무 목록 삭제" aria-label="업무 목록 삭제" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onDelete(); }}><X size={14} /></button>
+        <Button type="button" variant="ghost" size="icon-sm" title="업무 목록 설정" aria-label="업무 목록 설정" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onEdit(); }}><SlidersHorizontal className="size-3.5" aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" title="업무 목록 삭제" aria-label="업무 목록 삭제" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onDelete(); }}><X className="size-3.5" aria-hidden="true" /></Button>
       </div>}
     </header>
     {unavailable ? <p className="doc-issue-list-message">{unavailable}</p> : count === 0 ? <p className="doc-issue-list-message">조건에 맞는 업무가 없습니다.</p> : <>
@@ -141,6 +145,8 @@ function mapRestorePosition(transaction: Transaction, position: number, original
   }
   return end - start === original.nodeSize && transaction.doc.nodeAt(start)?.eq(original) ? start : null;
 }
+
+const chooserFieldClass = 'grid min-w-0 gap-1.5';
 
 export function IssueBlockChooser({ selection, data, preferredProjectId, actorId, notify, refreshWorkspace, onClose }: {
   selection: IssueBlockSelection;
@@ -197,7 +203,6 @@ export function IssueBlockChooser({ selection, data, preferredProjectId, actorId
       if (sourcePosition.current === null) setSourceStale(true);
     };
     editor.on('transaction', map);
-    projectSelect.current?.focus();
     return () => {
       editor.off('transaction', map);
       if (restoreFocus.current) requestAnimationFrame(() => { if (selection.opener?.isConnected) selection.opener.focus(); });
@@ -314,56 +319,56 @@ export function IssueBlockChooser({ selection, data, preferredProjectId, actorId
   }
 
   function keyboard(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); return; }
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); return; }
-    if (event.key !== 'Tab') return;
-    const focusable = form.current?.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled)');
-    if (!focusable?.length) return;
-    const first = focusable[0], last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
   }
 
-  return <><div className="doc-reference-backdrop" inert={jiraOpen} onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
-    <form ref={form} role="dialog" aria-modal="true" aria-label={title} className="doc-reference-chooser doc-issue-list-chooser" onSubmit={apply} onKeyDown={keyboard}>
-      <header><div><h3>{title}</h3><p>{restoringJira ? '원본 업무를 옮긴 프로젝트를 선택하고 Jira 조건을 검토합니다.' : isSummary ? '프로젝트나 공유 보기의 업무 수를 선택한 기준으로 집계합니다.' : '프로젝트 전체 업무 또는 공유 보기에 해당하는 업무를 표시합니다.'}</p></div><button ref={closeButton} type="button" className="btn btn-ghost" aria-label={`${blockLabel} 닫기`} onClick={cancel}><X size={16} /></button></header>
-      <div className="doc-issue-list-fields">
-        {macro && <div className="doc-jira-restore-source"><strong>원본 Jira 검색식</strong>
-          <pre>{macro.jql}</pre>
+  return <Dialog open onOpenChange={open => { if (!open) cancel(); }}>
+    <DialogContent showCloseButton={false} aria-label={title} aria-labelledby={undefined} className={`${referenceChooserClass} overflow-y-auto`}
+      onOpenAutoFocus={event => { event.preventDefault(); projectSelect.current?.focus(); }}
+      onCloseAutoFocus={event => event.preventDefault()}
+      onEscapeKeyDown={event => { if (jiraOpen) event.preventDefault(); }}
+      onInteractOutside={event => { if (jiraOpen) event.preventDefault(); }}>
+    <form ref={form} inert={jiraOpen} className="flex min-h-0 flex-col" onSubmit={apply} onKeyDown={keyboard}>
+      <header className={referenceChooserHeaderClass}><div><DialogTitle asChild><h3 className={referenceChooserTitleClass}>{title}</h3></DialogTitle><DialogDescription className={referenceChooserDescriptionClass}>{restoringJira ? '원본 업무를 옮긴 프로젝트를 선택하고 Jira 조건을 검토합니다.' : isSummary ? '프로젝트나 공유 보기의 업무 수를 선택한 기준으로 집계합니다.' : '프로젝트 전체 업무 또는 공유 보기에 해당하는 업무를 표시합니다.'}</DialogDescription></div><Button ref={closeButton} type="button" variant="ghost" size="icon" aria-label={`${blockLabel} 닫기`} onClick={cancel}><X aria-hidden="true" /></Button></header>
+      <div className="grid gap-3 px-5 text-sm text-fg-tertiary max-[560px]:px-4 [&_[role=alert]]:text-danger-fg [&_p]:m-0 [&_p]:[overflow-wrap:anywhere]">
+        {macro && <div className="grid min-w-0 gap-1.5"><strong>원본 Jira 검색식</strong>
+          <pre className="m-0 max-h-32 overflow-auto rounded-sm border border-border-default px-2.5 py-2 whitespace-pre-wrap [overflow-wrap:anywhere]">{macro.jql}</pre>
           {macro.server && <p>원본 Jira 연결 <strong>{macro.server}</strong></p>}
           {macro.columns && <p>원본 표시 열 {macro.columns}</p>}
           {macro.maximumIssues !== undefined && <p>원본 표시 한도 {macro.maximumIssues}개</p>}
           <p>Donefac 업무 목록은 최대 {DOCUMENT_ISSUE_LIST_LIMIT}개 업무의 키, 제목, 상태와 담당자를 표시합니다.</p>
         </div>}
-        <label>프로젝트<select ref={projectSelect} className="field" aria-label={`${blockLabel} 프로젝트`} value={projectId}
+        <label className={chooserFieldClass}>프로젝트<NativeSelect ref={projectSelect} wrapperClassName="w-full" aria-label={`${blockLabel} 프로젝트`} value={projectId}
           disabled={restoringJira && (Boolean(restoredView) || sourceStale)}
           onChange={event => { setProjectId(event.target.value); setSavedViewId(''); setError(''); }}>
-          {!project && <option value={projectId} disabled>{projectId ? '찾을 수 없는 프로젝트' : '프로젝트를 선택하세요.'}</option>}
-          {data.projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>
-        {!restoringJira && <label>공유 보기<select className="field" aria-label={`${blockLabel} 공유 보기`} disabled={!project} value={savedViewId} onChange={event => { setSavedViewId(event.target.value); setError(''); }}>
-          <option value="">프로젝트 전체 업무</option>
-          {savedViewId && !view && <option value={savedViewId} disabled>찾을 수 없는 공유 보기</option>}
-          {views.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label>}
+          {!project && <NativeSelectOption value={projectId} disabled>{projectId ? '찾을 수 없는 프로젝트' : '프로젝트를 선택하세요.'}</NativeSelectOption>}
+          {data.projects.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
+        </NativeSelect></label>
+        {!restoringJira && <label className={chooserFieldClass}>공유 보기<NativeSelect wrapperClassName="w-full" aria-label={`${blockLabel} 공유 보기`} disabled={!project} value={savedViewId} onChange={event => { setSavedViewId(event.target.value); setError(''); }}>
+          <NativeSelectOption value="">프로젝트 전체 업무</NativeSelectOption>
+          {savedViewId && !view && <NativeSelectOption value={savedViewId} disabled>찾을 수 없는 공유 보기</NativeSelectOption>}
+          {views.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
+        </NativeSelect></label>}
         {restoredView && <p role="status">공유 보기 <strong>{restoredView.name}</strong>를 저장했습니다. 프로젝트의 공유 보기에서 열 수 있습니다.</p>}
         {viewReload === 'loading' && <p role="status">저장한 공유 보기를 불러오는 중입니다.</p>}
-        {needsViewReload && <div className="doc-jira-restore-retry"><p role="alert">저장한 공유 보기를 불러오지 못했습니다.</p>
-          <button ref={reloadButton} type="button" className="btn" onClick={() => void reloadSavedView()}>저장된 보기 다시 불러오기</button></div>}
+        {needsViewReload && <div className="grid justify-items-start gap-1.5"><p role="alert">저장한 공유 보기를 불러오지 못했습니다.</p>
+          <Button ref={reloadButton} type="button" variant="outline" onClick={() => void reloadSavedView()}>저장된 보기 다시 불러오기</Button></div>}
         {savedViewChanged && <p role="alert">저장한 공유 보기가 변경되었습니다. 현재 문서에서 다시 열어 주세요.</p>}
         {sourceStale && <p role="alert">{staleRestoreSource}</p>}
-        {isSummary && <label>그룹 기준<select className="field" aria-label="업무 현황 그룹 기준" value={groupBy} onChange={event => { const value = event.target.value; if (isIssueSummaryGroupBy(value)) setGroupBy(value); setError(''); }}>
-          {Object.entries(ISSUE_SUMMARY_GROUP_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select></label>}
+        {isSummary && <label className={chooserFieldClass}>그룹 기준<NativeSelect wrapperClassName="w-full" aria-label="업무 현황 그룹 기준" value={groupBy} onChange={event => { const value = event.target.value; if (isIssueSummaryGroupBy(value)) setGroupBy(value); setError(''); }}>
+          {Object.entries(ISSUE_SUMMARY_GROUP_LABELS).map(([value, label]) => <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>)}
+        </NativeSelect></label>}
         {error && <p role="alert">{error}</p>}
       </div>
-      <footer><button type="button" className="btn btn-ghost" onClick={cancel}>취소</button>
-        {restoringJira && !restoredView && <button ref={jiraButton} type="button" className="btn" disabled={!project || sourceStale}
-          onClick={() => setJiraOpen(true)}>Jira 조건 검토</button>}
-        <button ref={applyButton} type="submit" className="btn btn-primary" disabled={!project || (restoringJira ? !canRestoreJira : Boolean(savedViewId && !view))}>
+      <footer className="flex flex-wrap justify-end gap-1.5 px-5 py-4 max-[560px]:px-4 max-[560px]:py-3.5"><Button type="button" variant="ghost" onClick={cancel}>취소</Button>
+        {restoringJira && !restoredView && <Button ref={jiraButton} type="button" variant="outline" disabled={!project || sourceStale}
+          onClick={() => setJiraOpen(true)}>Jira 조건 검토</Button>}
+        <Button ref={applyButton} type="submit" disabled={!project || (restoringJira ? !canRestoreJira : Boolean(savedViewId && !view))}>
           {restoringJira ? '원본을 업무 목록으로 바꾸기' : selection.kind === 'edit' ? `${blockLabel} 적용` : title}
-        </button></footer>
+        </Button></footer>
     </form>
-  </div>{jiraOpen && project && macro && <JiraSavedViewDialog actorId={actorId} notify={notify} project={project} currentLayout="list"
-    initialQuery={macro.jql} onClose={closeJiraReview} onSaved={acceptJiraView} />}</>;
+    {jiraOpen && project && macro && <JiraSavedViewDialog actorId={actorId} notify={notify} project={project} currentLayout="list"
+    initialQuery={macro.jql} onClose={closeJiraReview} onSaved={acceptJiraView} />}
+    </DialogContent>
+  </Dialog>;
 }

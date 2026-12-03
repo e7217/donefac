@@ -1,30 +1,4 @@
-.gantt-month-calendar {
-  min-width: 0;
-  margin: 16px 0;
-  padding: 16px;
-  color: var(--fg-primary);
-}
 
-.gantt-month-header,
-.gantt-month-controls,
-.gantt-month-pagination {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.gantt-month-header {
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.gantt-month-header h2 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  font-size: var(--text-lg);
-}
 
 .gantt-month-layout {
   display: grid;
@@ -36,38 +10,6 @@
 .gantt-month-view,
 .gantt-month-agenda {
   min-width: 0;
-}
-
-.gantt-month-controls {
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-  gap: 4px;
-}
-
-.gantt-month-controls h3,
-.gantt-month-agenda h3 {
-  margin: 0;
-  font-size: var(--text-md);
-}
-
-.gantt-month-controls h3 {
-  min-width: 0;
-  text-align: center;
-  flex: 1;
-  padding: 0 3px;
-  overflow-wrap: anywhere;
-}
-
-.gantt-month-controls .issue-icon-button,
-.gantt-month-header .issue-icon-button {
-  flex: none;
-  width: 36px;
-  height: 36px;
-}
-
-.gantt-month-today {
-  min-height: 36px;
-  padding: 4px 8px;
 }
 
 .gantt-month-grid {
@@ -132,28 +74,6 @@
   background: var(--brand-subtle);
 }
 
-.gantt-month-agenda-heading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  margin-bottom: 8px;
-}
-
-.gantt-month-agenda h3 {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.gantt-month-create {
-  min-height: 36px;
-  white-space: normal;
-}
-
 .gantt-month-agenda .gantt-inline-create {
   margin: 8px 0 12px;
   padding: 12px;
@@ -166,18 +86,6 @@
 
 .gantt-month-agenda .gantt-create-fields > .gantt-create-title {
   grid-column: 1 / -1;
-}
-
-.gantt-month-agenda h3 span,
-.gantt-month-empty,
-.gantt-month-pagination {
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-}
-
-.gantt-month-empty {
-  margin: 0;
-  padding: 12px 0;
 }
 
 .gantt-month-agenda-list {
@@ -200,64 +108,18 @@
   border-radius: var(--radius-md);
 }
 
-.gantt-month-item-name {
-  flex: 1 1 160px;
-  flex-wrap: wrap;
-  justify-content: start;
-  min-width: 0;
-  text-align: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.gantt-month-item-name span,
 .gantt-month-project,
 .gantt-month-milestone {
   font-size: var(--text-xs);
   color: var(--fg-secondary);
-}
-
-.gantt-month-project,
-.gantt-month-milestone {
   max-width: 100%;
   padding: 5px;
   overflow-wrap: anywhere;
-}
-
-.gantt-month-item-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  flex-basis: 100%;
-}
-
-.gantt-month-field {
-  min-height: 32px;
-  padding: 4px 8px;
-  font-size: var(--text-xs);
-  background: var(--bg-layer-2);
-}
-
-.gantt-month-field[data-field='dueDate'] {
-  color: var(--warning-fg);
-  background: var(--warning-subtle);
-}
-
-.gantt-month-pagination {
-  justify-content: end;
-  flex-wrap: wrap;
-  margin-top: 8px;
 }
 
 @media (max-width: 850px) {
   .gantt-month-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
-  }
-}
-
-@media (max-width: 540px) {
-  .gantt-month-calendar {
-    padding: 12px;
   }
 }

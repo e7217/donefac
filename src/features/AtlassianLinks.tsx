@@ -6,7 +6,16 @@ import { MAX_ATLASSIAN_LINK_URL_LENGTH, type AtlassianLink, type AtlassianLinkPr
 import type { FeatureProps } from '../../shared/types';
 import { api } from '../lib/api';
 import { ATLASSIAN_LINKS_CHANGED } from '../lib/use-atlassian-search';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './atlassian-links.css';
+
+/* Touch-sized controls on narrow screens; text-lg keeps mobile browsers from zooming into the URL field. */
+const touchControlClass = 'max-[520px]:h-11';
+
+const fieldClass = 'grid min-w-0 gap-1';
+const fieldLabelClass = 'text-xs text-fg-tertiary';
 
 type Props = Pick<FeatureProps, 'actorId' | 'notify'> & { targetType: AtlassianLinkTarget; targetId: string; readOnly?: boolean };
 type LinkList = { links: AtlassianLink[] } | { error: string };
@@ -109,28 +118,28 @@ function LinkPanel({ targetType, targetId, actorId, notify, readOnly }: Props) {
   const disabled = pending !== null || links === null;
   return <section className="atlassian-links" aria-labelledby={headingId}>
     <h3 id={headingId}><Link2 aria-hidden="true" size={16} />기존 도구 연결</h3>
-    {!readOnly && <form className="atlassian-links-form" onSubmit={addLink}>
-      <div>
-        <label htmlFor={productId}>기존 도구</label>
-        <select id={productId} className="field" value={product} disabled={disabled} onChange={event => setProduct(event.target.value as AtlassianProduct)}>
-          <option value="jira">Jira</option>
-          <option value="confluence">Confluence</option>
-        </select>
+    {!readOnly && <form className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-end gap-2 max-[520px]:grid-cols-1" onSubmit={addLink}>
+      <div className={fieldClass}>
+        <label htmlFor={productId} className={fieldLabelClass}>기존 도구</label>
+        <NativeSelect id={productId} wrapperClassName="w-full" className={`${touchControlClass} max-[520px]:text-lg`} value={product} disabled={disabled} onChange={event => setProduct(event.target.value as AtlassianProduct)}>
+          <NativeSelectOption value="jira">Jira</NativeSelectOption>
+          <NativeSelectOption value="confluence">Confluence</NativeSelectOption>
+        </NativeSelect>
       </div>
-      <div>
-        <label htmlFor={urlId}>원본 URL</label>
-        <input id={urlId} className="field" type="url" value={url} maxLength={MAX_ATLASSIAN_LINK_URL_LENGTH}
+      <div className={fieldClass}>
+        <label htmlFor={urlId} className={fieldLabelClass}>원본 URL</label>
+        <Input id={urlId} className={`${touchControlClass} max-[520px]:text-lg`} type="url" value={url} maxLength={MAX_ATLASSIAN_LINK_URL_LENGTH}
           required disabled={disabled} onChange={event => { setUrl(event.target.value); if (addError) setAddError(''); }} />
       </div>
-      <button className="btn btn-secondary" type="submit" disabled={disabled || !url.trim()}>
-        <Plus aria-hidden="true" size={14} />{pending === 'create' ? '원본 링크 추가 중…' : '원본 링크 추가'}
-      </button>
+      <Button variant="secondary" className={`col-span-full justify-self-start ${touchControlClass}`} type="submit" disabled={disabled || !url.trim()}>
+        <Plus aria-hidden="true" />{pending === 'create' ? '원본 링크 추가 중…' : '원본 링크 추가'}
+      </Button>
     </form>}
     {addError && <p className="atlassian-links-error" role="alert">{addError}</p>}
     {list === null && <p className="atlassian-links-note" role="status">원본 링크를 불러오는 중…</p>}
     {list && 'error' in list && <div className="atlassian-links-error">
       <p role="alert">{list.error}</p>
-      <button className="btn" type="button" onClick={() => { setList(null); setAttempt(value => value + 1); }}>다시 불러오기</button>
+      <Button variant="outline" className={touchControlClass} type="button" onClick={() => { setList(null); setAttempt(value => value + 1); }}>다시 불러오기</Button>
     </div>}
     {links?.length === 0 && <p className="atlassian-links-note">연결된 Jira 티켓이나 Confluence 문서가 없습니다.</p>}
     {links && links.length > 0 && <ul className="atlassian-links-list">{links.map(link => <LinkRow key={link.id} link={link} actorId={actorId}
@@ -173,13 +182,13 @@ function LinkRow({ link, actorId, mutationPending, removing, onRemove }: {
     <strong>{productLabel[link.product]}</strong>
     <p className="atlassian-link-url">{link.url}</p>
     <div className="atlassian-link-actions">
-      <a className="btn" href={link.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" size={14} />원본 열기</a>
-      <button className="btn" type="button" disabled={reading || removing} onClick={() => void readPreview()}>
-        <RefreshCw aria-hidden="true" size={14} />원본 정보 조회
-      </button>
-      {onRemove && <button className="btn btn-ghost" type="button" disabled={mutationPending} onClick={onRemove}>
-        <Unlink aria-hidden="true" size={14} />{removing ? '연결 해제 중…' : '연결 해제'}
-      </button>}
+      <Button asChild variant="outline" className={`px-2 ${touchControlClass}`}><a href={link.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />원본 열기</a></Button>
+      <Button variant="outline" className={`px-2 ${touchControlClass}`} type="button" disabled={reading || removing} onClick={() => void readPreview()}>
+        <RefreshCw aria-hidden="true" />원본 정보 조회
+      </Button>
+      {onRemove && <Button variant="ghost" className={`px-2 ${touchControlClass}`} type="button" disabled={mutationPending} onClick={onRemove}>
+        <Unlink aria-hidden="true" />{removing ? '연결 해제 중…' : '연결 해제'}
+      </Button>}
     </div>
     {reading && <p className="atlassian-links-note" role="status">원본 정보를 불러오는 중…</p>}
     {preview && 'error' in preview && <p className="atlassian-links-error" role="alert">{preview.error}</p>}

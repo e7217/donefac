@@ -9,6 +9,7 @@ import {
 } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import type { AuditDetail } from './MigrationReceiptAudit';
+import { Button } from '@/src/components/ui/button';
 
 const PAGE_SIZE = 20;
 const kindLabels: Record<MigrationAuthorKind, string> = {
@@ -159,25 +160,25 @@ function AuthorFindings({ id, base, receiptVersion, fingerprint, choice, users, 
   return <section id={id} className="migration-audit-findings" aria-labelledby={headingId}>
     <div className="migration-audit-heading">
       <h6 id={headingId} ref={heading} tabIndex={-1}>작성자 확인 목록</h6>
-      <button type="button" className="btn btn-ghost" onClick={onClose}>작성자 목록 닫기</button>
+      <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={onClose}>작성자 목록 닫기</Button>
     </div>
     <p>{kindLabels[kind]} · {statusLabels[status]}</p>
     {!response && <p role="status" className="migration-pending"><Loader2 size={15} className="spin" aria-hidden="true" />작성자 목록을 불러오는 중…</p>}
     {failure && <>
       <p role="alert" className="migration-error">{failure.error}</p>
-      <button type="button" className="btn btn-ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
+      <Button type="button" variant="ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
         {failure.stale ? '전체 이관 검증 다시 실행' : '작성자 목록 다시 조회'}
-      </button>
+      </Button>
     </>}
     {page && (page.rows.length ? <>
       <ul className="migration-reconciliation-list" aria-label="작성자 대조 원본 목록">
         {page.rows.map(row => <li key={row.sourceRecordId} className="migration-reconciliation-row">
           <div className="migration-reconciliation-source">
             <strong>원본 {kindLabels[row.kind]} {row.sourceId}</strong>
-            <button type="button" className="btn btn-ghost" aria-label={`작성자 원본 ${row.sourceId} 열기`}
+            <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost" aria-label={`작성자 원본 ${row.sourceId} 열기`}
               aria-expanded={detail.openId === row.sourceRecordId} onClick={event => detail.onToggle(row.sourceRecordId, event.currentTarget)}>
               <FileSearch size={15} aria-hidden="true" />보존 원본 보기
-            </button>
+            </Button>
           </div>
           <div className="migration-reconciliation-target">
             <small>이관 시 작성자 <strong>{names.get(row.expectedAuthorId) ?? row.expectedAuthorId}</strong></small>
@@ -188,10 +189,10 @@ function AuthorFindings({ id, base, receiptVersion, fingerprint, choice, users, 
       </ul>
       {page.total > page.limit && <div className="migration-pagination">
         <span role="status">{page.offset + 1}–{page.offset + page.rows.length} / {page.total.toLocaleString('ko-KR')}건</span>
-        <button type="button" className="btn btn-ghost" aria-label="작성자 목록 이전 페이지" disabled={!page.offset}
-          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</button>
-        <button type="button" className="btn btn-ghost" aria-label="작성자 목록 다음 페이지" disabled={page.offset + page.limit >= page.total}
-          onClick={() => load(page.offset + page.limit)}>다음</button>
+        <Button type="button" variant="ghost" aria-label="작성자 목록 이전 페이지" disabled={!page.offset}
+          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</Button>
+        <Button type="button" variant="ghost" aria-label="작성자 목록 다음 페이지" disabled={page.offset + page.limit >= page.total}
+          onClick={() => load(page.offset + page.limit)}>다음</Button>
       </div>}
     </> : <p role="status">선택한 상태의 작성자 원본이 없습니다.</p>)}
   </section>;

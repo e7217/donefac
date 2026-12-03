@@ -8,6 +8,8 @@ import { DOCUMENT_SELECTION_TEXT_LIMIT, documentChecklistItemSelection, document
 import { issueDeadline } from '../../shared/my-work';
 import type { DocumentChecklistWork, DocumentSourceSelection, Issue, WorkspaceSnapshot } from '../../shared/types';
 import { statusMeta } from '../../shared/workflow-helpers';
+import { Button } from '@/src/components/ui/button';
+import { docsToolbarActionClass } from './document-ui';
 import './document-checklist-work.css';
 
 type SelectionState = { state: 'empty' | 'invalid' } | { state: 'ready'; range: DocumentSourceSelection };
@@ -108,26 +110,26 @@ export function DocumentSelectionActions({ editor, unavailable, issueUnavailable
       ].map(({ label, Icon, open, requiresProject }) => {
         const blocked = unavailable || (requiresProject && issueUnavailable);
         const description = hint ? hintId : requiresProject && issueHint ? issueHintId : undefined;
-        return <button key={label} type="button" className="btn docs-selection-action"
+        return <Button key={label} type="button" variant="outline" className={docsToolbarActionClass}
           disabled={selection?.state !== 'ready' || Boolean(blocked)} aria-describedby={description}
           onMouseDown={event => event.preventDefault()} onClick={event => {
             const current = readSelection(editor);
             if (current.state === 'ready' && !blocked) open(current.range, event.currentTarget);
-          }}><Icon size={15} aria-hidden="true" />{label}</button>;
+          }}><Icon aria-hidden="true" />{label}</Button>;
       })}
-      {hint && <span id={hintId} className="docs-selection-action-hint" role="status">{hint}</span>}
-      {issueHint && <span id={issueHintId} className="docs-selection-action-hint" role="status">{issueHint}</span>}
+      {hint && <span id={hintId} className="basis-full px-1 py-0.5 text-xs text-fg-tertiary" role="status">{hint}</span>}
+      {issueHint && <span id={issueHintId} className="basis-full px-1 py-0.5 text-xs text-fg-tertiary" role="status">{issueHint}</span>}
     </>}
     {showChecklist && <>
-      {checklistActions.map(({ label, Icon, open }) => <button key={label} type="button" className="btn docs-selection-action"
+      {checklistActions.map(({ label, Icon, open }) => <Button key={label} type="button" variant="outline" className={docsToolbarActionClass}
         disabled={checklist?.state !== 'ready' || Boolean(checklistBlocked)} aria-describedby={checklistHint ? checklistHintId : undefined}
         onMouseDown={event => event.preventDefault()} onClick={event => {
           const item = readChecklistItem(editor);
           if (item.state === 'ready' && !checklistBlocked) open(item.range, event.currentTarget);
-        }}><Icon size={15} aria-hidden="true" />{label}</button>)}
-      {checklistReselecting && onCancelChecklistReselect && <button type="button" className="btn docs-selection-action"
-        onClick={onCancelChecklistReselect}>항목 다시 선택 취소</button>}
-      {checklistHint && <span id={checklistHintId} className="docs-selection-action-hint" role="status">{checklistHint}</span>}
+        }}><Icon aria-hidden="true" />{label}</Button>)}
+      {checklistReselecting && onCancelChecklistReselect && <Button type="button" variant="outline" className={docsToolbarActionClass}
+        onClick={onCancelChecklistReselect}>항목 다시 선택 취소</Button>}
+      {checklistHint && <span id={checklistHintId} className="basis-full px-1 py-0.5 text-xs text-fg-tertiary" role="status">{checklistHint}</span>}
       {activeChecklist && checklistWork && issues.length > 0 && <section className="docs-checklist-work" aria-labelledby={checklistWorkId}>
         <h3 id={checklistWorkId}>연결된 체크리스트 업무</h3>
         <ul className="docs-checklist-work-list" role="list">{issues.map((issue, index) => {
@@ -154,11 +156,11 @@ export function DocumentSelectionActions({ editor, unavailable, issueUnavailable
           </button></li>;
         })}</ul>
       </section>}
-      {activeChecklist && !issues.length && onShowDocumentLinks && <button type="button" className="btn docs-selection-action"
+      {activeChecklist && !issues.length && onShowDocumentLinks && <Button type="button" variant="outline" className={docsToolbarActionClass}
         onMouseDown={event => event.preventDefault()} onClick={() => {
           const item = readChecklistItem(editor);
           if (item.state === 'ready' && sameRange(item.range, activeChecklist)) onShowDocumentLinks();
-        }}>문서에 연결된 업무 보기</button>}
+        }}>문서에 연결된 업무 보기</Button>}
     </>}
   </>;
 }

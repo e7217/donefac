@@ -6,6 +6,8 @@ import { documentNotificationSpaceId } from '../../shared/types';
 import type { FeatureProps, NotificationSubscriptionState, NotificationSubscriptionTarget } from '../../shared/types';
 import { api } from '../lib/api';
 import { ISSUE_SUBSCRIPTIONS_CHANGED } from '../lib/use-issue-subscriptions';
+import { Button } from '@/src/components/ui/button';
+import { cn } from '@/src/lib/utils';
 import './notification-subscription.css';
 
 type Props = Pick<FeatureProps, 'actorId' | 'notify'> & {
@@ -119,8 +121,9 @@ function SubscriptionButton({ actorId, targetType, targetId, notify }: Props) {
   const label = `${targetName} 구독${loadFailed ? ' 다시 불러오기' : subscribed ? ' 해제' : ''}`;
   const Icon = loadFailed ? RefreshCw : subscribed ? BellRing : Bell;
   const busy = writing || (subscribed === null && !loadFailed);
-  return <button type="button" className={`btn btn-ghost notification-subscription-button${subscribed ? ' is-subscribed' : ''}`}
+  /* `notification-subscription-button` stays as a marker for the document tree's compact rules. */
+  return <Button type="button" variant="ghost" className={cn('notification-subscription-button px-2 text-xs', subscribed && 'bg-brand-subtle text-brand-fg hover:bg-brand-subtle-hover hover:text-brand-fg')}
     disabled={busy} aria-label={label} aria-busy={busy} title={targetType === 'space' ? label : undefined} onClick={() => void toggle()}>
     <Icon size={14} aria-hidden="true" /> <span>{label}</span>
-  </button>;
+  </Button>;
 }

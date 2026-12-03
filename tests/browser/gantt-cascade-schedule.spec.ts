@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page, type Response } from '@playwright/test';
 import type { AutomaticSchedulePreview, Issue, ScheduleChange, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { expectTabContained } from './gantt-link-review';
 
 type Dates = readonly [string, string];
 type ApplyResult = { undoId: string; updated: Issue[] };
@@ -344,6 +345,8 @@ test('360px에서 날짜 초안을 보존하며 숨겨진 두 단계의 후행 �
     for (const issue of [anchor, successor, last]) await expect(modal.getByText(issue.title, { exact: true })).toBeVisible();
     expect(scheduleRequests).toEqual(['/api/schedule/auto-preview']);
     expect(await stored()).toEqual(expectedDates(created, [], 0));
+    await expectTabContained(page, modal);
+    expect(scheduleRequests).toEqual(['/api/schedule/auto-preview']);
 
     await modal.getByRole('button', { name: '돌아가기', exact: true }).click();
     await expect(modal).toHaveCount(0);

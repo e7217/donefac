@@ -1,32 +1,3 @@
-.comment-trash-button {
-  display: inline-grid;
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--danger-fg);
-  cursor: pointer;
-}
-
-.comment-trash-button:hover:not(:disabled) {
-  background: var(--danger-subtle);
-  color: var(--danger-fg);
-}
-
-.comment-trash-button:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.comment-trash-button:disabled {
-  opacity: .55;
-  cursor: default;
-}
-
 .issue-comment .comment-trash-button {
   margin-left: auto;
 }

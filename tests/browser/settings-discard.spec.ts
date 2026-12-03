@@ -12,6 +12,9 @@ async function decisions(page: Page, choices: boolean[], action: () => Promise<u
 
 // Settings sections stay mounted while hidden: drafts in one section survive switching to another.
 const settingsSection = (page: Page, label: string) => page.getByRole('navigation', { name: '설정 섹션' }).getByRole('button', { name: label, exact: true });
+// A modal dialog hides the rest of the page from the accessibility tree, so forced clicks behind it need includeHidden.
+const settingsSectionBehindModal = (page: Page, label: string) => page.getByRole('navigation', { name: '설정 섹션', includeHidden: true })
+  .getByRole('button', { name: label, exact: true, includeHidden: true });
 const workSidebarItem = (page: Page) => page.locator('.project-navigation').getByRole('button', { name: /^업무(?: [\d,]+)?$/u });
 // Types into a React-controlled input inside a hidden settings section (a modal elsewhere keeps it out of reach).
 async function setHiddenInputValue(input: Locator, value: string) {
@@ -91,7 +94,7 @@ test('한 번 표시하는 API 키와 달력은 두 확인 순서 모두에서 �
     // calendar draft keeps waiting in its own hidden section.
     const calendarSection = page.locator('[data-settings-section="calendar"]');
     const hiddenCalendarName = calendarSection.getByLabel('업무 달력 이름', { exact: true });
-    await settingsSection(page, '업무 달력').dispatchEvent('click');
+    await settingsSectionBehindModal(page, '업무 달력').dispatchEvent('click');
     await expect(page).toHaveURL(currentUrl);
     await expect(secret).toBeVisible(); await expect(calendarSection).toBeHidden();
     await expect(hiddenCalendarName).toHaveValue('키와 함께 보존할 달력');

@@ -14,7 +14,11 @@ import { CommentMentionInput, commentDraftPayload, emptyCommentDraft } from './C
 import { CustomFieldInput } from './CustomFields';
 import { confirmStatusChange, readStatusChangeAttempts, saveStatusChangeAttempt, statusChangeAttemptSnapshot, type StatusChangeAttempt } from './issue-status-attempt';
 import { errorMessage } from './schedule-utils';
-import './issue-status-dialog.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
 
 export type IssueStatusEdit = { issue: Issue; current: WorkflowStatus; choices: WorkflowStatus[]; workflowVersion: number };
 type Recovery = 'conflict' | 'verify' | 'refresh';
@@ -27,6 +31,19 @@ const REFRESH = '변경 사항을 저장했습니다. 화면에 반영하려면 
 const UNKNOWN_HANDOFF = '상태 변경과 인수인계 댓글의 저장 결과를 확인하지 못했습니다.';
 const UNASSIGNED = 'unassigned';
 const USER_OPTION = 'user:';
+const errorText = 'm-0 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-relaxed text-danger-fg';
+const conflictBox = 'issue-status-property-conflict grid gap-1 rounded-md border border-warning-border bg-warning-subtle p-2';
+const conflictQuote = 'm-0 max-h-[8em] overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]';
+const fieldLabel = 'grid min-w-0 gap-1 text-sm text-fg-secondary';
+const propertyGroup = 'm-0 grid min-w-0 gap-2 rounded-md border border-border-default p-2';
+const groupLegend = 'px-1 font-semibold';
+/* CommentMentionInput sets aria-controls only while its @mention list is showing. Preventing that Escape keeps the
+   dialog open; the list still closes because CommentMentionInput ignores a prevention made above its caller
+   (`preventedAbove` in CommentMentions.tsx, a cross-area change recorded in plan-2-conflicts.md and covered by
+   issue-status-comment.spec.ts). */
+const OPEN_MENTION_FIELD = '[aria-haspopup="listbox"][aria-controls]';
+/* CommentMentionInput renders its own <textarea>; these are the Textarea primitive's classes. */
+const mentionTextarea = 'block min-h-16 w-full min-w-0 resize-y rounded-md border border-input bg-surface-1 px-2.5 py-1.5 text-sm text-fg-primary outline-none transition-colors placeholder:text-fg-placeholder focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-55';
 
 function definiteStatusError(cause: unknown): cause is ApiError {
   return cause instanceof ApiError && cause.status < 500 && ![408, 425, 429, 499].includes(cause.status);
@@ -43,12 +60,12 @@ function propertyConflict<Value extends CustomFieldValue>(draft: PropertyDraft<V
 function PropertyConflict({ label, saved, disabled, onUseSaved, onUseInput }: {
   label: string; saved: string; disabled?: boolean; onUseSaved: () => void; onUseInput: () => void;
 }) {
-  return <div className="issue-status-property-conflict">
+  return <div className={conflictBox}>
     <p>동료가 저장한 {label}</p>
-    <blockquote>{saved || '미지정'}</blockquote>
-    <div>
-      <button className="btn btn-ghost" type="button" aria-label={`${label} 저장값 사용`} disabled={disabled} onClick={onUseSaved}>저장값 사용</button>
-      <button className="btn" type="button" aria-label={`${label} 입력값 사용`} disabled={disabled} onClick={onUseInput}>입력값 사용</button>
+    <blockquote className={conflictQuote}>{saved || '미지정'}</blockquote>
+    <div className="flex flex-wrap gap-1">
+      <Button variant="ghost" type="button" aria-label={`${label} 저장값 사용`} disabled={disabled} onClick={onUseSaved}>저장값 사용</Button>
+      <Button variant="outline" type="button" aria-label={`${label} 입력값 사용`} disabled={disabled} onClick={onUseInput}>입력값 사용</Button>
     </div>
   </div>;
 }
@@ -65,11 +82,9 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
   const [review, setReview] = useState(() => ({ edit: originalEdit, restoreGeneration: latest.restoreGeneration,
     schemaVersion: projectIssueSchema(latest, originalEdit.issue.projectId).version }));
   const { edit, restoreGeneration, schemaVersion } = review;
-  const heading = useId();
   const errorId = useId();
   const dueDateHintId = useId();
   const commentId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const statusField = useRef<HTMLSelectElement>(null);
   const assigneeField = useRef<HTMLSelectElement>(null);
   const recoverButton = useRef<HTMLButtonElement>(null);
@@ -150,13 +165,6 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
     const user = latest.users.find(person => person.id === id);
     return user ? assigneeLabel(user) : '팀원 확인 불가';
   }
-
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    statusField.current?.focus({ preventScroll: true });
-    return () => element?.close();
-  }, []);
 
   useEffect(() => {
     if (!busy && assigneeRequired) assigneeField.current?.focus();
@@ -369,25 +377,33 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
     finally { pending.current = false; setBusy(false); }
   }
 
-  return <dialog ref={dialog} className="issue-status-dialog" aria-labelledby={heading} aria-busy={busy}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <form onSubmit={event => void submit(event)}>
-      <header><h2 id={heading}>업무 상태 변경</h2>
-        <button className="btn btn-ghost issue-icon-button" type="button" aria-label="상태 변경 닫기" disabled={busy} onClick={close}><X size={17} aria-hidden="true" /></button>
+  /* The host restores focus to the opener (or its replacement) after the dialog unmounts. */
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-busy={busy} aria-describedby={undefined}
+      className="max-h-[88dvh] w-[min(450px,calc(100%-24px))] max-w-none gap-0 p-0 sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); statusField.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()}
+      /* Escape in the comment field with the @mention list open only closes the list. */
+      onEscapeKeyDown={event => { if (event.target instanceof Element && event.target.matches(OPEN_MENTION_FIELD)) event.preventDefault(); }}
+      onInteractOutside={event => event.preventDefault()}>
+    <form className="min-w-0" onSubmit={event => void submit(event)}>
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-[clamp(12px,4vw,18px)] py-2.5">
+        <DialogTitle className="text-xl">업무 상태 변경</DialogTitle>
+        <Button variant="ghost" size="icon-sm" type="button" aria-label="상태 변경 닫기" disabled={busy} onClick={close}><X aria-hidden="true" /></Button>
       </header>
-      <div className="issue-status-dialog-body">
+      <div className="grid gap-2.5 px-[clamp(12px,4vw,18px)] py-3 text-base [&_p]:m-0 [&_p]:[overflow-wrap:anywhere]">
         <p><strong>{edit.issue.key}</strong> · {edit.issue.title}</p>
-        <p>현재 상태 <span aria-hidden="true" className="issue-status-dot" style={{ background: edit.current.color }} />{edit.current.label}</p>
+        <p>현재 상태 <span aria-hidden="true" className="issue-status-dot mx-1" style={{ background: edit.current.color }} />{edit.current.label}</p>
         <p>현재 담당자 {assigneeName(edit.issue.assigneeId)}</p>
-        <label>변경할 상태
-          <select ref={statusField} className="field" value={selected} required disabled={fieldsDisabled}
+        <label className={fieldLabel}>변경할 상태
+          <NativeSelect ref={statusField} wrapperClassName="w-full" value={selected} required disabled={fieldsDisabled}
             onChange={event => { setSelected(event.currentTarget.value); setReportedRequired([]); clearValidation(); }}>
             <option value="" disabled>상태 선택</option>
             {edit.choices.map(status => <option key={status.id} value={status.id}>{status.label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label>담당자
-          <select ref={assigneeField} className="field" value={assigneeOption} disabled={fieldsDisabled}
+        <label className={fieldLabel}>담당자
+          <NativeSelect ref={assigneeField} wrapperClassName="w-full" value={assigneeOption} disabled={fieldsDisabled}
             aria-invalid={assigneeRequired || assigneeUnavailable || assigneeConflict || undefined}
             aria-describedby={assigneeRequired || assigneeUnavailable ? errorId : undefined}
             onChange={event => {
@@ -398,30 +414,30 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
             <option value={UNASSIGNED}>미지정</option>
             {latest.users.map(user => <option key={user.id} value={`${USER_OPTION}${user.id}`}>{assigneeLabel(user)}</option>)}
             {assigneeUnavailable && <option value={assigneeOption} disabled>팀원 확인 불가</option>}
-          </select>
+          </NativeSelect>
         </label>
         {assignee && assigneeConflict && <PropertyConflict label="담당자" saved={assigneeName(edit.issue.assigneeId)} disabled={fieldsDisabled}
           onUseSaved={() => changeAssignee(edit.issue.assigneeId, true)} onUseInput={() => changeAssignee(assignee.value, true)} />}
-        <fieldset className="issue-status-properties" disabled={fieldsDisabled}>
-          <legend>우선순위와 목표 마감일</legend>
-          <label>우선순위
-            <select className="field" value={priorityValue} onChange={event => changePriority(event.currentTarget.value as Issue['priority'])}>
+        <fieldset className={propertyGroup} disabled={fieldsDisabled}>
+          <legend className={groupLegend}>우선순위와 목표 마감일</legend>
+          <label className={fieldLabel}>우선순위
+            <NativeSelect wrapperClassName="w-full" value={priorityValue} onChange={event => changePriority(event.currentTarget.value as Issue['priority'])}>
               {Object.entries(PRIORITY).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {priorityConflict && <PropertyConflict label="우선순위" saved={PRIORITY[edit.issue.priority]}
             onUseSaved={() => changePriority(edit.issue.priority)} onUseInput={() => changePriority(priorityValue, true)} />}
-          <label>목표 마감일 처리
-            <select className="field" value={dueDate?.mode ?? ''}
+          <label className={fieldLabel}>목표 마감일 처리
+            <NativeSelect wrapperClassName="w-full" value={dueDate?.mode ?? ''}
               aria-invalid={missingDueDate || undefined} aria-describedby={dueDateHint ? dueDateHintId : undefined}
               onChange={event => changeDueDate(event.currentTarget.value as DueDateDraft['mode'] | '')}>
               <option value="">{savedDueDate ? `${savedDueDate} 유지` : '현재 값과 자동 지정 규칙 적용'}</option>
               <option value="set">날짜 지정</option>
               <option value="clear">마감일 비우기</option>
-            </select>
+            </NativeSelect>
           </label>
-          {dueDate?.mode === 'set' && <label>목표 마감일
-            <input className="field" type="date" min={MIN_CALENDAR_DATE} max={MAX_CALENDAR_DATE} required value={dueDate.date}
+          {dueDate?.mode === 'set' && <label className={fieldLabel}>목표 마감일
+            <Input type="date" min={MIN_CALENDAR_DATE} max={MAX_CALENDAR_DATE} required value={dueDate.date}
               onChange={event => changeDueDate('set', event.currentTarget.value)} />
           </label>}
           {dueDateHint && <p id={dueDateHintId} role="status">{dueDateHint}</p>}
@@ -429,11 +445,11 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
             onUseSaved={() => changeDueDate('')} onUseInput={() => { if (dueDate) changeDueDate(dueDate.mode, dueDate.date, true); }} />}
         </fieldset>
         {(description || missingDescription || propertyFields.length > 0 || unavailable.length > 0) &&
-          <fieldset className="issue-status-properties" disabled={fieldsDisabled}>
-            <legend>상태와 함께 저장할 속성</legend>
+          <fieldset className={propertyGroup} disabled={fieldsDisabled}>
+            <legend className={groupLegend}>상태와 함께 저장할 속성</legend>
             {(description || missingDescription) && <>
-              <label>업무 설명
-                <textarea className="field" rows={3} maxLength={200000} required={required.has('description')} value={descriptionValue}
+              <label className={fieldLabel}>업무 설명
+                <Textarea rows={3} maxLength={200000} required={required.has('description')} value={descriptionValue}
                   onChange={event => changeDescription(event.currentTarget.value)} />
               </label>
               {descriptionConflict && <PropertyConflict label="업무 설명" saved={edit.issue.description}
@@ -443,7 +459,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
               const draft = customFields[field.id];
               const saved = storedCustom(field.id);
               const compatible = draft?.kind === field.kind;
-              return <div className="issue-status-property" key={field.id}>
+              return <div className="grid min-w-0 gap-1" key={field.id}>
                 <span>{field.name}{customRequired(field) && <span aria-hidden="true"> *</span>}</span>
                 <CustomFieldInput field={field} label={field.name} users={latest.users} value={customValue(field)}
                   required={customRequired(field)} onChange={value => changeCustom(field, value)} />
@@ -451,31 +467,32 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
                   onUseSaved={() => forgetCustom(field.id)} onUseInput={() => changeCustom(field, draft.value, true)} />}
               </div>;
             })}
-            {unavailable.map(([id, draft]) => <div className="issue-status-property-conflict" key={id}>
+            {unavailable.map(([id, draft]) => <div className={conflictBox} key={id}>
               <p>{draft.label}의 적용 조건 또는 형식이 바뀌었습니다.</p>
-              <blockquote>{String(draft.value ?? '미지정')}</blockquote>
-              <button className="btn btn-ghost" type="button" onClick={() => forgetCustom(id)}>{draft.label} 입력 지우기</button>
+              <blockquote className={conflictQuote}>{String(draft.value ?? '미지정')}</blockquote>
+              <Button variant="ghost" className="justify-self-start" type="button" onClick={() => forgetCustom(id)}>{draft.label} 입력 지우기</Button>
             </div>)}
           </fieldset>}
-        <div className="issue-status-handoff">
-          <label htmlFor={commentId}>인수인계 댓글 <span aria-hidden="true">(선택)</span></label>
-          <CommentMentionInput id={commentId} className="field" rows={3} draft={comment} users={latest.users}
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={commentId} className="flex items-center gap-1 text-sm text-fg-secondary">인수인계 댓글 <span aria-hidden="true" className="font-normal text-fg-tertiary">(선택)</span></label>
+          <CommentMentionInput id={commentId} className={mentionTextarea} rows={3} draft={comment} users={latest.users}
             readOnly={busy || recovery === 'verify' || recovery === 'refresh'} onChange={next => {
               setComment(next);
               if (!recovery) clearValidation();
             }} />
         </div>
-        {(error || stale && !busy || assigneeUnavailable) && <p id={errorId} className="issue-form-error" role="alert">
+        {(error || stale && !busy || assigneeUnavailable) && <p id={errorId} className={errorText} role="alert">
           {error || (stale ? STALE : '선택한 팀원을 찾을 수 없습니다. 담당자를 다시 선택해 주세요.')}
         </p>}
-        {showDetails && !busy && <button className="btn btn-ghost issue-status-dialog-details" type="button" onClick={onOpenDetails}>업무 상세에서 확인</button>}
+        {showDetails && !busy && <Button variant="ghost" className="justify-self-start" type="button" onClick={onOpenDetails}>업무 상세에서 확인</Button>}
       </div>
-      <footer>
-        <button className="btn btn-ghost" type="button" onClick={close} disabled={busy}>취소</button>
-        {recovery || stale ? <button ref={recoverButton} className="btn btn-primary" type="button" disabled={busy} onClick={() => void recover()}>
+      <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle px-[clamp(12px,4vw,18px)] py-2.5">
+        <Button variant="ghost" type="button" onClick={close} disabled={busy}>취소</Button>
+        {recovery || stale ? <Button ref={recoverButton} type="button" disabled={busy} onClick={() => void recover()}>
           {recovery === 'verify' ? '저장 결과 다시 확인' : '최신 업무 불러오기'}
-        </button> : <button className="btn btn-primary" type="submit" disabled={!canSubmit}>상태 변경 적용</button>}
+        </Button> : <Button type="submit" disabled={!canSubmit}>상태 변경 적용</Button>}
       </footer>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }

@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, FileText, ListTodo, MessageSquare, Paperclip, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import type { FeatureProps, TrashEntrySummary, TrashItemPage, TrashItemSummary, TrashItemType, TrashPage, TrashResourceType, TrashRestoreResult } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './trash.css';
+
+const filterLabelClass = 'grid min-w-0 gap-1.5 text-sm font-semibold text-fg-secondary max-[680px]:flex-[1_1_120px]';
 
 type Criteria = {
   resourceType: TrashResourceType | TrashItemType | 'all';
@@ -154,32 +159,32 @@ function TrashList({ data, projectId, actorId, refresh, openIssue, openDocument 
     <section className="page trash-page" aria-labelledby="trash-heading">
       <header className="page-heading trash-heading">
         <h1 id="trash-heading">휴지통</h1>
-        <button className="btn btn-ghost" type="button" disabled={pending || loading} onClick={() => void load()} aria-label="휴지통 새로고침">
-          <RefreshCw size={16} aria-hidden="true" /> 새로고침
-        </button>
+        <Button variant="ghost" type="button" disabled={pending || loading} onClick={() => void load()} aria-label="휴지통 새로고침">
+          <RefreshCw aria-hidden="true" /> 새로고침
+        </Button>
       </header>
 
-      <div className="trash-filters">
-        <label>항목 종류
-          <select className="field" value={criteria.resourceType} disabled={pending}
+      <div className="mb-4 flex flex-wrap gap-3">
+        <label className={filterLabelClass}>항목 종류
+          <NativeSelect wrapperClassName="max-w-full max-[680px]:w-full" value={criteria.resourceType} disabled={pending}
             onChange={event => filter({ resourceType: event.target.value as Criteria['resourceType'] })}>
-            <option value="all">전체 업무·문서</option><option value="issue">업무</option><option value="document">문서</option>
-            <option value="comment">댓글</option><option value="attachment">첨부파일</option>
-          </select>
+            <NativeSelectOption value="all">전체 업무·문서</NativeSelectOption><NativeSelectOption value="issue">업무</NativeSelectOption><NativeSelectOption value="document">문서</NativeSelectOption>
+            <NativeSelectOption value="comment">댓글</NativeSelectOption><NativeSelectOption value="attachment">첨부파일</NativeSelectOption>
+          </NativeSelect>
         </label>
-        <label>휴지통 범위
-          <select className="field" value={criteria.scope} disabled={pending}
+        <label className={filterLabelClass}>휴지통 범위
+          <NativeSelect wrapperClassName="max-w-full max-[680px]:w-full" value={criteria.scope} disabled={pending}
             onChange={event => filter({ scope: event.target.value as Criteria['scope'], projectId: criteria.projectId || data.projects[0]?.id || '' })}>
-            <option value="all">전체 워크스페이스</option>
-            <option value="project" disabled={!data.projects.length}>프로젝트</option>
-            <option value="common">공통 문서</option>
-          </select>
+            <NativeSelectOption value="all">전체 워크스페이스</NativeSelectOption>
+            <NativeSelectOption value="project" disabled={!data.projects.length}>프로젝트</NativeSelectOption>
+            <NativeSelectOption value="common">공통 문서</NativeSelectOption>
+          </NativeSelect>
         </label>
-        {criteria.scope === 'project' && <label>프로젝트
-          <select className="field" value={criteria.projectId} disabled={pending}
+        {criteria.scope === 'project' && <label className={filterLabelClass}>프로젝트
+          <NativeSelect wrapperClassName="max-w-full max-[680px]:w-full" value={criteria.projectId} disabled={pending}
             onChange={event => filter({ projectId: event.target.value })}>
-            {data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
+            {data.projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+          </NativeSelect>
         </label>}
       </div>
 
@@ -187,14 +192,14 @@ function TrashList({ data, projectId, actorId, refresh, openIssue, openDocument 
       {result && <div className="trash-result" tabIndex={-1} ref={announcement}>
         <div role="status">{subject} {result.restored ? '복원했습니다.' : '영구 삭제했습니다.'} <strong>{result.entry.title}</strong></div>
         {!!warnings.length && <ul className="trash-warnings">{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
-        {restoredOwner && <button className="btn btn-secondary" type="button" disabled={pending || !ready}
+        {restoredOwner && <Button variant="secondary" type="button" disabled={pending || !ready}
           onClick={() => restoredOwner.type === 'issue' ? openIssue(restoredOwner.id) : openDocument(restoredOwner.id)}>
-          {restoredOwner.label} <ArrowUpRight size={15} aria-hidden="true" />
-        </button>}
-        {refreshError && <><p className="trash-error" role="alert">{refreshError}</p><button className="btn" type="button" disabled={pending} onClick={() => void retryRefresh()}>워크스페이스 다시 불러오기</button></>}
+          {restoredOwner.label} <ArrowUpRight aria-hidden="true" />
+        </Button>}
+        {refreshError && <><p className="trash-error" role="alert">{refreshError}</p><Button variant="outline" type="button" disabled={pending} onClick={() => void retryRefresh()}>워크스페이스 다시 불러오기</Button></>}
       </div>}
 
-      <div className="trash-list" aria-busy={loading || pending}>
+      <Card className="trash-list gap-0 py-0" aria-busy={loading || pending}>
         {listError && <p className="trash-error" role="alert">{listError}</p>}
         {!page && loading && <p className="trash-empty">휴지통을 불러오는 중입니다.</p>}
         {page && <>
@@ -217,8 +222,8 @@ function TrashList({ data, projectId, actorId, refresh, openIssue, openDocument 
                   {blocked && <p className="trash-entry-blocked">원래 {resourceLabels[entry.ownerType]}를 먼저 복원해 주세요.</p>}
                 </div>
                 <div className="trash-entry-actions">
-                  <button className="btn btn-secondary" type="button" disabled={pending || loading || blocked} onClick={() => void change(entry, 'restore')}><RotateCcw size={15} aria-hidden="true" />복원</button>
-                  <button className="btn btn-ghost trash-purge" type="button" disabled={pending || loading} onClick={() => void change(entry, 'purge')}><Trash2 size={15} aria-hidden="true" />영구 삭제</button>
+                  <Button variant="secondary" type="button" disabled={pending || loading || blocked} onClick={() => void change(entry, 'restore')}><RotateCcw aria-hidden="true" />복원</Button>
+                  <Button variant="ghost" className="text-danger-fg hover:bg-danger-subtle hover:text-danger-fg" type="button" disabled={pending || loading} onClick={() => void change(entry, 'purge')}><Trash2 aria-hidden="true" />영구 삭제</Button>
                 </div>
               </li>;
             })}
@@ -226,14 +231,14 @@ function TrashList({ data, projectId, actorId, refresh, openIssue, openDocument 
           {page.items.length > 0 && <nav className="trash-pagination" aria-label="휴지통 페이지">
             <span>{page.offset + 1}–{page.offset + page.items.length} / {count}</span>
             <div>
-              <button className="btn btn-ghost" type="button" aria-label="휴지통 이전 페이지" disabled={pending || loading || page.offset === 0}
-                onClick={() => filter({ offset: Math.max(0, page.offset - page.limit) })}><ChevronLeft size={16} aria-hidden="true" />이전</button>
-              <button className="btn btn-ghost" type="button" aria-label="휴지통 다음 페이지" disabled={pending || loading || page.offset + page.limit >= page.total}
-                onClick={() => filter({ offset: page.offset + page.limit })}>다음<ChevronRight size={16} aria-hidden="true" /></button>
+              <Button variant="ghost" type="button" aria-label="휴지통 이전 페이지" disabled={pending || loading || page.offset === 0}
+                onClick={() => filter({ offset: Math.max(0, page.offset - page.limit) })}><ChevronLeft aria-hidden="true" />이전</Button>
+              <Button variant="ghost" type="button" aria-label="휴지통 다음 페이지" disabled={pending || loading || page.offset + page.limit >= page.total}
+                onClick={() => filter({ offset: page.offset + page.limit })}>다음<ChevronRight aria-hidden="true" /></Button>
             </div>
           </nav>}
         </>}
-      </div>
+      </Card>
     </section>
   );
 }

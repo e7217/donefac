@@ -16,7 +16,18 @@ import { ApiError, api } from '../lib/api';
 import { afterAcceptedNavigation, isReportPreservedByNavigation, isTeamBoardPreservedByNavigation } from '../lib/navigation';
 import { CustomFieldInput } from './CustomFields';
 import { errorMessage } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
 import './issue-bulk-edit.css';
+
+const note = 'mt-1.5 mb-0 text-sm leading-[1.55] text-fg-secondary';
+const bulkError = 'mt-2.5 mb-0 rounded-sm border border-danger-border bg-danger-subtle px-2 py-1.5 text-sm leading-[1.55] text-danger-fg';
+const fieldLabel = 'flex min-w-0 flex-col gap-1 text-sm font-semibold';
+const subsection = 'col-span-full grid min-w-0 gap-2 border-t border-border-default pt-2.5';
+const subheading = 'm-0 text-md text-fg-primary';
 
 type BasicChanges = Pick<IssueBulkEditChanges, 'status' | 'priority' | 'assigneeId'>;
 type DueDateMode = 'keep' | 'set' | 'clear';
@@ -451,14 +462,19 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
 
 type BulkEditor = ReturnType<typeof useIssueBulkEdit>;
 
+/*
+ * Intentional exception: a native checkbox. Every host, including CycleBoard (planning-reports), moves
+ * focus here with `input:not(:disabled)` when bulk editing opens, and cycle-board.spec asserts that focus.
+ * Convert it to Checkbox (checked="indeterminate") together with those hosts in the cleanup step.
+ */
 export function IssueBulkSelectVisible({ editor, label }: { editor: BulkEditor; label?: string }) {
   const checkbox = useRef<HTMLInputElement>(null);
   const allSelected = editor.visibleCount > 0 && editor.selectedCount === editor.visibleCount;
   useEffect(() => {
     if (checkbox.current) checkbox.current.indeterminate = editor.selectedCount > 0 && !allSelected;
   }, [editor.selectedCount, allSelected]);
-  return <label className={`issue-bulk-select-control${label ? ' issue-bulk-select-with-label' : ''}`}>
-    <input ref={checkbox} type="checkbox" aria-label={label ?? '검색 결과 전체 선택'} checked={allSelected}
+  return <label className={`inline-flex h-10 cursor-pointer items-center justify-center ${label ? 'gap-1.5' : 'w-10'}`}>
+    <input ref={checkbox} type="checkbox" className="m-0 size-4 shrink-0 accent-brand" aria-label={label ?? '검색 결과 전체 선택'} checked={allSelected}
       disabled={editor.locked || editor.visibleCount === 0 || editor.visibleCount > ISSUE_BULK_EDIT_LIMIT}
       onChange={editor.toggleVisible} />
     {label && <span>{label}</span>}
@@ -516,41 +532,41 @@ export function IssueBulkEdit({ editor, statuses, users, onClose, selectionNote 
     return field ? fieldValueLabel(field, value, users) : String(value);
   }
 
-  return <section className="issue-bulk-editor" aria-label="업무 일괄 편집">
-    <header>
+  return <section className="mb-3 min-w-0 rounded-lg border border-border-default bg-surface-2 p-4 max-[520px]:p-3" aria-label="업무 일괄 편집">
+    <header className="mb-3.5 flex items-start justify-between gap-2">
       <div>
-        <h2><ListChecks size={18} aria-hidden="true" />업무 일괄 편집</h2>
-        <p role="status">{editor.selectedCount}개 선택 · 최대 {ISSUE_BULK_EDIT_LIMIT}개</p>
+        <h2 className={`${subheading} flex items-center gap-[7px]`}><ListChecks size={18} aria-hidden="true" className="shrink-0" />업무 일괄 편집</h2>
+        <p role="status" className={note}>{editor.selectedCount}개 선택 · 최대 {ISSUE_BULK_EDIT_LIMIT}개</p>
       </div>
-      <button type="button" className="btn btn-ghost" aria-label="일괄 편집 닫기" disabled={editor.busy} onClick={onClose}><X size={16} aria-hidden="true" />닫기</button>
+      <Button type="button" variant="ghost" aria-label="일괄 편집 닫기" disabled={editor.busy} onClick={onClose}><X aria-hidden="true" />닫기</Button>
     </header>
     <form onSubmit={event => { event.preventDefault(); void editor.review(); }}>
-      <fieldset disabled={editor.locked} className="issue-bulk-fields">
-        {editor.team ? editor.teamProjects.length > 0 && <div className="issue-bulk-project-statuses">
+      <fieldset disabled={editor.locked} className="m-0 grid min-w-0 grid-cols-3 gap-2.5 border-0 p-0 max-[520px]:grid-cols-2">
+        {editor.team ? editor.teamProjects.length > 0 && <div className="col-span-full grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-2.5 [overflow-wrap:anywhere]">
           {editor.teamProjects.map(project => {
             const statuses = editor.teamProjectStatuses.get(project.id) ?? [];
             const statusId = editor.teamStatuses[project.id] ?? '';
-            return <label key={project.id}>{project.key} · {project.name} 상태
-              <select className="field" aria-label={`일괄 상태 ${project.name}`} value={statusId}
+            return <label key={project.id} className={fieldLabel}>{project.key} · {project.name} 상태
+              <NativeSelect wrapperClassName="w-full" aria-label={`일괄 상태 ${project.name}`} value={statusId}
                 onChange={event => editor.setTeamStatus(project.id, event.currentTarget.value)}>
                 <option value="">현재 상태 유지</option>
                 {statusId && !statuses.some(status => status.id === statusId) && <option value={statusId} disabled>{statusId} (선택 불가)</option>}
                 {statuses.map(status => <option value={status.id} key={status.id}>{status.label}</option>)}
-              </select>
+              </NativeSelect>
             </label>;
           })}
-        </div> : <label>상태<select className="field" aria-label="일괄 변경 상태" value={changes.status ?? ''}
+        </div> : <label className={fieldLabel}>상태<NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 상태" value={changes.status ?? ''}
           onChange={event => editor.setChange('status', event.currentTarget.value || undefined)}>
           <option value="">현재 상태 유지</option>
           {changes.status && !statuses.some(status => status.id === changes.status) && <option value={changes.status} disabled>{changes.status} (선택 불가)</option>}
           {statuses.map(status => <option value={status.id} key={status.id}>{status.label}</option>)}
-        </select></label>}
-        <label>우선순위<select className="field" aria-label="일괄 변경 우선순위" value={changes.priority ?? ''}
+        </NativeSelect></label>}
+        <label className={fieldLabel}>우선순위<NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 우선순위" value={changes.priority ?? ''}
           onChange={event => editor.setChange('priority', event.currentTarget.value ? event.currentTarget.value as Priority : undefined)}>
           <option value="">현재 우선순위 유지</option>
           {Object.entries(PRIORITY).map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-        </select></label>
-        <label>담당자<select className="field" aria-label="일괄 변경 담당자"
+        </NativeSelect></label>
+        <label className={fieldLabel}>담당자<NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 담당자"
           value={changes.assigneeId === null ? 'none' : changes.assigneeId ? `${memberPrefix}${changes.assigneeId}` : ''}
           onChange={event => {
             const value = event.currentTarget.value;
@@ -558,64 +574,64 @@ export function IssueBulkEdit({ editor, statuses, users, onClose, selectionNote 
           }}>
           <option value="">직접 지정하지 않음</option><option value="none">담당자 해제</option>
           {users.map(user => <option value={`${memberPrefix}${user.id}`} key={user.id}>{user.name}</option>)}
-        </select></label>
-        <div className="issue-bulk-date-fields">
-          <label>마감일<select className="field" aria-label="일괄 변경 마감일" value={editor.dueDateMode}
+        </NativeSelect></label>
+        <div className="grid min-w-0 gap-2">
+          <label className={fieldLabel}>마감일<NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 마감일" value={editor.dueDateMode}
             onChange={event => editor.setDueDateMode(event.currentTarget.value as DueDateMode)}>
             <option value="keep">{hasAutomaticDueDate ? '기존 날짜 또는 자동 지정' : '현재 마감일 유지'}</option>
             <option value="set">날짜 지정</option><option value="clear">마감일 지우기</option>
-          </select></label>
-          {editor.dueDateMode === 'set' && <label>지정할 마감일<input type="date" className="field" required
+          </NativeSelect></label>
+          {editor.dueDateMode === 'set' && <label className={fieldLabel}>지정할 마감일<Input type="date" required
             value={editor.dueDate} onChange={event => editor.setDueDate(event.currentTarget.value)} /></label>}
         </div>
-        <label>추가할 라벨<input className="field" placeholder="쉼표로 구분" value={editor.addLabelsText}
+        <label className={fieldLabel}>추가할 라벨<Input placeholder="쉼표로 구분" value={editor.addLabelsText}
           aria-invalid={Boolean(editor.labelsError) || undefined}
           onChange={event => editor.setAddLabelsText(event.currentTarget.value)} /></label>
-        <details className="issue-bulk-label-removal">
-          <summary>제거할 라벨 선택</summary>
-          <div className="issue-bulk-removal-options">
+        <details className="min-w-0 self-start rounded-sm border border-border-default bg-surface-1 px-2 py-1.5 max-[520px]:col-span-full">
+          <summary className="cursor-pointer py-1 text-sm font-semibold text-fg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">제거할 라벨 선택</summary>
+          <div className="max-h-[150px] overflow-auto">
             {editor.removalOptions.length ? editor.removalOptions.map(label => {
               const checked = editor.removeLabels.includes(label);
-              return <label key={label} className="issue-bulk-removal-option">
-                <input type="checkbox" aria-label={`${displayLabel(label)} 라벨 제거`} checked={checked}
-                  disabled={!checked && editor.removeLabels.length >= ISSUE_BULK_LABEL_LIMIT} onChange={() => editor.toggleLabelRemoval(label)} />
+              return <label key={label} className="flex min-w-0 items-center gap-[7px] px-px py-1 text-sm [overflow-wrap:anywhere]">
+                <Checkbox aria-label={`${displayLabel(label)} 라벨 제거`} checked={checked}
+                  disabled={!checked && editor.removeLabels.length >= ISSUE_BULK_LABEL_LIMIT} onCheckedChange={() => editor.toggleLabelRemoval(label)} />
                 <span>{displayLabel(label)}</span>
               </label>;
-            }) : <p>선택한 업무에 제거할 라벨이 없습니다.</p>}
+            }) : <p className={note}>선택한 업무에 제거할 라벨이 없습니다.</p>}
           </div>
-          {editor.removeLabels.length > 0 && <p role="status">{editor.removeLabels.length}개 선택 · 최대 {ISSUE_BULK_LABEL_LIMIT}개</p>}
+          {editor.removeLabels.length > 0 && <p role="status" className={note}>{editor.removeLabels.length}개 선택 · 최대 {ISSUE_BULK_LABEL_LIMIT}개</p>}
         </details>
         {!editor.team && <BulkParentField editor={editor} />}
         {!editor.team && <BulkPlanningFields editor={editor} />}
         {!editor.team && <BulkCustomFields editor={editor} users={users} />}
       </fieldset>
-      {editor.labelsError && <p className="issue-bulk-error" role="alert">{editor.labelsError}</p>}
-      <p className="issue-bulk-note">{selectionNote ?? (editor.team ? '보드에 표시된 업무를 선택할 수 있습니다.' : editor.reportScoped
+      {editor.labelsError && <p className={bulkError} role="alert">{editor.labelsError}</p>}
+      <p className={`${note} my-2`}>{selectionNote ?? (editor.team ? '보드에 표시된 업무를 선택할 수 있습니다.' : editor.reportScoped
         ? '같은 집계 그룹의 여러 페이지에서 업무를 선택할 수 있습니다.' : '현재 목록의 업무만 선택할 수 있습니다.')} 담당자를 직접 지정하지 않으면 상태 변경 시 자동 배정 규칙을 적용합니다.</p>
-      {!editor.reportScoped && editor.visibleCount > ISSUE_BULK_EDIT_LIMIT && <p className="issue-bulk-note">전체 선택은 검색 결과가 {ISSUE_BULK_EDIT_LIMIT}개 이하일 때 가능합니다.</p>}
-      <button type="submit" className="btn" disabled={editor.busy || !editor.canPreview}>변경 미리보기</button>
+      {!editor.reportScoped && editor.visibleCount > ISSUE_BULK_EDIT_LIMIT && <p className={`${note} my-2`}>전체 선택은 검색 결과가 {ISSUE_BULK_EDIT_LIMIT}개 이하일 때 가능합니다.</p>}
+      <Button type="submit" variant="outline" className="mt-0.5" disabled={editor.busy || !editor.canPreview}>변경 미리보기</Button>
     </form>
-    {editor.error && <p className="issue-bulk-error" role="alert">{editor.error}</p>}
-    {editor.stalePreview && !editor.error && <p role="status">선택한 업무가 갱신되었습니다. 미리보기를 다시 확인하세요.</p>}
-    {editor.refreshRequired && <button type="button" className="btn" disabled={editor.busy} onClick={() => void editor.reload()}>최신 업무 불러오기</button>}
-    {preview && <section className="issue-bulk-preview" aria-label="일괄 변경 미리보기">
-      <h3>일괄 변경 미리보기</h3>
-      <p>변경 {preview.changed}개 · 유지 {preview.unchanged}개 · 차단 {preview.blocked}개</p>
-      {preview.blocked > 0 && <p className="issue-bulk-error">변경할 수 없는 업무가 있습니다. 선택이나 입력을 수정한 뒤 다시 확인하세요.</p>}
-      <ul className="issue-bulk-preview-list" aria-label="업무 변경 항목" tabIndex={0}>
+    {editor.error && <p className={bulkError} role="alert">{editor.error}</p>}
+    {editor.stalePreview && !editor.error && <p role="status" className={note}>선택한 업무가 갱신되었습니다. 미리보기를 다시 확인하세요.</p>}
+    {editor.refreshRequired && <Button type="button" variant="outline" className="mt-2" disabled={editor.busy} onClick={() => void editor.reload()}>최신 업무 불러오기</Button>}
+    {preview && <section className="mt-3.5 border-t border-border-default pt-3" aria-label="일괄 변경 미리보기">
+      <h3 className={subheading}>일괄 변경 미리보기</h3>
+      <p className={note}>변경 {preview.changed}개 · 유지 {preview.unchanged}개 · 차단 {preview.blocked}개</p>
+      {preview.blocked > 0 && <p className={bulkError}>변경할 수 없는 업무가 있습니다. 선택이나 입력을 수정한 뒤 다시 확인하세요.</p>}
+      <ul className="mt-2 mb-3 grid max-h-[310px] list-none gap-1.5 overflow-auto p-0" aria-label="업무 변경 항목" tabIndex={0}>
         {preview.rows.map(row => {
           const project = row.projectId ? teamProjects.get(row.projectId) : undefined;
-          return <li key={row.id}>
-            <div className="issue-bulk-preview-heading"><strong>{row.key} {row.title}</strong><span>{outcomes[row.outcome]}</span></div>
-            {project && <p>{project.key} · {project.name}</p>}
-            {row.reason && <p className="issue-bulk-row-reason">{row.reason}</p>}
+          return <li key={row.id} className="rounded-sm border border-border-subtle bg-surface-1 px-2.5 py-2 [overflow-wrap:anywhere]">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-2.5 gap-y-[3px] text-sm"><strong>{row.key} {row.title}</strong><span className="text-fg-secondary">{outcomes[row.outcome]}</span></div>
+            {project && <p className={note}>{project.key} · {project.name}</p>}
+            {row.reason && <p className={`${note} text-danger-fg`}>{row.reason}</p>}
             {row.after && transitionLabels(row.before, row.after, (field, values) => valueLabel(field, values, row),
               editor.customFieldsById, customValueLabel)}
           </li>;
         })}
       </ul>
-      {preview.previewId && <button type="button" className="btn btn-primary" disabled={editor.busy}
-        onClick={() => void editor.apply()}>{editor.applyUncertain ? '적용 결과 다시 확인' : '일괄 적용'}</button>}
+      {preview.previewId && <Button type="button" disabled={editor.busy}
+        onClick={() => void editor.apply()}>{editor.applyUncertain ? '적용 결과 다시 확인' : '일괄 적용'}</Button>}
     </section>}
   </section>;
 }
@@ -639,19 +655,19 @@ function BulkParentField({ editor }: { editor: BulkEditor }) {
     if (resultList.current) resultList.current.scrollTop = 0;
   }
 
-  return <section className="issue-bulk-parent-fields" aria-labelledby={headingId}>
-    <h3 id={headingId}>상위 업무</h3>
-    <label>변경 방식
-      <select className="field" aria-label="일괄 변경 상위 업무" value={parentMode}
+  return <section className={subsection} aria-labelledby={headingId}>
+    <h3 id={headingId} className={subheading}>상위 업무</h3>
+    <label className={`${fieldLabel} w-[min(100%,16rem)]`}>변경 방식
+      <NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 상위 업무" value={parentMode}
         onChange={event => editor.setParentMode(event.currentTarget.value as ParentMode)}>
         <option value="keep">현재 상위 업무 유지</option>
         <option value="set">상위 업무 지정</option>
         <option value="clear">상위 업무 해제</option>
-      </select>
+      </NativeSelect>
     </label>
     {parentMode === 'set' && <>
-      <label>상위 업무 검색
-        <input type="search" className="field" placeholder="업무 키, 이전 키 또는 제목" value={query} maxLength={WORKSPACE_SEARCH_QUERY_LIMIT}
+      <label className={fieldLabel}>상위 업무 검색
+        <Input type="search" placeholder="업무 키, 이전 키 또는 제목" value={query} maxLength={WORKSPACE_SEARCH_QUERY_LIMIT}
           onChange={event => { setQuery(event.currentTarget.value); showPage(0); }}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
@@ -659,9 +675,9 @@ function BulkParentField({ editor }: { editor: BulkEditor }) {
             firstCandidate.current?.focus();
           }} />
       </label>
-      {parentSelection && <p>선택한 상위 업무 <strong>{parentIssueLabel(parentSelection)}</strong></p>}
-      {parentError && <p className="issue-bulk-error" role="alert">{parentError}</p>}
-      {visible.length > 0 ? <ul className="issue-bulk-parent-results" role="list" aria-label="상위 업무 후보" ref={resultList}>
+      {parentSelection && <p className={`${note} [overflow-wrap:anywhere]`}>선택한 상위 업무 <strong>{parentIssueLabel(parentSelection)}</strong></p>}
+      {parentError && <p className={bulkError} role="alert">{parentError}</p>}
+      {visible.length > 0 ? <ul className="m-0 grid max-h-64 list-none gap-1 overflow-auto p-[3px]" role="list" aria-label="상위 업무 후보" ref={resultList}>
         {visible.map(({ issue, matchedAliases }, index) => {
           const disabled = selectedIds.has(issue.id);
           const chosen = parentSelection?.id === issue.id;
@@ -669,21 +685,22 @@ function BulkParentField({ editor }: { editor: BulkEditor }) {
           const descriptionId = description ? `${headingId}-candidate-${index}` : undefined;
           const label = parentIssueLabel(issue);
           return <li key={issue.id}>
-            <button type="button" className="btn btn-ghost" aria-label={label} aria-describedby={descriptionId} aria-pressed={chosen}
+            <Toggle type="button" className="grid h-auto min-h-8 w-full justify-items-start gap-0.5 py-1.5 text-left whitespace-normal [overflow-wrap:anywhere] data-[state=on]:bg-brand-subtle max-[520px]:min-h-11"
+              aria-label={label} aria-describedby={descriptionId} pressed={chosen}
               disabled={disabled} ref={issue.id === firstCandidateId ? firstCandidate : undefined}
               onClick={() => { if (!chosen) editor.selectParent(issue); }}>
               <strong>{label}</strong>
-              {description && <small id={descriptionId}>{description}</small>}
-            </button>
+              {description && <small id={descriptionId} className="text-fg-secondary">{description}</small>}
+            </Toggle>
           </li>;
         })}
-      </ul> : <p role="status">조건에 맞는 상위 업무가 없습니다.</p>}
-      {lastPage > 0 && <nav className="issue-bulk-parent-pages" aria-label="상위 업무 후보 페이지">
-        <button type="button" className="btn btn-ghost" aria-label="상위 업무 후보 이전 페이지" disabled={currentPage === 0}
-          onClick={() => showPage(currentPage - 1)}>이전</button>
+      </ul> : <p role="status" className={note}>조건에 맞는 상위 업무가 없습니다.</p>}
+      {lastPage > 0 && <nav className="flex flex-wrap items-center justify-center gap-1.5 text-sm" aria-label="상위 업무 후보 페이지">
+        <Button type="button" variant="ghost" className="max-[520px]:min-h-11" aria-label="상위 업무 후보 이전 페이지" disabled={currentPage === 0}
+          onClick={() => showPage(currentPage - 1)}>이전</Button>
         <span role="status">{offset + 1}–{offset + visible.length} / {matches.length.toLocaleString('ko-KR')}개</span>
-        <button type="button" className="btn btn-ghost" aria-label="상위 업무 후보 다음 페이지" disabled={currentPage === lastPage}
-          onClick={() => showPage(currentPage + 1)}>다음</button>
+        <Button type="button" variant="ghost" className="max-[520px]:min-h-11" aria-label="상위 업무 후보 다음 페이지" disabled={currentPage === lastPage}
+          onClick={() => showPage(currentPage + 1)}>다음</Button>
       </nav>}
     </>}
   </section>;
@@ -691,9 +708,9 @@ function BulkParentField({ editor }: { editor: BulkEditor }) {
 
 function BulkPlanningFields({ editor }: { editor: BulkEditor }) {
   const id = useId();
-  return <section className="issue-bulk-planning-fields" aria-label="계획 연결 일괄 변경">
-    <h3>계획 연결</h3>
-    <div className="issue-bulk-planning-controls">
+  return <section className={subsection} aria-label="계획 연결 일괄 변경">
+    <h3 className={subheading}>계획 연결</h3>
+    <div className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-2.5">
       {planningKinds.map(kind => {
         const { label } = planningMeta(kind);
         const choice = editor.planningDrafts[kind];
@@ -702,8 +719,8 @@ function BulkPlanningFields({ editor }: { editor: BulkEditor }) {
         const errorId = error ? `${id}-${kind}-error` : undefined;
         const value = choice ? `${planningOptionPrefix}${choice.id}` : choice === null ? 'clear' : '';
         return <div key={kind}>
-          <label>{label}
-            <select className="field" aria-label={`일괄 변경 ${label}`} aria-invalid={Boolean(error) || undefined} aria-describedby={errorId}
+          <label className={fieldLabel}>{label}
+            <NativeSelect wrapperClassName="w-full" className="max-[520px]:h-11" aria-label={`일괄 변경 ${label}`} aria-invalid={Boolean(error) || undefined} aria-describedby={errorId}
               value={value} onChange={event => editor.setPlanningChoice(kind, event.currentTarget.value)}>
               <option value="">현재 {label} 유지</option>
               <option value="clear">{label} 연결 해제</option>
@@ -711,9 +728,9 @@ function BulkPlanningFields({ editor }: { editor: BulkEditor }) {
               {options.map(item => <option key={item.id} value={`${planningOptionPrefix}${item.id}`}>
                 {item.name} · {PLANNING_STATUS_META[item.status]?.label ?? item.status}
               </option>)}
-            </select>
+            </NativeSelect>
           </label>
-          {error && <p id={errorId} className="issue-bulk-error" role="alert">{error}</p>}
+          {error && <p id={errorId} className={bulkError} role="alert">{error}</p>}
         </div>;
       })}
     </div>
@@ -741,17 +758,17 @@ function BulkCustomFields({ editor, users }: { editor: BulkEditor; users: Featur
     requestAnimationFrame(() => fieldPicker.current?.focus());
   }
 
-  return <section className="issue-bulk-custom-fields" aria-label="사용자 정의 필드 일괄 변경">
-    <h3>사용자 정의 필드</h3>
-    {available.length > 0 && <div className="issue-bulk-custom-picker">
-      <select ref={fieldPicker} className="field" aria-label="변경할 사용자 정의 필드" value={pickedField?.id ?? ''}
+  return <section className={subsection} aria-label="사용자 정의 필드 일괄 변경">
+    <h3 className={subheading}>사용자 정의 필드</h3>
+    {available.length > 0 && <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+      <NativeSelect ref={fieldPicker} wrapperClassName="w-full" aria-label="변경할 사용자 정의 필드" value={pickedField?.id ?? ''}
         onChange={event => setFieldId(event.currentTarget.value)}>
         <option value="">필드 선택</option>
         {available.map(field => <option value={field.id} key={field.id}>{field.name}</option>)}
-      </select>
-      <button className="btn" type="button" disabled={!pickedField} onClick={addField}>
-        <Plus size={14} aria-hidden="true" />필드 변경 추가
-      </button>
+      </NativeSelect>
+      <Button variant="outline" type="button" disabled={!pickedField} onClick={addField}>
+        <Plus aria-hidden="true" />필드 변경 추가
+      </Button>
     </div>}
     {editor.customFieldDrafts.map(draft => {
       const definition = editor.customFieldsById.get(draft.id);
@@ -759,24 +776,24 @@ function BulkCustomFields({ editor, users }: { editor: BulkEditor; users: Featur
       const error = editor.customFieldErrors.get(draft.id);
       const errorId = error ? `${idPrefix}-${draft.id}-error` : undefined;
       const editable = definition && !definition.archived && definition.kind === draft.kind;
-      return <div className="issue-bulk-custom-row" key={draft.id}>
-        <div className="issue-bulk-custom-row-heading">
+      return <div className="grid min-w-0 gap-2 rounded-md border border-border-default bg-surface-1 p-2" key={draft.id}>
+        <div className="flex items-center justify-between gap-2 text-base [overflow-wrap:anywhere]">
           <strong>{name}</strong>
-          <button type="button" className="btn btn-ghost" aria-label={`${name} 변경 제외`} onClick={() => removeField(draft.id)}>제외</button>
+          <Button type="button" variant="ghost" size="sm" className="flex-none" aria-label={`${name} 변경 제외`} onClick={() => removeField(draft.id)}>제외</Button>
         </div>
-        {editable && <div className="issue-bulk-custom-controls">
-          <label>변경 방식<select id={`${idPrefix}-${draft.id}-mode`} className="field" aria-label={`${name} 변경 방식`}
+        {editable && <div className="grid grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)] items-start gap-2 max-[520px]:grid-cols-1">
+          <label className={fieldLabel}>변경 방식<NativeSelect id={`${idPrefix}-${draft.id}-mode`} wrapperClassName="w-full" aria-label={`${name} 변경 방식`}
             value={draft.mode} onChange={event => editor.updateCustomField(draft.id, { mode: event.currentTarget.value === 'clear' ? 'clear' : 'set' })}>
             <option value="set">값 지정</option>
             <option value="clear">값 지우기</option>
-          </select></label>
-          {draft.mode === 'set' && <div className="issue-bulk-custom-value">
+          </NativeSelect></label>
+          {draft.mode === 'set' && <div className="grid min-w-0 gap-1 text-sm font-semibold">
             <span aria-hidden="true">변경할 값</span>
             <CustomFieldInput field={definition} value={draft.value} label={`${name} 일괄 변경 값`} users={users}
               multipleControl="checkboxes" errorId={errorId} onChange={value => editor.updateCustomField(draft.id, { value })} />
           </div>}
         </div>}
-        {error && <p className="issue-bulk-error" id={errorId}>{error}</p>}
+        {error && <p className={bulkError} id={errorId}>{error}</p>}
       </div>;
     })}
   </section>;
@@ -800,12 +817,14 @@ function transitionLabels(before: IssueBulkEditValues, after: IssueBulkEditValue
     return same ? [] : [{ id, previous, next }];
   });
   if (!fields.length && !customChanges.length) return null;
-  return <dl className="issue-bulk-changes">
-    {fields.map(field => <div key={field}>
-      <dt>{fieldLabels[field]}</dt><dd>{label(field, before)} → {label(field, after)}</dd>
+  const change = 'flex flex-wrap gap-x-2 gap-y-0.5';
+  const changeValue = 'm-0 [overflow-wrap:anywhere] text-fg-secondary';
+  return <dl className="mt-1.5 mb-0 text-sm">
+    {fields.map(field => <div key={field} className={change}>
+      <dt className="font-semibold">{fieldLabels[field]}</dt><dd className={changeValue}>{label(field, before)} → {label(field, after)}</dd>
     </div>)}
-    {customChanges.map(({ id, previous, next }) => <div key={`custom:${id}`}>
-      <dt>{customFields.get(id)?.name ?? id}</dt><dd>{customLabel(id, previous)} → {customLabel(id, next)}</dd>
+    {customChanges.map(({ id, previous, next }) => <div key={`custom:${id}`} className={change}>
+      <dt className="font-semibold">{customFields.get(id)?.name ?? id}</dt><dd className={changeValue}>{customLabel(id, previous)} → {customLabel(id, next)}</dd>
     </div>)}
   </dl>;
 }

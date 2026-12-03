@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowRight, Check, RefreshCw } from 'lucide-react';
 import type { AutomaticSchedulePreview, Issue, Project, ScheduleAnchorChange, ScheduleUndoScope, WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
@@ -9,7 +9,11 @@ import { GanttTeamFollowUpChooser, type TeamFollowUpChoice } from './GanttTeamFo
 import { errorMessage } from './schedule-utils';
 import { scheduleUndoHeaders } from './schedule-undo';
 import { groupActiveTeamBlockers } from './team-follow-up-choices';
-import './gantt-team-blockers.css';
+import { Button } from '@/src/components/ui/button';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { GanttReviewDialog, previewDialog as pd } from './GanttReviewDialog';
 
 export type CascadeAnchorChange = ScheduleAnchorChange;
 
@@ -74,9 +78,8 @@ export function GanttCascadeDialog({
   projectId, anchorChange, teamFollowUp, projects, restoreGeneration, actorId, undoScope, onClose, onApplied, onBusyChange,
   onInputDirtyChange, onOutcomeUnknownChange,
 }: Props) {
-  const headingId = useId();
   const sourceDateErrorId = useId();
-  const dialog = useRef<HTMLElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
   const [preview, setPreview] = useState<AutomaticSchedulePreview | null>(null);
   const [pending, setPending] = useState<Operation | null>('preview');
@@ -313,100 +316,86 @@ export function GanttCascadeDialog({
     onClose();
   }
 
-  function handleKey(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-    } else if (event.key === 'Tab') {
-      const controls = Array.from(dialog.current?.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)') ?? []);
-      const active = document.activeElement;
-      if (!controls.length || !dialog.current?.contains(active) || active === dialog.current ||
-          (!event.shiftKey && active === controls.at(-1)) || (event.shiftKey && active === controls[0])) {
-        event.preventDefault();
-        (event.shiftKey ? controls.at(-1) : controls[0])?.focus();
-      }
-    }
-  }
-
   const canApply = preview && preview.changes.length > 0 && !preview.blocking.length && !needsPreview;
   const anchorId = teamFollowUp?.source.id ?? anchorChange?.id;
   const anchorListed = preview?.changes.some(change => change.id === anchorId);
   const singleChoice = choices?.length === 1 ? choices[0] : undefined;
   const selectedTargets = new Set(choices?.map(({ target }) => target.id));
   const projectNames = new Map((reviewedProjects ?? projects)?.map(project => [project.id, project.name]));
-  return <><div className="issue-modal-overlay"><section className={`gantt-preview-modal${teamFollowUp ? ' gantt-team-follow-up-modal' : ''}`} role="dialog" aria-modal="true"
-      aria-labelledby={headingId} tabIndex={-1} ref={dialog} onKeyDown={handleKey}>
-    <header><div><h2 id={headingId}>{teamFollowUp ? '프로젝트 간 후행 일정 검토' : '후행 일정 미리보기'}</h2>
+  /* Escape and outside clicks go through close(), which guards unsaved dates and unknown outcomes; callers restore focus. */
+  return <><GanttReviewDialog onDismiss={close} ref={dialog} aria-describedby={undefined}
+      className={`${pd.content}${teamFollowUp ? ' gantt-team-follow-up-modal' : ''}`}
+      onOpenAutoFocus={event => { event.preventDefault(); dialog.current?.focus({ preventScroll: true }); }}>
+    <header className={pd.header}><div><DialogTitle className={pd.title}>{teamFollowUp ? '프로젝트 간 후행 일정 검토' : '후행 일정 미리보기'}</DialogTitle>
       {teamFollowUp ? <>
         {singleChoice ? <>
-          <p><strong>{teamFollowUp.source.key} → {singleChoice.target.key}</strong></p>
-          <p>{projectNames.get(singleChoice.target.projectId) ?? '프로젝트 정보 없음'}</p>
-          {singleChoice.relation.origin === 'jira' && <p>Jira 이관 관계</p>}
+          <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]"><strong>{teamFollowUp.source.key} → {singleChoice.target.key}</strong></p>
+          <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]">{projectNames.get(singleChoice.target.projectId) ?? '프로젝트 정보 없음'}</p>
+          {singleChoice.relation.origin === 'jira' && <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]">Jira 이관 관계</p>}
         </> : <>
-          <p>선행 업무 <strong>{teamFollowUp.source.key}</strong></p>
-          <ul className="gantt-team-follow-up-selected" role="list" aria-label="선택한 후행 업무">
+          <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]">선행 업무 <strong>{teamFollowUp.source.key}</strong></p>
+          <ul className="my-2 grid gap-1 ps-5 [overflow-wrap:anywhere]" role="list" aria-label="선택한 후행 업무">
             {choices?.map(({ relation, target }) => <li key={relation.id}>
               <strong>{target.key}</strong> · {target.title}
-              <small>{projectNames.get(target.projectId) ?? '프로젝트 정보 없음'}{relation.origin === 'jira' && ' · Jira 이관 관계'}</small>
+              <small className="block text-fg-secondary">{projectNames.get(target.projectId) ?? '프로젝트 정보 없음'}{relation.origin === 'jira' && ' · Jira 이관 관계'}</small>
             </li>)}
           </ul>
         </>}
-        {preview?.teamFollowUp && <p>기준 업무 종료일 <strong>{preview.teamFollowUp.sourceEndDate ?? '미정'}</strong></p>}
-        <p>선행 업무의 일정으로 후행 업무가 각 프로젝트 달력에서 얼마나 밀리는지 확인합니다.</p>
+        {preview?.teamFollowUp && <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]">기준 업무 종료일 <strong>{preview.teamFollowUp.sourceEndDate ?? '미정'}</strong></p>}
+        <p className="mt-1.5 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]">선행 업무의 일정으로 후행 업무가 각 프로젝트 달력에서 얼마나 밀리는지 확인합니다.</p>
       </> : <>
-        <p>선후행 조건을 맞추는 데 필요한 만큼 후행 일정을 미룹니다.</p>
-        {!anchorListed && anchorChange && <p>입력한 일정 {anchorChange.startDate ?? '미정'} ~ {anchorChange.endDate ?? '미정'}</p>}
+        <p className={pd.lead}>선후행 조건을 맞추는 데 필요한 만큼 후행 일정을 미룹니다.</p>
+        {!anchorListed && anchorChange && <p className={pd.lead}>입력한 일정 {anchorChange.startDate ?? '미정'} ~ {anchorChange.endDate ?? '미정'}</p>}
       </>}</div></header>
-    {teamFollowUp && sourceBaseline && <fieldset className="gantt-team-follow-up-dates" disabled={Boolean(pending || outcomeUnknown || applied)}>
-      <legend>선행 업무 일정</legend>
-      <label>선행 업무 시작일<input className="field" type="date" min="0000-01-01" max="9999-12-31"
+    {teamFollowUp && sourceBaseline && <fieldset className="mx-6 my-3 grid min-w-0 grid-cols-2 gap-2 rounded-md border border-border-subtle px-3 pt-2 pb-2.5 max-[550px]:mx-3 [&>button]:col-span-full [&>button]:justify-self-start [&>p]:col-span-full [&>p]:m-0" disabled={Boolean(pending || outcomeUnknown || applied)}>
+      <legend className="px-1 text-sm font-semibold text-fg-primary">선행 업무 일정</legend>
+      <label className="grid min-w-0 gap-1 text-sm">선행 업무 시작일<Input className="px-1.5" type="date" min="0000-01-01" max="9999-12-31"
         aria-invalid={sourceDateOrderInvalid || undefined} aria-describedby={sourceDateOrderInvalid ? sourceDateErrorId : undefined}
         value={sourceDates.startDate ?? ''} onChange={event => setSourceDates({ ...sourceDates, startDate: event.target.value || null })} /></label>
-      <label>선행 업무 종료일<input className="field" type="date" min="0000-01-01" max="9999-12-31"
+      <label className="grid min-w-0 gap-1 text-sm">선행 업무 종료일<Input className="px-1.5" type="date" min="0000-01-01" max="9999-12-31"
         aria-invalid={sourceDateOrderInvalid || undefined} aria-describedby={sourceDateOrderInvalid ? sourceDateErrorId : undefined}
         value={sourceDates.endDate ?? ''} onChange={event => setSourceDates({ ...sourceDates, endDate: event.target.value || null })} /></label>
-      <button className="btn btn-ghost" type="button" disabled={!sourceDatesDirty} onClick={() => setSourceDates(dateValues(sourceBaseline))}>저장된 날짜로 되돌리기</button>
-      {sourceDateOrderInvalid && <p id={sourceDateErrorId} className="issue-form-error" role="alert">시작일과 같거나 그 이후의 종료일을 입력해 주세요.</p>}
+      <Button variant="ghost" type="button" disabled={!sourceDatesDirty} onClick={() => setSourceDates(dateValues(sourceBaseline))}>저장된 날짜로 되돌리기</Button>
+      {sourceDateOrderInvalid && <p id={sourceDateErrorId} className="rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-[1.65] text-danger-fg" role="alert">시작일과 같거나 그 이후의 종료일을 입력해 주세요.</p>}
     </fieldset>}
-    {staleSource && <div className="gantt-team-follow-up-stale">
-      <p>최신 선행 업무 일정 <strong>{staleSource.startDate ?? '미정'} ~ {staleSource.endDate ?? '미정'}</strong></p>
-      <button className="btn" type="button" onClick={rebaseSource}>최신 일정 기준으로 다시 검토</button>
+    {staleSource && <div className="mx-6 my-2 text-sm max-[550px]:mx-3">
+      <p className="mt-0 mb-1.5">최신 선행 업무 일정 <strong>{staleSource.startDate ?? '미정'} ~ {staleSource.endDate ?? '미정'}</strong></p>
+      <Button variant="outline" type="button" onClick={rebaseSource}>최신 일정 기준으로 다시 검토</Button>
     </div>}
-    {sourceDatesNeedPreview && !pending && !staleSource && !staleRelations && <p className="gantt-team-follow-up-notice muted" role="status">입력한 날짜로 미리보기를 다시 계산해 주세요.</p>}
-    {pending === 'relations' && <p className="muted" role="status">최신 차단 관계를 불러오는 중입니다.</p>}
-    {pending === 'preview' && <p className="muted" role="status">선후행 일정을 계산하는 중입니다.</p>}
-    {preview?.blocking.length ? <div className="gantt-preview-warnings" role="alert"><AlertCircle size={17} aria-hidden="true" />
+    {sourceDatesNeedPreview && !pending && !staleSource && !staleRelations && <p className="mx-6 my-2 text-sm text-fg-tertiary max-[550px]:mx-3" role="status">입력한 날짜로 미리보기를 다시 계산해 주세요.</p>}
+    {pending === 'relations' && <p className={pd.note} role="status">최신 차단 관계를 불러오는 중입니다.</p>}
+    {pending === 'preview' && <p className={pd.note} role="status">선후행 일정을 계산하는 중입니다.</p>}
+    {preview?.blocking.length ? <div className={pd.warnings} role="alert"><AlertCircle size={17} aria-hidden="true" />
       <div><strong>함께 적용하기 전에 해결할 항목</strong>{preview.blocking.map(text => <p key={text}>{text}</p>)}</div></div> : null}
-    {preview?.warnings.length ? <div className="gantt-preview-warnings"><AlertCircle size={17} aria-hidden="true" />
+    {preview?.warnings.length ? <div className={pd.warnings}><AlertCircle size={17} aria-hidden="true" />
       <div><strong>검토할 일정</strong>{preview.warnings.map(text => <p key={text}>{text}</p>)}</div></div> : null}
-    {error && <p className="issue-form-error gantt-preview-error" role="alert">{error}</p>}
-    {status && <p className="muted" role="status">{status}</p>}
-    {preview && <div className="gantt-preview-table"><table aria-label="검토할 업무 일정">
-      <thead><tr><th scope="col">업무</th><th scope="col">이전 일정</th><th aria-hidden="true" /><th scope="col">검토 일정</th></tr></thead>
-      <tbody>{preview.changes.map(change => <tr key={change.id}>
-        <td><span className="issue-key">{change.key}</span><strong>{change.title}</strong>
+    {error && <p className={pd.error} role="alert">{error}</p>}
+    {status && <p className={pd.note} role="status">{status}</p>}
+    {preview && <div className={pd.tableWrap}><Table aria-label="검토할 업무 일정" className={pd.table} containerClassName="overflow-visible">
+      <TableHeader><TableRow className={pd.row}><TableHead className={pd.head} scope="col">업무</TableHead><TableHead className={pd.head} scope="col">이전 일정</TableHead><TableHead className={pd.head} aria-hidden="true" /><TableHead className={pd.head} scope="col">검토 일정</TableHead></TableRow></TableHeader>
+      <TableBody>{preview.changes.map(change => <TableRow key={change.id} className={pd.row}>
+        <TableCell className={`${pd.cell} ${pd.issueCell} [&>small]:text-fg-secondary [&>small]:[overflow-wrap:anywhere]`}><span className="issue-key">{change.key}</span><strong>{change.title}</strong>
           {teamFollowUp && change.projectId && <small data-schedule-project={change.projectId}>{projectNames.get(change.projectId) ?? '프로젝트 정보 없음'}</small>}
-          <small>{change.id === anchorId ? (teamFollowUp ? '선행 업무' : '입력한 업무') : selectedTargets.has(change.id) ? '차단되는 업무' : '후행 업무'}</small></td>
-        <td>{change.fromStart ?? '미정'}<br />{change.fromEnd ?? '미정'}</td><td><ArrowRight aria-hidden="true" size={16} /></td>
-        <td className="gantt-new-dates">{change.toStart ?? '미정'}<br />{change.toEnd ?? '미정'}</td>
-      </tr>)}</tbody></table>
-      {!preview.changes.length && <p className="issue-empty">적용할 일정 변경이 없습니다.</p>}
+          <small>{change.id === anchorId ? (teamFollowUp ? '선행 업무' : '입력한 업무') : selectedTargets.has(change.id) ? '차단되는 업무' : '후행 업무'}</small></TableCell>
+        <TableCell className={pd.cell}>{change.fromStart ?? '미정'}<br />{change.fromEnd ?? '미정'}</TableCell><TableCell className={pd.cell}><ArrowRight aria-hidden="true" size={16} /></TableCell>
+        <TableCell className={`${pd.cell} ${pd.newDates}`}>{change.toStart ?? '미정'}<br />{change.toEnd ?? '미정'}</TableCell>
+      </TableRow>)}</TableBody></Table>
+      {!preview.changes.length && <p className={pd.empty}>적용할 일정 변경이 없습니다.</p>}
     </div>}
-    <footer><span className="muted">함께 적용한 날짜는 {fromIssue ? '업무 상세에서' : '간트에서'} 한 번에 되돌릴 수 있습니다.</span>
-      <button className="btn btn-ghost" type="button" disabled={Boolean(pending)} onClick={close}>돌아가기</button>
-      {applied ? <button className="btn btn-primary" type="button" disabled={Boolean(pending)} onClick={() => void refreshApplied()}><RefreshCw size={15} />{fromIssue ? '업무 다시 불러오기' : '간트 다시 불러오기'}</button>
-        : outcomeUnknown ? <button className="btn btn-primary" type="button" disabled={Boolean(pending)} onClick={() => void apply(true)}><RefreshCw size={15} />적용 결과 다시 확인</button>
+    <footer className={pd.footer}><span className={pd.footerNote}>함께 적용한 날짜는 {fromIssue ? '업무 상세에서' : '간트에서'} 한 번에 되돌릴 수 있습니다.</span>
+      <Button variant="ghost" type="button" disabled={Boolean(pending)} onClick={close}>돌아가기</Button>
+      {applied ? <Button type="button" disabled={Boolean(pending)} onClick={() => void refreshApplied()}><RefreshCw size={15} />{fromIssue ? '업무 다시 불러오기' : '간트 다시 불러오기'}</Button>
+        : outcomeUnknown ? <Button type="button" disabled={Boolean(pending)} onClick={() => void apply(true)}><RefreshCw size={15} />적용 결과 다시 확인</Button>
         : <>
-          {staleRelations && <button className="btn" type="button" disabled={Boolean(pending)}
-            onClick={() => void loadCurrentRelations()}><RefreshCw size={15} />최신 차단 관계 확인</button>}
-          {needsPreview && !pending && !staleSource && !staleRelations && <button className="btn" type="button" disabled={sourceDateOrderInvalid}
-            onClick={reloadPreview}><RefreshCw size={15} />미리보기 다시 계산</button>}
-          {preview && (teamFollowUp || !needsPreview || pending) && <button className="btn btn-primary" type="button" disabled={Boolean(pending) || !canApply}
-            onClick={() => void apply(false)}><Check size={16} />{pending === 'apply' ? '적용 중…' : '함께 적용'}</button>}
+          {staleRelations && <Button variant="outline" type="button" disabled={Boolean(pending)}
+            onClick={() => void loadCurrentRelations()}><RefreshCw size={15} />최신 차단 관계 확인</Button>}
+          {needsPreview && !pending && !staleSource && !staleRelations && <Button variant="outline" type="button" disabled={sourceDateOrderInvalid}
+            onClick={reloadPreview}><RefreshCw size={15} />미리보기 다시 계산</Button>}
+          {preview && (teamFollowUp || !needsPreview || pending) && <Button type="button" disabled={Boolean(pending) || !canApply}
+            onClick={() => void apply(false)}><Check size={16} />{pending === 'apply' ? '적용 중…' : '함께 적용'}</Button>}
         </>}
     </footer>
-  </section></div>
+  </GanttReviewDialog>
   {relationReview && <GanttTeamFollowUpChooser source={relationReview.source} choices={relationReview.choices}
     projects={relationReview.projects} reviewedIds={relationReview.reviewedIds} onChoose={reviewSelectedRelations} onClose={() => setRelationReview(null)} />}
   </>;

@@ -35,7 +35,8 @@ const test = base.extend<{ navigationGroups: NavigationGroupsFixture }>({
   }, { timeout: 30_000 }],
 });
 
-const sidebar = (page: Page) => page.locator('aside.sidebar');
+// Desktop sidebar or the open mobile sheet: both are the shadcn Sidebar with the 'sidebar' class.
+const sidebar = (page: Page) => page.locator('[data-slot="sidebar"].sidebar');
 const workspaceNav = (page: Page) => sidebar(page).getByRole('navigation', { name: '워크스페이스', exact: true });
 const projectNav = (page: Page, project: Project) => sidebar(page).getByRole('navigation', { name: `${project.name} 메뉴`, exact: true });
 const tabs = (page: Page, group: string) => page.getByRole('navigation', { name: `${group} 화면`, exact: true });
@@ -203,7 +204,7 @@ test('설정 섹션은 주소로 열리고 숨긴 섹션의 미저장 입력을 
   // A modal in the visible section blocks section changes from history, so it never ends up hidden while modal.
   await sections.getByRole('button', { name: '일반', exact: true }).click();
   await page.getByRole('button', { name: '이메일 변경' }).first().click();
-  const emailDialog = page.locator('dialog[open]');
+  const emailDialog = page.getByRole('dialog', { name: '팀원 이메일 변경', exact: true });
   await expect(emailDialog).toBeVisible();
   await page.goBack();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/settings`);
@@ -244,9 +245,12 @@ test('설정 섹션 전환은 진행 중인 요청을 기다리고 결과 창이
     const secret = page.getByRole('dialog', { name: 'API 키를 복사해주세요', exact: true });
     await expect(secret.getByLabel('발급한 API 키', { exact: true })).toHaveValue(created.token);
     // The one-time key covers the page; even a forced section change keeps its section visible.
-    await general.dispatchEvent('click');
+    // The modal hides the page from the accessibility tree, so the forced click targets the hidden button.
+    const sectionsBehindModal = page.getByRole('navigation', { name: '설정 섹션', exact: true, includeHidden: true });
+    await sectionsBehindModal.getByRole('button', { name: '일반', exact: true, includeHidden: true }).dispatchEvent('click');
     await expect(secret).toBeVisible();
-    await expectCurrent(sections, 'API 키');
+    await expect(sectionsBehindModal.getByRole('button', { name: 'API 키', exact: true, includeHidden: true })).toHaveAttribute('aria-current', 'page');
+    await expect(sectionsBehindModal.locator('[aria-current="page"]')).toHaveCount(1);
     page.once('dialog', dialog => void dialog.accept());
     await secret.getByRole('button', { name: '확인하고 닫기', exact: true }).click();
     await expect(secret).toHaveCount(0);
@@ -288,10 +292,12 @@ test('360px 화면은 가로 스크롤 없이 탭 줄과 설정 섹션을 보여
   await expect.poll(() => team.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
   await expect.poll(pageOverflow).toBeLessThanOrEqual(0);
 
-  await expect(sidebar(page)).not.toHaveClass(/is-open/u);
+  // On a phone the sidebar is a sheet that only exists while it is open.
+  await expect(sidebar(page)).toHaveCount(0);
   await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
   await expect(sidebar(page)).toHaveClass(/is-open/u);
+  await expect(sidebar(page)).toHaveAttribute('data-mobile', 'true');
   await projectNav(page, project).getByRole('button', { name: '사이클', exact: true }).click();
-  await expect(sidebar(page)).not.toHaveClass(/is-open/u);
+  await expect(sidebar(page)).toHaveCount(0);
   await expectCurrent(tabs(page, '사이클'), '백로그 · 사이클 보드');
 });

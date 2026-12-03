@@ -5,6 +5,13 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { DEPENDENCY_LABELS, DEPENDENCY_TYPES, isDependencyType, MAX_DEPENDENCY_LAG_DAYS } from '../../shared/schedule-dependencies';
 import type { DependencyType, Issue, ScheduleBulkLinkAction, ScheduleBulkLinkInput, WorkspaceSnapshot } from '../../shared/types';
 import { issueSearchAliasLabel, searchIssueCandidates } from '../../shared/workspace-search';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { cn } from '@/src/lib/utils';
+import { scheduleDialog as sd } from './ScheduleDialog';
 
 type AnchorChoice = Pick<Issue, 'id' | 'key' | 'title'>;
 export type BulkLinkOperation = NonNullable<ScheduleBulkLinkAction['operation']>;
@@ -38,6 +45,19 @@ type RuleOptions = {
 
 const PAGE_SIZE = 12;
 
+/* Field layout shared with SchedulePasteDialog: a wrapping row of 9rem+ columns that stack label and value at 440px. */
+export const bulkFieldClasses = {
+  row: 'flex flex-wrap gap-x-3 gap-y-2.5',
+  field: 'min-w-0 flex-[1_1_9rem] max-[440px]:grid max-[440px]:basis-full max-[440px]:grid-cols-2 max-[440px]:items-center max-[440px]:gap-x-2.5 max-[440px]:gap-y-1.5',
+  label: cn(sd.label, 'max-[440px]:m-0'),
+  control: 'max-[440px]:col-start-2',
+} as const;
+const bf = bulkFieldClasses;
+const choiceLabel = 'my-0.5 flex items-center gap-2 text-sm font-semibold';
+/* Candidate rows in issue search results (also used by the row schedule editor). */
+export const candidateButton = 'block h-auto min-h-9 w-full whitespace-normal px-2.5 py-1.5 text-left text-sm font-normal [overflow-wrap:anywhere]';
+export const candidateAlias = 'block leading-[1.4] text-fg-secondary [overflow-wrap:anywhere]';
+
 export function GanttBulkLinkFields({ anchors, anchor, issueAliases, searchRef, query, value, onSearch, onChange, ...ruleOptions }: Props) {
   const id = useId();
   const [visible, setVisible] = useState(PAGE_SIZE);
@@ -53,47 +73,48 @@ export function GanttBulkLinkFields({ anchors, anchor, issueAliases, searchRef, 
   const chosen = anchor ?? value.choice;
   return (
     <>
-      <div className="schedule-bulk-link-anchor">
-        <label htmlFor={`${id}-search`}>기준 업무 검색</label>
-        <input ref={searchRef} id={`${id}-search`} className="field" value={query} autoComplete="off"
+      <div className="mb-4">
+        <label htmlFor={`${id}-search`} className={sd.label}>기준 업무 검색</label>
+        <Input ref={searchRef} id={`${id}-search`} value={query} autoComplete="off"
           placeholder="업무 키, 이전 키 또는 제목" onChange={event => {
             setVisible(PAGE_SIZE);
             onSearch(event.currentTarget.value);
           }} />
         {chosen && (
-          <div className="schedule-bulk-link-chosen">
-            <div role="status"><strong>선택한 기준 업무</strong><span>{chosen.key} {chosen.title}</span></div>
-            <button type="button" className="btn btn-ghost" onClick={() => choose(null)}>선택 해제</button>
+          <div className="mt-2 flex items-center justify-between gap-2 rounded-md border border-brand-border bg-selected px-3 py-2 text-sm [overflow-wrap:anywhere]">
+            <div role="status" className="[&>*]:block"><strong>선택한 기준 업무</strong><span>{chosen.key} {chosen.title}</span></div>
+            <Button type="button" variant="ghost" onClick={() => choose(null)}>선택 해제</Button>
           </div>
         )}
-        {chosen && !anchor && <p role="alert">기준 업무가 삭제되었거나 다른 프로젝트로 이동했습니다. 기준 업무를 다시 선택해 주세요.</p>}
+        {chosen && !anchor && <p role="alert" className="my-2.5">기준 업무가 삭제되었거나 다른 프로젝트로 이동했습니다. 기준 업무를 다시 선택해 주세요.</p>}
         {(!anchor || query.trim()) && (
           <>
             {results.length ? (
-              <ul className="schedule-bulk-link-results" aria-label="기준 업무 검색 결과">
+              <ul className="my-2 grid list-none grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] gap-1.5 p-0 max-[440px]:max-h-52 max-[440px]:grid-cols-1 max-[440px]:overflow-y-auto"
+                aria-label="기준 업무 검색 결과">
                 {results.slice(0, visible).map(({ issue, matchedAliases }) => (
                   <li key={issue.id}>
-                    <button type="button" onClick={() => choose(issue)}><strong>{issue.key}</strong> {issue.title}
-                      {matchedAliases.length > 0 && <small className="gantt-candidate-alias">{matchedAliases.map(issueSearchAliasLabel).join(' · ')}</small>}
-                    </button>
+                    <Button type="button" variant="outline" className={candidateButton} onClick={() => choose(issue)}><strong>{issue.key}</strong> {issue.title}
+                      {matchedAliases.length > 0 && <small className={candidateAlias}>{matchedAliases.map(issueSearchAliasLabel).join(' · ')}</small>}
+                    </Button>
                   </li>
                 ))}
               </ul>
-            ) : <p role="status">선택할 수 있는 기준 업무가 없습니다.</p>}
-            {results.length > visible && <button type="button" className="btn" onClick={() => setVisible(count => count + PAGE_SIZE)}>기준 업무 더 보기</button>}
+            ) : <p role="status" className="my-2.5">선택할 수 있는 기준 업무가 없습니다.</p>}
+            {results.length > visible && <Button type="button" variant="outline" onClick={() => setVisible(count => count + PAGE_SIZE)}>기준 업무 더 보기</Button>}
           </>
         )}
       </div>
       <BulkLinkRuleFields value={value} onChange={rule => onChange({ ...value, ...rule })} {...ruleOptions}>
-        <div className="schedule-bulk-date-field">
-          <label htmlFor={`${id}-direction`}>기준 업무 방향</label>
-          <select id={`${id}-direction`} value={value.direction} className="field" onChange={event => {
+        <div className={bf.field}>
+          <label htmlFor={`${id}-direction`} className={bf.label}>기준 업무 방향</label>
+          <NativeSelect id={`${id}-direction`} value={value.direction} wrapperClassName={cn('w-full', bf.control)} onChange={event => {
             const direction = event.currentTarget.value;
             if (direction === 'predecessor' || direction === 'successor') onChange({ ...value, direction });
           }}>
             <option value="predecessor">기준 업무가 선행</option>
             <option value="successor">기준 업무가 후행</option>
-          </select>
+          </NativeSelect>
         </div>
       </BulkLinkRuleFields>
     </>
@@ -121,15 +142,17 @@ export function GanttBulkChainFields({ issues, value, onChange, onMove, ...ruleO
   }
 
   return <>
-    <ol className="schedule-bulk-chain" aria-label="선후행 연결 순서">
+    <ol className="mb-4 max-h-[min(18rem,35vh)] list-decimal overflow-y-auto py-1 pr-1 pl-8 marker:font-semibold marker:text-fg-secondary [&>li+li]:mt-1"
+      aria-label="선후행 연결 순서">
       {issues.map((issue, index) => <li key={issue.id}>
-        <div className="schedule-bulk-chain-row">
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border border-border-default bg-surface-1 px-2 py-1 [overflow-wrap:anywhere]">
           <span><strong>{issue.key}</strong> {issue.title}</span>
-          <div className="schedule-bulk-chain-controls">
-            <button type="button" className="btn" aria-label={`${issue.key} 위로 이동`} title="위로 이동" disabled={index === 0}
-              onClick={event => move(index, index - 1, event.currentTarget)}><ArrowUp size={16} aria-hidden="true" /></button>
-            <button type="button" className="btn" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동" disabled={index === issues.length - 1}
-              onClick={event => move(index, index + 1, event.currentTarget)}><ArrowDown size={16} aria-hidden="true" /></button>
+          <div className="flex flex-none gap-1">
+            {/* 44px targets: the order is edited by touch on narrow screens. */}
+            <Button type="button" variant="outline" size="icon" className="size-11" aria-label={`${issue.key} 위로 이동`} title="위로 이동" disabled={index === 0}
+              onClick={event => move(index, index - 1, event.currentTarget)}><ArrowUp size={16} aria-hidden="true" /></Button>
+            <Button type="button" variant="outline" size="icon" className="size-11" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동" disabled={index === issues.length - 1}
+              onClick={event => move(index, index + 1, event.currentTarget)}><ArrowDown size={16} aria-hidden="true" /></Button>
           </div>
         </div>
       </li>)}
@@ -151,42 +174,43 @@ export function GanttBulkLinkDateFields({ rows, excluded, onInclude, onChoose, p
 }) {
   const title = useId();
   const input = pasted ? '붙여넣은 값' : '간트 입력';
-  return <section className="schedule-bulk-link-dates" aria-labelledby={title}>
-    <h3 id={title}>{pasted ? '붙여넣은 날짜' : '간트 날짜 초안'}</h3>
-    <p>{description}</p>
-    <ul>
+  return <section className="mt-4" aria-labelledby={title}>
+    <h3 id={title} className={sd.sectionTitle}>{pasted ? '붙여넣은 날짜' : '간트 날짜 초안'}</h3>
+    <p className="my-2.5">{description}</p>
+    <ul className="m-0 max-h-[min(18rem,42vh)] list-none overflow-y-auto rounded-lg border border-border-default p-0 [&>li]:px-3 [&>li]:py-2.5 [&>li]:[overflow-wrap:anywhere] [&>li+li]:border-t [&>li+li]:border-border-subtle">
       {rows.map(({ issue, dates }) => {
         const included = !excluded.has(issue.id);
         const projectName = projectNames?.get(issue.projectId);
         return <li key={issue.id}>
-          <label>
-            <input type="checkbox" checked={included} aria-label={`${issue.key} ${pasted ? '붙여넣은 날짜' : '날짜 초안'} 포함`}
-              onChange={event => onInclude(issue.id, event.currentTarget.checked)} />
+          <label className={cn(choiceLabel, 'items-start')}>
+            <Checkbox className="mt-0.5" checked={included} aria-label={`${issue.key} ${pasted ? '붙여넣은 날짜' : '날짜 초안'} 포함`}
+              onCheckedChange={checked => onInclude(issue.id, checked === true)} />
             <span><strong>{issue.key}</strong> {issue.title}
-              {projectName && <small className="schedule-bulk-project" data-schedule-project={issue.projectId}>{projectName}</small>}
+              {projectName && <small className="mt-0.5 mb-1 block text-sm font-normal text-fg-secondary [overflow-wrap:anywhere]" data-schedule-project={issue.projectId}>{projectName}</small>}
             </span>
           </label>
-          <ul>
+          <ul className="my-1 list-none ps-[1.35rem] text-sm">
             {dates.map(({ field, base, saved, draft, conflict, choice }) => {
               const label = field === 'startDate' ? '시작일' : '종료일';
               const group = `${title}-${issue.id}-${field}`;
               return <li key={field}>
                 <strong>{label}</strong>{' '}
                 {saved === draft ? `${saved ?? '미정'} · 저장됨` : `저장된 값 ${saved ?? '미정'} → ${pasted ? input : '초안'} ${draft ?? '미정'}`}
-                {conflict && <span className="schedule-bulk-link-date-conflict">{pasted ? '붙여넣기 전' : '초안 작성 전'} {base ?? '미정'}</span>}
-                {conflict && included && <fieldset className="schedule-bulk-link-date-choices" aria-describedby={`${group}-help`}>
+                {conflict && <span className="block text-fg-secondary">{pasted ? '붙여넣기 전' : '초안 작성 전'} {base ?? '미정'}</span>}
+                {conflict && included && <fieldset className="m-0 min-w-0 border-0 p-0" aria-describedby={`${group}-help`}>
                   <legend className="sr-only">{issue.key} {label} 선택</legend>
                   <span id={`${group}-help`} className="sr-only">저장된 값 {saved ?? '미정'}, {input} {draft ?? '미정'}</span>
-                  <label><input type="radio" name={group} checked={choice === 'saved'} aria-label={`${issue.key} ${label} 저장값 사용`}
-                    onChange={() => onChoose(issue.id, field, saved, 'saved')} />저장값 사용</label>
-                  <label><input type="radio" name={group} checked={choice === 'draft'} aria-label={`${issue.key} ${label} ${input} 사용`}
-                    onChange={() => onChoose(issue.id, field, saved, 'draft')} />{input} 사용</label>
+                  <RadioGroup name={group} className="flex flex-wrap gap-x-4 gap-y-0" value={choice ?? ''}
+                    onValueChange={next => onChoose(issue.id, field, saved, next === 'saved' ? 'saved' : 'draft')}>
+                    <label className={choiceLabel}><RadioGroupItem value="saved" aria-label={`${issue.key} ${label} 저장값 사용`} />저장값 사용</label>
+                    <label className={choiceLabel}><RadioGroupItem value="draft" aria-label={`${issue.key} ${label} ${input} 사용`} />{input} 사용</label>
+                  </RadioGroup>
                 </fieldset>}
               </li>;
             })}
           </ul>
           {included && dates.some(date => date.conflict && !date.choice) &&
-            <p className="schedule-paste-error">작성 중에 저장된 날짜가 바뀌었습니다. 반영할 값을 고르세요.</p>}
+            <p className={cn(sd.error, 'mt-2 mb-0')}>작성 중에 저장된 날짜가 바뀌었습니다. 반영할 값을 고르세요.</p>}
         </li>;
       })}
     </ul>
@@ -199,30 +223,30 @@ function BulkLinkRuleFields({ value, onChange, children, operation, changes, onC
   children?: ReactNode;
 } & RuleOptions) {
   const id = useId();
-  if (operation === 'remove') return children ? <div className="schedule-bulk-date-fields">{children}</div> : null;
+  if (operation === 'remove') return children ? <div className={bf.row}>{children}</div> : null;
   const updating = operation === 'update';
-  return <div className="schedule-bulk-date-fields">
+  return <div className={bf.row}>
     {children}
-    <div className="schedule-bulk-date-field">
-      {updating && <label className="schedule-bulk-link-change">
-        <input type="checkbox" checked={changes.type} onChange={event => onChanges({ ...changes, type: event.currentTarget.checked })} />
+    <div className={bf.field}>
+      {updating && <label className={cn(choiceLabel, 'mb-1.5 max-[440px]:col-span-2')}>
+        <Checkbox checked={changes.type} onCheckedChange={checked => onChanges({ ...changes, type: checked === true })} />
         연결 유형 변경
       </label>}
-      <label htmlFor={`${id}-type`}>연결 유형</label>
-      <select id={`${id}-type`} value={value.type} className="field" disabled={updating && !changes.type} onChange={event => {
+      <label htmlFor={`${id}-type`} className={bf.label}>연결 유형</label>
+      <NativeSelect id={`${id}-type`} value={value.type} wrapperClassName={cn('w-full', bf.control)} disabled={updating && !changes.type} onChange={event => {
         const type = event.currentTarget.value;
         if (isDependencyType(type)) onChange({ ...value, type });
       }}>
         {DEPENDENCY_TYPES.map(type => <option value={type} key={type}>{type} · {DEPENDENCY_LABELS[type]}</option>)}
-      </select>
+      </NativeSelect>
     </div>
-    <div className="schedule-bulk-date-field schedule-bulk-link-lag">
-      {updating && <label className="schedule-bulk-link-change">
-        <input type="checkbox" checked={changes.lagDays} onChange={event => onChanges({ ...changes, lagDays: event.currentTarget.checked })} />
+    <div className={bf.field}>
+      {updating && <label className={cn(choiceLabel, 'mb-1.5 max-[440px]:col-span-2')}>
+        <Checkbox checked={changes.lagDays} onCheckedChange={checked => onChanges({ ...changes, lagDays: checked === true })} />
         근무일 간격 변경
       </label>}
-      <label htmlFor={`${id}-lag`}>근무일 간격</label>
-      <input id={`${id}-lag`} className="field" type="number" step={1} min={-MAX_DEPENDENCY_LAG_DAYS}
+      <label htmlFor={`${id}-lag`} className={bf.label}>근무일 간격</label>
+      <Input id={`${id}-lag`} className={bf.control} type="number" step={1} min={-MAX_DEPENDENCY_LAG_DAYS}
         max={MAX_DEPENDENCY_LAG_DAYS} value={value.lagDays} disabled={updating && !changes.lagDays} required
         onChange={event => onChange({ ...value, lagDays: event.currentTarget.value })} />
     </div>

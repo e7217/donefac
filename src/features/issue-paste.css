@@ -1,78 +1,7 @@
-.issue-paste-dialog {
-  position: fixed;
-  inset: 0;
-  box-sizing: border-box;
-  width: min(680px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-surface-1);
-  color: var(--fg-primary);
-  box-shadow: var(--shadow-lg);
-}
-
-.issue-paste-dialog[open] { display: flex; flex-direction: column; }
-.issue-paste-dialog::backdrop { background: var(--bg-backdrop); }
-
-.issue-paste-dialog > header,
-.issue-paste-dialog > footer {
-  flex: none;
-  padding: 14px 20px;
-}
-
-.issue-paste-dialog > header { border-bottom: 1px solid var(--border-subtle); }
-.issue-paste-dialog > header h2 { margin: 0; font-size: var(--text-xl); line-height: 1.4; }
-.issue-paste-dialog > header p { margin: 5px 0 0; color: var(--fg-tertiary); font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
-
-.issue-paste-content {
-  display: grid;
-  flex: 1 1 auto;
-  gap: 14px;
-  min-height: 0;
-  padding: 14px 20px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-}
-
-.issue-paste-form { display: grid; min-width: 0; gap: 8px; }
-.issue-paste-form > label { font-size: var(--text-sm); font-weight: var(--font-weight-semibold); }
-.issue-paste-form p { margin: 0; color: var(--fg-tertiary); font-size: var(--text-sm); line-height: 1.5; }
-.issue-paste-form textarea.field {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 108px;
-  max-height: 12rem;
-  padding: 8px 10px;
-  resize: vertical;
-  font-size: var(--text-base);
-  line-height: 1.45;
-  tab-size: 4;
-}
-
-.issue-paste-preview-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
-.issue-paste-dialog summary { cursor: pointer; font-size: var(--text-sm); color: var(--fg-secondary); }
-.issue-paste-preview-actions summary { padding-block: 7px; }
-.issue-paste-preview-actions pre {
-  max-width: 100%;
-  overflow: auto;
-  padding: 8px;
-  margin: 0 0 8px;
-  background: var(--bg-layer-1);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-  tab-size: 4;
-}
-.issue-paste-preview-actions details .btn { margin-top: 6px; }
-.issue-paste-message { margin: 0; }
-.issue-paste-message[role="status"] { color: var(--fg-secondary); font-size: var(--text-sm); }
-
+/* Read-only preview of the pasted rows inside the IssuePasteDialog. */
 .issue-paste-review h3 { margin: 0 0 10px; font-size: var(--text-md); }
 .issue-paste-review ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.issue-paste-review summary { cursor: pointer; font-size: var(--text-sm); color: var(--fg-secondary); }
 .issue-paste-link-count { margin: -4px 0 8px; color: var(--fg-secondary); font-size: var(--text-sm); }
 .issue-paste-rows { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .issue-paste-rows > li { min-width: 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); }
@@ -98,11 +27,6 @@
 .issue-paste-rows details { margin-top: 8px; }
 .issue-paste-rows details p { margin: 4px 0 0; white-space: pre-wrap; font-size: var(--text-base); }
 
-.issue-paste-dialog > footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; border-top: 1px solid var(--border-subtle); }
-
 @media (max-width: 520px) {
-  .issue-paste-dialog > header,
-  .issue-paste-dialog > footer,
-  .issue-paste-content { padding-inline: 12px; }
   .issue-paste-rows dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

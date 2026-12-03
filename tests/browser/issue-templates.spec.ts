@@ -52,6 +52,7 @@ test('프로젝트 설정에 저장한 업무 템플릿을 새 업무에 적용�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/settings?section=work`);
     await expect(page.getByRole('heading', { name: '업무 템플릿', exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByRole('region', { name: '업무 템플릿', exact: true })).toBeVisible();
     await page.getByRole('button', { name: '새 템플릿', exact: true }).click();
     await page.getByLabel('템플릿 이름', { exact: true }).fill(name);
     await page.getByLabel('기본 제목', { exact: true }).fill(title);

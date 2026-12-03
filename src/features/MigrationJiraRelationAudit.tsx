@@ -8,6 +8,7 @@ import type {
 } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import type { AuditDetail } from './MigrationReceiptAudit';
+import { Button } from '@/src/components/ui/button';
 
 const PAGE_SIZE = 20;
 const labels: Record<SourceReconciliationJiraRelationStatus, string> = {
@@ -141,15 +142,15 @@ function RelationFindings({ id, base, importId, receiptVersion, sha256, count, f
   return <section id={id} className="migration-audit-findings" aria-labelledby={headingId}>
     <div className="migration-audit-heading">
       <h6 id={headingId} ref={heading} tabIndex={-1}>확인할 Jira 관계</h6>
-      <button type="button" className="btn btn-ghost" onClick={onClose}>관계 목록 닫기</button>
+      <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={onClose}>관계 목록 닫기</Button>
     </div>
     <p>{labels[finding]} {format(count)}개</p>
     {!response && <p role="status" className="migration-pending"><Loader2 size={15} className="spin" aria-hidden="true" />Jira 관계 목록을 불러오는 중…</p>}
     {failure && <>
       <p role="alert" className="migration-error">{failure.error}</p>
-      <button type="button" className="btn btn-ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
+      <Button type="button" variant="ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
         {failure.stale ? '전체 이관 검증 다시 실행' : 'Jira 관계 목록 다시 조회'}
-      </button>
+      </Button>
     </>}
     {page && <>
       <ul className="migration-reconciliation-list" aria-label="Jira 관계 원본 목록">
@@ -157,20 +158,20 @@ function RelationFindings({ id, base, importId, receiptVersion, sha256, count, f
           <div className="migration-reconciliation-source">
             <small>Jira · {row.sourceInstance}</small>
             <strong>원본 관계 {row.sourceId}</strong>
-            <button type="button" className="btn btn-ghost" aria-label={`Jira 관계 원본 ${row.sourceInstance} / ${row.sourceId} 열기`}
+            <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost" aria-label={`Jira 관계 원본 ${row.sourceInstance} / ${row.sourceId} 열기`}
               aria-expanded={detail.openId === row.sourceRecordId} onClick={event => detail.onToggle(row.sourceRecordId, event.currentTarget)}>
               <FileSearch size={15} aria-hidden="true" />보존 원본 보기
-            </button>
+            </Button>
           </div>
           {detail.openId === row.sourceRecordId && <div className="migration-reconciliation-record">{detail.content}</div>}
         </li>)}
       </ul>
       {page.total > page.limit && <div className="migration-pagination">
         <span role="status">{page.offset + 1}–{page.offset + page.rows.length} / {format(page.total)}개</span>
-        <button type="button" className="btn btn-ghost" aria-label="Jira 관계 이전 페이지" disabled={!page.offset}
-          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</button>
-        <button type="button" className="btn btn-ghost" aria-label="Jira 관계 다음 페이지" disabled={page.offset + page.limit >= page.total}
-          onClick={() => load(page.offset + page.limit)}>다음</button>
+        <Button type="button" variant="ghost" aria-label="Jira 관계 이전 페이지" disabled={!page.offset}
+          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</Button>
+        <Button type="button" variant="ghost" aria-label="Jira 관계 다음 페이지" disabled={page.offset + page.limit >= page.total}
+          onClick={() => load(page.offset + page.limit)}>다음</Button>
       </div>}
     </>}
   </section>;

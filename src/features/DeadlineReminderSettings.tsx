@@ -6,7 +6,10 @@ import type { DeadlineReminderPreferences, FeatureProps } from '../../shared/typ
 import { MAX_DEADLINE_REMINDER_DAYS } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, isSettingsSectionNavigation } from '../lib/navigation';
-import './deadline-reminder-settings.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { SettingsCard, SettingsCardHeading, SettingsCardTitle } from './settings-card';
 
 type ReminderDraft = Omit<DeadlineReminderPreferences, 'version'>;
 type ReminderForm = { saved: DeadlineReminderPreferences; draft: ReminderDraft };
@@ -170,43 +173,43 @@ export function DeadlineReminderSettings({ actorId, actorName, notify }: {
     }
   }
 
-  return <section className="card settings-card deadline-reminder-settings" aria-labelledby={headingId} aria-describedby={descriptionId}>
-    <div className="card-heading">
-      <h2 id={headingId}><Bell size={19} aria-hidden="true" />업무 마감 알림</h2>
-    </div>
-    <p id={descriptionId}>
+  return <SettingsCard aria-labelledby={headingId} aria-describedby={descriptionId}>
+    <SettingsCardHeading>
+      <SettingsCardTitle id={headingId}><Bell size={19} aria-hidden="true" />업무 마감 알림</SettingsCardTitle>
+    </SettingsCardHeading>
+    <p id={descriptionId} className="mt-0 mb-3.5 text-xs [overflow-wrap:anywhere]">
       <strong>{actorName}</strong>님이 맡은 열린 업무의 마감을 서울 시간 기준으로 알립니다.
       목표 마감일이 비어 있으면 계획 종료일을 사용하며, 마감일과 알림 유형마다 한 번 알립니다.
     </p>
-    {pending === 'load' && <p role="status">마감 알림 설정을 불러오는 중입니다.</p>}
-    {conflict && <p className="error-text" role="alert">
+    {pending === 'load' && <p role="status" className="text-sm">마감 알림 설정을 불러오는 중입니다.</p>}
+    {conflict && <p className="text-sm text-danger-fg" role="alert">
       다른 화면에서 설정이 바뀌었습니다. 최신 설정을 불러오면 변경한 항목을 유지한 채 다시 저장할 수 있습니다.
     </p>}
-    {error && <p className="error-text" role="alert">{error}</p>}
+    {error && <p className="text-sm text-danger-fg" role="alert">{error}</p>}
     <form onSubmit={save}>
-      {form && <fieldset disabled={pending !== null} className="deadline-reminder-fields">
-        <label className="deadline-reminder-lead-time">마감 전 알림
-          <select className="field" value={form.draft.daysBefore} onChange={event => changeDraft({ daysBefore: Number(event.target.value) })}>
+      {form && <fieldset disabled={pending !== null} className="m-0 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-0 p-0 text-sm">
+        <label className="inline-flex min-h-9 items-center gap-2">마감 전 알림
+          <NativeSelect value={form.draft.daysBefore} onChange={event => changeDraft({ daysBefore: Number(event.target.value) })}>
             {leadTimes.map(days => <option key={days} value={days}>{days ? `${days}일 전` : '사용 안 함'}</option>)}
-          </select>
+          </NativeSelect>
         </label>
-        <label className="deadline-reminder-toggle">
-          <input type="checkbox" checked={form.draft.onDueDate} onChange={event => changeDraft({ onDueDate: event.target.checked })} />
+        <label className="inline-flex min-h-9 items-center gap-2">
+          <Checkbox checked={form.draft.onDueDate} disabled={pending !== null} onCheckedChange={checked => changeDraft({ onDueDate: checked === true })} />
           마감 당일
         </label>
-        <label className="deadline-reminder-toggle">
-          <input type="checkbox" checked={form.draft.overdue} onChange={event => changeDraft({ overdue: event.target.checked })} />
+        <label className="inline-flex min-h-9 items-center gap-2">
+          <Checkbox checked={form.draft.overdue} disabled={pending !== null} onCheckedChange={checked => changeDraft({ overdue: checked === true })} />
           마감 초과
         </label>
       </fieldset>}
-      <div className="deadline-reminder-actions">
-        {form && <button className="btn btn-primary" type="submit" disabled={pending !== null || conflict || !Object.keys(changesIn(form)).length}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 [&:not(:empty)]:mt-3.5">
+        {form && <Button type="submit" disabled={pending !== null || conflict || !Object.keys(changesIn(form)).length}>
           <Save size={15} aria-hidden="true" />{pending === 'save' ? '저장 중…' : '마감 알림 설정 저장'}
-        </button>}
-        {(conflict || (!form && error)) && <button className="btn" type="button" disabled={pending !== null} onClick={reload}>
+        </Button>}
+        {(conflict || (!form && error)) && <Button variant="outline" type="button" disabled={pending !== null} onClick={reload}>
           <RefreshCw size={15} aria-hidden="true" />최신 마감 알림 설정 불러오기
-        </button>}
+        </Button>}
       </div>
     </form>
-  </section>;
+  </SettingsCard>;
 }

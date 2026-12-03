@@ -1,14 +1,21 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { DocPage, DocumentTreeCopyOptions, DocumentTreeCopyPreview, Project } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
 import { isDefiniteTemplateFailure, templateErrorReason } from './DocumentTemplates';
 import { documentDestinationLabel, documentParentLabels } from './document-utils';
-import './document-tree-copy.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import {
+  docsDialogBodyClass, docsDialogClass, docsDialogFooterClass, docsDialogHeaderClass, docsDialogTitleClass, docsFieldLabelClass, keepEscapeInside,
+} from './document-ui';
 
 interface Props {
   source: DocPage;
@@ -41,8 +48,7 @@ function requestError(cause: unknown) {
 }
 
 export function DocumentTreeCopy({ source, documents, projects, actorId, refreshWorkspace, onClose, onOpenCopy }: Props) {
-  const heading = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [opener] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
   const titleField = useRef<HTMLInputElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
   const pending = useRef<AbortController | null>(null);
@@ -69,19 +75,11 @@ export function DocumentTreeCopy({ source, documents, projects, actorId, refresh
     : '입력한 복제 위치와 미리보기를 버리고 닫을까요?';
   const path = `/documents/${encodeURIComponent(source.id)}`;
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener = document.activeElement;
-    element.showModal();
-    titleField.current?.focus({ preventScroll: true });
-    return () => {
-      pending.current?.abort();
-      pending.current = null;
-      element.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   useEffect(() => {
     const guard = (event: Event) => {
@@ -223,71 +221,74 @@ export function DocumentTreeCopy({ source, documents, projects, actorId, refresh
   }
 
   const pageCount = Math.ceil((preview?.documents.length ?? 0) / PAGE_SIZE);
-  return <dialog ref={dialog} className="docs-move-dialog docs-copy-dialog" aria-labelledby={heading} aria-busy={Boolean(busy)}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header className="docs-modal-header">
-      <h2 id={heading}>문서 복제</h2>
-      <button className="btn btn-ghost docs-icon-button" type="button" aria-label="문서 복제 닫기" disabled={Boolean(busy)} onClick={close}>
-        <X size={18} aria-hidden="true" />
-      </button>
-    </header>
-    {created ? <div className="docs-move-body docs-copy-result">
-      <div role="status">
-        <h3 ref={resultHeading} tabIndex={-1}>복제본을 만들었습니다.</h3>
-        <p>{created.title}</p>
-      </div>
-      {error && <p className="issue-form-error" role="alert">{error}</p>}
-    </div> : <form className="docs-move-body" onSubmit={event => void review(event)}>
-      <p><strong>{source.title}</strong>의 저장 버전 {source.version}을 새 초안으로 복제합니다.</p>
-      <fieldset className="docs-move-fields docs-copy-fields" disabled={Boolean(busy || attempt)}>
-        <label className="docs-modal-label docs-copy-title">복제본 제목
-          <input ref={titleField} className="field" required maxLength={TITLE_LIMIT} value={fields.title}
-            onChange={event => update({ title: event.currentTarget.value })} />
-        </label>
-        <label className="docs-modal-label">복제할 공간
-          <select className="field" value={fields.projectId ?? ''}
-            onChange={event => update({ projectId: event.currentTarget.value || null, parentId: null })}>
-            <option value="">팀 공통 문서</option>
-            {spaceMissing && <option value={fields.projectId ?? ''} disabled>선택한 공간을 찾을 수 없음</option>}
-            {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
-        </label>
-        <label className="docs-modal-label">복제할 상위 문서
-          <select className="field" value={fields.parentId ?? ''} onChange={event => update({ parentId: event.currentTarget.value || null })}>
-            <option value="">최상위 문서</option>
-            {parentMissing && <option value={fields.parentId ?? ''} disabled>선택한 상위 문서를 찾을 수 없음</option>}
-            {parents.map(page => <option key={page.id} value={page.id}>{parentLabels.get(page.id)}</option>)}
-          </select>
-        </label>
-        <label className="docs-copy-include">
-          <input type="checkbox" checked={fields.includeDescendants} onChange={event => update({ includeDescendants: event.currentTarget.checked })} />하위 문서 포함
-        </label>
-        <button type="submit" className="btn" disabled={!reviewable}>{busy === 'preview' ? '복제 미리보기 확인 중…' : '복제 미리보기'}</button>
-      </fieldset>
-      {(error || stalePreview && !attempt) && <p className="issue-form-error" role="alert">{error || STALE}</p>}
-      {preview && !stalePreview && <section className="docs-move-preview" aria-label="복제 대상 문서">
-        <h3>{documentDestinationLabel(preview.destination, parentLabels)}</h3>
-        <p role="status"><strong>문서 {preview.documents.length}개</strong> · 첨부파일 {preview.attachmentCount}개 ({preview.attachmentBytes.toLocaleString('ko-KR')}바이트)</p>
-        <ul className="docs-move-list" role="list">
-          {preview.documents.slice(previewPage * PAGE_SIZE, (previewPage + 1) * PAGE_SIZE)
-            .map(page => <li key={page.id}><span>{page.title}</span> <small>· 버전 {page.version}</small></li>)}
-        </ul>
-        {pageCount > 1 && <nav className="docs-move-pagination" aria-label="복제 대상 문서 페이지">
-          <button type="button" className="btn" disabled={Boolean(busy) || previewPage === 0} onClick={() => setPreviewPage(page => page - 1)}>이전 문서 목록</button>
-          <span aria-live="polite">{previewPage + 1} / {pageCount}</span>
-          <button type="button" className="btn" disabled={Boolean(busy) || previewPage + 1 >= pageCount} onClick={() => setPreviewPage(page => page + 1)}>다음 문서 목록</button>
-        </nav>}
-        {preview.warnings.length > 0 && <ul className="docs-move-list docs-copy-warnings" aria-label="복제 미리보기 안내" role="list">
-          {preview.warnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}
-        </ul>}
-      </section>}
-    </form>}
-    <footer className="docs-modal-footer">
-      <button className="btn btn-ghost" type="button" disabled={Boolean(busy)} onClick={close}>{created ? '닫기' : '취소'}</button>
-      {created ? <button className="btn btn-primary" type="button" disabled={Boolean(busy)} onClick={() => void openCopy()}>복제본 열기</button>
-        : !receiptUnavailable && <button className="btn btn-primary" type="button"
-          disabled={Boolean(busy) || (attempt ? attempt.actorId !== actorId : !preview || stalePreview || !reviewable)}
-          onClick={() => void apply()}>{busy === 'apply' ? '문서 복제 확인 중…' : attempt ? '같은 요청으로 다시 확인' : '문서 복제 적용'}</button>}
-    </footer>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined} className={docsDialogClass} aria-busy={Boolean(busy)}
+      onOpenAutoFocus={event => { event.preventDefault(); titleField.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside}>
+      <header className={docsDialogHeaderClass}>
+        <DialogTitle className={docsDialogTitleClass}>문서 복제</DialogTitle>
+        <Button variant="ghost" size="icon" type="button" aria-label="문서 복제 닫기" disabled={Boolean(busy)} onClick={close}>
+          <X aria-hidden="true" />
+        </Button>
+      </header>
+      {created ? <div className={docsDialogBodyClass}>
+        <div role="status">
+          <h3 ref={resultHeading} tabIndex={-1} className="m-0 mb-1.5 w-fit text-lg">복제본을 만들었습니다.</h3>
+          <p className="m-0 mb-2.5 leading-normal [overflow-wrap:anywhere]">{created.title}</p>
+        </div>
+        {error && <p className="m-0 text-sm text-danger-fg" role="alert">{error}</p>}
+      </div> : <form className={docsDialogBodyClass} onSubmit={event => void review(event)}>
+        <p className="m-0 mb-2.5 leading-normal [overflow-wrap:anywhere]"><strong>{source.title}</strong>의 저장 버전 {source.version}을 새 초안으로 복제합니다.</p>
+        <fieldset className="my-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-3 border-0 p-0" disabled={Boolean(busy || attempt)}>
+          <label className={`${docsFieldLabelClass} col-span-full`}>복제본 제목
+            <Input ref={titleField} className="text-sm" required maxLength={TITLE_LIMIT} value={fields.title}
+              onChange={event => update({ title: event.currentTarget.value })} />
+          </label>
+          <label className={docsFieldLabelClass}>복제할 공간
+            <NativeSelect wrapperClassName="w-full" className="text-sm" value={fields.projectId ?? ''}
+              onChange={event => update({ projectId: event.currentTarget.value || null, parentId: null })}>
+              <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>
+              {spaceMissing && <NativeSelectOption value={fields.projectId ?? ''} disabled>선택한 공간을 찾을 수 없음</NativeSelectOption>}
+              {projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+            </NativeSelect>
+          </label>
+          <label className={docsFieldLabelClass}>복제할 상위 문서
+            <NativeSelect wrapperClassName="w-full" className="text-sm" value={fields.parentId ?? ''} onChange={event => update({ parentId: event.currentTarget.value || null })}>
+              <NativeSelectOption value="">최상위 문서</NativeSelectOption>
+              {parentMissing && <NativeSelectOption value={fields.parentId ?? ''} disabled>선택한 상위 문서를 찾을 수 없음</NativeSelectOption>}
+              {parents.map(page => <NativeSelectOption key={page.id} value={page.id}>{parentLabels.get(page.id)}</NativeSelectOption>)}
+            </NativeSelect>
+          </label>
+          <label className="inline-flex min-h-8 items-center gap-2 justify-self-start text-fg-secondary">
+            <Checkbox checked={fields.includeDescendants} onCheckedChange={checked => update({ includeDescendants: checked === true })} />하위 문서 포함
+          </label>
+          <Button type="submit" variant="outline" className="justify-self-start" disabled={!reviewable}>{busy === 'preview' ? '복제 미리보기 확인 중…' : '복제 미리보기'}</Button>
+        </fieldset>
+        {(error || stalePreview && !attempt) && <p className="m-0 text-sm text-danger-fg" role="alert">{error || STALE}</p>}
+        {preview && !stalePreview && <section className="mt-3.5 border-t border-border-subtle pt-3 [&_p]:m-0 [&_p]:mb-2.5 [&_p]:leading-normal" aria-label="복제 대상 문서">
+          <h3 className="m-0 mb-2 text-md [overflow-wrap:anywhere]">{documentDestinationLabel(preview.destination, parentLabels)}</h3>
+          <p role="status"><strong>문서 {preview.documents.length}개</strong> · 첨부파일 {preview.attachmentCount}개 ({preview.attachmentBytes.toLocaleString('ko-KR')}바이트)</p>
+          <ul className="m-0 mb-2.5 ps-5 leading-relaxed [overflow-wrap:anywhere]" role="list">
+            {preview.documents.slice(previewPage * PAGE_SIZE, (previewPage + 1) * PAGE_SIZE)
+              .map(page => <li key={page.id}><span>{page.title}</span> <small className="text-fg-tertiary">· 버전 {page.version}</small></li>)}
+          </ul>
+          {pageCount > 1 && <nav className="flex items-center justify-between gap-2" aria-label="복제 대상 문서 페이지">
+            <Button type="button" variant="outline" disabled={Boolean(busy) || previewPage === 0} onClick={() => setPreviewPage(page => page - 1)}>이전 문서 목록</Button>
+            <span aria-live="polite">{previewPage + 1} / {pageCount}</span>
+            <Button type="button" variant="outline" disabled={Boolean(busy) || previewPage + 1 >= pageCount} onClick={() => setPreviewPage(page => page + 1)}>다음 문서 목록</Button>
+          </nav>}
+          {preview.warnings.length > 0 && <ul className="m-0 mt-2 mb-2.5 ps-5 leading-relaxed text-warning-fg [overflow-wrap:anywhere]" aria-label="복제 미리보기 안내" role="list">
+            {preview.warnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}
+          </ul>}
+        </section>}
+      </form>}
+      <footer className={docsDialogFooterClass}>
+        <Button variant="ghost" type="button" disabled={Boolean(busy)} onClick={close}>{created ? '닫기' : '취소'}</Button>
+        {created ? <Button type="button" disabled={Boolean(busy)} onClick={() => void openCopy()}>복제본 열기</Button>
+          : !receiptUnavailable && <Button type="button"
+            disabled={Boolean(busy) || (attempt ? attempt.actorId !== actorId : !preview || stalePreview || !reviewable)}
+            onClick={() => void apply()}>{busy === 'apply' ? '문서 복제 확인 중…' : attempt ? '같은 요청으로 다시 확인' : '문서 복제 적용'}</Button>}
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }

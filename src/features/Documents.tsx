@@ -90,6 +90,14 @@ import { CollaborativeEditor } from './CollaborativeEditor';
 import type { CollaborationSession } from '../../shared/collaboration';
 import { hasPendingCollaboration, type CollaborationView } from '../lib/collaboration-client';
 import type { OpenIssueForReview } from '../lib/issue-review';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
+import {
+  docsFieldLabelClass, docsNoticeActionClass, docsTextareaClass, docsToolbarActionClass, docsToolbarButtonClass, docsTouchTargetClass,
+} from './document-ui';
 import './documents.css';
 import './document-comment-review.css';
 
@@ -122,6 +130,12 @@ type Draft = DocumentMetadata & {
   baseMetadata?: DocumentMetadata;
   baseProjectId?: string | null;
 };
+/* Heading actions shrink on phones (the old max-width:560px .docs-heading .btn rule). */
+const headingActionClass = 'max-[560px]:px-2 max-[560px]:text-xs';
+const exportItemClass = 'w-full justify-start px-2.5 text-xs font-normal text-fg-secondary hover:text-brand-fg';
+const commentActionClass = 'text-xs text-fg-secondary aria-disabled:cursor-default aria-disabled:opacity-65 max-[560px]:min-h-11 max-[560px]:min-w-11';
+const noticeAction = { type: 'button', variant: 'link', size: 'xs', className: docsNoticeActionClass } as const;
+
 type DocumentConflict = 'generic' | { document: DocPage; fields: DocumentMetadataField[]; parentContextChanged: boolean } | null;
 type ObservedDocument = { document: DocPage; live: boolean };
 type DocumentLinkTarget = {
@@ -652,7 +666,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }
   const restoreRecovery = confirmingRestore && !reading && !saving && <div className="docs-notice" role="status">
     문서 버전 복구 응답을 확인하지 못했습니다.
-    <button type="button" className="btn btn-ghost" onClick={() => void sendRevisionRestore(confirmingRestore)}>버전 복구 결과 다시 확인</button>
+    <Button type="button" variant="ghost" size="sm" onClick={() => void sendRevisionRestore(confirmingRestore)}>버전 복구 결과 다시 확인</Button>
   </div>;
   const liveDocument = liveState?.document;
   const remoteDocument = liveMode ? liveDocument : activeSession?.document;
@@ -2540,7 +2554,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     closeDocumentAction(false);
     requestAnimationFrame(() => { if (editor && !editor.isDestroyed) editor.commands.focus(); });
   }
-  const button = (label: string, icon: React.ReactNode, onClick: (event: React.MouseEvent<HTMLButtonElement>) => unknown, active = false) => <button disabled={bodyReadOnly} type="button" className={`docs-format-btn ${active ? 'is-active' : ''}`} title={label} aria-label={label} onMouseDown={event => event.preventDefault()} onClick={onClick}>{icon}</button>;
+  const button = (label: string, icon: React.ReactNode, onClick: (event: React.MouseEvent<HTMLButtonElement>) => unknown, active = false) => <Button disabled={bodyReadOnly} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} data-active={active || undefined} title={label} aria-label={label} onMouseDown={event => event.preventDefault()} onClick={onClick}>{icon}</Button>;
   const activeHeadingLevel = DOCUMENT_HEADING_LEVELS.find(level => editor?.isActive('heading', { level }));
   const inColumnLayout = editor?.isActive('documentColumnLayout');
   function openFind() {
@@ -2637,21 +2651,21 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     openIssueBlock={bodyReadOnly || checklistReselecting ? undefined : openIssueBlock} onListDraftChange={trackListDraft}>
     <DocumentAnnotationProvider value={bodyReadOnly || checklistReselecting ? undefined : openAnnotation}><section className="documents-feature">
     <div className="docs-heading" inert={newOpen || archiveImport || checklistReselecting || Boolean(templateManager || offlineExport)}><div><div className="docs-eyebrow">KNOWLEDGE</div><h1>문서 <span>{scoped.length}</span></h1><p>아이디어부터 결정까지, 팀의 지식을 한곳에.</p></div>
-      <div className="document-template-heading-actions">
-        <button className="btn" type="button" onClick={event => openOfflineExport(currentProject ? 'project' : 'common', event.currentTarget)}>
-          <ArrowDownToLine size={15} aria-hidden="true" />Markdown ZIP 내보내기
-        </button>
-        <button ref={archiveImportOpener} className="btn" type="button" disabled={saving || restoring || creating}
+      <div className="flex flex-wrap items-center justify-end gap-2 max-[560px]:gap-1">
+        <Button variant="outline" className={headingActionClass} type="button" onClick={event => openOfflineExport(currentProject ? 'project' : 'common', event.currentTarget)}>
+          <ArrowDownToLine aria-hidden="true" />Markdown ZIP 내보내기
+        </Button>
+        <Button ref={archiveImportOpener} variant="outline" className={headingActionClass} type="button" disabled={saving || restoring || creating}
           onClick={() => { setExportOpen(false); setArchiveImport(true); }}>
-          <FileInput size={15} aria-hidden="true" />Markdown ZIP 가져오기
-        </button>
-        <button className="btn" type="button" onClick={event => manageTemplates(event.currentTarget)}><FileStack size={15} aria-hidden="true" />팀 템플릿 관리</button>
-        <button className="btn btn-primary" onClick={() => openNew()}><Plus size={16} /> 새 문서</button>
+          <FileInput aria-hidden="true" />Markdown ZIP 가져오기
+        </Button>
+        <Button variant="outline" className={headingActionClass} type="button" onClick={event => manageTemplates(event.currentTarget)}><FileStack aria-hidden="true" />팀 템플릿 관리</Button>
+        <Button type="button" className={headingActionClass} onClick={() => openNew()}><Plus aria-hidden="true" /> 새 문서</Button>
       </div>
     </div>
     {!newOpen && createAttempt && <section className="docs-notice" aria-label="새 문서 생성 결과">
       <p><strong>{createAttempt.input.title}</strong> · {createAttempt.documentId ? '저장 확인됨 · 문서 열기 필요' : '저장 결과 확인 필요'}</p>
-      <button className="btn" type="button" onClick={() => reopenCreateDocument(createAttempt)}>생성 결과 열기</button>
+      <Button variant="outline" size="sm" type="button" onClick={() => reopenCreateDocument(createAttempt)}>생성 결과 열기</Button>
     </section>}
     <div className={`docs-layout ${sidebarOpen && !checklistReselecting ? 'has-panel' : ''}`}
       inert={publicationOpen || newOpen || archiveImport || Boolean(issueBlockDialog || templateManager || offlineExport || (documentAction && !checklistReselecting))}
@@ -2663,39 +2677,43 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       }}>
       <aside className="docs-tree" aria-label="문서 목록" aria-describedby={helpId} inert={checklistReselecting}>
         <p id={helpId} className="sr-only">순서나 위치를 바꾸려면 문서의 순서 편집 또는 이동 버튼을 사용하세요. 문서 목록의 손잡이를 끌어 배치할 수도 있습니다.</p>
-        <label className="docs-tree-search"><Search size={14} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" /></label>
+        <label className="relative mx-[13px] mt-[17px] mb-3.5 block max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
+          <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
+        </label>
         {onChangeDocumentLabel && <div className="docs-label-filters">
-          <select aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => onChangeDocumentLabel(event.target.value || null)}>
-            <option value="">모든 라벨</option>
-            {documentLabel && !labelOptions.has(documentLabel) && <option value={documentLabel}>{activeLabel}</option>}
-            {[...labelOptions].map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          {documentLabel && <button type="button" aria-label="라벨 필터 해제" title="라벨 필터 해제" onClick={() => onChangeDocumentLabel(null)}><X size={13} aria-hidden="true" /></button>}
+          <NativeSelect wrapperClassName="w-full" aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => onChangeDocumentLabel(event.target.value || null)}>
+            <NativeSelectOption value="">모든 라벨</NativeSelectOption>
+            {documentLabel && !labelOptions.has(documentLabel) && <NativeSelectOption value={documentLabel}>{activeLabel}</NativeSelectOption>}
+            {[...labelOptions].map(([key, label]) => <NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}
+          </NativeSelect>
+          {documentLabel && <Button type="button" variant="outline" size="icon" aria-label="라벨 필터 해제" title="라벨 필터 해제" onClick={() => onChangeDocumentLabel(null)}><X className="size-3.5" aria-hidden="true" /></Button>}
         </div>}
         {filtersActive && <p role="status" className="docs-filter-count">{activeLabel && <>{activeLabel} · </>}문서 {visible.length}개</p>}
         <div className="docs-tree-content">
           <div className="docs-tree-group" {...(currentProject && treeDrag.space(currentProject.id))}><span>{currentProject?.name || '프로젝트 문서'}</span>
             <div className="docs-tree-group-actions">
-              {projectHome && <button className="docs-tree-group-add" type="button" aria-label="프로젝트 문서 홈 열기"
-                title={projectHome.title} onClick={() => openSpaceHome(projectHome)}><House size={14} aria-hidden="true" /></button>}
+              {projectHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="프로젝트 문서 홈 열기"
+                title={projectHome.title} onClick={() => openSpaceHome(projectHome)}><House aria-hidden="true" /></Button>}
               {currentProject && <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(currentProject.id)} notify={notify} />}
-              <button type="button" className="docs-tree-group-add" aria-label="프로젝트 문서 추가" onClick={() => openNew()}><Plus size={14} /></button>
+              <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="프로젝트 문서 추가" onClick={() => openNew()}><Plus aria-hidden="true" /></Button>
             </div>
           </div>
           {tree(treePages.filter(page => page.projectId !== null))}
           {!filtersActive && !visible.some(page => page.projectId !== null) && <p className="docs-tree-empty">첫 문서를 작성해보세요.</p>}
           <div className="docs-tree-group docs-tree-common" {...treeDrag.space(null)}><span>팀 공통 문서</span>
             <div className="docs-tree-group-actions">
-              {teamHome && <button className="docs-tree-group-add" type="button" aria-label="팀 공통 문서 홈 열기"
-                title={teamHome.title} onClick={() => openSpaceHome(teamHome)}><House size={14} aria-hidden="true" /></button>}
+              {teamHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="팀 공통 문서 홈 열기"
+                title={teamHome.title} onClick={() => openSpaceHome(teamHome)}><House aria-hidden="true" /></Button>}
               <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(null)} notify={notify} />
-              <button type="button" className="docs-tree-group-add" aria-label="팀 공통 문서 추가" onClick={() => { openNew(); setNewProject(''); }}><Plus size={14} /></button>
+              <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="팀 공통 문서 추가" onClick={() => { openNew(); setNewProject(''); }}><Plus aria-hidden="true" /></Button>
             </div>
           </div>
           {tree(treePages.filter(page => page.projectId === null))}
           {!filtersActive && !visible.some(page => page.projectId === null) && <p className="docs-tree-empty">함께 참고하는 지식을 모아보세요.</p>}
         </div>
-        <button className="docs-template-shortcut" onClick={() => openNew('', 'meeting')}><FilePlus2 size={16} /><span>템플릿으로 시작하기</span><ChevronRight size={14} /></button>
+        <Button type="button" variant="ghost" className="h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border-subtle px-[15px] py-[18px] text-xs font-normal text-fg-tertiary hover:text-brand-fg max-[800px]:gap-1.5 max-[800px]:px-2.5 max-[800px]:py-[15px] max-[560px]:hidden"
+          onClick={() => openNew('', 'meeting')}><FilePlus2 aria-hidden="true" /><span className="flex-1 text-left">템플릿으로 시작하기</span><ChevronRight className="size-3.5" aria-hidden="true" /></Button>
       </aside>
 
       {draft && selectedPage ? <>
@@ -2716,74 +2734,74 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <span aria-current="page" title={breadcrumbTitle}>{breadcrumbTitle}</span>
               </span>
             </nav>
-            <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="docs-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : draft.dirty ? <><span /> {liveMode ? '속성 변경' : '저장 필요'}</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
+            <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : draft.dirty ? <><span /> {liveMode ? '속성 변경' : '저장 필요'}</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
               <FavoriteAction type="document" id={selectedPage.id} />
               <NotificationSubscriptionButton actorId={actorId} targetType="document" targetId={selectedPage.id} notify={notify} />
-              <button type="button" className="btn btn-ghost docs-reading-toggle" disabled={saving || restoring}
+              <Button type="button" variant="ghost" size="sm" disabled={saving || restoring}
                 onClick={() => { setExportOpen(false); onChangeReading(!reading); }}>
-                {reading ? <Pencil size={14} aria-hidden="true" /> : <BookOpen size={14} aria-hidden="true" />}
+                {reading ? <Pencil aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
                 {reading ? '편집으로 돌아가기' : '저장본 읽기'}
-              </button>
-              {reading && <button type="button" className="btn btn-ghost docs-icon-button" aria-label="저장본 새로고침" title="저장본 새로고침"
+              </Button>
+              {reading && <Button type="button" variant="ghost" size="icon" aria-label="저장본 새로고침" title="저장본 새로고침"
                 disabled={referencesRefreshing} onClick={() => void refreshReferences()}>
-                <RefreshCw size={15} aria-hidden="true" className={referencesRefreshing ? 'docs-spin' : undefined} />
-              </button>}
-              {readingPage && <button ref={readingFindOpener} type="button" className="btn btn-ghost docs-icon-button"
+                <RefreshCw aria-hidden="true" className={referencesRefreshing ? 'animate-spin' : undefined} />
+              </Button>}
+              {readingPage && <Button ref={readingFindOpener} type="button" variant="ghost" size="icon"
                 aria-label="저장본 본문에서 찾기" title="저장본 본문에서 찾기" aria-expanded={readingFindOpen} aria-keyshortcuts="Control+F Meta+F"
-                onClick={() => readingFindOpen ? closeReadingFind() : openReadingFind()}><Search size={15} aria-hidden="true" /></button>}
+                onClick={() => readingFindOpen ? closeReadingFind() : openReadingFind()}><Search aria-hidden="true" /></Button>}
               {readingPage && <DocumentReadSelectionComment key={JSON.stringify([actorId, readingPage.id, readingPage.version, data.restoreGeneration])}
                 content={readingPage.content} contentRef={readingBody} disabled={!actorId || Boolean(documentAction || publicationOpen || issueDrawerOpen)}
                 onComment={(selection, opener) => openSelectionComment(readingPage, opener, selection)} />}
-              {readingPage && <button type="button" className="btn btn-ghost docs-icon-button" aria-label="읽기 링크 복사" title="읽기 링크 복사"
-                onClick={() => void copyReadingLink(readingPage)}><Link2 size={15} aria-hidden="true" /></button>}
+              {readingPage && <Button type="button" variant="ghost" size="icon" aria-label="읽기 링크 복사" title="읽기 링크 복사"
+                onClick={() => void copyReadingLink(readingPage)}><Link2 aria-hidden="true" /></Button>}
               {!reading && <>
               <DocumentSpaceHomeAction key={selectedPage.id} document={selectedPage} home={selectedPage.projectId === null ? configuredTeamHome : configuredProjectHome}
                 restoreGeneration={data.restoreGeneration} disabled={saving || restoring} refresh={refresh} notify={notify} />
-              <button ref={publicationOpener} type="button" className="btn btn-ghost docs-publication-button" disabled={saving || restoring} onClick={() => setPublicationDocumentId(selectedPage.id)}><FileCheck2 size={14} />검토·발행</button>
-              <button type="button" className="btn btn-ghost docs-icon-button" title="팀 템플릿으로 저장" aria-label="팀 템플릿으로 저장"
-                disabled={saving || restoring} onClick={event => manageTemplates(event.currentTarget, latestPage ?? selectedPage)}><FileStack size={16} aria-hidden="true" /></button>
-              {liveMode ? <button className="btn btn-ghost docs-checkpoint-button" disabled={saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected'} onClick={() => void checkpoint()}><History size={13} /> 버전 기록</button> : activeSession && !activeSession.enabled && <button className="btn btn-ghost docs-enable-collaboration" disabled={saving || draft.dirty} onClick={() => void enableCollaboration()}>공동 편집 시작</button>}
-              <div className="docs-export-container">
-                <button ref={exportMenuTrigger} className="btn btn-ghost docs-icon-button" title="문서 내보내기" aria-label="문서 내보내기"
-                  aria-expanded={exportOpen} onClick={() => setExportOpen(value => !value)}><ArrowDownToLine size={16} /></button>
-                {exportOpen && <div className="docs-popover docs-export-menu">
-                  <button onClick={() => { downloadDocument(`${draft.title || 'document'}.md`, `# ${draft.title}\n\n${contentMarkdown(draft.content)}`, 'text/markdown;charset=utf-8'); setExportOpen(false); }}>Markdown 내보내기</button>
-                  <button onClick={() => { downloadDocument(`${draft.title || 'document'}.json`, JSON.stringify({ format: 'donefac-document', schemaVersion: Math.max(2, documentContentSchemaVersion(draft.content)), document: { ...selectedPage, title: draft.title, content: draft.content, plainText: draft.plainText, status: draft.status, parentId: draft.parentId, labels: draft.labels.length ? draft.labels : undefined } }, null, 2), 'application/json'); setExportOpen(false); }}>문서 JSON 내보내기</button>
-                  <button onClick={() => openOfflineExport('subtree', exportMenuTrigger.current)}>문서 트리 ZIP 내보내기</button>
+              <Button ref={publicationOpener} type="button" variant="ghost" size="sm" disabled={saving || restoring} onClick={() => setPublicationDocumentId(selectedPage.id)}><FileCheck2 aria-hidden="true" />검토·발행</Button>
+              <Button type="button" variant="ghost" size="icon" title="팀 템플릿으로 저장" aria-label="팀 템플릿으로 저장"
+                disabled={saving || restoring} onClick={event => manageTemplates(event.currentTarget, latestPage ?? selectedPage)}><FileStack aria-hidden="true" /></Button>
+              {liveMode ? <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected'} onClick={() => void checkpoint()}><History aria-hidden="true" /> 버전 기록</Button> : activeSession && !activeSession.enabled && <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty} onClick={() => void enableCollaboration()}>공동 편집 시작</Button>}
+              <div className="relative">
+                <Button ref={exportMenuTrigger} type="button" variant="ghost" size="icon" title="문서 내보내기" aria-label="문서 내보내기"
+                  aria-expanded={exportOpen} onClick={() => setExportOpen(value => !value)}><ArrowDownToLine aria-hidden="true" /></Button>
+                {exportOpen && <div className="absolute top-9 right-0 z-[15] grid min-w-[170px] rounded-lg border border-border-subtle bg-surface-1 p-1 shadow-md">
+                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => { downloadDocument(`${draft.title || 'document'}.md`, `# ${draft.title}\n\n${contentMarkdown(draft.content)}`, 'text/markdown;charset=utf-8'); setExportOpen(false); }}>Markdown 내보내기</Button>
+                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => { downloadDocument(`${draft.title || 'document'}.json`, JSON.stringify({ format: 'donefac-document', schemaVersion: Math.max(2, documentContentSchemaVersion(draft.content)), document: { ...selectedPage, title: draft.title, content: draft.content, plainText: draft.plainText, status: draft.status, parentId: draft.parentId, labels: draft.labels.length ? draft.labels : undefined } }, null, 2), 'application/json'); setExportOpen(false); }}>문서 JSON 내보내기</Button>
+                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => openOfflineExport('subtree', exportMenuTrigger.current)}>문서 트리 ZIP 내보내기</Button>
                 </div>}
               </div>
-              <button type="button" className="btn btn-ghost docs-icon-button" title="문서 이동" aria-label="문서 이동"
-                onClick={() => openMove(selectedPage)}><FolderInput size={16} aria-hidden="true" /></button>
-              <button type="button" className="btn btn-ghost docs-icon-button" title="문서 복제" aria-label="문서 복제"
+              <Button type="button" variant="ghost" size="icon" title="문서 이동" aria-label="문서 이동"
+                onClick={() => openMove(selectedPage)}><FolderInput aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon" title="문서 복제" aria-label="문서 복제"
                 disabled={saving || restoring} onClick={() => { setExportOpen(false); setCopyDocumentId(selectedPage.id); }}>
-                <Copy size={16} aria-hidden="true" />
-              </button>
-              <button type="button" className="btn btn-ghost docs-icon-button" title="문서 순서 편집" aria-label="문서 순서 편집"
+                <Copy aria-hidden="true" />
+              </Button>
+              <Button type="button" variant="ghost" size="icon" title="문서 순서 편집" aria-label="문서 순서 편집"
                 disabled={saving || restoring} onClick={() => { setExportOpen(false); setOrderRequest({ documentId: selectedPage.id }); }}>
-                <ListOrdered size={16} aria-hidden="true" />
-              </button>
+                <ListOrdered aria-hidden="true" />
+              </Button>
               </>}
-              <button className="btn btn-ghost docs-icon-button" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} onClick={() => setSidebarOpen(value => !value)}>{sidebarOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}</button>
-              {!reading && <button className="btn btn-primary docs-save-button" disabled={saving || (!confirmingSave && (!draft.dirty || manualRecovery || Boolean(metadataReview) || (liveMode && (liveState?.pending || liveState?.phase !== 'connected'))))} onClick={() => void saveDraft()}><Save size={14} /> {confirmingSave ? '저장 결과 다시 확인' : liveMode ? '속성 저장' : '저장'}</button>}
+              <Button type="button" variant="ghost" size="icon" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} onClick={() => setSidebarOpen(value => !value)}>{sidebarOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}</Button>
+              {!reading && <Button type="button" size="sm" className="docs-save-button" disabled={saving || (!confirmingSave && (!draft.dirty || manualRecovery || Boolean(metadataReview) || (liveMode && (liveState?.pending || liveState?.phase !== 'connected'))))} onClick={() => void saveDraft()}><Save aria-hidden="true" /> {confirmingSave ? '저장 결과 다시 확인' : liveMode ? '속성 저장' : '저장'}</Button>}
             </div>
           </div>
 
           {pendingDecisionLink && !documentAction && !publicationOpen && <div className="docs-notice" role="status">
             {pendingDecisionLink.confirmedIssueKey ? '결정 근거를 연결했습니다. 연결 목록을 다시 불러올 수 있습니다.' : '결정 근거 연결 응답을 확인하지 못했습니다.'}
-            <button type="button" className="btn btn-ghost" disabled={saving || issueDrawerOpen}
-              onClick={event => openDecisionLinkAction(pendingDecisionLink.source, event.currentTarget)}>결정 근거 연결 결과 다시 확인</button>
+            <Button type="button" variant="ghost" size="sm" disabled={saving || issueDrawerOpen}
+              onClick={event => openDecisionLinkAction(pendingDecisionLink.source, event.currentTarget)}>결정 근거 연결 결과 다시 확인</Button>
           </div>}
           {!reading && <>
           {confirmingSave && !saving && <div className="docs-notice" role="status">문서 저장 응답을 확인하지 못했습니다. 같은 요청으로 결과를 다시 확인해 주세요.</div>}
           {(!sidebarOpen || sideTab !== 'history') && restoreRecovery}
           {recoveringEditCopy && !saving && <div className="docs-notice" role="status">
             {recoveringEditCopy.documentId ? '편집 사본을 저장했습니다. 문서 목록을 다시 불러와 주세요.' : '편집 사본의 저장 응답을 확인하지 못했습니다.'}
-            <button type="button" className="btn btn-ghost" onClick={() => void saveCopy()}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => void saveCopy()}>
               {recoveringEditCopy.documentId ? '사본 목록 다시 불러오기' : '사본 저장 결과 다시 확인'}
-            </button>
+            </Button>
           </div>}
-          {conflict && !manualRecovery && !confirmingSave && <div className="docs-notice docs-conflict" role="alert"><strong>{metadataReview ? '같은 문서 속성이 변경됐어요.' : '다른 변경사항이 있어요.'}</strong><span>{metadataReview ? '최신본을 열어 저장할 값을 선택해 주세요.' : '내 편집은 유지했습니다. 최신본을 확인한 후 정리해주세요.'}</span><div><button aria-expanded={showLatest} onClick={() => setShowLatest(value => !value)}>서버 최신본 보기</button>{!recoveringEditCopy && <button onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</button>}<button onClick={discardLocal} disabled={saving}>편집 버리고 최신본 열기</button></div></div>}
-          {showLatest && previewDocument && <div className="docs-latest-preview"><div><strong>서버 버전 {previewDocument.version} · {previewDocument.title}</strong><button aria-label="최신본 미리보기 닫기" onClick={() => setShowLatest(false)}><X size={14} /></button></div>
+          {conflict && !manualRecovery && !confirmingSave && <div className="docs-notice docs-conflict" role="alert"><strong>{metadataReview ? '같은 문서 속성이 변경됐어요.' : '다른 변경사항이 있어요.'}</strong><span>{metadataReview ? '최신본을 열어 저장할 값을 선택해 주세요.' : '내 편집은 유지했습니다. 최신본을 확인한 후 정리해주세요.'}</span><div><Button type="button" variant="link" size="xs" className={docsNoticeActionClass} aria-expanded={showLatest} onClick={() => setShowLatest(value => !value)}>서버 최신본 보기</Button>{!recoveringEditCopy && <Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</Button>}<Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={discardLocal} disabled={saving}>편집 버리고 최신본 열기</Button></div></div>}
+          {showLatest && previewDocument && <div className="docs-latest-preview"><div><strong>서버 버전 {previewDocument.version} · {previewDocument.title}</strong><Button type="button" variant="ghost" size="icon-xs" aria-label="최신본 미리보기 닫기" onClick={() => setShowLatest(false)}><X aria-hidden="true" /></Button></div>
             {Boolean(draft.labels.length || previewDocument.labels?.length) && <p className="docs-latest-labels">{previewDocument.labels?.length ? <>라벨 · {previewDocument.labels.join(', ')}</> : '라벨 없음'}</p>}
             <pre>{previewDocument.plainText || contentText(previewDocument.content)}</pre>
           </div>}
@@ -2796,7 +2814,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             }))} onResolve={resolveMetadata} />}
           {storageProblem && <div className="docs-notice" role="alert">브라우저 임시 저장 공간이 부족합니다. 이동하기 전에 저장하거나 JSON으로 내보내주세요.</div>}
           {sessionError && <div className="docs-notice" role="alert">{sessionError} · 문서 연결을 확인하고 다시 열어주세요.</div>}
-          {manualRecovery && !confirmingSave && <div className="docs-notice docs-manual-recovery" role="alert"><strong>보관한 수동 편집이 있습니다.</strong><p>이 문서는 공동 편집이 시작되어, 보관한 본문을 서버 문서에 자동으로 덮어쓰지 않았습니다.</p><div><button onClick={() => downloadDocument(`${draft.title}-수동편집-복구.json`, JSON.stringify({ title: draft.title, content: draft.content, plainText: draft.plainText, labels: draft.labels }, null, 2), 'application/json')}>편집 내려받기</button>{!recoveringEditCopy && <button onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</button>}<button onClick={discardLocal}>편집 버리고 최신본 열기</button></div></div>}
+          {manualRecovery && !confirmingSave && <div className="docs-notice docs-manual-recovery" role="alert"><strong>보관한 수동 편집이 있습니다.</strong><p>이 문서는 공동 편집이 시작되어, 보관한 본문을 서버 문서에 자동으로 덮어쓰지 않았습니다.</p><div><Button {...noticeAction} onClick={() => downloadDocument(`${draft.title}-수동편집-복구.json`, JSON.stringify({ title: draft.title, content: draft.content, plainText: draft.plainText, labels: draft.labels }, null, 2), 'application/json')}>편집 내려받기</Button>{!recoveringEditCopy && <Button {...noticeAction} onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</Button>}<Button {...noticeAction} onClick={discardLocal}>편집 버리고 최신본 열기</Button></div></div>}
           </>}
           {readingPage && readingFindOpen && <DocumentReadFindPanel inputRef={readingFindInput} contentRef={readingBody}
             content={readingPage.content} onClose={closeReadingFind} />}
@@ -2837,10 +2855,10 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {!checklistReselecting && <>
                 <DocumentEditorHistory editor={editor}
                   disabled={bodyReadOnly || archivedLiveRecovery || publicationOpen || Boolean(issueDrawerOpen) || draft.id !== selectedPageId} />
-                <button ref={findOpener} type="button" className={`docs-format-btn ${findOpen ? 'is-active' : ''}`}
+                <Button ref={findOpener} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} data-active={findOpen || undefined}
                   title="본문에서 찾기" aria-label="본문에서 찾기" aria-expanded={findOpen} aria-keyshortcuts="Control+F Meta+F"
-                  disabled={!canFind} onClick={() => findOpen ? closeFind() : openFind()}><Search size={15} aria-hidden="true" /></button>
-                <select disabled={bodyReadOnly} aria-label="문단 서식" value={activeHeadingLevel ? `h${activeHeadingLevel}` : 'p'}
+                  disabled={!canFind} onClick={() => findOpen ? closeFind() : openFind()}><Search aria-hidden="true" /></Button>
+                <NativeSelect size="sm" wrapperClassName="w-[84px]" className="border-transparent bg-transparent text-xs text-fg-tertiary hover:bg-layer-1-hover" disabled={bodyReadOnly} aria-label="문단 서식" value={activeHeadingLevel ? `h${activeHeadingLevel}` : 'p'}
                   onChange={event => {
                     const { value } = event.target;
                     if (value === 'p') {
@@ -2850,9 +2868,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     const level = Number(value.slice(1));
                     if (isDocumentHeadingLevel(level)) editor?.chain().focus().setHeading({ level }).run();
                   }}>
-                  <option value="p">본문</option>
-                  {DOCUMENT_HEADING_LEVELS.map(level => <option key={level} value={`h${level}`}>제목 {level}</option>)}
-                </select><span className="docs-toolbar-separator" />
+                  <NativeSelectOption value="p">본문</NativeSelectOption>
+                  {DOCUMENT_HEADING_LEVELS.map(level => <NativeSelectOption key={level} value={`h${level}`}>제목 {level}</NativeSelectOption>)}
+                </NativeSelect><span className="docs-toolbar-separator" />
                 {button('굵게', <Bold size={15} />, () => editor?.chain().focus().toggleBold().run(), editor?.isActive('bold'))}
                 {button('기울임', <Italic size={15} />, () => editor?.chain().focus().toggleItalic().run(), editor?.isActive('italic'))}
                 {button('취소선', <Strikethrough size={15} />, () => editor?.chain().focus().toggleStrike().run(), editor?.isActive('strike'))}
@@ -2870,11 +2888,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {button('2단 구역 삽입', <Columns2 size={15} />, () => insertColumns(2))}
                 {button('3단 구역 삽입', <Columns3 size={15} />, () => insertColumns(3))}
                 {button('이미지 URL 삽입', <ImageIcon size={15} />, () => { setInsertKind('image'); setInsertUrl(''); })}
-                <button type="button" className="docs-format-btn" aria-label="참조 새로고침" title="참조 새로고침" disabled={referencesRefreshing} onMouseDown={event => event.preventDefault()} onClick={() => void refreshReferences()}>{referencesRefreshing ? <Loader2 className="docs-spin" size={15} /> : <RefreshCw size={15} />}</button>
+                <Button type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} aria-label="참조 새로고침" title="참조 새로고침" disabled={referencesRefreshing} onMouseDown={event => event.preventDefault()} onClick={() => void refreshReferences()}>{referencesRefreshing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}</Button>
                 {button('업무 참조 삽입', <Link2 size={15} />, () => openReference('issueReference'))}
                 {button('업무 목록 삽입', <ListFilter size={15} />, () => { if (editor) openIssueBlock(editor, 'issueList'); })}
-                {jiraMacro && <button type="button" className="btn docs-selection-action" onMouseDown={event => event.preventDefault()}
-                  onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter size={15} aria-hidden="true" />보관된 Jira 목록 복원</button>}
+                {jiraMacro && <Button type="button" variant="outline" className={docsToolbarActionClass} onMouseDown={event => event.preventDefault()}
+                  onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter aria-hidden="true" />보관된 Jira 목록 복원</Button>}
                 {button('업무 현황 삽입', <ChartBar size={15} />, () => { if (editor) openIssueBlock(editor, 'issueSummary'); })}
                 {button('문서 참조 삽입', <FileText size={15} />, () => openReference('documentReference'))}
                 {button('라벨별 문서 목록 삽입', <Files size={15} />, () => insertDocumentList('documentLabelList'))}
@@ -2893,10 +2911,10 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {editor?.isActive('details') && button('접기 블록 해제', <Unlink size={15} />, () => unwrapDetails(editor))}
                 {button('파일 첨부', <Paperclip size={15} />, () => { setSidebarOpen(true); setSideTab('attachments'); })}
                 </>}
-                {checklistReselecting && !liveMode && draft.bodyDirty && <button className="btn docs-selection-action" type="button"
+                {checklistReselecting && !liveMode && draft.bodyDirty && <Button variant="outline" className={docsToolbarActionClass} type="button"
                   disabled={saving || manualRecovery || Boolean(metadataReview)} onClick={() => void saveDraft()}>
-                  <Save size={15} aria-hidden="true" />본문 저장
-                </button>}
+                  <Save aria-hidden="true" />본문 저장
+                </Button>}
                 {editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
                   <DocumentBlockOrder editor={editor} collaborative={liveMode} />}
                 <DocumentSelectionActions key={`${draft.id}:${liveMode}`} editor={editor} unavailable={selectionUnavailable} issueUnavailable={selectionIssueUnavailable}
@@ -2912,13 +2930,13 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 canReplace={!bodyReadOnly && !saving && !conflict} onClose={closeFind} />}
               {!reading && migratedIssueNotice}
               </div>
-              {!checklistReselecting && editor && inColumnLayout && !bodyReadOnly && <div className="docs-column-layout-tools" role="group" aria-label="다단 구역 편집">
-                <button type="button" aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter" title="Ctrl/⌘+Shift+Enter"
-                  onMouseDown={event => event.preventDefault()} onClick={() => exitDocumentColumnLayout(editor)}><CornerDownRight size={12} aria-hidden="true" /> 구역 다음 본문으로 이동</button>
-                <button type="button" onMouseDown={event => event.preventDefault()} onClick={() => unwrapDocumentColumnLayout(editor)}>다단 구역 해제</button>
+              {!checklistReselecting && editor && inColumnLayout && !bodyReadOnly && <div className="-mt-[13px] mb-3.5 flex flex-wrap gap-1.5" data-docs-column-tools="" role="group" aria-label="다단 구역 편집">
+                <Button type="button" variant="outline" size="sm" className="text-xs text-fg-secondary" aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter" title="Ctrl/⌘+Shift+Enter"
+                  onMouseDown={event => event.preventDefault()} onClick={() => exitDocumentColumnLayout(editor)}><CornerDownRight className="size-3" aria-hidden="true" /> 구역 다음 본문으로 이동</Button>
+                <Button type="button" variant="outline" size="sm" className="text-xs text-fg-secondary" onMouseDown={event => event.preventDefault()} onClick={() => unwrapDocumentColumnLayout(editor)}>다단 구역 해제</Button>
               </div>}
               {!checklistReselecting && editor && !bodyReadOnly && <DocumentTableTools key={`${draft.id}:${liveMode}`} editor={editor} />}
-              {!checklistReselecting && insertKind && <form className="docs-insert-form" onSubmit={insertUrlBlock}><input autoFocus className="field" value={insertUrl} onChange={event => setInsertUrl(event.target.value)} placeholder={insertKind === 'image' ? 'https://… 이미지 주소' : 'https://… 링크 주소'} aria-label={insertKind === 'image' ? '이미지 URL' : '링크 URL'} /><button className="btn btn-primary" type="submit">삽입</button><button className="btn btn-ghost docs-icon-button" type="button" aria-label="삽입 취소" onClick={() => setInsertKind(null)}><X size={15} /></button></form>}
+              {!checklistReselecting && insertKind && <form className="docs-insert-form" onSubmit={insertUrlBlock}><Input autoFocus className="min-w-0 flex-1" value={insertUrl} onChange={event => setInsertUrl(event.target.value)} placeholder={insertKind === 'image' ? 'https://… 이미지 주소' : 'https://… 링크 주소'} aria-label={insertKind === 'image' ? '이미지 URL' : '링크 URL'} /><Button type="submit">삽입</Button><Button variant="ghost" size="icon" type="button" aria-label="삽입 취소" onClick={() => setInsertKind(null)}><X aria-hidden="true" /></Button></form>}
               {draft.id === selectedPage.id && <DocumentEditorOutline key={draft.id} editor={editor}
                 documentId={draft.id} projectId={selectedPage.projectId ?? projectId}
                 sectionId={reading || publicationOpen ? null : sectionId} savedContent={selectionDocument?.content}
@@ -2980,25 +2998,26 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
         {sidebarOpen && <aside className="docs-details" aria-label="문서 상세 정보" inert={checklistReselecting}
           style={checklistReselecting ? { display: 'none' } : undefined}><div className="docs-detail-tabs">{([{ id: 'comments', label: '댓글', icon: <MessageSquare size={14} /> }, { id: 'links', label: '연결', icon: <Link2 size={14} /> }, { id: 'history', label: '이력', icon: <History size={14} /> }, { id: 'attachments', label: '파일', icon: <Paperclip size={14} /> }, { id: 'source', label: '원본 기록', icon: <FileText size={14} /> }] as const).map(tab => <button key={tab.id} ref={tab.id === 'links' ? linksTab : undefined} className={sideTab === tab.id ? 'is-active' : ''} onClick={() => { setSideTab(tab.id); }}>{tab.icon}{tab.label}{tab.id === 'comments' && comments.length > 0 && <span>{comments.length}</span>}</button>)}</div>
-          <button className="docs-panel-close" aria-label="문서 정보 패널 닫기" onClick={() => setSidebarOpen(false)}><X size={13} /> 패널 닫기</button><div className="docs-detail-content">
+          <Button type="button" variant="ghost" className="hidden h-auto shrink-0 justify-end gap-1.5 rounded-none border-b border-border-subtle bg-surface-2 px-[15px] py-2 text-xs font-normal text-fg-tertiary max-[1180px]:flex" aria-label="문서 정보 패널 닫기" onClick={() => setSidebarOpen(false)}><X className="size-3.5" aria-hidden="true" /> 패널 닫기</Button><div className="docs-detail-content">
             {sideTab === 'links' && <AtlassianLinks targetType="document" targetId={draft.id} actorId={actorId} notify={notify} readOnly={reading} />}
             {sideTab === 'comments' && <>
               <div className="docs-panel-heading docs-comment-heading">
                 <div><h3 tabIndex={-1} ref={commentsHeading}>팀과 이야기하기</h3><p>문서에 대한 질문과 의견을 남겨주세요.</p></div>
-                <button className="btn btn-ghost" type="button" title="댓글 새로고침" aria-label="댓글 새로고침"
+                <Button variant="ghost" size="icon" className={`shrink-0 aria-disabled:opacity-55 ${docsTouchTargetClass}`} type="button" title="댓글 새로고침" aria-label="댓글 새로고침"
                   aria-busy={commentsRefreshing} aria-disabled={commentsRefreshing}
                   onClick={() => { if (!commentsRefreshing) loadCommentList.current?.('manual'); }}>
-                  {commentsRefreshing ? <Loader2 className="spin" size={14} aria-hidden="true" /> : <RefreshCw size={14} aria-hidden="true" />}
-                </button>
+                  {commentsRefreshing ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
+                </Button>
               </div>
               <div className="docs-comment-filters" role="group" aria-label="문서 댓글 상태">
-                {COMMENT_FILTERS.map(filter => <button key={filter} type="button" value={filter}
-                  ref={filter === commentFilter ? activeCommentFilter : undefined} aria-pressed={filter === commentFilter}
-                  onClick={() => setCommentFilter(filter)}>{COMMENT_FILTER_LABELS[filter]}</button>)}
+                {COMMENT_FILTERS.map(filter => <Toggle key={filter} size="sm" value={filter}
+                  className={`border border-transparent text-xs text-fg-secondary data-[state=on]:border-border-default data-[state=on]:bg-surface-1 data-[state=on]:font-semibold data-[state=on]:text-fg-primary ${docsTouchTargetClass}`}
+                  ref={filter === commentFilter ? activeCommentFilter : undefined} pressed={filter === commentFilter}
+                  onPressedChange={() => setCommentFilter(filter)}>{COMMENT_FILTER_LABELS[filter]}</Toggle>)}
               </div>
               <label className="docs-comment-search">
                 <Search size={14} aria-hidden="true" />
-                <input ref={commentSearchInput} className="field" type="search" aria-label="문서 댓글 검색"
+                <Input ref={commentSearchInput} className="min-w-0 flex-1 max-[560px]:h-11" type="search" aria-label="문서 댓글 검색"
                   value={commentQuery} onChange={event => setCommentQuery(event.currentTarget.value)}
                   placeholder="댓글·답글·발췌·작성자" maxLength={WORKSPACE_SEARCH_QUERY_LIMIT} />
               </label>
@@ -3049,30 +3068,30 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                       {resolutionActor?.name || '팀원'} · <time dateTime={resolution.changedAt}>{when(resolution.changedAt)}</time>
                     </span>}
                     <div className="docs-comment-review-actions">
-                      <button type="button" className="btn btn-ghost"
+                      <Button type="button" variant="ghost" size="sm" className={commentActionClass}
                         disabled={followUpDisabled} onClick={event => openCommentFollowUp(comment, event.currentTarget, 'create')}>
-                        <Plus size={14} aria-hidden="true" />댓글에서 후속 업무 만들기
-                      </button>
-                      <button type="button" className="btn btn-ghost"
+                        <Plus aria-hidden="true" />댓글에서 후속 업무 만들기
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" className={commentActionClass}
                         disabled={followUpDisabled} onClick={event => openCommentFollowUp(comment, event.currentTarget, 'link')}>
-                        <Link2 size={14} aria-hidden="true" />댓글을 기존 업무에 연결
-                      </button>
-                      <button type="button" className="btn btn-ghost" aria-disabled={Boolean(resolvingCommentId) || !actorId}
+                        <Link2 aria-hidden="true" />댓글을 기존 업무에 연결
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" className={commentActionClass} aria-disabled={Boolean(resolvingCommentId) || !actorId}
                         onClick={event => void changeCommentResolution(comment, event.currentTarget)}>
-                        {pending ? <Loader2 size={14} className="docs-spin" aria-hidden="true" />
-                          : resolved ? <RotateCcw size={14} aria-hidden="true" /> : <Check size={14} aria-hidden="true" />}
+                        {pending ? <Loader2 className="animate-spin" aria-hidden="true" />
+                          : resolved ? <RotateCcw aria-hidden="true" /> : <Check aria-hidden="true" />}
                         {pending ? '저장 중…' : resolved ? '다시 열기' : '해결 처리'}
-                      </button>
-                      {onCopyCommentLink && <button type="button" className="btn btn-ghost"
+                      </Button>
+                      {onCopyCommentLink && <Button type="button" variant="ghost" size="sm" className={commentActionClass}
                         aria-label="댓글 링크 복사" title="댓글 링크 복사" onClick={() => onCopyCommentLink(comment.id)}>
-                        <Link2 size={14} aria-hidden="true" />
-                      </button>}
-                      {(!resolved || reply.canRecover(comment.id)) && <button type="button" className="btn btn-ghost"
+                        <Link2 aria-hidden="true" />
+                      </Button>}
+                      {(!resolved || reply.canRecover(comment.id)) && <Button type="button" variant="ghost" size="sm" className={commentActionClass}
                         aria-label={resolved ? '답글 결과 확인 열기' : '답글 쓰기'} aria-expanded={Boolean(replyEditor)}
                         disabled={reply.busy || pending || saving || !actorId}
                         onClick={event => replyEditor ? closeDocumentReply() : reply.open(comment, event.currentTarget)}>
-                        <MessageSquare size={14} aria-hidden="true" />{resolved ? '답글 결과 확인' : '답글'}
-                      </button>}
+                        <MessageSquare aria-hidden="true" />{resolved ? '답글 결과 확인' : '답글'}
+                      </Button>}
                     </div>
                   </div>}
                   {comment.documentSource && <>
@@ -3088,19 +3107,19 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               {showDetachedCommentEdit && <CommentEditBody comment={activeCommentEdit} editing={commentEditing} users={data.users} />}
               <form className="docs-comment-form" onSubmit={submitComment}>
                 {commentSubmitError && <p className="docs-panel-error" role="alert">{commentSubmitError}</p>}
-                <CommentMentionInput className="field" draft={commentDraft} onChange={updateCommentDraft} users={data.users}
+                <CommentMentionInput className={`${docsTextareaClass} min-h-[95px] leading-relaxed`} draft={commentDraft} onChange={updateCommentDraft} users={data.users}
                   placeholder="의견을 남겨주세요…" aria-label="새 문서 댓글" rows={4} />
-                <button type="submit" className="btn btn-primary" disabled={(!commentResultPending && !commentDraft.body.trim()) || commentBusy}>
-                  {commentBusy ? <Loader2 size={13} className="docs-spin" /> : <Send size={13} />}
+                <Button type="submit" size="sm" disabled={(!commentResultPending && !commentDraft.body.trim()) || commentBusy}>
+                  {commentBusy ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
                   {commentBusy ? '댓글 등록 확인 중…' : commentResultPending ? '댓글 결과 다시 확인' : '댓글 남기기'}
-                </button>
+                </Button>
               </form>
             </>}
             {sideTab === 'links' && <>
               <DocumentLinkedWork key={selectedPage.id} data={data} document={selectedPage} openIssue={openIssue}
                 onOpenIssueForReview={onOpenIssueForReview} onOpenIssueSchedule={onOpenIssueSchedule}
                 refresh={refresh} notify={notify} issueDrawerOpen={issueDrawerOpen}>
-                {!reading && <button className="btn docs-follow-up-button" type="button" disabled={saving || restoring || !data.projects.length || draft.id !== selectedPage.id} onClick={event => openFollowUp(selectedPage, event.currentTarget)}><Plus size={14} aria-hidden="true" /> 후속 업무 만들기</button>}
+                {!reading && <Button variant="outline" size="sm" type="button" disabled={saving || restoring || !data.projects.length || draft.id !== selectedPage.id} onClick={event => openFollowUp(selectedPage, event.currentTarget)}><Plus aria-hidden="true" /> 후속 업무 만들기</Button>}
               </DocumentLinkedWork>
               <div hidden={reading}><ResourceLinkPicker key={`${actorId}:${selectedPage.id}`} kind="issue" items={candidateIssues} projects={data.projects}
                 issueAliases={data.issueAliases} busy={linkBusy || draft.id !== selectedPage.id} onLink={linkIssue} /></div>
@@ -3140,7 +3159,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   </button>;
                 })}
               </div>}
-              {!reading && <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<select disabled={restoring} className="field" value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><option value="">최상위 문서</option>{parentOptions.map(page => <option key={page.id} value={page.id}>{page.title}</option>)}</select></label><label>작성 상태<select disabled={restoring} className="field" value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><option value="draft">초안</option><option value="published">공유 표시</option></select></label><p className="docs-panel-muted">속성 변경도 저장할 때 반영됩니다.</p><button className="docs-danger-action" onClick={() => void deleteDocument()} disabled={saving}><Trash2 size={13} /> 문서 삭제</button></div>}
+              {!reading && <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><NativeSelectOption value="">최상위 문서</NativeSelectOption>{parentOptions.map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}</NativeSelect></label><label>작성 상태<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><NativeSelectOption value="draft">초안</NativeSelectOption><NativeSelectOption value="published">공유 표시</NativeSelectOption></NativeSelect></label><p className="docs-panel-muted">속성 변경도 저장할 때 반영됩니다.</p><Button type="button" variant="ghost" size="sm" className="mt-4 -ml-2 text-xs text-danger-fg hover:text-danger-fg" onClick={() => void deleteDocument()} disabled={saving}><Trash2 className="size-3.5" aria-hidden="true" /> 문서 삭제</Button></div>}
             </>}
             {sideTab === 'source' && <SourceOrigins resourceType="document" resourceId={draft.id}/>}
             {sideTab === 'attachments' && <>{!reading && <div className="docs-panel-heading"><h3>문서에 자료 모으기</h3><p>첨부 링크나 이미지를 본문에 삽입하세요.</p></div>}<Attachments key={draft.id} resourceType="document" resourceId={draft.id} actorId={actorId} notify={notify} onChanged={refresh} readOnly={reading}
@@ -3156,7 +3175,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           </div>
         </aside>}
       </> : filtersActive && !visible.length ? <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>조건에 맞는 문서가 없습니다.</h2></div>
-        : <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>팀의 다음 아이디어를 기록하세요</h2><p>업무와 문서를 연결하면, 결정의 맥락이 남습니다.</p><button className="btn btn-primary" onClick={() => openNew()}><Plus size={16} /> 첫 문서 작성하기</button><div className="docs-welcome-templates">{DOCUMENT_TEMPLATES.filter(template => template.id !== 'blank').map(template => <button key={template.id} onClick={() => openNew('', template.id)}><span>{template.icon}</span><strong>{template.name}</strong><p>{template.description}</p></button>)}</div></div>}
+        : <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>팀의 다음 아이디어를 기록하세요</h2><p>업무와 문서를 연결하면, 결정의 맥락이 남습니다.</p><Button type="button" onClick={() => openNew()}><Plus aria-hidden="true" /> 첫 문서 작성하기</Button><div className="docs-welcome-templates">{DOCUMENT_TEMPLATES.filter(template => template.id !== 'blank').map(template => <button key={template.id} onClick={() => openNew('', template.id)}><span>{template.icon}</span><strong>{template.name}</strong><p>{template.description}</p></button>)}</div></div>}
     </div>
 
     {offlineExport && <DocumentOfflineExport document={selectedPage} project={currentProject} initialScope={offlineExport}
@@ -3191,33 +3210,26 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       source={templateManager.source} latestSource={templateManager.source && (latestPage?.id === templateManager.source.id ? latestPage
         : data.documents.find(page => page.id === templateManager.source?.id))}
       actorId={actorId} refresh={refresh} notify={notify} onClose={closeTemplateManager} />}
-    {newOpen && <div className="docs-modal-backdrop" onMouseDown={event => {
-      if (event.target === event.currentTarget) discardCreateDocument();
-    }}>
-      <form className="docs-create-modal" role="dialog" aria-modal="true" aria-labelledby="docs-create-title" onSubmit={createDocument}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            discardCreateDocument();
-          }
-          if (event.key === 'Tab') {
-            const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')]
-              .filter(control => control.getClientRects().length);
-            const first = controls[0], last = controls.at(-1);
-            if (event.shiftKey && document.activeElement === first && last) { event.preventDefault(); last.focus(); }
-            if (!event.shiftKey && document.activeElement === last && first) { event.preventDefault(); first.focus(); }
-          }
-        }}>
-        <div className="docs-modal-header">
-          <div><div className="docs-eyebrow">NEW DOCUMENT</div><h2 id="docs-create-title">새 문서 만들기</h2></div>
-          <button type="button" className="btn btn-ghost docs-icon-button" aria-label="닫기" disabled={creating} onClick={discardCreateDocument}><X size={19} /></button>
+    <Dialog open={newOpen} onOpenChange={open => { if (!open) discardCreateDocument(); }}>
+      <DialogContent showCloseButton={false} aria-describedby={undefined}
+        className="block max-h-[calc(100vh-48px)] w-[570px] max-w-[calc(100%-48px)] gap-0 rounded-3xl p-[29px] sm:max-w-[calc(100%-48px)] max-[560px]:p-[22px]"
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          (createAttempt && !creating && !creationRejected ? createSubmit.current : createTitle.current)?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={event => event.preventDefault()}
+        onEscapeKeyDown={event => { if (event.isComposing) event.preventDefault(); }}>
+      <form onSubmit={createDocument}>
+        <div className="mb-6 flex items-center justify-between">
+          <div><div className="docs-eyebrow">NEW DOCUMENT</div><DialogTitle className="text-2xl tracking-tight">새 문서 만들기</DialogTitle></div>
+          <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={creating} onClick={discardCreateDocument}><X aria-hidden="true" /></Button>
         </div>
-        <label className="docs-modal-label">문서 제목<input ref={createTitle} autoFocus className="field" placeholder="어떤 이야기를 기록할까요?"
+        <label className={docsFieldLabelClass}>문서 제목<Input ref={createTitle} className="text-sm" placeholder="어떤 이야기를 기록할까요?"
           value={newTitle} onChange={event => { newTitleCustomized.current = true; setNewTitle(event.target.value); }}
           required maxLength={240} disabled={createLocked} /></label>
         {importingMarkdown ? <>
-          <div className="docs-markdown-mode"><h3>Markdown 가져오기</h3><button className="btn btn-ghost" type="button" disabled={createLocked}
-            onClick={() => chooseDocumentTemplate('blank')}><ChevronLeft size={15} aria-hidden="true" /> 템플릿으로 변경</button></div>
+          <div className="docs-markdown-mode"><h3>Markdown 가져오기</h3><Button variant="ghost" size="sm" type="button" disabled={createLocked}
+            onClick={() => chooseDocumentTemplate('blank')}><ChevronLeft aria-hidden="true" /> 템플릿으로 변경</Button></div>
           <DocumentMarkdownImport preview={markdownPreview} onPreview={reviewMarkdown} disabled={createLocked} />
         </> : <><div className="docs-template-grid">
           {DOCUMENT_TEMPLATES.map(template => <button type="button" className={newTemplate === template.id ? 'is-selected' : ''} key={template.id}
@@ -3231,39 +3243,40 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           <DocumentTemplatePicker catalog={teamCatalog} reload={reloadTeamTemplates} value={teamTemplate} projectId={newProject || null} data={data}
             projectName={data.projects.find(project => project.id === newProject)?.name} disabled={createLocked}
             onChoose={chooseTeamTemplate} />
-          {teamTemplate && <p className="document-template-selection">{teamTemplate.projectId === null ? '팀 공통' : data.projects.find(project => project.id === teamTemplate.projectId)?.name}
+          {teamTemplate && <p className="-mt-1.5 mb-3.5 text-sm text-fg-tertiary">{teamTemplate.projectId === null ? '팀 공통' : data.projects.find(project => project.id === teamTemplate.projectId)?.name}
             {' · '}템플릿 버전 {teamTemplate.version}{(teamTemplate.attachmentCount ?? 0) > 0 ? ` · 첨부 ${teamTemplate.attachmentCount}개` : ''}</p>}
         </>}
-        <div className="docs-location-fields">
-          <label className="docs-modal-label">공간<select className="field" disabled={Boolean(newParent) || createLocked}
+        <div className="grid grid-cols-2 gap-3 max-[560px]:grid-cols-1">
+          <label className={docsFieldLabelClass}>공간<NativeSelect wrapperClassName="w-full" className="text-sm" disabled={Boolean(newParent) || createLocked}
             value={newProject} onChange={event => changeCreateProject(event.target.value)}>
-            <option value="">팀 공통 문서</option>{data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select></label>
-          <label className="docs-modal-label">상위 문서<select className="field" value={newParent} disabled={createLocked} onChange={event => setNewParent(event.target.value)}>
-            <option value="">최상위에 만들기</option>{data.documents.filter(page => page.projectId === (newProject || null)).map(page => <option key={page.id} value={page.id}>{page.title}</option>)}
-          </select></label>
+            <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>{data.projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+          </NativeSelect></label>
+          <label className={docsFieldLabelClass}>상위 문서<NativeSelect wrapperClassName="w-full" className="text-sm" value={newParent} disabled={createLocked} onChange={event => setNewParent(event.target.value)}>
+            <NativeSelectOption value="">최상위에 만들기</NativeSelectOption>{data.documents.filter(page => page.projectId === (newProject || null)).map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}
+          </NativeSelect></label>
         </div>
-        {createError && <p className="document-template-error" role="alert">{createError}</p>}
-        {createStorageProblem && <p className="document-template-error" role="status">이 탭을 새로고침하기 전에 문서 저장 결과를 확인해 주세요.</p>}
-        {teamTemplateChanged && <div className="document-template-picker-status document-template-review">
+        {createError && <p className="my-3 text-sm text-danger-fg" role="alert">{createError}</p>}
+        {createStorageProblem && <p className="my-3 text-sm text-danger-fg" role="status">이 탭을 새로고침하기 전에 문서 저장 결과를 확인해 주세요.</p>}
+        {teamTemplateChanged && <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm text-fg-tertiary">
           <span>{currentTeamTemplate ? `현재 템플릿 버전 ${currentTeamTemplate.version}을 확인해 주세요.` : teamCatalog?.state === 'ready'
             ? '현재 공간에서 이 템플릿을 사용할 수 없습니다. 다른 템플릿을 선택해 주세요.' : '팀 템플릿 목록을 확인하고 있습니다.'}</span>
-          {currentTeamTemplate && <button type="button" className="btn" disabled={createLocked} onClick={() => {
+          {currentTeamTemplate && <Button type="button" variant="outline" size="sm" disabled={createLocked} onClick={() => {
             setTeamTemplate(currentTeamTemplate);
             setTeamTemplateConflict(false);
             setCreateError('');
             createTitle.current?.focus({ preventScroll: true });
-          }}>최신 템플릿 사용</button>}
+          }}>최신 템플릿 사용</Button>}
         </div>}
-        <div className="docs-modal-footer">
-          <button className="btn btn-ghost" type="button" disabled={creating} onClick={discardCreateDocument}>취소</button>
-          <button ref={createSubmit} className="btn btn-primary" type="submit" disabled={!newTitle.trim() || creating || !createAttempt && importingMarkdown && !markdownPreview || teamTemplateChanged || creationRejected}>
-            {creating ? <Loader2 size={14} className="docs-spin" /> : <Plus size={14} />}
+        <div className="mt-6 flex justify-end gap-2 border-t border-border-subtle pt-[19px]">
+          <Button variant="ghost" type="button" disabled={creating} onClick={discardCreateDocument}>취소</Button>
+          <Button ref={createSubmit} type="submit" disabled={!newTitle.trim() || creating || !createAttempt && importingMarkdown && !markdownPreview || teamTemplateChanged || creationRejected}>
+            {creating ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Plus aria-hidden="true" />}
             {creating ? '저장 중…' : createAttempt?.documentId ? '저장한 문서 열기'
               : createAttempt ? '저장 다시 확인' : importingMarkdown ? 'Markdown 문서 만들기' : '문서 만들기'}
-          </button>
+          </Button>
         </div>
       </form>
-    </div>}
+      </DialogContent>
+    </Dialog>
   </section></DocumentAnnotationProvider></DocumentBlocksProvider>;
 }

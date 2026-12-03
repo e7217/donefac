@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { expectTabContained } from './gantt-link-review';
 
 const previewPath = '/api/schedule/manual-preview';
 const applyPath = '/api/schedule/manual-apply';
@@ -116,6 +117,7 @@ test('360px에서 여러 행의 날짜 초안을 유지하고 공유 후행 일�
     const datesOnly = await preview('open');
     expect(datesOnly.changes.map(value => value.id).sort()).toEqual([first.id, second.id].sort());
     await expect(tableRow(successor)).toHaveCount(0);
+    await expectTabContained(page, dialog);
     const planned = await preview('include');
     expect(planned.previewId).not.toBe(datesOnly.previewId);
     expect(planned.changes).toHaveLength(expectedDates.size);

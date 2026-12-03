@@ -9,7 +9,13 @@ import { issueSearchAliasLabel, searchIssueCandidates } from '../../shared/works
 import { ApiError, api } from '../lib/api';
 import type { TeamFollowUpChoice } from './GanttTeamFollowUpChooser';
 import { errorMessage } from './schedule-utils';
-import './gantt-team-blockers.css';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+
+const blockerActions = 'flex flex-wrap items-center gap-1.5';
+const blockerStatus = 'mt-2 mb-0 text-sm text-fg-secondary [overflow-wrap:anywhere]';
 
 const ROWS_PER_PAGE = 8;
 const ISSUE_MATCH_LIMIT = 40;
@@ -279,35 +285,35 @@ export function GanttTeamBlockers({
     }
   }
 
-  return <section id={id} className="gantt-team-blockers card" aria-labelledby={heading}>
-    <header className="gantt-team-blockers-header">
-      <h2 id={heading}><Link2 size={17} aria-hidden="true" />프로젝트 간 차단</h2>
-      <div className="gantt-team-blockers-actions">
-        <button ref={addButton} type="button" className="btn btn-ghost" aria-expanded={draftOpen}
+  return <Card id={id} role="region" className="gantt-team-blockers my-4 block p-3.5" aria-labelledby={heading}>
+    <header className="flex flex-wrap items-center justify-between gap-1.5">
+      <h2 id={heading} className="m-0 flex items-center gap-1.5 text-lg"><Link2 size={17} aria-hidden="true" />프로젝트 간 차단</h2>
+      <div className={blockerActions}>
+        <Button ref={addButton} type="button" variant="ghost" aria-expanded={draftOpen}
           aria-controls={draftOpen ? `${formHeading}-form` : undefined} disabled={disabled || draftOpen} onClick={startDraft}>
           <Plus size={15} aria-hidden="true" />차단 관계 추가
-        </button>
-        {!draftOpen && <button type="button" className="btn btn-ghost" aria-haspopup="dialog" disabled={disabled || !selectedSource}
+        </Button>
+        {!draftOpen && <Button type="button" variant="ghost" aria-haspopup="dialog" disabled={disabled || !selectedSource}
           aria-describedby={selectedSource ? undefined : `${heading}-create-hint`}
           data-gantt-focus-control="" onPointerDown={onPointerDown}
           onClick={event => { if (selectedSource) onCreateBlockedIssue(selectedSource, event.currentTarget); }}>
           <Plus size={15} aria-hidden="true" />새 차단 대상 업무
-        </button>}
-        <button type="button" className="issue-icon-button" aria-label="차단 관계 새로고침"
+        </Button>}
+        <Button type="button" variant="ghost" size="icon" aria-label="차단 관계 새로고침"
           disabled={disabled || refreshing} onClick={() => void refreshList()}>
           <RefreshCw size={16} aria-hidden="true" />
-        </button>
-        <button type="button" className="issue-icon-button" aria-label="프로젝트 간 차단 닫기" onClick={onClose} disabled={saving}>
+        </Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="프로젝트 간 차단 닫기" onClick={onClose} disabled={saving}>
           <X size={17} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
     </header>
-    {!draftOpen && !selectedSource && <p id={`${heading}-create-hint`} className="gantt-team-blockers-status">
+    {!draftOpen && !selectedSource && <p id={`${heading}-create-hint`} className={blockerStatus}>
       새 업무에 연결할 원인 업무를 간트에서 하나 선택하세요.
     </p>}
-    {draft && <form id={`${formHeading}-form`} className="gantt-team-blockers-form" aria-labelledby={formHeading} onSubmit={event => void save(event)}>
-      <h3 id={formHeading} ref={formTitle} tabIndex={reviewedChartPair ? -1 : undefined}>프로젝트 간 차단 관계 추가</h3>
-      <fieldset disabled={disabled}>
+    {draft && <form id={`${formHeading}-form`} className="mt-2.5 min-w-0 rounded-md border border-border-subtle bg-layer-1 p-2.5 [&_p]:mt-2 [&_p]:mb-0 [&_p]:text-sm [&_p]:text-fg-secondary [&_p]:[overflow-wrap:anywhere] [&_p[role=alert]]:text-danger-fg" aria-labelledby={formHeading} onSubmit={event => void save(event)}>
+      <h3 id={formHeading} ref={formTitle} tabIndex={reviewedChartPair ? -1 : undefined} className="mt-0 mb-2 text-base">프로젝트 간 차단 관계 추가</h3>
+      <fieldset className="m-0 grid min-w-0 grid-cols-2 gap-2.5 border-0 p-0 max-[550px]:grid-cols-1" disabled={disabled}>
         <IssuePicker label="차단하는 업무" searchLabel="원인 업무 검색" searchRef={sourceSearch}
           selectedId={draft.sourceId} query={draft.sourceQuery} excludedProjectId={target?.projectId}
           issues={activeIssues} issueAliases={data.issueAliases} projectNames={projectNames} onSelect={sourceId => changeDraft({ sourceId })}
@@ -325,70 +331,70 @@ export function GanttTeamBlockers({
       {unavailable && <p role="status">현재 진행 가능한 업무를 선택해 주세요.</p>}
       {duplicate && <p role="status">이미 같은 방향의 차단 관계가 있습니다.</p>}
       {saveError && <p role="alert">{saveError}</p>}
-      <div className="gantt-team-blockers-actions">
+      <div className={`${blockerActions} mt-2.5`}>
         {source && target && !invalidPair &&
-          <button type="button" className={datesToReview ? 'btn btn-primary' : 'btn'} aria-haspopup="dialog"
+          <Button type="button" variant={datesToReview ? 'default' : 'outline'} aria-haspopup="dialog"
             disabled={disabled || loading || refreshing || Boolean(duplicateForDates)}
-            onClick={event => onReviewDates(source, target, event.currentTarget)}>날짜와 차단 관계 검토</button>}
-        <button type="submit" className={datesToReview ? 'btn' : 'btn btn-primary'} disabled={disabled || loading || refreshing || !source || !target || invalidPair || duplicate}>
+            onClick={event => onReviewDates(source, target, event.currentTarget)}>날짜와 차단 관계 검토</Button>}
+        <Button type="submit" variant={datesToReview ? 'outline' : 'default'} disabled={disabled || loading || refreshing || !source || !target || invalidPair || duplicate}>
           {saving ? '차단 관계 저장 중' : '차단 관계 저장'}
-        </button>
-        {source && target && !invalidPair && <button type="button" className="btn" disabled={disabled || refreshing}
+        </Button>
+        {source && target && !invalidPair && <Button type="button" variant="outline" disabled={disabled || refreshing}
           onClick={() => changeDraft({ sourceId: target.id, targetId: source.id, sourceQuery: '', targetQuery: '' })}>
           차단 방향 바꾸기
-        </button>}
-        {source && <button type="button" className="btn" aria-haspopup="dialog" disabled={disabled || refreshing}
+        </Button>}
+        {source && <Button type="button" variant="outline" aria-haspopup="dialog" disabled={disabled || refreshing}
           data-gantt-focus-control="" onPointerDown={onPointerDown}
           onClick={event => onCreateBlockedIssue(source, event.currentTarget)}>
           <Plus size={15} aria-hidden="true" />새 차단 대상 업무
-        </button>}
-        <button type="button" className="btn btn-ghost" onClick={cancelDraft} disabled={disabled}>차단 관계 입력 취소</button>
+        </Button>}
+        <Button type="button" variant="ghost" onClick={cancelDraft} disabled={disabled}>차단 관계 입력 취소</Button>
       </div>
     </form>}
-    {(loading || refreshing) && <p className="gantt-team-blockers-status" role="status">차단 관계를 불러오는 중입니다.</p>}
-    {loadError && <p className="gantt-team-blockers-status" role="alert">차단 관계를 불러오지 못했습니다. {loadError}</p>}
-    {createdBlockedIssue && createdIndex < 0 && !loading && !refreshing && <div className="gantt-team-blockers-actions gantt-team-blockers-status">
+    {(loading || refreshing) && <p className={blockerStatus} role="status">차단 관계를 불러오는 중입니다.</p>}
+    {loadError && <p className={`${blockerStatus} text-danger-fg`} role="alert">차단 관계를 불러오지 못했습니다. {loadError}</p>}
+    {createdBlockedIssue && createdIndex < 0 && !loading && !refreshing && <div className={`${blockerActions} ${blockerStatus}`}>
       <span>새 업무가 현재 차단 목록에 표시되지 않습니다.</span>
-      <button type="button" className="btn btn-ghost" disabled={disabled} data-gantt-focus-control="" onPointerDown={onPointerDown}
-        onClick={() => openIssue(createdBlockedIssue.id)}>{createdBlockedIssue.key} 업무 열기</button>
+      <Button type="button" variant="ghost" disabled={disabled} data-gantt-focus-control="" onPointerDown={onPointerDown}
+        onClick={() => openIssue(createdBlockedIssue.id)}>{createdBlockedIssue.key} 업무 열기</Button>
     </div>}
     {rows.length > 0 ? <>
-      <ul className="gantt-team-blockers-list" role="list" aria-label="프로젝트 간 차단 관계 목록">
+      <ul className="mt-2.5 mb-0 grid list-none gap-1.5 p-0" role="list" aria-label="프로젝트 간 차단 관계 목록">
         {pageRows.map(({ relation, source, target }, index) => {
           const choices = reviewChoices.get(source.id);
           const showTogether = choices && choices.length > 1 && pageRows.findIndex(row => row.source.id === source.id) === index;
-          return <li key={relation.id} data-team-blocker-id={relation.id}>
+          return <li key={relation.id} data-team-blocker-id={relation.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-md border border-border-subtle p-2.5 max-[550px]:grid-cols-1">
             <BlockerEndpoint issue={source} project={projectNames.get(source.projectId)} label="차단하는 업무"
               disabled={disabled} openIssue={openIssue} onLocateIssueDate={onLocateIssueDate} onPointerDown={onPointerDown} />
-            <ArrowRight className="gantt-team-blockers-arrow" size={16} aria-hidden="true" />
+            <ArrowRight className="text-fg-secondary max-[550px]:rotate-90" size={16} aria-hidden="true" />
             <BlockerEndpoint issue={target} project={projectNames.get(target.projectId)} label="차단되는 업무"
               disabled={disabled} openIssue={openIssue} onLocateIssueDate={onLocateIssueDate} onPointerDown={onPointerDown} />
-            <div className="gantt-team-blockers-actions gantt-team-blockers-review">
-              <button type="button" className="btn" aria-haspopup="dialog"
+            <div className={`${blockerActions} col-span-full justify-self-start`}>
+              <Button type="button" variant="outline" aria-haspopup="dialog"
                 aria-label={`${source.key} → ${target.key} 프로젝트 간 일정 검토`} disabled={disabled || refreshing}
                 aria-describedby={relation.origin === 'jira' ? `${heading}-${relation.id}-origin` : undefined}
                 data-gantt-focus-control="" onPointerDown={onPointerDown}
                 onClick={event => onReviewSchedule(relation, source, target, event.currentTarget)}>
                 <CalendarDays size={15} aria-hidden="true" />프로젝트 간 일정 검토
-              </button>
-              {showTogether && <button type="button" className="btn" aria-haspopup="dialog"
+              </Button>
+              {showTogether && <Button type="button" variant="outline" aria-haspopup="dialog"
                 aria-label={`${source.key} 후행 일정 함께 검토`} disabled={disabled || refreshing}
                 data-gantt-focus-control="" data-team-follow-up-source={source.id} onPointerDown={onPointerDown}
-                onClick={event => onReviewTogether(source, choices, event.currentTarget)}>후행 일정 함께 검토</button>}
-              {relation.origin === 'jira' && <small id={`${heading}-${relation.id}-origin`}>Jira 이관 관계</small>}
+                onClick={event => onReviewTogether(source, choices, event.currentTarget)}>후행 일정 함께 검토</Button>}
+              {relation.origin === 'jira' && <small id={`${heading}-${relation.id}-origin`} className="text-xs text-fg-secondary [overflow-wrap:anywhere]">Jira 이관 관계</small>}
             </div>
           </li>;
         })}
       </ul>
-      {lastPage > 0 && <nav className="gantt-team-blockers-actions gantt-team-blockers-pages" aria-label="차단 관계 페이지">
+      {lastPage > 0 && <nav className={`${blockerActions} mt-1.5 justify-end text-sm`} aria-label="차단 관계 페이지">
         <span aria-live="polite">{offset + 1}–{Math.min(offset + ROWS_PER_PAGE, rows.length)} / {rows.length}</span>
-        <button type="button" className="issue-icon-button" aria-label="차단 관계 이전 페이지" disabled={currentPage === 0}
-          onClick={() => setPage(currentPage - 1)}><ArrowLeft size={16} aria-hidden="true" /></button>
-        <button type="button" className="issue-icon-button" aria-label="차단 관계 다음 페이지" disabled={currentPage === lastPage}
-          onClick={() => setPage(currentPage + 1)}><ArrowRight size={16} aria-hidden="true" /></button>
+        <Button type="button" variant="ghost" size="icon" aria-label="차단 관계 이전 페이지" disabled={currentPage === 0}
+          onClick={() => setPage(currentPage - 1)}><ArrowLeft size={16} aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="차단 관계 다음 페이지" disabled={currentPage === lastPage}
+          onClick={() => setPage(currentPage + 1)}><ArrowRight size={16} aria-hidden="true" /></Button>
       </nav>}
-    </> : !loading && !refreshing && !loadError && <p className="gantt-team-blockers-status" role="status">현재 보기에 활성 차단 관계가 없습니다.</p>}
-  </section>;
+    </> : !loading && !refreshing && !loadError && <p className={blockerStatus} role="status">현재 보기에 활성 차단 관계가 없습니다.</p>}
+  </Card>;
 }
 
 function IssuePicker({ label, searchLabel, searchRef, selectedId, query, excludedProjectId, issues, issueAliases, projectNames, onSelect, onQuery }: {
@@ -411,17 +417,17 @@ function IssuePicker({ label, searchLabel, searchRef, selectedId, query, exclude
   const available = matches.filter(({ issue }) => issue.id !== selectedId);
   const selectedMatch = selected && (matches.find(({ issue }) => issue.id === selectedId) ?? { issue: selected, matchedAliases: [] });
   const shown = selectedMatch ? [selectedMatch, ...available.slice(0, ISSUE_MATCH_LIMIT - 1)] : available.slice(0, ISSUE_MATCH_LIMIT);
-  return <div className="gantt-team-blockers-picker">
-    <label>{searchLabel}<input ref={searchRef} className="field" type="search" value={query} onChange={event => onQuery(event.target.value)} /></label>
-    <label>{label}<select className="field" value={selectedId} onChange={event => onSelect(event.target.value)} required>
-      <option value="">업무 선택</option>
-      {selectedId && !selected && <option value={selectedId} disabled>현재 선택할 수 없는 업무</option>}
-      {shown.map(({ issue, matchedAliases }) => <option key={issue.id} value={issue.id}>
+  return <div className="grid min-w-0 content-start gap-1.5">
+    <label className="grid min-w-0 gap-1 text-sm">{searchLabel}<Input ref={searchRef} type="search" value={query} onChange={event => onQuery(event.target.value)} /></label>
+    <label className="grid min-w-0 gap-1 text-sm">{label}<NativeSelect wrapperClassName="w-full" value={selectedId} onChange={event => onSelect(event.target.value)} required>
+      <NativeSelectOption value="">업무 선택</NativeSelectOption>
+      {selectedId && !selected && <NativeSelectOption value={selectedId} disabled>현재 선택할 수 없는 업무</NativeSelectOption>}
+      {shown.map(({ issue, matchedAliases }) => <NativeSelectOption key={issue.id} value={issue.id}>
         {issue.key} · {issue.title} · {projectNames.get(issue.projectId)}
         {matchedAliases.length > 0 && ` · ${matchedAliases.map(issueSearchAliasLabel).join(' · ')}`}
-      </option>)}
-    </select></label>
-    {available.length > ISSUE_MATCH_LIMIT - Number(Boolean(selected)) && <small>업무 키, 이전 키, 제목 또는 프로젝트 이름으로 검색하세요.</small>}
+      </NativeSelectOption>)}
+    </NativeSelect></label>
+    {available.length > ISSUE_MATCH_LIMIT - Number(Boolean(selected)) && <small className="text-xs text-fg-secondary [overflow-wrap:anywhere]">업무 키, 이전 키, 제목 또는 프로젝트 이름으로 검색하세요.</small>}
   </div>;
 }
 
@@ -432,16 +438,16 @@ function BlockerEndpoint({ issue, project, label, disabled, openIssue, onLocateI
   disabled: boolean;
 } & Pick<Props, 'openIssue' | 'onLocateIssueDate' | 'onPointerDown'>) {
   const endpoint = issue.startDate && !issue.endDate ? 'endDate' : 'startDate';
-  return <div className="gantt-team-blockers-endpoint">
-    <small>{label} · {project}</small>
-    <div className="gantt-team-blockers-actions">
-      <button type="button" className="btn btn-ghost gantt-team-blockers-issue" aria-label={`${issue.key} 업무 열기`}
+  return <div className="min-w-0">
+    <small className="text-xs text-fg-secondary [overflow-wrap:anywhere]">{label} · {project}</small>
+    <div className="flex flex-nowrap items-center gap-1.5">
+      <Button type="button" variant="ghost" className="block min-w-0 truncate px-1.5 text-left" aria-label={`${issue.key} 업무 열기`}
         title={issue.title} disabled={disabled} data-gantt-focus-control="" onPointerDown={onPointerDown}
-        onClick={() => openIssue(issue.id)}><strong>{issue.key}</strong> {issue.title}</button>
-      <button type="button" className="issue-icon-button" aria-label={`${issue.key} 간트 날짜로 이동`} disabled={disabled}
+        onClick={() => openIssue(issue.id)}><strong>{issue.key}</strong> {issue.title}</Button>
+      <Button type="button" variant="ghost" size="icon" aria-label={`${issue.key} 간트 날짜로 이동`} disabled={disabled}
         data-gantt-focus-control="" onPointerDown={onPointerDown} onClick={() => onLocateIssueDate(issue.id, endpoint)}>
         <CalendarDays size={15} aria-hidden="true" />
-      </button>
+      </Button>
     </div>
   </div>;
 }

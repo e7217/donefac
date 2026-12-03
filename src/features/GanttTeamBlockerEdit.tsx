@@ -9,8 +9,12 @@ import type {
 import { api, ApiError } from '../lib/api';
 import { isUncertainScheduleResponse, scheduleUndoHeaders } from './schedule-undo';
 import { errorMessage } from './schedule-utils';
-import './schedule-paste.css';
-import './gantt-team-blocker-edit.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { RadioGroup, RadioGroupItem } from '@/src/components/ui/radio-group';
+import { cn } from '@/src/lib/utils';
+import { ScheduleDialog, scheduleDialog as sd } from './ScheduleDialog';
 
 type Dates = Pick<Issue, 'startDate' | 'endDate'>;
 type DateField = keyof Dates;
@@ -88,7 +92,6 @@ function dateProblem(issue: Issue, changes: Partial<Dates>) {
 export function GanttTeamBlockerEdit({
   source, target, projects, sourceDraft, targetDraft, actorId, undoScope, refresh, onDraftChange, onClose, onApplied,
 }: Props) {
-  const titleId = useId();
   const reviewId = useId();
   const followUpHelpId = useId();
   const [includeSource, setIncludeSource] = useState(true);
@@ -104,7 +107,7 @@ export function GanttTeamBlockerEdit({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [clock, setClock] = useState(() => Date.now());
-  const modal = useRef<HTMLDialogElement>(null);
+  const modal = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const errorNotice = useRef<HTMLParagraphElement>(null);
@@ -136,16 +139,11 @@ export function GanttTeamBlockerEdit({
   useLayoutEffect(() => {
     reportDraft(!receipt, Boolean(pending), Boolean(retryId));
   }, [pending, receipt, retryId]);
-  useLayoutEffect(() => {
-    const dialog = modal.current;
-    dialog?.showModal();
-    heading.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      dialog?.close();
-      reportDraft(false, false, false);
-    };
+  /* Opening focus moves to the heading in onOpenAutoFocus, once the portalled dialog has mounted. */
+  useLayoutEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    reportDraft(false, false, false);
   }, []);
 
   useEffect(() => {
@@ -164,7 +162,7 @@ export function GanttTeamBlockerEdit({
     if (target === 'review') reviewHeading.current?.focus();
     else if (target === 'error') errorNotice.current?.focus();
     else if (target === 'retry') retryButton.current?.focus();
-    else if (target === 'preview') (modal.current?.querySelector<HTMLInputElement>('[data-unresolved-date]') ?? previewButton.current)?.focus();
+    else if (target === 'preview') (modal.current?.querySelector<HTMLElement>('[data-unresolved-date]') ?? previewButton.current)?.focus();
   }, [pending]);
 
   function begin(kind: Pending) {
@@ -299,17 +297,19 @@ export function GanttTeamBlockerEdit({
     finally { finish(controller); }
   }
 
-  return <dialog className="schedule-paste-dialog gantt-team-blocker-edit" ref={modal} aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <h2 id={titleId} ref={heading} tabIndex={-1}><Link2 size={20} aria-hidden="true" />프로젝트 간 날짜와 차단 관계 검토</h2>
-      <button type="button" className="btn btn-ghost" aria-label="닫기" disabled={Boolean(pending)} onClick={close}>
+  /* Modal like the native <dialog>.showModal() it replaces: the page behind is inert. */
+  return <ScheduleDialog modal ref={modal} onDismiss={close} aria-describedby={undefined}
+    className="w-[min(44rem,calc(100%-1.5rem))] max-h-[min(90dvh,52rem)] sm:max-w-[min(44rem,calc(100%-1.5rem))]"
+    onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus({ preventScroll: true }); }}>
+    <header className={sd.header}>
+      <DialogTitle ref={heading} tabIndex={-1} className={cn(sd.title, '[&>svg]:flex-none')}><Link2 size={20} aria-hidden="true" />프로젝트 간 날짜와 차단 관계 검토</DialogTitle>
+      <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={Boolean(pending)} onClick={close}>
         <X size={20} aria-hidden="true" />
-      </button>
+      </Button>
     </header>
-    <div className="schedule-paste-input">
-      <fieldset disabled={locked}>
-        <div className="gantt-team-blocker-edit-rows">
+    <div className={sd.body}>
+      <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
+        <div className="grid grid-cols-2 gap-2.5 max-[480px]:grid-cols-1">
           <PairDates label="차단하는 업무" issue={source} projectName={projectNames.get(source.projectId)} draft={sourceDraft}
             included={includeSource} conflicts={sourceReview.conflicts}
             onInclude={value => { setIncludeSource(value); resetReview(); }}
@@ -319,68 +319,71 @@ export function GanttTeamBlockerEdit({
             onInclude={value => { setIncludeTarget(value); resetReview(); }}
             onChoose={(field, saved, option) => { setTargetChoices(choices => ({ ...choices, [field]: { saved, option } })); resetReview(); }} />
         </div>
-        <div className="schedule-paste-follow-up">
-          <label><input type="checkbox" checked={rescheduleSuccessors} aria-describedby={followUpHelpId}
-            onChange={event => { setRescheduleSuccessors(event.currentTarget.checked); resetReview(); }} />후행 일정 함께 검토</label>
-          <p id={followUpHelpId}>이 차단 관계로 이어진 후행 업무도 각 프로젝트의 근무일을 기준으로 검토합니다.</p>
+        <div className="my-3.5">
+          <label className={sd.checkboxLabel}><Checkbox checked={rescheduleSuccessors} aria-describedby={followUpHelpId}
+            onCheckedChange={checked => { setRescheduleSuccessors(checked === true); resetReview(); }} />후행 일정 함께 검토</label>
+          <p id={followUpHelpId} className={sd.help}>이 차단 관계로 이어진 후행 업무도 각 프로젝트의 근무일을 기준으로 검토합니다.</p>
         </div>
-        {problem && <p className="schedule-paste-error" role="alert">{problem}</p>}
-        <div className="gantt-team-blocker-edit-actions">
-          <button type="button" className="btn btn-primary" ref={previewButton} disabled={!canPreview} onClick={() => void preview()}>
+        {problem && <p className={sd.error} role="alert">{problem}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" ref={previewButton} disabled={!canPreview} onClick={() => void preview()}>
             날짜와 차단 관계 미리보기
-          </button>
-          <button type="button" className="btn" onClick={() => void reload()}>
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void reload()}>
             <RefreshCw size={15} aria-hidden="true" />최신 업무 다시 불러오기
-          </button>
+          </Button>
         </div>
       </fieldset>
     </div>
-    <div className="schedule-paste-results">
-      {pending && <p className="schedule-paste-pending" role="status">
-        <Loader2 size={16} className="spin" aria-hidden="true" />{pendingLabel[pending]}
+    <div className={cn(sd.body, 'empty:hidden')}>
+      {pending && <p className={sd.pending} role="status">
+        <Loader2 size={16} className="animate-spin" aria-hidden="true" />{pendingLabel[pending]}
       </p>}
-      {error && <p ref={errorNotice} tabIndex={-1} className="schedule-paste-error" role="alert">{error}</p>}
-      {notice && <p className="schedule-paste-success" role="status">{notice}</p>}
+      {error && <p ref={errorNotice} tabIndex={-1} className={sd.error} role="alert">{error}</p>}
+      {notice && <p className={sd.success} role="status">{notice}</p>}
       {review && <section aria-labelledby={reviewId}>
-        <h3 id={reviewId} ref={reviewHeading} tabIndex={-1}>날짜와 차단 관계 미리보기</h3>
-        <p>{source.key} → {target.key} 차단 관계 추가</p>
+        <h3 id={reviewId} ref={reviewHeading} tabIndex={-1} className={sd.sectionTitle}>날짜와 차단 관계 미리보기</h3>
+        <p className="my-2.5">{source.key} → {target.key} 차단 관계 추가</p>
         {!pending && !retryId && !receipt && !applyId && !reviewErrors.length &&
-          <p className="schedule-paste-stale">현재 업무 기준으로 다시 미리보기를 만들어 주세요.</p>}
-        {review.result.changes.length > 0 ? <ul className="gantt-team-blocker-edit-preview" aria-label="일정 변경 목록">
-          {review.result.changes.map(change => <li key={change.id}>
+          <p className={sd.warning}>현재 업무 기준으로 다시 미리보기를 만들어 주세요.</p>}
+        {review.result.changes.length > 0 ? <ul className="my-2.5 grid list-none gap-2 p-0" aria-label="일정 변경 목록">
+          {review.result.changes.map(change => <li key={change.id} className={teamBlockerBox}>
             <strong>{change.key} · {change.title}</strong>
-            {change.projectId && projectNames.has(change.projectId) && <small>{projectNames.get(change.projectId)}</small>}
-            {followUpIssueIds.has(change.id) && <small>후행 조정</small>}
-            <dl>
+            {change.projectId && projectNames.has(change.projectId) && <small className="block">{projectNames.get(change.projectId)}</small>}
+            {followUpIssueIds.has(change.id) && <small className="block">후행 조정</small>}
+            <dl className={dateList}>
               <DateComparison label="시작일" before={change.fromStart} after={change.toStart} />
               <DateComparison label="종료일" before={change.fromEnd} after={change.toEnd} />
             </dl>
           </li>)}
-        </ul> : !reviewErrors.length && <p>변경되는 일정이 없습니다.</p>}
-        {reviewErrors.length > 0 && <section className="schedule-paste-rejected" aria-label="일정 검토 오류">
-          <h4>일정 검토 오류</h4>
-          <ul role="alert">{reviewErrors.map(({ key, message }, index) => <li key={index}>{key ? `${key} · ${message}` : message}</li>)}</ul>
+        </ul> : !reviewErrors.length && <p className="my-2.5">변경되는 일정이 없습니다.</p>}
+        {reviewErrors.length > 0 && <section className={sd.error} aria-label="일정 검토 오류">
+          <h4 className="mb-2 text-md font-semibold">일정 검토 오류</h4>
+          <ul role="alert" className="mt-2 mb-0 pl-5 [&>li]:my-1.5">{reviewErrors.map(({ key, message }, index) => <li key={index}>{key ? `${key} · ${message}` : message}</li>)}</ul>
         </section>}
-        {review.result.warnings.length > 0 && <section className="schedule-paste-warnings" aria-label="일정 검토 경고">
-          <h4>일정 검토 경고</h4>
-          <ul>{review.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+        {review.result.warnings.length > 0 && <section className={sd.warning} aria-label="일정 검토 경고">
+          <h4 className="mb-2 text-md font-semibold">일정 검토 경고</h4>
+          <ul className="mt-2 mb-0 pl-5 [&>li]:my-1.5">{review.result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
         </section>}
       </section>}
     </div>
-    <footer>
-      <span>{receipt ? '날짜와 차단 관계를 저장했습니다.' : retryId
+    <footer className={sd.footer}>
+      <span className={sd.footerNote}>{receipt ? '날짜와 차단 관계를 저장했습니다.' : retryId
         ? '같은 적용 요청의 결과를 다시 확인할 수 있습니다.' : '검토한 날짜와 차단 관계를 한 번에 적용합니다.'}</span>
-      {receipt ? <button type="button" className="btn btn-primary" disabled={Boolean(pending)} onClick={() => void retryReflection()}>
+      {receipt ? <Button type="button" disabled={Boolean(pending)} onClick={() => void retryReflection()}>
         적용 결과 화면에 반영
-      </button> : retryId ? <button type="button" className="btn btn-primary" ref={retryButton} disabled={Boolean(pending)}
-        onClick={() => void apply(retryId, true)}>적용 결과 다시 확인</button>
-        : <button type="button" className="btn btn-primary" disabled={!applyId}
+      </Button> : retryId ? <Button type="button" ref={retryButton} disabled={Boolean(pending)}
+        onClick={() => void apply(retryId, true)}>적용 결과 다시 확인</Button>
+        : <Button type="button" disabled={!applyId}
           onClick={() => { if (applyId) void apply(applyId, false); }}>
           <Check size={16} aria-hidden="true" />날짜와 차단 관계 적용
-        </button>}
+        </Button>}
     </footer>
-  </dialog>;
+  </ScheduleDialog>;
 }
+
+const teamBlockerBox = 'min-w-0 rounded-md border border-border-subtle px-3 py-2.5 [overflow-wrap:anywhere]';
+const dateList = 'mt-1.5 mb-0 grid gap-1 text-base [&>div]:grid [&>div]:grid-cols-[3.25rem_minmax(0,1fr)] [&>div]:gap-1.5 [&_dd]:m-0 [&_dd]:tabular-nums';
 
 function PairDates({ label, issue, projectName, draft, included, conflicts, onInclude, onChoose }: {
   label: string; issue: Issue; projectName?: string; draft?: TeamBlockerDateDraft; included: boolean; onInclude: (value: boolean) => void;
@@ -391,34 +394,38 @@ function PairDates({ label, issue, projectName, draft, included, conflicts, onIn
   const currentDraft = draft?.source.id === issue.id ? draft : undefined;
   const hasInput = currentDraft && fields.some(({ field }) => currentDraft.changes[field] !== undefined);
 
-  return <section className="gantt-team-blocker-edit-row" aria-labelledby={headingId}>
-    <h3 id={headingId}>{label}</h3>
-    <p><strong>{issue.key}</strong> {issue.title}</p>
+  return <section className={teamBlockerBox} aria-labelledby={headingId}>
+    <h3 id={headingId} className={sd.sectionTitle}>{label}</h3>
+    <p className="my-1 text-base"><strong>{issue.key}</strong> {issue.title}</p>
     {projectName && <small>{projectName}</small>}
-    <dl>{fields.map(({ field, label: fieldLabel }) => {
+    <dl className={dateList}>{fields.map(({ field, label: fieldLabel }) => {
       const conflict = conflicts[field];
       if (conflict) {
         const group = `${headingId}-${field}`;
         return <div key={field}><dt>{fieldLabel}</dt><dd>
           <span id={`${group}-values`}>저장값 <strong>{conflict.saved ?? '미정'}</strong> · 간트 입력 <strong>{conflict.draft ?? '미정'}</strong></span>
-          <fieldset className="gantt-team-blocker-date-choices" aria-describedby={`${group}-values`}>
+          <fieldset className="m-0 mt-1 mb-2 min-w-0 border-0 p-0" aria-describedby={`${group}-values`}>
             <legend className="sr-only">{issue.key} {fieldLabel} 선택</legend>
-            <label><input type="radio" name={group} checked={conflict.option === 'saved'} aria-label={`${issue.key} ${fieldLabel} ${dateOptions.saved}`}
-              data-unresolved-date={!conflict.option || undefined} onChange={() => onChoose(field, conflict.saved, 'saved')} />{dateOptions.saved}</label>
-            <label><input type="radio" name={group} checked={conflict.option === 'draft'} aria-label={`${issue.key} ${fieldLabel} ${dateOptions.draft}`}
-              onChange={() => onChoose(field, conflict.saved, 'draft')} />{dateOptions.draft}</label>
+            <RadioGroup name={group} className="flex flex-wrap gap-x-2.5 gap-y-1" value={conflict.option ?? ''}
+              onValueChange={option => onChoose(field, conflict.saved, option === 'draft' ? 'draft' : 'saved')}>
+              <label className={choiceLabel}><RadioGroupItem value="saved" aria-label={`${issue.key} ${fieldLabel} ${dateOptions.saved}`}
+                data-unresolved-date={!conflict.option || undefined} />{dateOptions.saved}</label>
+              <label className={choiceLabel}><RadioGroupItem value="draft" aria-label={`${issue.key} ${fieldLabel} ${dateOptions.draft}`} />{dateOptions.draft}</label>
+            </RadioGroup>
           </fieldset>
         </dd></div>;
       }
       const next = included ? currentDraft?.changes[field] : undefined;
       return <DateComparison key={field} label={fieldLabel} before={issue[field]} after={next} />;
     })}</dl>
-    {hasInput && <label className="gantt-team-blocker-include">
-      <input type="checkbox" checked={included} onChange={event => onInclude(event.currentTarget.checked)} />
+    {hasInput && <label className="mt-2 flex items-start gap-1.5 text-sm font-semibold">
+      <Checkbox className="mt-0.5" checked={included} onCheckedChange={checked => onInclude(checked === true)} />
       {issue.key} 날짜 입력 포함
     </label>}
   </section>;
 }
+
+const choiceLabel = 'm-0 inline-flex items-center gap-1 text-sm font-semibold';
 
 function DateComparison({ label, before, after }: { label: string; before: string | null; after?: string | null }) {
   return <div><dt>{label}</dt><dd>

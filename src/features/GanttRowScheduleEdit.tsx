@@ -21,8 +21,14 @@ import { scheduleUndoHeaders } from './schedule-undo';
 import { errorMessage, todayDate } from './schedule-utils';
 import type { TeamIncomingBlocker } from './team-follow-up-choices';
 import { WorkingDayRangePicker } from './WorkingDayRangePicker';
-import './schedule-paste.css';
-import './gantt-row-schedule-edit.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
+import { candidateAlias, candidateButton } from './GanttBulkLinksDialog';
+import { ScheduleDialog, scheduleDialog as sd } from './ScheduleDialog';
 
 type DateSnapshot = Pick<Issue, 'version' | 'startDate' | 'endDate' | 'dueDate'>;
 type RelatedDateDraft = { source: DateSnapshot; changes: ScheduleBulkDateChanges };
@@ -197,7 +203,7 @@ export function GanttRowScheduleEdit({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [clock, setClock] = useState(currentTime);
-  const modal = useRef<HTMLElement>(null);
+  const modal = useRef<HTMLDivElement>(null);
   const initialDateInput = useRef<HTMLInputElement>(null);
   const suggestionDurationInput = useRef<HTMLInputElement>(null);
   const previewButton = useRef<HTMLButtonElement>(null);
@@ -312,12 +318,15 @@ export function GanttRowScheduleEdit({
     dirtyRef.current = dirty;
     onDraftChange(GANTT_ROW_SCHEDULE_DRAFT, dirty, Boolean(pending));
   }, [dirty, onDraftChange, pending]);
-  useEffect(() => {
+  function focusInitialControl() {
     const initialSearch = initialLink?.action === 'add' && !initialLink.relatedId &&
       modal.current?.querySelector<HTMLInputElement>('input[data-row-link-search]');
     if (initialSearch) { initialSearch.focus(); return; }
     initialDateInput.current?.focus({ preventScroll: focusDate === undefined });
-  }, [focusDate, initialLink]);
+  }
+  /* The portalled content mounts after this effect's first run, so onOpenAutoFocus moves the initial focus; this
+     effect covers a later change of the requested date or link. */
+  useEffect(focusInitialControl, [focusDate, initialLink]);
   useEffect(() => () => {
     request.current?.abort();
     onDraftChange(GANTT_ROW_SCHEDULE_DRAFT, false, false);
@@ -346,25 +355,6 @@ export function GanttRowScheduleEdit({
         : '입력한 날짜와 연결, 검토 결과를 버리고 닫을까요?')) return;
     onDraftChange(GANTT_ROW_SCHEDULE_DRAFT, false, false);
     onClose();
-  }
-
-  function handleKeys(event: KeyboardEvent<HTMLElement>) {
-    if (event.defaultPrevented || event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return;
-    }
-    if (event.key !== 'Tab') return;
-    const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button, input, select, summary'))
-      .filter(element => !element.matches(':disabled') && element.getClientRects().length);
-    const first = focusable[0], last = focusable.at(-1);
-    const active = document.activeElement;
-    if (!first || (event.shiftKey ? active === first : active === last) || active === event.currentTarget) {
-      event.preventDefault();
-      (event.shiftKey ? last ?? event.currentTarget : first ?? event.currentTarget).focus();
-    }
   }
 
   function invalidate() {
@@ -580,48 +570,48 @@ export function GanttRowScheduleEdit({
     finally { finish(controller); }
   }
 
-  return <div className="schedule-paste-overlay">
-    <section className="schedule-paste-dialog gantt-row-schedule-edit" ref={modal} role="dialog" aria-modal="true"
-      aria-labelledby={`${uid}-title`} aria-describedby={`${uid}-issue`} aria-busy={Boolean(pending)} tabIndex={-1} onKeyDown={handleKeys}>
-      <header>
-        <div><h2 id={`${uid}-title`}><CalendarRange size={20} aria-hidden="true" />업무 일정과 연결 편집</h2>
-          <p id={`${uid}-issue`}>{issueText(anchor)}</p></div>
-        <button className="btn btn-ghost" aria-label="일정과 연결 편집 닫기" type="button" disabled={Boolean(pending)}
-          onClick={close}><X size={20} aria-hidden="true" /></button>
+  return <ScheduleDialog ref={modal} onDismiss={close} className="w-[720px] max-h-[92dvh] [overflow-wrap:anywhere]"
+    aria-describedby={`${uid}-issue`} aria-busy={Boolean(pending)}
+    onOpenAutoFocus={event => { event.preventDefault(); focusInitialControl(); }}>
+      <header className={sd.header}>
+        <div><DialogTitle className={sd.title}><CalendarRange size={20} aria-hidden="true" />업무 일정과 연결 편집</DialogTitle>
+          <p id={`${uid}-issue`} className="mt-1 mb-0 text-base text-fg-secondary">{issueText(anchor)}</p></div>
+        <Button variant="ghost" size="icon" aria-label="일정과 연결 편집 닫기" type="button" disabled={Boolean(pending)}
+          onClick={close}><X size={20} aria-hidden="true" /></Button>
       </header>
-      {!currentIssue && <p className="schedule-paste-error gantt-row-edit-missing" role="alert">현재 프로젝트에서 업무를 찾을 수 없습니다.</p>}
+      {!currentIssue && <p className={cn(sd.error, 'mx-6 mt-4 max-[480px]:mx-4')} role="alert">현재 프로젝트에서 업무를 찾을 수 없습니다.</p>}
       {currentIssue && transferredDatesStale &&
-        <p className="schedule-paste-warnings gantt-row-edit-warning" role="status">업무가 변경됐습니다. 미리보기에서 저장된 날짜와 입력한 날짜를 비교해 주세요.</p>}
-      <form className="schedule-paste-input" onSubmit={preview}>
-        <fieldset disabled={editLocked || !currentIssue} className="gantt-row-edit-fields">
-          <legend>날짜</legend>
-          {datesFromGantt && <p className="gantt-row-edit-hint">간트에 입력한 날짜 초안을 불러왔습니다.</p>}
-          <div className="gantt-row-edit-columns">
+        <p className={cn(sd.warning, 'mx-6 mt-4 max-[480px]:mx-4')} role="status">업무가 변경됐습니다. 미리보기에서 저장된 날짜와 입력한 날짜를 비교해 주세요.</p>}
+      <form className={sd.body} onSubmit={preview}>
+        <fieldset disabled={editLocked || !currentIssue} className={rowEdit.fields}>
+          <legend className={rowEdit.legend}>날짜</legend>
+          {datesFromGantt && <p className={rowEdit.hint}>간트에 입력한 날짜 초안을 불러왔습니다.</p>}
+          <div className={rowEdit.columns}>
             {dates.map(({ field, label }) => {
               const conflicting = transferredDatesStale && Object.hasOwn(initialDates ?? {}, field) &&
                 anchor[field] !== initialDateDraft[field] && nextDates[field] !== anchor[field];
-              return <div className="gantt-row-edit-control" key={field}>
-                <label htmlFor={`${uid}-${field}`}>{label}</label>
-                <div className="gantt-row-edit-date">
-                  <input id={`${uid}-${field}`} className="field" type="date" ref={field === (focusDate ?? 'startDate') ? initialDateInput : undefined}
+              return <div className={rowEdit.control} key={field}>
+                <label htmlFor={`${uid}-${field}`} className={rowEdit.label}>{label}</label>
+                <div className="flex items-center gap-1">
+                  <Input id={`${uid}-${field}`} className={rowEdit.input} type="date" ref={field === (focusDate ?? 'startDate') ? initialDateInput : undefined}
                     value={nextDates[field] ?? ''} max={MAX_CALENDAR_DATE} aria-describedby={conflicting ? `${uid}-saved-${field}` : undefined}
                     onChange={event => changeDate(field, event.currentTarget.value)} />
-                  {nextDates[field] && <button className="btn btn-ghost" aria-label={`${label} 비우기`} title={`${label} 비우기`}
-                    type="button" onClick={() => changeDate(field, '')}><X size={15} aria-hidden="true" /></button>}
+                  {nextDates[field] && <Button variant="ghost" size="icon" className="mt-1 flex-none max-[480px]:size-11" aria-label={`${label} 비우기`} title={`${label} 비우기`}
+                    type="button" onClick={() => changeDate(field, '')}><X size={15} aria-hidden="true" /></Button>}
                 </div>
-                {conflicting && <div className="gantt-row-edit-date-conflict">
+                {conflicting && <div className={rowEdit.conflict}>
                   <span id={`${uid}-saved-${field}`}>현재 저장값 <strong>{anchor[field] ?? '미정'}</strong></span>
-                  <button className="btn btn-ghost" type="button" aria-label={`${label} 저장값 사용`}
-                    onClick={() => adoptSavedDate(field)}>저장값 사용</button>
+                  <Button variant="ghost" size="sm" type="button" aria-label={`${label} 저장값 사용`}
+                    onClick={() => adoptSavedDate(field)}>저장값 사용</Button>
                 </div>}
               </div>;
             })}
           </div>
-          {incomingTeamBlockers.length > 0 && <details className="gantt-row-edit-existing">
-            <summary>프로젝트 간 선행 업무 {incomingTeamBlockers.length}개</summary>
-            <ul>{incomingTeamBlockers.map(({ relation, source }) => <li key={relation.id}>
+          {incomingTeamBlockers.length > 0 && <details className={rowEdit.box}>
+            <summary className={rowEdit.summary}>프로젝트 간 선행 업무 {incomingTeamBlockers.length}개</summary>
+            <ul className={rowEdit.existingList}>{incomingTeamBlockers.map(({ relation, source }) => <li key={relation.id} className={rowEdit.existingItem}>
               <strong>{issueText(source)}</strong>
-              <span>종료일 {source.endDate ?? '미정'} · {ruleText({ type: 'FS', lagDays: 0 })}{relation.origin === 'jira' && ' · Jira 이관 관계'}</span>
+              <span className="text-sm text-fg-secondary">종료일 {source.endDate ?? '미정'} · {ruleText({ type: 'FS', lagDays: 0 })}{relation.origin === 'jira' && ' · Jira 이관 관계'}</span>
             </li>)}</ul>
           </details>}
           {showMissingDateSuggestion && <MissingDateSuggestion
@@ -632,8 +622,8 @@ export function GanttRowScheduleEdit({
             ] : null}
             duration={suggestionDuration} durationInput={suggestionDurationInput} onDurationChange={setSuggestionDuration}
             disabled={editLocked || !currentIssue || reloadNeeded} onUse={useSuggestedDates} />}
-          {suggestionApplied && <div className="gantt-row-edit-actions">
-            <button className="btn" type="button" disabled={reloadNeeded} onClick={recalculateSuggestedDates}>제안 날짜 다시 계산</button>
+          {suggestionApplied && <div className={rowEdit.actions}>
+            <Button variant="outline" className={rowEdit.button} type="button" disabled={reloadNeeded} onClick={recalculateSuggestedDates}>제안 날짜 다시 계산</Button>
           </div>}
           <WorkingDayRangePicker calendarMath={calendarMath} startDate={nextDates.startDate ?? null} endDate={nextDates.endDate ?? null}
             disabled={editLocked || !currentIssue} onApply={range => {
@@ -642,31 +632,31 @@ export function GanttRowScheduleEdit({
               invalidate();
             }} />
         </fieldset>
-        {selectableDates.length > 0 && <fieldset disabled={editLocked || !currentIssue} className="gantt-row-edit-fields">
-          <legend>연결 업무의 날짜</legend>
+        {selectableDates.length > 0 && <fieldset disabled={editLocked || !currentIssue} className={rowEdit.fields}>
+          <legend className={rowEdit.legend}>연결 업무의 날짜</legend>
           {selectableDates.map(({ peer, draft }) => {
             const included = relatedChanges.has(peer.id);
-            return <div key={peer.id} className="gantt-row-edit-diff">
-              <div className="gantt-row-edit-diff-title"><strong>{issueText(peer)}</strong></div>
-              <dl>{dates.filter(({ field }) => Object.hasOwn(draft.changes, field)).map(({ field, label }) => {
+            return <div key={peer.id} className={rowEdit.box}>
+              <div className={rowEdit.diffTitle}><strong>{issueText(peer)}</strong></div>
+              <dl className="m-0">{dates.filter(({ field }) => Object.hasOwn(draft.changes, field)).map(({ field, label }) => {
                 const saved = peer[field] ?? '미정';
                 const entered = draft.changes[field] ?? '미정';
                 const useSaved = savedRelatedDates.get(peer.id)?.has(field) === true;
                 const showChoice = peer[field] !== draft.changes[field] &&
                   (useSaved || peer.version !== draft.source.version && peer[field] !== draft.source[field]);
                 const action = useSaved ? '간트 입력 사용' : '저장값 사용';
-                return <div key={field}><dt>{label}</dt><dd>
-                  {showChoice ? <div className="gantt-row-edit-date-conflict">
+                return <div key={field} className={rowEdit.diffRow}><dt className={rowEdit.diffTerm}>{label}</dt><dd className={rowEdit.diffValue}>
+                  {showChoice ? <div className={rowEdit.conflict}>
                     <span>동료가 저장한 값 {useSaved ? <strong>{saved}</strong> : saved}</span>
                     <span>간트 입력 {useSaved ? entered : <strong>{entered}</strong>}</span>
-                    {included && <button className="btn btn-ghost" type="button" aria-label={`${peer.key} ${label} ${action}`}
-                      onClick={() => toggleSavedRelatedDate(peer.id, field)}>{action}</button>}
+                    {included && <Button variant="ghost" size="sm" type="button" aria-label={`${peer.key} ${label} ${action}`}
+                      onClick={() => toggleSavedRelatedDate(peer.id, field)}>{action}</Button>}
                   </div> : <>{saved} → <strong>{entered}</strong></>}
                 </dd></div>;
               })}</dl>
-              <label className="gantt-row-edit-date-toggle">
-                <input type="checkbox" checked={included} disabled={!included && selectedDates.length >= maxRelatedDates} onChange={event => {
-                  const checked = event.currentTarget.checked;
+              <label className={rowEdit.toggle}>
+                <Checkbox checked={included} disabled={!included && selectedDates.length >= maxRelatedDates} onCheckedChange={value => {
+                  const checked = value === true;
                   setRelatedDateChoices(previous => {
                     const next = new Set(previous);
                     if (checked) next.add(peer.id);
@@ -678,116 +668,142 @@ export function GanttRowScheduleEdit({
               </label>
             </div>;
           })}
-          {selectedDates.length >= maxRelatedDates && <p className="gantt-row-edit-hint">연결 업무의 날짜는 {maxRelatedDates}개까지 함께 저장할 수 있습니다.</p>}
+          {selectedDates.length >= maxRelatedDates && <p className={rowEdit.hint}>연결 업무의 날짜는 {maxRelatedDates}개까지 함께 저장할 수 있습니다.</p>}
         </fieldset>}
-        <fieldset disabled={editLocked || !currentIssue} className="gantt-row-edit-fields">
-          <legend>선후행 연결</legend>
-          {unreviewedKeys.length > 0 && <p className="gantt-row-edit-hint" role="status">
+        <fieldset disabled={editLocked || !currentIssue} className={rowEdit.fields}>
+          <legend className={rowEdit.legend}>선후행 연결</legend>
+          {unreviewedKeys.length > 0 && <p className={rowEdit.hint} role="status">
             {unreviewedKeys.join(', ')}의 날짜 입력은 간트에 남습니다. 연결 미리보기에는 해당 업무의 저장된 날짜를 사용합니다.
           </p>}
-          {links.length > 0 && <details className="gantt-row-edit-existing">
-            <summary>현재 연결 {links.length}개</summary>
-            <ul>{links.map(({ dependency, other, role }) => <li key={dependency.id}>
-              <strong>{issueText(other)}</strong><span>{role === 'predecessor' ? '선행 업무' : '후행 업무'} · {ruleText(dependency)}</span>
+          {links.length > 0 && <details className={rowEdit.box}>
+            <summary className={rowEdit.summary}>현재 연결 {links.length}개</summary>
+            <ul className={rowEdit.existingList}>{links.map(({ dependency, other, role }) => <li key={dependency.id} className={rowEdit.existingItem}>
+              <strong>{issueText(other)}</strong><span className="text-sm text-fg-secondary">{role === 'predecessor' ? '선행 업무' : '후행 업무'} · {ruleText(dependency)}</span>
             </li>)}</ul>
           </details>}
-          <div className="gantt-row-edit-drafts" data-multiple={drafts.length > 1 || undefined}>
+          <div className="group/drafts data-[multiple=true]:grid data-[multiple=true]:gap-2" data-multiple={drafts.length > 1 || undefined}>
             {drafts.map((draft, index) => <GanttRowDependencyFields key={draft.id} draft={draft} name={`연결 변경 ${index + 1}`}
               anchorId={anchor.id} projectIssues={projectIssues} issueAliases={issueAliases} links={links} resolved={resolvedDrafts[index]}
               duplicateDraft={duplicateDraft(resolvedDrafts[index])} onChange={changes => changeDraft(draft.id, changes)}
               onRemove={drafts.length > 1 ? () => removeDraft(index) : undefined} />)}
           </div>
-          <button className="btn gantt-row-edit-append" type="button" onClick={appendDraft} disabled={drafts.length >= MAX_SCHEDULE_ROW_DEPENDENCY_EDITS}>
+          <Button variant="outline" className={cn(rowEdit.button, 'mt-2')} type="button" onClick={appendDraft} disabled={drafts.length >= MAX_SCHEDULE_ROW_DEPENDENCY_EDITS}>
             <Plus size={15} aria-hidden="true" />연결 변경 추가
-          </button>
-          {drafts.length >= MAX_SCHEDULE_ROW_DEPENDENCY_EDITS && <p className="gantt-row-edit-hint">한 번에 연결 변경 {MAX_SCHEDULE_ROW_DEPENDENCY_EDITS}개까지 검토할 수 있습니다.</p>}
+          </Button>
+          {drafts.length >= MAX_SCHEDULE_ROW_DEPENDENCY_EDITS && <p className={rowEdit.hint}>한 번에 연결 변경 {MAX_SCHEDULE_ROW_DEPENDENCY_EDITS}개까지 검토할 수 있습니다.</p>}
           {scheduleEndpoints.map(endpoint => {
             const date = earliestDates[endpoint];
             if (!date) return null;
-            return <div key={endpoint} className="gantt-row-edit-suggestion">
+            return <div key={endpoint} className={cn('gantt-row-edit-suggestion', rowEdit.box, rowEdit.spread)}>
               <span>{SCHEDULE_DATE_LABELS[endpoint]} 제안 <strong>{date}</strong></span>
-              <button className="btn" type="button" onClick={() => changeDate(endpoint, date)}>
+              <Button variant="outline" className={rowEdit.button} type="button" onClick={() => changeDate(endpoint, date)}>
                 {drafts.length === 1 ? '가장 이른 날짜 사용' : `가장 이른 ${SCHEDULE_DATE_LABELS[endpoint]} 사용`}
-              </button>
+              </Button>
             </div>;
           })}
-          <div className="gantt-row-edit-cascade">
-            <label>
-              <input type="checkbox" checked={rescheduleSuccessors} aria-describedby={`${uid}-reschedule-help`}
-                onChange={event => {
-                  setRescheduleSuccessors(event.currentTarget.checked);
-                  if (!event.currentTarget.checked) setIncludeTeamBlockers(false);
+          <div className="mt-4 border-t border-border-subtle">
+            <label className={rowEdit.toggle}>
+              <Checkbox checked={rescheduleSuccessors} aria-describedby={`${uid}-reschedule-help`}
+                onCheckedChange={value => {
+                  const checked = value === true;
+                  setRescheduleSuccessors(checked);
+                  if (!checked) setIncludeTeamBlockers(false);
                   invalidate();
                 }} />
               후행 일정 함께 검토
             </label>
-            <p id={`${uid}-reschedule-help`} className="gantt-row-edit-hint">
+            <p id={`${uid}-reschedule-help`} className={cn(rowEdit.hint, 'mt-0')}>
               {relatedDateEdits.length ? '함께 저장하는 업무의 입력 날짜를 유지합니다. ' : '선택한 업무는 위 날짜를 유지합니다. '}
               변경할 연결을 기준으로 후행 업무의 근무일 기간을 유지하며 일정을 필요한 만큼 늦춥니다.
             </p>
-            {rescheduleSuccessors && (workspaceProjects?.length ?? 0) > 1 && <label>
-              <input type="checkbox" checked={includeTeamBlockers}
-                onChange={event => {
-                  setIncludeTeamBlockers(event.currentTarget.checked);
+            {rescheduleSuccessors && (workspaceProjects?.length ?? 0) > 1 && <label className={rowEdit.toggle}>
+              <Checkbox checked={includeTeamBlockers}
+                onCheckedChange={value => {
+                  setIncludeTeamBlockers(value === true);
                   invalidate();
                 }} />
               프로젝트 간 차단 포함
             </label>}
           </div>
         </fieldset>
-        <div className="gantt-row-edit-actions">
-          <button ref={previewButton} className="btn btn-primary" type="submit" disabled={editLocked || !canPreview || reloadNeeded}>변경 미리보기</button>
-          <button className="btn" type="button" disabled={editLocked} onClick={() => void reloadTargets()}>
+        <div className={rowEdit.actions}>
+          <Button ref={previewButton} className={rowEdit.button} type="submit" disabled={editLocked || !canPreview || reloadNeeded}>변경 미리보기</Button>
+          <Button variant="outline" className={rowEdit.button} type="button" disabled={editLocked} onClick={() => void reloadTargets()}>
             <RefreshCw size={15} aria-hidden="true" />최신 업무 불러오기
-          </button>
+          </Button>
         </div>
       </form>
-      {(pending || error || notice || result || applied) && <div className="schedule-paste-results gantt-row-edit-review">
-        {pending && <p className="schedule-paste-pending" role="status"><Loader2 className="spin" size={17} aria-hidden="true" />{pendingLabels[pending]}</p>}
-        {error && <p className="schedule-paste-error" role="alert" tabIndex={-1} ref={errorNotice}>{error}</p>}
-        {notice && <p className="schedule-paste-success" role="status">{notice}</p>}
-        {applied && <p className="schedule-paste-success" role="status">적용한 일정과 연결은 간트에서 되돌릴 수 있습니다.</p>}
+      {(pending || error || notice || result || applied) && <div className={cn(sd.body, 'border-t border-border-subtle')}>
+        {pending && <p className={sd.pending} role="status"><Loader2 className="animate-spin" size={17} aria-hidden="true" />{pendingLabels[pending]}</p>}
+        {error && <p className={sd.error} role="alert" tabIndex={-1} ref={errorNotice}>{error}</p>}
+        {notice && <p className={sd.success} role="status">{notice}</p>}
+        {applied && <p className={sd.success} role="status">적용한 일정과 연결은 간트에서 되돌릴 수 있습니다.</p>}
         {result && <section aria-label="일정과 연결 미리보기">
-          <h3 tabIndex={-1} ref={reviewHeading}>일정과 연결 미리보기</h3>
-          {result.errors.length > 0 && <ul className="schedule-paste-rejected" role="alert">{result.errors.map((entry, index) => {
+          <h3 tabIndex={-1} ref={reviewHeading} className={cn(sd.sectionTitle, 'mb-2')}>일정과 연결 미리보기</h3>
+          {result.errors.length > 0 && <ul className={cn(sd.error, 'ps-7 [&>li]:my-1.5')} role="alert">{result.errors.map((entry, index) => {
             const group = reviewGroup(entry.line);
             return <li key={index}>{group && `${group} · `}{entry.key && `${entry.key} · `}{entry.message}</li>;
           })}</ul>}
-          {!result.errors.length && !hasChanges(result) && <p className="schedule-paste-noop" role="status">적용할 변경이 없습니다.</p>}
-          {reviewStale && !retryId && !applied && <p className="schedule-paste-stale" role="status">일정 조건이 바뀌었거나 미리보기가 만료되었습니다. 다시 검토해 주세요.</p>}
-          {result.changes.map(change => <div className="gantt-row-edit-diff" key={change.id}>
-            {(rescheduleSuccessors || Boolean(review?.relatedIssues.length)) && <header className="gantt-row-edit-diff-title">
-              <h4>{change.key} · {change.title}</h4>
-              {change.projectId && otherProjectNames.has(change.projectId) && <small className="gantt-row-edit-hint">{otherProjectNames.get(change.projectId)}</small>}
-              <small className="gantt-row-edit-hint">{change.id === anchor.id ? '선택한 업무'
+          {!result.errors.length && !hasChanges(result) && <p className={sd.success} role="status">적용할 변경이 없습니다.</p>}
+          {reviewStale && !retryId && !applied && <p className={sd.warning} role="status">일정 조건이 바뀌었거나 미리보기가 만료되었습니다. 다시 검토해 주세요.</p>}
+          {result.changes.map(change => <div className={rowEdit.box} key={change.id}>
+            {(rescheduleSuccessors || Boolean(review?.relatedIssues.length)) && <header className={rowEdit.diffTitle}>
+              <h4 className="m-0 text-md font-semibold">{change.key} · {change.title}</h4>
+              {change.projectId && otherProjectNames.has(change.projectId) && <small className="text-sm text-fg-secondary">{otherProjectNames.get(change.projectId)}</small>}
+              <small className="text-sm text-fg-secondary">{change.id === anchor.id ? '선택한 업무'
                 : review?.relatedIssues.some(issue => issue.id === change.id) ? '연결 업무' : '후행 업무'}</small>
             </header>}
-            <dl>{dates.filter(({ from, to }) => (change[from] ?? null) !== (change[to] ?? null)).map(({ field, label, from, to }) =>
-              <div key={field}><dt>{label}</dt><dd>{change[from] ?? '미정'} → <strong>{change[to] ?? '미정'}</strong></dd></div>)}</dl>
+            <dl className="m-0">{dates.filter(({ from, to }) => (change[from] ?? null) !== (change[to] ?? null)).map(({ field, label, from, to }) =>
+              <div key={field} className={cn(rowEdit.diffRow, 'max-[480px]:grid-cols-1 max-[480px]:gap-0')}><dt className={rowEdit.diffTerm}>{label}</dt>
+                <dd className={rowEdit.diffValue}>{change[from] ?? '미정'} → <strong>{change[to] ?? '미정'}</strong></dd></div>)}</dl>
           </div>)}
-          {result.dependencyChanges?.map(change => <div className="gantt-row-edit-link-diff" key={change.line}>
-            {reviewGroup(change.line) && <small className="gantt-row-edit-hint">{reviewGroup(change.line)}</small>}
-            <h4>{change.predecessorKey} → {change.successorKey}</h4>
+          {result.dependencyChanges?.map(change => <div className={cn(rowEdit.box, 'text-base [&_h4]:m-0 [&_p]:m-0')} key={change.line}>
+            {reviewGroup(change.line) && <small className="text-sm text-fg-secondary">{reviewGroup(change.line)}</small>}
+            <h4 className="font-semibold">{change.predecessorKey} → {change.successorKey}</h4>
             {change.beforeDirection && <p>이전 방향 {change.beforeDirection.predecessorKey} → {change.beforeDirection.successorKey}</p>}
             <p>{ruleText(change.before)} → <strong>{ruleText(change.after)}</strong></p>
           </div>)}
-          {result.warnings.length > 0 && <div className="schedule-paste-warnings">
-            <h4>일정 경고</h4><ul>{result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+          {result.warnings.length > 0 && <div className={sd.warning}>
+            <h4 className="mb-2 text-md font-semibold">일정 경고</h4><ul className="mt-2 mb-0 pl-5 [&>li]:my-1.5">{result.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
           </div>}
         </section>}
       </div>}
-      <footer>
-        <button className="btn btn-ghost" type="button" disabled={Boolean(pending)} onClick={close}>닫기</button>
-        {applied ? <button className="btn btn-primary" type="button" disabled={Boolean(pending)} onClick={() => void retryReflection()}>
+      <footer className={sd.footer}>
+        <Button variant="ghost" className={rowEdit.button} type="button" disabled={Boolean(pending)} onClick={close}>닫기</Button>
+        {applied ? <Button className={rowEdit.button} type="button" disabled={Boolean(pending)} onClick={() => void retryReflection()}>
           화면에 다시 반영
-        </button> : retryId ? <button ref={recoverButton} className="btn btn-primary" type="button" disabled={Boolean(pending)}
-          onClick={() => void apply(retryId, true)}>적용 결과 다시 확인</button> :
-          <button className="btn btn-primary" type="button" disabled={!applyId}
-            onClick={() => { if (applyId) void apply(applyId, false); }}><Check size={15} aria-hidden="true" />일정과 연결 적용</button>}
+        </Button> : retryId ? <Button ref={recoverButton} className={rowEdit.button} type="button" disabled={Boolean(pending)}
+          onClick={() => void apply(retryId, true)}>적용 결과 다시 확인</Button> :
+          <Button className={rowEdit.button} type="button" disabled={!applyId}
+            onClick={() => { if (applyId) void apply(applyId, false); }}><Check size={15} aria-hidden="true" />일정과 연결 적용</Button>}
       </footer>
-    </section>
-  </div>;
+  </ScheduleDialog>;
 }
+
+/* Utility classes for the row schedule editor. Controls grow to 44px touch targets (and 16px text) at 480px and below. */
+const rowEdit = {
+  fields: 'm-0 mb-3.5 min-w-0 border-0 border-t border-border-subtle p-0 pt-2',
+  legend: 'pe-2 text-md font-semibold',
+  columns: 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.4rem),1fr))] gap-x-2.5 gap-y-1.5',
+  control: 'mb-2 min-w-0',
+  label: 'block text-sm font-semibold',
+  input: 'mt-1 max-[480px]:h-11 max-[480px]:text-lg',
+  select: 'max-[480px]:h-11 max-[480px]:text-lg',
+  button: 'max-[480px]:min-h-11',
+  hint: 'my-2.5 text-sm text-fg-secondary',
+  conflict: 'mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-warning-fg',
+  box: 'my-2 rounded-md border border-border-subtle bg-layer-1 px-3 py-2',
+  summary: 'cursor-pointer text-base text-fg-secondary',
+  existingList: 'mt-2 mb-0 max-h-44 list-none overflow-auto px-0',
+  existingItem: 'my-1.5 grid text-base',
+  diffTitle: 'flex flex-wrap items-baseline justify-between gap-x-2.5 gap-y-0.5 pb-1',
+  diffRow: 'grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-1',
+  diffTerm: 'text-sm text-fg-secondary',
+  diffValue: 'm-0 text-base',
+  toggle: 'm-0 flex min-h-11 w-fit items-center gap-2 text-sm font-semibold',
+  actions: 'flex flex-wrap items-center gap-x-2.5 gap-y-2',
+  spread: 'flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 text-base',
+} as const;
 
 function MissingDateSuggestion({ startDate, endDate, calendarMath, links, duration, durationInput, onDurationChange, disabled, onUse }: {
   startDate: string | null;
@@ -807,22 +823,22 @@ function MissingDateSuggestion({ startDate, endDate, calendarMath, links, durati
     ? suggestMissingScheduleDates({ startDate, endDate, notBefore: todayDate(), workingDays, links, calendarMath })
     : null;
   const range = suggestion?.dates;
-  return <section className="gantt-missing-date-suggestion" aria-labelledby={`${uid}-heading`}>
-    <h3 id={`${uid}-heading`}>선후행 연결로 날짜 제안</h3>
-    <div className="gantt-missing-date-suggestion-controls">
-      <label>제안 근무일 수<input ref={durationInput} className="field" type="text" inputMode="numeric" value={duration}
+  return <section className={cn(rowEdit.box, 'text-base text-fg-secondary [&_p]:mt-1.5 [&_p]:mb-0')} aria-labelledby={`${uid}-heading`}>
+    <h3 id={`${uid}-heading`} className="mb-1.5 text-base font-semibold">선후행 연결로 날짜 제안</h3>
+    <div className="flex flex-wrap items-end gap-x-2.5 gap-y-1.5">
+      <label className={rowEdit.label}>제안 근무일 수<Input ref={durationInput} className={rowEdit.input} type="text" inputMode="numeric" value={duration}
         disabled={disabled} aria-invalid={!validDuration || undefined} onChange={event => onDurationChange(event.currentTarget.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} /></label>
-      <button className="btn" type="button" disabled={disabled || !range} onClick={() => { if (range) onUse(range); }}>
+      <Button variant="outline" className={rowEdit.button} type="button" disabled={disabled || !range} onClick={() => { if (range) onUse(range); }}>
         제안 날짜 입력
-      </button>
+      </Button>
     </div>
     <div aria-live="polite">
       {range && <p><output aria-label="제안 날짜 범위"><strong>{range.startDate}</strong> ~ <strong>{range.endDate}</strong></output></p>}
       {!validDuration && <p>근무일 수는 1~3,650 사이의 정수로 입력해 주세요.</p>}
       {links === null && <p>선후행 연결 입력을 확인한 뒤 날짜를 제안할 수 있습니다.</p>}
       {suggestion?.pendingKeys.length ? <p>날짜 확인이 필요한 연결 · {suggestion.pendingKeys.join(', ')}</p> : null}
-      {suggestion?.conflicts.length ? <ul>{suggestion.conflicts.map(message => <li key={message}>{message}</li>)}</ul> : null}
+      {suggestion?.conflicts.length ? <ul className="mt-1.5 mb-0 ps-5">{suggestion.conflicts.map(message => <li key={message}>{message}</li>)}</ul> : null}
     </div>
   </section>;
 }
@@ -881,84 +897,88 @@ function GanttRowDependencyFields({ draft, name, anchorId, projectIssues, issueA
     }
   }
 
-  return <div className="gantt-row-edit-draft" role="group" aria-label={name}>
-    {onRemove && <div className="gantt-row-edit-draft-heading">
+  return <div className="group-data-[multiple=true]/drafts:min-w-0 group-data-[multiple=true]/drafts:rounded-md group-data-[multiple=true]/drafts:border group-data-[multiple=true]/drafts:border-border-subtle group-data-[multiple=true]/drafts:px-2.5 group-data-[multiple=true]/drafts:py-2"
+    role="group" aria-label={name}>
+    {onRemove && <div className="mb-1 flex items-center justify-between gap-1.5 text-base text-fg-secondary">
       <strong>{name}</strong>
-      <button className="btn btn-ghost" type="button" aria-label={`${name} 빼기`} onClick={onRemove}>
+      <Button variant="ghost" size="sm" className={rowEdit.button} type="button" aria-label={`${name} 빼기`} onClick={onRemove}>
         <X size={14} aria-hidden="true" />빼기
-      </button>
+      </Button>
     </div>}
-    <div className="gantt-row-edit-control">
-      <label htmlFor={`${uid}-action`}>선후행 연결 작업</label>
-      <select id={`${uid}-action`} className="field" data-link-draft={draft.id} value={action}
+    <div className={rowEdit.control}>
+      <label htmlFor={`${uid}-action`} className={rowEdit.label}>선후행 연결 작업</label>
+      <NativeSelect id={`${uid}-action`} wrapperClassName={selectWrapper} className={rowEdit.select} data-link-draft={draft.id} value={action}
         onChange={event => onChange({ ...defaultLinkDraft, action: event.currentTarget.value as LinkAction })}>
         <option value="none">변경 없음</option><option value="add">연결 추가</option>
         <option value="update" disabled={!links.length}>연결 수정</option><option value="remove" disabled={!links.length}>연결 해제</option>
-      </select>
+      </NativeSelect>
     </div>
-    {action === 'add' && (related ? <div className="gantt-row-edit-selection">
+    {action === 'add' && (related ? <div className={cn(rowEdit.box, rowEdit.spread)}>
       <span>{issueText(related)}</span>
-      <button className="btn btn-ghost" type="button" onClick={() => {
+      <Button variant="ghost" className={rowEdit.button} type="button" onClick={() => {
         onChange({ relatedId: '' });
         requestAnimationFrame(() => searchInput.current?.focus());
-      }}>다시 검색</button>
+      }}>다시 검색</Button>
     </div> : <div onKeyDown={handleCandidateKeys}>
-      <div className="gantt-row-edit-control">
-        <label htmlFor={`${uid}-search`}>연결할 업무 검색</label>
-        <input id={`${uid}-search`} className="field" type="text" ref={searchInput} data-row-link-search="" aria-controls={`${uid}-results`}
+      <div className={rowEdit.control}>
+        <label htmlFor={`${uid}-search`} className={rowEdit.label}>연결할 업무 검색</label>
+        <Input id={`${uid}-search`} className={rowEdit.input} type="text" ref={searchInput} data-row-link-search="" aria-controls={`${uid}-results`}
           value={query} placeholder="업무 키, 이전 키 또는 제목" onChange={event => onChange({ query: event.currentTarget.value })} />
       </div>
-      {relatedId && <p className="gantt-row-edit-hint" role="status">선택한 업무가 목록에서 사라졌습니다. 연결할 업무를 다시 선택하세요.</p>}
-      <ul className="gantt-row-edit-results" id={`${uid}-results`} ref={resultsList} aria-label="연결할 업무 검색 결과">
+      {relatedId && <p className={rowEdit.hint} role="status">선택한 업무가 목록에서 사라졌습니다. 연결할 업무를 다시 선택하세요.</p>}
+      <ul className="mt-0 mb-2.5 max-h-44 list-none overflow-auto rounded-md border border-border-subtle p-1 empty:mt-2 empty:mb-0 empty:border-0 empty:p-0"
+        id={`${uid}-results`} ref={resultsList} aria-label="연결할 업무 검색 결과">
         {candidates.slice(0, 12).map(({ issue, matchedAliases }) => <li key={issue.id}>
-          <button type="button" className="btn btn-ghost" onClick={() => chooseRelated(issue)}><span>{issueText(issue)}
-            {matchedAliases.length > 0 && <small className="gantt-candidate-alias">{matchedAliases.map(issueSearchAliasLabel).join(' · ')}</small>}
-          </span></button>
+          <Button type="button" variant="ghost" className={cn(candidateButton, 'border-0', rowEdit.button)} onClick={() => chooseRelated(issue)}><span>{issueText(issue)}
+            {matchedAliases.length > 0 && <small className={candidateAlias}>{matchedAliases.map(issueSearchAliasLabel).join(' · ')}</small>}
+          </span></Button>
         </li>)}
       </ul>
-      {ambiguousAlias && <p className="gantt-row-edit-hint" role="status">검색에 일치하는 업무가 여러 개입니다. 현재 키와 제목을 확인해 선택하세요.</p>}
-      {!candidates.length && <p className="gantt-row-edit-hint">같은 프로젝트에 일치하는 업무가 없습니다.</p>}
-      {candidates.length > 12 && <p className="gantt-row-edit-hint">검색 조건으로 업무를 더 좁힐 수 있습니다.</p>}
+      {ambiguousAlias && <p className={rowEdit.hint} role="status">검색에 일치하는 업무가 여러 개입니다. 현재 키와 제목을 확인해 선택하세요.</p>}
+      {!candidates.length && <p className={rowEdit.hint}>같은 프로젝트에 일치하는 업무가 없습니다.</p>}
+      {candidates.length > 12 && <p className={rowEdit.hint}>검색 조건으로 업무를 더 좁힐 수 있습니다.</p>}
     </div>)}
-    {action === 'add' && <div className="gantt-row-edit-control">
-      <label htmlFor={`${uid}-direction`}>연결 방향</label>
-      <select id={`${uid}-direction`} className="field" value={direction} ref={directionSelect}
+    {action === 'add' && <div className={rowEdit.control}>
+      <label htmlFor={`${uid}-direction`} className={rowEdit.label}>연결 방향</label>
+      <NativeSelect id={`${uid}-direction`} wrapperClassName={selectWrapper} className={rowEdit.select} value={direction} ref={directionSelect}
         onChange={event => onChange({ direction: event.currentTarget.value as Direction })}>
         <option value="predecessor">선택한 업무가 선행</option><option value="successor">선택한 업무가 후행</option>
-      </select>
+      </NativeSelect>
     </div>}
-    {duplicateExisting && <p className="gantt-row-edit-hint" role="status">같은 방향의 연결이 있습니다. 연결 수정에서 해당 연결을 선택할 수 있습니다.</p>}
-    {duplicateDraft && <p className="gantt-row-edit-hint" role="status">같은 연결을 여러 번 변경할 수 없습니다.</p>}
-    {(action === 'update' || action === 'remove') && <div className="gantt-row-edit-control">
-      <label htmlFor={`${uid}-dependency`}>편집할 연결</label>
-      <select id={`${uid}-dependency`} className="field" value={dependencyId} onChange={event => chooseLink(event.currentTarget.value)}>
+    {duplicateExisting && <p className={rowEdit.hint} role="status">같은 방향의 연결이 있습니다. 연결 수정에서 해당 연결을 선택할 수 있습니다.</p>}
+    {duplicateDraft && <p className={rowEdit.hint} role="status">같은 연결을 여러 번 변경할 수 없습니다.</p>}
+    {(action === 'update' || action === 'remove') && <div className={rowEdit.control}>
+      <label htmlFor={`${uid}-dependency`} className={rowEdit.label}>편집할 연결</label>
+      <NativeSelect id={`${uid}-dependency`} wrapperClassName={selectWrapper} className={rowEdit.select} value={dependencyId} onChange={event => chooseLink(event.currentTarget.value)}>
         <option value="">연결 선택</option>
         {dependencyId && !selected && <option value={dependencyId} disabled>현재 목록에서 사라진 연결</option>}
         {links.map(({ dependency, other, role }) => <option key={dependency.id} value={dependency.id}>
           {issueText(other)} · {role === 'predecessor' ? '선행' : '후행'}
         </option>)}
-      </select>
+      </NativeSelect>
     </div>}
-    {action === 'update' && selected && <div className="gantt-row-edit-control">
-      <label htmlFor={`${uid}-direction`}>연결 방향</label>
-      <select id={`${uid}-direction`} className="field" value={targetDirection ?? selected.role}
+    {action === 'update' && selected && <div className={rowEdit.control}>
+      <label htmlFor={`${uid}-direction`} className={rowEdit.label}>연결 방향</label>
+      <NativeSelect id={`${uid}-direction`} wrapperClassName={selectWrapper} className={rowEdit.select} value={targetDirection ?? selected.role}
         onChange={event => onChange({ targetDirection: event.currentTarget.value as Direction })}>
         <option value="predecessor">상대 업무가 선행</option>
         <option value="successor">상대 업무가 후행</option>
-      </select>
+      </NativeSelect>
     </div>}
-    {(action === 'add' || action === 'update' && selected) && <div className="gantt-row-edit-columns">
-      <div className="gantt-row-edit-control">
-        <label htmlFor={`${uid}-type`}>연결 유형</label>
-        <select id={`${uid}-type`} className="field" value={type} onChange={event => onChange({ type: event.currentTarget.value as DependencyType })}>
+    {(action === 'add' || action === 'update' && selected) && <div className={rowEdit.columns}>
+      <div className={rowEdit.control}>
+        <label htmlFor={`${uid}-type`} className={rowEdit.label}>연결 유형</label>
+        <NativeSelect id={`${uid}-type`} wrapperClassName={selectWrapper} className={rowEdit.select} value={type} onChange={event => onChange({ type: event.currentTarget.value as DependencyType })}>
           {DEPENDENCY_TYPES.map(value => <option key={value} value={value}>{DEPENDENCY_LABELS[value]} ({value})</option>)}
-        </select>
+        </NativeSelect>
       </div>
-      <div className="gantt-row-edit-control">
-        <label htmlFor={`${uid}-lag`}>간격 (근무일)</label>
-        <input id={`${uid}-lag`} className="field" type="number" step={1} min={-MAX_DEPENDENCY_LAG_DAYS} max={MAX_DEPENDENCY_LAG_DAYS}
+      <div className={rowEdit.control}>
+        <label htmlFor={`${uid}-lag`} className={rowEdit.label}>간격 (근무일)</label>
+        <Input id={`${uid}-lag`} className={rowEdit.input} type="number" step={1} min={-MAX_DEPENDENCY_LAG_DAYS} max={MAX_DEPENDENCY_LAG_DAYS}
           value={lag} onChange={event => onChange({ lag: event.currentTarget.value })} />
       </div>
     </div>}
   </div>;
 }
+
+const selectWrapper = 'mt-1 w-full';

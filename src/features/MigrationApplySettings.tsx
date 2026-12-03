@@ -16,7 +16,15 @@ import { MigrationReconciliation } from './MigrationReconciliation';
 import { confluenceRefreshFieldLabels, jiraRefreshFieldLabels } from './migration-field-labels';
 import { SourceArchiveDetail, SourceImportRecords } from './SourceOrigins';
 import { downloadDocument } from './document-utils';
+import { MigrationDialog, migrationDialogHeading } from './MigrationDialog';
 import './migration-apply.css';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { DialogDescription, DialogFooter, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
 
 const PAGE_SIZE = 50;
 const reviewExclusionKinds = new Set(['issue', 'page', 'comment', 'revision', 'history', 'attachment', 'relation']);
@@ -482,37 +490,37 @@ function ActorMigration(props: MigrationApplyProps) {
   const receiptLinkCounts = receipt ? Object.entries(receipt.counts).filter(([key]) => Object.hasOwn(sourceLinkCountLabels, key)) : [];
   const receiptDetailCounts = receiptMode === 'new' && receipt ? Object.entries(receipt.counts).filter(([key]) =>
     Object.hasOwn(jiraPlanningCountLabels, key) || Object.hasOwn(documentOrderCountLabels, key) || Object.hasOwn(confluenceInlineCommentCountLabels, key)) : [];
-  return <section className="card migration-apply" aria-label="실제 데이터 이관">
-    <header className="migration-heading"><div><h2 ref={migrationHeading} tabIndex={-1}><ArchiveRestore size={21} />실제 데이터 이관</h2><p>분석한 Jira·Confluence 패키지를 매핑하고 적용할 대상을 미리 확인합니다.</p></div><button className="btn btn-ghost" disabled={loading || Boolean(pending)} onClick={() => void load()} aria-label="이관 원본·영수증 새로고침"><RefreshCw size={16} />새로고침</button></header>
+  return <Card role="region" aria-label="실제 데이터 이관" className="migration-apply block p-6">
+    <header className="migration-heading"><div><h2 ref={migrationHeading} tabIndex={-1}><ArchiveRestore size={21} />실제 데이터 이관</h2><p>분석한 Jira·Confluence 패키지를 매핑하고 적용할 대상을 미리 확인합니다.</p></div><Button variant="ghost" disabled={loading || Boolean(pending)} onClick={() => void load()} aria-label="이관 원본·영수증 새로고침"><RefreshCw size={16} />새로고침</Button></header>
     <p className="migration-info">원본 작성자·키·시각·변경 이력은 별도 원본 기록으로 보존하고, 현재 서비스의 작성자는 지정한 사용자 또는 이관 실행자를 사용합니다.</p>
     {listError && <p className="migration-error" role="alert">{listError} 현재 매핑과 미리보기는 유지됩니다.</p>}{error && <p className="migration-error" role="alert">{error}</p>}{pending && <p role="status" className="migration-pending"><Loader2 className="spin" size={17} />{pending}</p>}
     <fieldset className="migration-fieldset migration-mapping-files" aria-label="이관 매핑 파일" disabled={Boolean(pending) || hasReviewChanges}>
       <div className="migration-mapping-file-actions">
         <label>이관 매핑 파일 불러오기
-          <input type="file" className="field" accept=".json,application/json" aria-describedby={mappingFileHelp}
+          <Input className="mt-1 py-0.5 file:mr-2 file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-fg-primary" type="file" accept=".json,application/json" aria-describedby={mappingFileHelp}
             onChange={event => void importMapping(event.currentTarget)} />
         </label>
-        <button type="button" className="btn" disabled={!configuration || !matching}
-          onClick={event => void exportMapping(event.currentTarget)}><Download size={16} aria-hidden="true" />이관 매핑 JSON 내보내기</button>
+        <Button type="button" variant="outline" disabled={!configuration || !matching}
+          onClick={event => void exportMapping(event.currentTarget)}><Download size={16} aria-hidden="true" />이관 매핑 JSON 내보내기</Button>
       </div>
       <small id={mappingFileHelp}>같은 원본 패키지를 분석한 뒤 매핑을 불러와 새 미리보기를 만드세요.</small>
       {hasPlanningChanges && <small>계획 선택을 반영하거나 취소한 뒤 매핑 파일을 사용할 수 있습니다.</small>}
     </fieldset>
     {mappingNotice && <p role="status" className="migration-mapping-file-notice">{mappingNotice}</p>}
     <fieldset disabled={Boolean(pending) || hasReviewChanges} className="migration-fieldset"><h3>가져올 원본</h3>
-      <Paged title="이관 패키지" items={packages} label={item => `${item.filename} ${item.source.instanceKey}`} render={item => <label className="migration-package"><input type="checkbox" aria-label={`이관 패키지 ${item.filename}`} checked={selected.includes(item.id)} onChange={event => { setSelected(previous => event.target.checked ? [...previous, item.id] : previous.filter(id => id !== item.id)); setPreview(null); setAcknowledgements([]); setMappingNotice(''); setIdentityNotice(''); }} /><span><strong>{item.filename}</strong><small>{item.source.product} · {item.source.instanceKey} · 분석 오류 {item.errors}, 경고 {item.warnings}</small></span></label>} />
+      <Paged title="이관 패키지" items={packages} label={item => `${item.filename} ${item.source.instanceKey}`} render={item => <label className="migration-package"><Checkbox className="mt-1" aria-label={`이관 패키지 ${item.filename}`} checked={selected.includes(item.id)} onCheckedChange={checked => { setSelected(previous => checked === true ? [...previous, item.id] : previous.filter(id => id !== item.id)); setPreview(null); setAcknowledgements([]); setMappingNotice(''); setIdentityNotice(''); }} /><span><strong>{item.filename}</strong><small>{item.source.product} · {item.source.instanceKey} · 분석 오류 {item.errors}, 경고 {item.warnings}</small></span></label>} />
       {!loading && !packages.length && <p>먼저 위의 원본 분석에서 내보내기 파일을 등록하세요.</p>}
       {selected.some(id => !packages.some(item => item.id === id)) && <p className="migration-error" role="alert">선택한 패키지 일부가 최신 목록에 없습니다. 현재 입력을 유지했으므로 원본 목록을 다시 확인하세요.</p>}
       {selected.length > 0 && <p role="status">이관 패키지 {selected.length.toLocaleString()}개 선택</p>}
-      <button className="btn" disabled={!selected.length} onClick={() => void loadOptions()}>선택 패키지 매핑 불러오기</button>
+      <Button variant="outline" disabled={!selected.length} onClick={() => void loadOptions()}>선택 패키지 매핑 불러오기</Button>
       {configuration && options && <div className="migration-mappings" aria-label="이관 매핑">
         {!matching && <p className="migration-error" role="alert">패키지 선택이 변경되었습니다. 매핑을 다시 불러와야 미리보기를 만들 수 있습니다.</p>}
         {(appendTarget || appendPagesTarget) && <label className="migration-destination-mode">이관 방식
-          <select className="field" aria-label="이관 방식" value={mode} onChange={event => chooseDestination(event.target.value)}>
+          <NativeSelect wrapperClassName="mt-1 w-full" aria-label="이관 방식" value={mode} onChange={event => chooseDestination(event.target.value)}>
             <option value="new">새 프로젝트 생성</option>
             {appendTarget && <option value="append">기존 프로젝트에 새 Jira 업무 추가</option>}
             {appendPagesTarget && <option value="append-pages">기존 프로젝트에 새 Confluence 문서 추가</option>}
-          </select>
+          </NativeSelect>
         </label>}
         {existingDestination && <section className="migration-append-project" aria-label="추가할 기존 프로젝트">
           <h3>추가할 기존 프로젝트</h3>
@@ -572,21 +580,21 @@ function ActorMigration(props: MigrationApplyProps) {
                 <small>{projectSourceLabel(pack, item.sourceProjectId === '__unassigned__' ? null : item.sourceProjectId)}</small>
                 <small>업무 {item.issueCount} · 문서 {item.documentCount}</small>
               </div>
-              <label>새 프로젝트 키<input className="field" aria-label={`새 프로젝트 키 ${item.name}`} value={project.key} maxLength={12}
+              <label>새 프로젝트 키<Input className="mt-1" aria-label={`새 프로젝트 키 ${item.name}`} value={project.key} maxLength={12}
                 onChange={event => update({ key: event.target.value })} /></label>
-              <label>새 프로젝트 이름<input className="field" aria-label={`새 프로젝트 이름 ${item.name}`} value={project.name} maxLength={100}
+              <label>새 프로젝트 이름<Input className="mt-1" aria-label={`새 프로젝트 이름 ${item.name}`} value={project.name} maxLength={100}
                 onChange={event => update({ name: event.target.value })} /></label>
             </div>;
           }} />
         </>}
-        <div className="migration-date-grid"><label>원본 시간대<input className="field" aria-label="이관 원본 시간대" value={configuration.timezone} list="migration-timezones" onChange={event => change({ ...configuration, timezone: event.target.value })} maxLength={100} /><datalist id="migration-timezones"><option value="Asia/Seoul" /><option value="UTC" /></datalist></label><label>날짜가 없거나 해석할 수 없을 때<select className="field" aria-label="이관 날짜 처리" value={configuration.datePolicy} onChange={event => change({ ...configuration, datePolicy: event.target.value as MigrationConfiguration['datePolicy'] })}><option value="block">적용 차단 후 검토</option><option value="import-time">현재 항목에는 이관 시각 사용 · 원본 값 별도 보존</option></select></label></div>
+        <div className="migration-date-grid"><label>원본 시간대<Input className="mt-1" aria-label="이관 원본 시간대" value={configuration.timezone} list="migration-timezones" onChange={event => change({ ...configuration, timezone: event.target.value })} maxLength={100} /><datalist id="migration-timezones"><option value="Asia/Seoul" /><option value="UTC" /></datalist></label><label>날짜가 없거나 해석할 수 없을 때<NativeSelect wrapperClassName="mt-1 w-full" aria-label="이관 날짜 처리" value={configuration.datePolicy} onChange={event => change({ ...configuration, datePolicy: event.target.value as MigrationConfiguration['datePolicy'] })}><option value="block">적용 차단 후 검토</option><option value="import-time">현재 항목에는 이관 시각 사용 · 원본 값 별도 보존</option></NativeSelect></label></div>
         <MappingSection title="사용자 매핑">
           <p>원본 신원만 보존하면 현재 항목의 작성자는 이관 실행자로 지정됩니다.{mode !== 'append-pages' && ' Jira 작업 시간은 매핑된 작성자에게 집계합니다. 작성자를 매핑하지 않은 작업 시간은 원본 기록에 보관합니다.'}</p>
           {options.identities.length > 0 && <div className="migration-review-actions">
-            <button className="btn" type="button" disabled={!matching || hasReviewChanges}
-              onClick={event => void openIdentityReview('email', event.currentTarget)}>{identityReviewCopy.email.title}</button>
-            {options.packages.length > 1 && <button className="btn" type="button" disabled={!matching || hasReviewChanges}
-              onClick={event => void openIdentityReview('account', event.currentTarget)}>{identityReviewCopy.account.title}</button>}
+            <Button variant="outline" type="button" disabled={!matching || hasReviewChanges}
+              onClick={event => void openIdentityReview('email', event.currentTarget)}>{identityReviewCopy.email.title}</Button>
+            {options.packages.length > 1 && <Button variant="outline" type="button" disabled={!matching || hasReviewChanges}
+              onClick={event => void openIdentityReview('account', event.currentTarget)}>{identityReviewCopy.account.title}</Button>}
           </div>}
           {identityNotice && <p role="status" className="migration-mapping-file-notice">{identityNotice}</p>}
           <Paged title="사용자 매핑" items={options.identities}
@@ -597,12 +605,12 @@ function ActorMigration(props: MigrationApplyProps) {
               const detail = item.email ?? item.emailEvidence?.email ?? item.sourceValue;
               const detailId = filename ? `${mappingFileHelp}-identity-${item.id}` : undefined;
               return <MappingRow label={item.label} detail={filename ? `${detail} · ${filename}` : detail} detailId={detailId}>
-                <select className="field" aria-label={`사용자 매핑 ${item.label}`} value={userId} aria-describedby={detailId}
+                <NativeSelect wrapperClassName="mt-1 w-full" aria-label={`사용자 매핑 ${item.label}`} value={userId} aria-describedby={detailId}
                   onChange={event => mapValue('users', item.id, event.target.value || null)}>
                   <option value="">원본 신원만 보존 · 실행자 사용</option>
                   {userId && !teamUsers.some(user => user.id === userId) && <option value={userId}>현재 사용자 목록에 없음 · {userId}</option>}
                   {teamUsers.map(user => <option value={user.id} key={user.id}>{user.name} · {user.email}</option>)}
-                </select>
+                </NativeSelect>
               </MappingRow>;
             }} />
         </MappingSection>
@@ -610,24 +618,24 @@ function ActorMigration(props: MigrationApplyProps) {
         {mode === 'new' && <>
         <MappingSection title="상태 매핑"><Paged title="상태 매핑" items={options.statuses} label={item => item.label} render={item =>
           <MappingRow label={item.label} detail={item.sourceValue}>
-            <select className="field" aria-label={`상태 매핑 ${item.label}`} value={configuration.statuses[item.id] ?? ''}
+            <NativeSelect wrapperClassName="mt-1 w-full" aria-label={`상태 매핑 ${item.label}`} value={configuration.statuses[item.id] ?? ''}
               onChange={event => mapValue('statuses', item.id, event.target.value as StatusCategory)}>
               <option value="" disabled>분류 선택</option>
               {Object.entries(categoryLabels).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </MappingRow>} /></MappingSection>
         {Boolean(options.jiraWorkflowStatuses?.length || configuration.jiraWorkflows) && <MappingSection title="Jira 워크플로 매핑">
           <MigrationJiraWorkflowEditor options={options} configuration={configuration} onChange={changeJiraWorkflows} />
         </MappingSection>}
-        <MappingSection title="업무 유형 매핑"><Paged title="업무 유형 매핑" items={options.issueTypes} label={item => item.label} render={item => <MappingRow label={item.label} detail={item.sourceValue}><select className="field" aria-label={`유형 매핑 ${item.label}`} value={configuration.issueTypes[item.id] ?? ''} onChange={event => mapValue('issueTypes', item.id, event.target.value || null)}><option value="">원본 유형을 새 유형으로 생성</option>{ISSUE_TYPES.map(type => <option value={type} key={type}>{type}</option>)}</select></MappingRow>} /></MappingSection>
-        <MappingSection title="사용자 정의 속성 매핑"><p>선택한 원본 속성을 업무 양식에 추가할 수 있습니다. 변환할 값이 선택한 종류와 맞지 않으면 미리보기에서 알립니다.</p><Paged title="속성 매핑" items={options.fields} label={item => item.label} render={item => <MappingRow label={item.label} detail={sourceMappingDetail(item)}><select className="field" aria-label={`속성 매핑 ${item.label}`} value={configuration.fields[item.id] || 'archive'} onChange={event => mapValue('fields', item.id, event.target.value as CustomFieldKind | 'archive')}>{Object.entries(fieldLabels).filter(([id]) => !item.requiredKind || id === item.requiredKind || id === 'archive').map(([id, label]) => <option key={id} value={id}>{id === 'archive' && item.projectedDate ? '일정과 원본 기록에 반영' : label}</option>)}</select></MappingRow>} /></MappingSection>
+        <MappingSection title="업무 유형 매핑"><Paged title="업무 유형 매핑" items={options.issueTypes} label={item => item.label} render={item => <MappingRow label={item.label} detail={item.sourceValue}><NativeSelect wrapperClassName="mt-1 w-full" aria-label={`유형 매핑 ${item.label}`} value={configuration.issueTypes[item.id] ?? ''} onChange={event => mapValue('issueTypes', item.id, event.target.value || null)}><option value="">원본 유형을 새 유형으로 생성</option>{ISSUE_TYPES.map(type => <option value={type} key={type}>{type}</option>)}</NativeSelect></MappingRow>} /></MappingSection>
+        <MappingSection title="사용자 정의 속성 매핑"><p>선택한 원본 속성을 업무 양식에 추가할 수 있습니다. 변환할 값이 선택한 종류와 맞지 않으면 미리보기에서 알립니다.</p><Paged title="속성 매핑" items={options.fields} label={item => item.label} render={item => <MappingRow label={item.label} detail={sourceMappingDetail(item)}><NativeSelect wrapperClassName="mt-1 w-full" aria-label={`속성 매핑 ${item.label}`} value={configuration.fields[item.id] || 'archive'} onChange={event => mapValue('fields', item.id, event.target.value as CustomFieldKind | 'archive')}>{Object.entries(fieldLabels).filter(([id]) => !item.requiredKind || id === item.requiredKind || id === 'archive').map(([id, label]) => <option key={id} value={id}>{id === 'archive' && item.projectedDate ? '일정과 원본 기록에 반영' : label}</option>)}</NativeSelect></MappingRow>} /></MappingSection>
         </>}
         <MappingSection title="원본 주소와 제외 항목">
           <p>패키지별 원본 사이트 주소를 입력할 수 있습니다. 별도 설치 경로가 있는 서버는 그 경로까지 입력하세요.</p>
           <p>Jira의 원본 업무 키와 Confluence의 현재 페이지 ID를 사용합니다. 생성된 링크는 이관한 업무와 문서의 <strong>기존 도구 연결</strong>에서 확인할 수 있습니다. 이 주소는 문서 본문 링크의 출처를 확인할 때도 사용합니다.</p>
           <Paged title="원본 주소" items={options.packages} label={item => item.filename} render={item => <MappingRow label={item.filename} detail={item.source.instanceKey}>
             <label>원본 사이트 주소 (선택)
-              <input className="field" aria-label={`원본 주소 ${item.filename}`} type="url" spellCheck={false}
+              <Input className="mt-1" aria-label={`원본 주소 ${item.filename}`} type="url" spellCheck={false}
                 placeholder={item.source.product === 'jira' ? 'https://jira.example.test/jira' : 'https://wiki.example.test/confluence'}
                 value={configuration.sourceBaseUrls[item.id] || ''} maxLength={4000} onChange={event => mapValue('sourceBaseUrls', item.id, event.target.value || null)} />
             </label>
@@ -635,7 +643,7 @@ function ActorMigration(props: MigrationApplyProps) {
           <Exclusions key={configuration.packageIds.join('|')} packageIds={configuration.packageIds} packages={options.packages} excluded={configuration.excludedRecords} onChange={changeExclusions} />
         </MappingSection>
         {!preview && confluenceSourceReview}
-        <button ref={previewButton} className="btn btn-primary" disabled={!matching || !destinationReady} onClick={() => void createPreview()}><FileCheck2 size={17} />적용 전 미리보기 만들기</button>
+        <Button ref={previewButton} disabled={!matching || !destinationReady} onClick={() => void createPreview()}><FileCheck2 size={17} />적용 전 미리보기 만들기</Button>
       </div>}
     </fieldset>
     {identityReview && options && configuration && <MigrationIdentityReview
@@ -645,8 +653,8 @@ function ActorMigration(props: MigrationApplyProps) {
       <header>
         <div><h3>{reviewHeading}</h3><p>만료 {timestamp(preview.expiresAt)} · 버전 {preview.version} · 생성 당시 고정된 결과</p></div>
         <div className="migration-review-actions">
-          <button type="button" className="btn btn-ghost" disabled={Boolean(pending) || hasReviewChanges} onClick={() => void execute('미리보기 확인 중…', async () => { const latest = await api<MigrationPreview>(`/migrations/previews/${encodeURIComponent(preview.id)}`); if (active.current) { setPreview(latest); setClock(Date.now()); } })}>검토 결과 다시 확인</button>
-          <button type="button" className="btn btn-ghost" disabled={Boolean(pending) || hasReviewChanges} onClick={downloadPreflight}><Download size={16} aria-hidden="true" />이관 사전 검토 JSON 내보내기</button>
+          <Button type="button" variant="ghost" disabled={Boolean(pending) || hasReviewChanges} onClick={() => void execute('미리보기 확인 중…', async () => { const latest = await api<MigrationPreview>(`/migrations/previews/${encodeURIComponent(preview.id)}`); if (active.current) { setPreview(latest); setClock(Date.now()); } })}>검토 결과 다시 확인</Button>
+          <Button type="button" variant="ghost" disabled={Boolean(pending) || hasReviewChanges} onClick={downloadPreflight}><Download size={16} aria-hidden="true" />이관 사전 검토 JSON 내보내기</Button>
         </div>
       </header>
       {confluenceSourceReview}
@@ -671,8 +679,8 @@ function ActorMigration(props: MigrationApplyProps) {
           onChoose={(recordId, choice) => choosePlan(selections, recordId, choice)}
           actions={!combinedPlanningChanges ? <>
             <div className="migration-review-actions">
-              <button type="button" className="btn" disabled={!planningChanges?.[selections]} onClick={stagePlanningChoices}>{`선택한 ${label}로 다시 검토`}</button>
-              {planningChanges?.[selections] && <button type="button" className="btn btn-ghost" onClick={() => setPlanningDraft(null)}>{`${label} 선택 변경 취소`}</button>}
+              <Button type="button" variant="outline" disabled={!planningChanges?.[selections]} onClick={stagePlanningChoices}>{`선택한 ${label}로 다시 검토`}</Button>
+              {planningChanges?.[selections] && <Button type="button" variant="ghost" onClick={() => setPlanningDraft(null)}>{`${label} 선택 변경 취소`}</Button>}
             </div>
             {planningChanges?.[selections] && <small role="status">{`새 미리보기에서 바꾼 ${label} 연결을 확인한 후 적용하세요.`}</small>}
           </> : undefined} />;
@@ -680,8 +688,8 @@ function ActorMigration(props: MigrationApplyProps) {
       {combinedPlanningChanges && <fieldset className="migration-fieldset migration-review-diagnostics" disabled={Boolean(pending) || !matching || hasObservedChanges}>
         <legend>사이클·릴리스 연결 변경</legend>
         <div className="migration-review-actions">
-          <button type="button" className="btn" onClick={stagePlanningChoices}>선택한 사이클·릴리스로 다시 검토</button>
-          <button type="button" className="btn btn-ghost" onClick={() => setPlanningDraft(null)}>사이클·릴리스 선택 변경 취소</button>
+          <Button type="button" variant="outline" onClick={stagePlanningChoices}>선택한 사이클·릴리스로 다시 검토</Button>
+          <Button type="button" variant="ghost" onClick={() => setPlanningDraft(null)}>사이클·릴리스 선택 변경 취소</Button>
         </div>
         <small role="status">새 미리보기에서 사이클과 릴리스 연결을 함께 확인한 후 적용하세요.</small>
       </fieldset>}
@@ -692,9 +700,9 @@ function ActorMigration(props: MigrationApplyProps) {
           actorId={actorId} data={data} busy={Boolean(pending) || !matching || expired || hasReviewChanges} />
       </MappingSection>
       {expired && <p className="migration-error" role="alert">이 미리보기가 만료되었습니다. 매핑을 유지한 채 새 미리보기를 만드세요.</p>}
-      <fieldset disabled={Boolean(pending)} className="migration-fieldset"><div className="migration-acknowledgements" aria-label="이관 필수 확인">{preview.requiredAcknowledgements.map(code => <label key={code}><input type="checkbox" aria-label={`이관 확인 ${code}`} checked={acknowledgements.includes(code)} onChange={event => setAcknowledgements(previous => event.target.checked ? [...previous, code] : previous.filter(value => value !== code))} /><span>{preview.notices.find(item => item.code === code)?.message || code}<small>{code}</small></span></label>)}</div><button className="btn btn-primary" disabled={!canApply} onClick={() => void apply()}><CheckCircle2 size={17} />검토한 이관 실제 적용</button></fieldset>
+      <fieldset disabled={Boolean(pending)} className="migration-fieldset"><div className="migration-acknowledgements" aria-label="이관 필수 확인">{preview.requiredAcknowledgements.map(code => <label key={code}><Checkbox className="mt-1" aria-label={`이관 확인 ${code}`} checked={acknowledgements.includes(code)} onCheckedChange={checked => setAcknowledgements(previous => checked === true ? [...previous, code] : previous.filter(value => value !== code))} /><span>{preview.notices.find(item => item.code === code)?.message || code}<small>{code}</small></span></label>)}</div><Button disabled={!canApply} onClick={() => void apply()}><CheckCircle2 size={17} />검토한 이관 실제 적용</Button></fieldset>
     </section>}
-    <section className="migration-receipts" aria-label="완료한 이관 영수증"><h3>완료한 이관</h3><Paged title="이관 영수증" items={imports} label={item => `${item.id} ${item.packages.map(value => value.filename).join(' ')}`} render={item => <button type="button" className={`migration-receipt ${selectedImport === item.id ? 'is-selected' : ''}`} aria-pressed={selectedImport === item.id} onClick={() => selectReceipt(item.id)}><strong>{item.packages.map(value => value.filename).join(' + ')}</strong><span>{timestamp(item.createdAt)} · {item.projectIds.length}개 프로젝트</span><small>{item.id}</small></button>} />{!imports.length && !loading && <p>아직 적용을 완료한 이관이 없습니다.</p>}
+    <section className="migration-receipts" aria-label="완료한 이관 영수증"><h3>완료한 이관</h3><Paged title="이관 영수증" items={imports} label={item => `${item.id} ${item.packages.map(value => value.filename).join(' ')}`} render={item => <Toggle variant="outline" className={`migration-receipt ${selectedImport === item.id ? 'is-selected' : ''} my-2 h-auto w-full flex-col items-start gap-0.5 rounded-lg bg-layer-1 px-4 py-3 text-left text-base font-normal whitespace-normal text-fg-primary hover:text-fg-primary data-[state=on]:border-brand data-[state=on]:bg-selected data-[state=on]:text-fg-primary [&_strong]:[overflow-wrap:anywhere]`} pressed={selectedImport === item.id} onPressedChange={() => selectReceipt(item.id)}><strong>{item.packages.map(value => value.filename).join(' + ')}</strong><span>{timestamp(item.createdAt)} · {item.projectIds.length}개 프로젝트</span><small>{item.id}</small></Toggle>} />{!imports.length && !loading && <p>아직 적용을 완료한 이관이 없습니다.</p>}
       {receipt && <div aria-label="이관 영수증 상세">
         <h4 ref={receiptHeading} tabIndex={-1} className="migration-receipt-heading">{receiptProduct ? `기존 프로젝트의 ${receiptProduct} 이관 결과` : receiptMode === 'new' ? '원본 기록과 생성 프로젝트' : `원본 기록과 ${appendLabels[receiptMode].item}를 추가한 프로젝트`}</h4>
         <p>이관 실행자 {data.users.find(user => user.id === receipt.actorId)?.name || receipt.actorId}</p>
@@ -705,12 +713,12 @@ function ActorMigration(props: MigrationApplyProps) {
           <MigrationCounts entries={receiptLinkCounts} />
           <small>이관 완료 시점의 집계입니다. 현재 링크는 업무와 문서의 기존 도구 연결에서 확인할 수 있습니다.</small>
         </section>}
-        <Paged title={receiptProduct ? '기존 프로젝트 열기' : receiptMode === 'new' ? '생성한 프로젝트 열기' : `${appendLabels[receiptMode].item}를 추가한 프로젝트 열기`} items={receipt.projectIds} label={id => data.projects.find(item => item.id === id)?.name || id} render={id => <a className="btn migration-project-link" href={`#/${encodeURIComponent(id)}/overview`} aria-disabled={Boolean(pending)} onClick={event => { if (busyRef.current) event.preventDefault(); }}>{data.projects.find(item => item.id === id)?.name || id} 프로젝트 열기</a>} />
+        <Paged title={receiptProduct ? '기존 프로젝트 열기' : receiptMode === 'new' ? '생성한 프로젝트 열기' : `${appendLabels[receiptMode].item}를 추가한 프로젝트 열기`} items={receipt.projectIds} label={id => data.projects.find(item => item.id === id)?.name || id} render={id => <Button asChild variant="outline" className="migration-project-link my-1 aria-disabled:opacity-55"><a href={`#/${encodeURIComponent(id)}/overview`} aria-disabled={Boolean(pending)} onClick={event => { if (busyRef.current) event.preventDefault(); }}>{data.projects.find(item => item.id === id)?.name || id} 프로젝트 열기</a></Button>} />
         <MigrationReconciliation key={`reconciliation:${receipt.id}:${receipt.version}`} sourceImportId={receipt.id} packages={receipt.packages} {...props} />
         <SourceImportRecords sourceImportId={receipt.id} />
       </div>}
     </section>
-  </section>;
+  </Card>;
 }
 
 const receiptNoticeLabels: Record<MigrationNotice['severity'], string> = { warning: '경고', error: '오류', info: '안내' };
@@ -758,8 +766,8 @@ function MigrationReceiptFindings({ receipt }: { receipt: SourceImport }) {
       {!notices && <p>적용 당시 진단이 저장되지 않았습니다.</p>}
       {notices && <small>이관 적용 시점의 기록입니다.</small>}
       {warningCount + errorCount > 0 && <div className="migration-review-actions">
-        {warningCount > 0 && <button type="button" className="btn" aria-controls={diagnosticsId} onClick={() => showDiagnostics('warning')}>적용 당시 경고 보기</button>}
-        {errorCount > 0 && <button type="button" className="btn" aria-controls={diagnosticsId} onClick={() => showDiagnostics('error')}>적용 당시 오류 보기</button>}
+        {warningCount > 0 && <Button type="button" variant="outline" aria-controls={diagnosticsId} onClick={() => showDiagnostics('warning')}>적용 당시 경고 보기</Button>}
+        {errorCount > 0 && <Button type="button" variant="outline" aria-controls={diagnosticsId} onClick={() => showDiagnostics('error')}>적용 당시 오류 보기</Button>}
       </div>}
     </section>
     <details id={diagnosticsId} className="migration-advanced" open={open} onToggle={event => {
@@ -773,7 +781,7 @@ function MigrationReceiptFindings({ receipt }: { receipt: SourceImport }) {
           {scope.severity ? `적용 당시 ${receiptNoticeLabels[scope.severity]}` : '적용 당시 진단'}
         </h5>
         <p>{scopedNotices.length.toLocaleString()}건</p>
-        {scope.severity && <button type="button" className="btn btn-ghost" onClick={() => showDiagnostics('')}>전체 진단 보기</button>}
+        {scope.severity && <Button type="button" variant="ghost" onClick={() => showDiagnostics('')}>전체 진단 보기</Button>}
         <Paged key={scope.revision} title="영수증 이관 진단" items={scopedNotices} label={({ notice }) => `${notice.code} ${notice.message}`}
           render={({ notice, index }) => {
             const { recordId } = notice;
@@ -783,10 +791,10 @@ function MigrationReceiptFindings({ receipt }: { receipt: SourceImport }) {
               <strong>{receiptNoticeLabels[notice.severity]} · {notice.code}</strong>
               <p>{notice.message}</p>
               {recordId && <small>원본 항목 {recordId}</small>}
-              {scopedSource && <button type="button" className="btn migration-source-button" aria-haspopup="dialog"
+              {scopedSource && <Button type="button" variant="outline" className="migration-source-button" aria-haspopup="dialog"
                 onClick={event => setSelectedSource({ index, opener: event.currentTarget })}>
                 <FileSearch size={15} aria-hidden="true" />보존 원본 보기
-              </button>}
+              </Button>}
             </div>;
           }} />
         {!scopedNotices.length && <p>저장된 진단이 없습니다.</p>}
@@ -799,22 +807,10 @@ function MigrationReceiptFindings({ receipt }: { receipt: SourceImport }) {
 
 function ReceiptNoticeSourceDialog({ receiptId, receiptVersion, index, opener, onClose }:
   ReceiptNoticeSource & { receiptId: string; receiptVersion: number; onClose: () => void }) {
-  const titleId = useId();
-  const element = useRef<HTMLDialogElement>(null);
+  const element = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{ archive: SourceRecordArchive } | { error: string } | null>(null);
-
-  useLayoutEffect(() => {
-    const dialog = element.current;
-    if (!dialog) return;
-    dialog.showModal();
-    heading.current?.focus({ preventScroll: true });
-    return () => {
-      dialog.close();
-      if (opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [opener]);
 
   useLayoutEffect(() => {
     if (response && 'archive' in response && !element.current?.contains(document.activeElement)) {
@@ -831,25 +827,24 @@ function ReceiptNoticeSourceDialog({ receiptId, receiptVersion, index, opener, o
     return () => request.abort();
   }, [attempt, index, receiptId, receiptVersion]);
 
-  return <dialog ref={element} className="migration-original-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header className="migration-original-heading">
-      <h3 id={titleId} ref={heading} tabIndex={-1}>이관 진단의 보존 원본</h3>
-      {(!response || 'error' in response) && <button type="button" className="btn btn-ghost" onClick={onClose}>
+  return <MigrationDialog opener={opener} initialFocus={heading} contentRef={element} onClose={onClose}>
+    <header className={migrationDialogHeading}>
+      <DialogTitle ref={heading} tabIndex={-1} className="text-md outline-none">이관 진단의 보존 원본</DialogTitle>
+      {(!response || 'error' in response) && <Button type="button" variant="ghost" onClick={onClose}>
         <X size={16} aria-hidden="true" />닫기
-      </button>}
+      </Button>}
     </header>
     {!response && <p role="status">보존 원본을 불러오는 중…</p>}
     {response && 'error' in response && <div>
       <p className="migration-error" role="alert">{response.error}</p>
-      <button type="button" className="btn" onClick={() => {
+      <Button type="button" variant="outline" onClick={() => {
         heading.current?.focus({ preventScroll: true });
         setResponse(null);
         setAttempt(current => current + 1);
-      }}>다시 불러오기</button>
+      }}>다시 불러오기</Button>
     </div>}
     {response && 'archive' in response && <SourceArchiveDetail archive={response.archive} originalAuthorName={null} onClose={onClose} />}
-  </dialog>;
+  </MigrationDialog>;
 }
 
 function JiraPlanningReview({ rows, label, original, disabled, reviewed, changes, onChoose, actions }: {
@@ -871,12 +866,12 @@ function JiraPlanningReview({ rows, label, original, disabled, reviewed, changes
         const confirmed = reviewed?.[row.recordId];
         const selected = changes && Object.hasOwn(changes, row.recordId) ? changes[row.recordId] : confirmed;
         return <MappingRow label={row.title} detail={row.sourceKey}>
-          <select className="field" aria-label={`대표 ${label} ${row.sourceKey}`} value={selected === null ? noPlanningChoice : selected ?? ''}
+          <NativeSelect wrapperClassName="mt-1 w-full" aria-label={`대표 ${label} ${row.sourceKey}`} value={selected === null ? noPlanningChoice : selected ?? ''}
             onChange={event => onChoose(row.recordId, event.target.value === noPlanningChoice ? null : event.target.value || undefined)}>
             <option value="" disabled={confirmed !== undefined}>미선택</option>
             <option value={noPlanningChoice}>연결하지 않음</option>
             {row.candidates.map(candidate => <option key={candidate.sourceId} value={candidate.sourceId}>{candidate.name}</option>)}
-          </select>
+          </NativeSelect>
         </MappingRow>;
       }} />
     {actions}
@@ -908,10 +903,10 @@ function MigrationReviewDetails({ preview, packages, actorId, busy, onExclude }:
   }
   function originalButton(qualifiedId: string | null, kind: PreviewOriginalKind = 'diagnostic') {
     const target = resolveOriginal(qualifiedId);
-    return target ? <button className="btn btn-ghost migration-source-button" type="button"
+    return target ? <Button variant="ghost" className="migration-source-button" type="button"
       onClick={event => setOriginal({ ...target, opener: event.currentTarget, kind })}>
       <FileSearch size={16} aria-hidden="true" />{originalLabels[kind].open}
-    </button> : null;
+    </Button> : null;
   }
   const alreadyExcluded = new Set(preview.configuration.excludedRecords);
   const candidates = new Set<string>();
@@ -948,7 +943,7 @@ function MigrationReviewDetails({ preview, packages, actorId, busy, onExclude }:
       <legend>이관 검토 진단</legend>
       {candidates.size > 0 && <div className="migration-review-exclusions">
         <div className="migration-review-actions">
-          <button type="button" className="btn" disabled={!selected.length} onClick={() => onExclude(selected)}>선택한 원본 제외로 지정</button>
+          <Button type="button" variant="outline" disabled={!selected.length} onClick={() => onExclude(selected)}>선택한 원본 제외로 지정</Button>
           <span aria-live="polite">{selected.length.toLocaleString()}개 선택</span>
         </div>
         <small>하위 기록도 함께 제외될 수 있습니다. 새 미리보기에서 제외 범위를 확인하세요.</small>
@@ -962,7 +957,7 @@ function MigrationReviewDetails({ preview, packages, actorId, busy, onExclude }:
           <div className="migration-review-actions">
             {originalButton(id)}
             {item.severity === 'error' && id && candidates.has(id) && <label className="migration-review-choice">
-              <input type="checkbox" aria-label={`이관에서 제외할 원본으로 선택 ${id}`} checked={chosen.has(id)} onChange={event => toggleExclusion(id, event.target.checked)} />이관에서 제외할 원본으로 선택
+              <Checkbox aria-label={`이관에서 제외할 원본으로 선택 ${id}`} checked={chosen.has(id)} onCheckedChange={checked => toggleExclusion(id, checked === true)} />이관에서 제외할 원본으로 선택
             </label>}
           </div>
         </div>;
@@ -973,22 +968,9 @@ function MigrationReviewDetails({ preview, packages, actorId, busy, onExclude }:
 }
 
 function MigrationOriginalDialog({ source, recordId, opener, kind, actorId, onClose }: PreviewOriginal & { actorId: string; onClose: () => void }) {
-  const titleId = useId();
-  const element = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{ record: LegacyRecord } | { error: string } | null>(null);
-
-  useEffect(() => {
-    const dialog = element.current;
-    if (!dialog) return;
-    dialog.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => {
-      dialog.close();
-      if (opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [opener]);
 
   useEffect(() => {
     const request = new AbortController();
@@ -999,22 +981,22 @@ function MigrationOriginalDialog({ source, recordId, opener, kind, actorId, onCl
     return () => request.abort();
   }, [actorId, attempt, recordId, source.id]);
 
-  return <dialog className="migration-original-dialog" ref={element} aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header className="migration-original-heading">
-      <div><h3 id={titleId}>{originalLabels[kind].title}</h3><p>{source.filename} · {source.source.instanceKey}</p></div>
-      <button ref={closeButton} className="btn btn-ghost" type="button" aria-label={originalLabels[kind].close} onClick={onClose}><X size={16} aria-hidden="true" />닫기</button>
+  return <MigrationDialog opener={opener} initialFocus={closeButton} onClose={onClose} described>
+    <header className={migrationDialogHeading}>
+      <div><DialogTitle className="text-md">{originalLabels[kind].title}</DialogTitle><DialogDescription className="mt-1 text-fg-secondary">{source.filename} · {source.source.instanceKey}</DialogDescription></div>
+      <Button ref={closeButton} variant="ghost" type="button" aria-label={originalLabels[kind].close} onClick={onClose}><X size={16} aria-hidden="true" />닫기</Button>
     </header>
     {!response && <p role="status">원본 객체를 불러오는 중…</p>}
     {response && 'error' in response && <div>
       <p className="migration-error" role="alert">{response.error}</p>
-      <button type="button" className="btn" onClick={() => {
+      <Button type="button" variant="outline" onClick={() => {
         closeButton.current?.focus({ preventScroll: true });
         setResponse(null);
         setAttempt(current => current + 1);
-      }}>원본 다시 불러오기</button>
+      }}>원본 다시 불러오기</Button>
     </div>}
     {response && 'record' in response && <LegacyRecordDetail record={response.record} />}
-  </dialog>;
+  </MigrationDialog>;
 }
 
 type AppendTarget = NonNullable<MigrationOptions['appendTarget']>;
@@ -1029,9 +1011,9 @@ function RefreshOption<Mapping extends Partial<Record<RefreshFlag, true>>>({ val
   const labelId = useId();
   const helpId = useId();
   return <label className="migration-refresh-option">
-    <input type="checkbox" checked={value[option] === true} aria-labelledby={labelId} aria-describedby={helpId} onChange={event => {
+    <Checkbox className="self-center" checked={value[option] === true} aria-labelledby={labelId} aria-describedby={helpId} onCheckedChange={checked => {
       const next = { ...value };
-      if (event.target.checked) next[option] = true;
+      if (checked === true) next[option] = true;
       else delete next[option];
       onChange(next);
     }} />
@@ -1251,11 +1233,11 @@ function AppendMappingSection({ title, label, options, choices, value, emptyLabe
   if (!options.length) return null;
   return <MappingSection title={title}><Paged title={label} items={options} label={option => `${option.label} ${option.sourceValue}`} render={option =>
     <MappingRow label={option.label} detail={sourceMappingDetail(option)}>
-      <select className="field" aria-label={`${label} ${option.label}`} value={value[option.id] || ''} onChange={event => onChange(option.id, event.target.value)}>
+      <NativeSelect wrapperClassName="mt-1 w-full" aria-label={`${label} ${option.label}`} value={value[option.id] || ''} onChange={event => onChange(option.id, event.target.value)}>
         <option value="">{option.projectedDate ? '일정과 원본 기록에 반영' : emptyLabel}</option>
         {choices.filter(choice => !option.requiredKind || choice.detail === fieldLabels[option.requiredKind])
           .map(choice => <option value={choice.id} key={choice.id}>{choice.label}{choice.detail ? ` · ${choice.detail}` : ''}</option>)}
-      </select>
+      </NativeSelect>
     </MappingRow>} /></MappingSection>;
 }
 
@@ -1346,8 +1328,6 @@ function MigrationIdentityReview({ mode, opener, rows, options, mappings, readRo
   onApply: (matches: readonly IdentitySuggestionRow[]) => void;
   onClose: () => void;
 }) {
-  const titleId = useId();
-  const element = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const activeRequest = useRef<AbortController | null>(null);
   const [candidates, setCandidates] = useState(rows);
@@ -1356,17 +1336,7 @@ function MigrationIdentityReview({ mode, opener, rows, options, mappings, readRo
   const [error, setError] = useState('');
   const copy = identityReviewCopy[mode];
 
-  useEffect(() => {
-    const dialog = element.current;
-    if (!dialog) return;
-    dialog.showModal();
-    heading.current?.focus({ preventScroll: true });
-    return () => {
-      activeRequest.current?.abort();
-      dialog.close();
-      if (opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [opener]);
+  useEffect(() => () => activeRequest.current?.abort(), []);
 
   function cancel() {
     activeRequest.current?.abort();
@@ -1407,23 +1377,22 @@ function MigrationIdentityReview({ mode, opener, rows, options, mappings, readRo
     }
   }
 
-  return <dialog className="migration-original-dialog migration-email-review" ref={element} aria-labelledby={titleId}
-    aria-busy={checking} onCancel={event => { event.preventDefault(); cancel(); }}>
-    <header className="migration-original-heading"><div>
-      <h3 ref={heading} id={titleId} tabIndex={-1}>{copy.title}</h3>
-      <p>{copy.instruction}</p>
+  return <MigrationDialog opener={opener} initialFocus={heading} onClose={cancel} described busy={checking}
+    className="migration-email-review">
+    <header className={migrationDialogHeading}><div>
+      <DialogTitle ref={heading} tabIndex={-1} className="text-md outline-none">{copy.title}</DialogTitle>
+      <DialogDescription className="mt-1 text-fg-secondary">{copy.instruction}</DialogDescription>
     </div></header>
     {error && <p className="migration-error" role="alert">{error}</p>}
     {!candidates.length && <p>{copy.empty}</p>}
     {candidates.length > 0 && <Paged title={copy.candidates} items={candidates}
       label={({ identity, user, source, fromSource }) => `${identity.label} ${source} ${fromSource ?? ''} ${user.name} ${user.email}`}
       render={({ identity, user, source, filename, fromSource }) => <label className="migration-email-choice">
-        <input type="checkbox" aria-label={`매핑 선택 ${identity.label}${mode === 'account' ? ` · ${filename}` : ''}`} disabled={checking} checked={selected.has(identity.id)}
-          onChange={event => {
-            const checked = event.currentTarget.checked;
+        <Checkbox className="mt-0.5" aria-label={`매핑 선택 ${identity.label}${mode === 'account' ? ` · ${filename}` : ''}`} disabled={checking} checked={selected.has(identity.id)}
+          onCheckedChange={checked => {
             setSelected(previous => {
               const next = new Set(previous);
-              if (checked) next.add(identity.id);
+              if (checked === true) next.add(identity.id);
               else next.delete(identity.id);
               return next;
             });
@@ -1434,23 +1403,23 @@ function MigrationIdentityReview({ mode, opener, rows, options, mappings, readRo
         </span>
         <span className="migration-email-target"><strong>{user.name}</strong><small>{user.email}</small></span>
       </label>} />}
-    <footer className="migration-email-actions">
-      <span role="status">{checking ? '현재 팀원 정보를 다시 확인하는 중…' : `후보 ${candidates.length.toLocaleString()}건 중 ${selected.size.toLocaleString()}건 선택`}</span>
-      <button type="button" className="btn btn-ghost" onClick={cancel}>취소</button>
-      <button type="button" className="btn btn-primary" disabled={!selected.size || checking}
-        onClick={() => void confirm()}>선택한 매핑 반영</button>
-    </footer>
-  </dialog>;
+    <DialogFooter className="mt-3.5 flex-row flex-wrap items-center justify-end">
+      <span role="status" className="me-auto text-sm text-fg-secondary max-[500px]:basis-full">{checking ? '현재 팀원 정보를 다시 확인하는 중…' : `후보 ${candidates.length.toLocaleString()}건 중 ${selected.size.toLocaleString()}건 선택`}</span>
+      <Button type="button" variant="ghost" onClick={cancel}>취소</Button>
+      <Button type="button" disabled={!selected.size || checking}
+        onClick={() => void confirm()}>선택한 매핑 반영</Button>
+    </DialogFooter>
+  </MigrationDialog>;
 }
 
 function MappingSection({ title, children }: { title: string; children: ReactNode }) { const [open, setOpen] = useState(false); return <details className="migration-advanced" onToggle={event => setOpen(event.currentTarget.open)}><summary>{title}</summary>{open && <div>{children}</div>}</details>; }
 function Paged<T>({ title, items, label, render }: { title: string; items: T[]; label: (item: T) => string; render: (item: T) => ReactNode }) {
   const [query, setQuery] = useState(''), [offset, setOffset] = useState(0);
   const filtered = items.filter(item => label(item).toLocaleLowerCase().includes(query.toLocaleLowerCase())), start = Math.min(offset, Math.max(0, Math.floor((filtered.length - 1) / PAGE_SIZE) * PAGE_SIZE));
-  return <div className="migration-paged" aria-label={title}>{items.length > PAGE_SIZE && <label className="migration-search">{title} 검색<input className="field" aria-label={`${title} 검색`} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} maxLength={300} /></label>}<div>{filtered.slice(start, start + PAGE_SIZE).map((item, index) => <div key={start + index}>{render(item)}</div>)}</div>{filtered.length > PAGE_SIZE && <div className="migration-pagination"><span>{start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} / {filtered.length}</span><button className="btn btn-ghost" disabled={!start} onClick={() => setOffset(Math.max(0, start - PAGE_SIZE))} aria-label={`${title} 이전 페이지`}>이전</button><button className="btn btn-ghost" disabled={start + PAGE_SIZE >= filtered.length} onClick={() => setOffset(start + PAGE_SIZE)} aria-label={`${title} 다음 페이지`}>다음</button></div>}</div>;
+  return <div className="migration-paged" aria-label={title}>{items.length > PAGE_SIZE && <label className="migration-search">{title} 검색<Input className="max-w-md" aria-label={`${title} 검색`} value={query} onChange={event => { setQuery(event.target.value); setOffset(0); }} maxLength={300} /></label>}<div>{filtered.slice(start, start + PAGE_SIZE).map((item, index) => <div key={start + index}>{render(item)}</div>)}</div>{filtered.length > PAGE_SIZE && <div className="migration-pagination"><span>{start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} / {filtered.length}</span><Button variant="ghost" disabled={!start} onClick={() => setOffset(Math.max(0, start - PAGE_SIZE))} aria-label={`${title} 이전 페이지`}>이전</Button><Button variant="ghost" disabled={start + PAGE_SIZE >= filtered.length} onClick={() => setOffset(start + PAGE_SIZE)} aria-label={`${title} 다음 페이지`}>다음</Button></div>}</div>;
 }
 function Exclusions({ packageIds, packages, excluded, onChange }: { packageIds: string[]; packages: LegacyPackageSummary[]; excluded: string[]; onChange: (value: string[]) => void }) {
   const [packageId, setPackageId] = useState(packageIds[0] || ''), [kind, setKind] = useState(''), [query, setQuery] = useState(''), [appliedQuery, setAppliedQuery] = useState(''), [offset, setOffset] = useState(0), [result, setResult] = useState<LegacyRecordPage | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false);
   useEffect(() => { if (!packageId) return; const abort = new AbortController(), params = new URLSearchParams({ offset: String(offset), limit: '50' }); if (kind) params.set('kind', kind); if (appliedQuery) params.set('q', appliedQuery); const timer = setTimeout(() => { setLoading(true); void api<LegacyRecordPage>(`/legacy-import/packages/${encodeURIComponent(packageId)}/records?${params}`, { signal: abort.signal }).then(value => { if (!abort.signal.aborted) { setResult(value); setError(''); } }).catch(cause => { if (!abort.signal.aborted) setError(errorText(cause)); }).finally(() => { if (!abort.signal.aborted) setLoading(false); }); }, 0); return () => { clearTimeout(timer); abort.abort(); }; }, [packageId, offset, kind, appliedQuery]);
-  return <section className="migration-exclusions" aria-label="이관 제외 항목"><h4>명시적으로 제외할 원본 · {excluded.length}개 선택</h4><div className="migration-date-grid"><label>제외 항목 패키지<select className="field" aria-label="제외 항목 패키지" value={packageId} onChange={event => { setPackageId(event.target.value); setOffset(0); setResult(null); }}>{packageIds.map(id => <option value={id} key={id}>{packages.find(item => item.id === id)?.filename || id}</option>)}</select></label><label>제외 항목 종류<select className="field" aria-label="제외 항목 종류" value={kind} onChange={event => { setKind(event.target.value); setOffset(0); setResult(null); }}><option value="">전체</option>{['issue', 'page', 'comment', 'revision', 'history', 'attachment', 'relation'].map(value => <option key={value}>{value}</option>)}</select></label></div><div className="migration-search"><input className="field" aria-label="제외 항목 검색" value={query} onChange={event => setQuery(event.target.value)} placeholder="제목·원본 ID 검색" maxLength={300} /><button className="btn" onClick={() => { setAppliedQuery(query.trim()); setOffset(0); }}>검색</button></div>{error && <p role="alert" className="migration-error">{error}</p>}{loading && <p>제외할 원본을 불러오는 중…</p>}{result && <><div className="migration-exclusion-list">{result.records.map(item => { const id = `${packageId}/${item.id}`; return <label key={item.id}><input type="checkbox" aria-label={`이관 제외 ${item.title || item.sourceId}`} checked={excluded.includes(id)} onChange={event => onChange(event.target.checked ? [...excluded, id] : excluded.filter(value => value !== id))} /><span>{item.title || item.sourceId}<small>{item.kind} · {item.sourceId}</small></span></label>; })}</div><div className="migration-pagination"><span>{result.total ? offset + 1 : 0}–{Math.min(offset + 50, result.total)} / {result.total}</span><button className="btn btn-ghost" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>제외 항목 이전</button><button className="btn btn-ghost" disabled={loading || offset + 50 >= result.total} onClick={() => setOffset(offset + 50)}>제외 항목 다음</button></div></>}</section>;
+  return <section className="migration-exclusions" aria-label="이관 제외 항목"><h4>명시적으로 제외할 원본 · {excluded.length}개 선택</h4><div className="migration-date-grid"><label>제외 항목 패키지<NativeSelect wrapperClassName="mt-1 w-full" aria-label="제외 항목 패키지" value={packageId} onChange={event => { setPackageId(event.target.value); setOffset(0); setResult(null); }}>{packageIds.map(id => <option value={id} key={id}>{packages.find(item => item.id === id)?.filename || id}</option>)}</NativeSelect></label><label>제외 항목 종류<NativeSelect wrapperClassName="mt-1 w-full" aria-label="제외 항목 종류" value={kind} onChange={event => { setKind(event.target.value); setOffset(0); setResult(null); }}><option value="">전체</option>{['issue', 'page', 'comment', 'revision', 'history', 'attachment', 'relation'].map(value => <option key={value}>{value}</option>)}</NativeSelect></label></div><div className="migration-search"><Input className="max-w-md" aria-label="제외 항목 검색" value={query} onChange={event => setQuery(event.target.value)} placeholder="제목·원본 ID 검색" maxLength={300} /><Button variant="outline" onClick={() => { setAppliedQuery(query.trim()); setOffset(0); }}>검색</Button></div>{error && <p role="alert" className="migration-error">{error}</p>}{loading && <p>제외할 원본을 불러오는 중…</p>}{result && <><div className="migration-exclusion-list">{result.records.map(item => { const id = `${packageId}/${item.id}`; return <label key={item.id}><Checkbox className="mt-1" aria-label={`이관 제외 ${item.title || item.sourceId}`} checked={excluded.includes(id)} onCheckedChange={checked => onChange(checked === true ? [...excluded, id] : excluded.filter(value => value !== id))} /><span>{item.title || item.sourceId}<small>{item.kind} · {item.sourceId}</small></span></label>; })}</div><div className="migration-pagination"><span>{result.total ? offset + 1 : 0}–{Math.min(offset + 50, result.total)} / {result.total}</span><Button variant="ghost" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>제외 항목 이전</Button><Button variant="ghost" disabled={loading || offset + 50 >= result.total} onClick={() => setOffset(offset + 50)}>제외 항목 다음</Button></div></>}</section>;
 }

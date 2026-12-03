@@ -7,6 +7,7 @@ import { api, ApiError } from '../lib/api';
 import { newRequestId } from '../lib/request-id';
 import { COMMENT_LIST_CHANGED } from './CommentTrashButton';
 import { CommentBodyText, CommentMentionInput, commentDraftPayload, sameCommentDraft, type CommentDraft } from './CommentMentions';
+import { Button } from '@/src/components/ui/button';
 import './comment-edit.css';
 
 type Attempt = ReturnType<typeof commentDraftPayload> & { requestId: string; editToken: string };
@@ -182,14 +183,15 @@ export function CommentEditButton({ comment, editing, disabled }: { comment: Com
   }, [comment.id, restoreFocus, unavailable]);
   if (!editing.actorId || comment.authorId !== editing.actorId) return null;
   const label = `${commentLabel(comment)} 수정`;
-  return <button ref={button} type="button" className="comment-edit-button" aria-label={label} title={label}
-    disabled={unavailable} onClick={() => editing.open(comment)}>
+  /* `comment-edit-button` stays as a marker for the comment-header placement rules. */
+  return <Button ref={button} type="button" variant="ghost" size="icon-sm" className="comment-edit-button text-brand-fg hover:bg-brand-subtle hover:text-brand-fg"
+    aria-label={label} title={label} disabled={unavailable} onClick={() => editing.open(comment)}>
     <Pencil size={14} aria-hidden="true" />
-  </button>;
+  </Button>;
 }
 
 export function CommentEditedMark({ comment }: { comment: Comment }) {
-  return comment.editedAt ? <small className="comment-edited" title={new Date(comment.editedAt).toLocaleString('ko-KR')}>수정됨</small> : null;
+  return comment.editedAt ? <small className="text-xs whitespace-nowrap text-fg-secondary" title={new Date(comment.editedAt).toLocaleString('ko-KR')}>수정됨</small> : null;
 }
 
 export function CommentEditBody({ comment, editing, users }: { comment: Comment; editing: CommentEditing; users: readonly User[] }) {
@@ -211,25 +213,25 @@ function CommentEditForm({ editor, editing, users }: { editor: Editor; editing: 
     void editing.save();
   }
 
-  return <form className="comment-edit-form" aria-label={`${label} 수정`} onSubmit={submit} aria-busy={pending}
+  return <form className="my-2.5 grid min-w-0 gap-2 text-base [&_p]:m-0 [&_p]:[overflow-wrap:anywhere]" aria-label={`${label} 수정`} onSubmit={submit} aria-busy={pending}
     onKeyDown={event => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || pending) return;
       event.preventDefault();
       event.stopPropagation();
       editing.close();
     }}>
-    {editor.reviewed && <div className="comment-edit-latest"><strong>현재 {label}</strong><p><CommentBodyText comment={editor.base} /></p></div>}
-    <label htmlFor={uid}>수정할 {label}</label>
-    <CommentMentionInput id={uid} textareaRef={input} className="field" draft={editor.draft} onChange={editing.change}
+    {editor.reviewed && <div className="grid gap-1 rounded-md border border-brand-border bg-brand-subtle px-2.5 py-2"><strong>현재 {label}</strong><p className="whitespace-pre-wrap"><CommentBodyText comment={editor.base} /></p></div>}
+    <label className="font-semibold" htmlFor={uid}>수정할 {label}</label>
+    <CommentMentionInput id={uid} textareaRef={input} draft={editor.draft} onChange={editing.change}
       users={users} rows={4} required readOnly={pending || Boolean(editor.attempt) || !editor.editToken} />
-    {editor.error && <p className="comment-edit-error" role="alert">{editor.error}</p>}
+    {editor.error && <p className="text-danger-fg" role="alert">{editor.error}</p>}
     {editing.operation === 'read' && <p role="status">현재 {label}을 확인하고 있습니다.</p>}
-    <div className="comment-edit-actions">
-      <button className="btn btn-ghost" type="button" disabled={pending} onClick={editing.close}>수정 취소</button>
-      {needsReview ? <button className="btn" type="button" disabled={pending} onClick={editing.review}>현재 {label} 확인</button>
-        : <button className="btn btn-primary" type="submit" disabled={pending || !editor.draft.body.trim() || !hasChanges(editor)}>
+    <div className="flex flex-wrap justify-end gap-1.5 [&>button]:max-[600px]:h-11">
+      <Button variant="ghost" type="button" disabled={pending} onClick={editing.close}>수정 취소</Button>
+      {needsReview ? <Button variant="outline" type="button" disabled={pending} onClick={editing.review}>현재 {label} 확인</Button>
+        : <Button type="submit" disabled={pending || !editor.draft.body.trim() || !hasChanges(editor)}>
           {editing.operation === 'save' ? '저장 중…' : editor.attempt ? '수정 결과 다시 확인' : '수정 저장'}
-        </button>}
+        </Button>}
     </div>
   </form>;
 }

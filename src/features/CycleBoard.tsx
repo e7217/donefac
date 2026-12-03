@@ -15,7 +15,13 @@ import { IssueBulkEdit, IssueBulkSelectVisible, useIssueBulkEdit } from './Issue
 import { IssueStatusDialog, type IssueStatusEdit } from './IssueStatusDialog';
 import { NewIssueModal } from './NewIssueModal';
 import { errorMessage } from './schedule-utils';
-import './cycle-board.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
+import { cn } from '@/src/lib/utils';
 
 export type CycleBoardFilters = { query?: string; statusId?: string; assigneeId?: string | null };
 
@@ -401,46 +407,46 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
   }
 
 
-  if (!project) return <section className="cycle-board"><h1>백로그 · 사이클</h1><p>프로젝트를 선택해 주세요.</p></section>;
-  return <><section className="cycle-board" aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
-    <header className="cycle-board-heading">
-      <div><h1 id={`${uid}-title`}>백로그 · 사이클</h1><p>{project.name}</p></div>
-      <div className="cycle-board-heading-actions">
-        <button type="button" className="btn issue-bulk-toggle" ref={bulkToggle} aria-pressed={bulk.active}
+  if (!project) return <section className={cn('cycle-board', BOARD)}><h1 className={TITLE}>백로그 · 사이클</h1><p>프로젝트를 선택해 주세요.</p></section>;
+  return <><section className={cn('cycle-board', BOARD)} aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
+    <header className="flex items-start justify-between gap-3 max-[720px]:flex-wrap">
+      <div><h1 id={`${uid}-title`} className={TITLE}>백로그 · 사이클</h1><p className={SUBTITLE}>{project.name}</p></div>
+      <div className="flex flex-wrap justify-end gap-1.5">
+        <Toggle type="button" variant="outline" className={TOUCH} ref={bulkToggle} pressed={bulk.active}
           disabled={!actorId || pending || Boolean(hold || moveIssue || creation || statusEdit) || bulk.busy || (!bulk.active && !visibleIssues.length)}
-          onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" /> 일괄 편집</button>
-        <button type="button" className="btn" onClick={onOpenIssues}><ListTodo size={16} aria-hidden="true" /> 업무 목록</button>
+          onClick={toggleBulkEdit}><ListChecks aria-hidden="true" /> 일괄 편집</Toggle>
+        <Button type="button" variant="outline" className={TOUCH} onClick={onOpenIssues}><ListTodo aria-hidden="true" /> 업무 목록</Button>
       </div>
     </header>
-    <div className="cycle-board-toolbar">
+    <div className="my-[18px] grid grid-cols-[repeat(2,minmax(0,16rem))] gap-3 max-[720px]:grid-cols-1">
       <div>
-        <label htmlFor={`${uid}-search`}>업무 검색</label>
-        <div className="cycle-board-search"><Search size={16} aria-hidden="true" />
-          <input id={`${uid}-search`} className="field" type="text" ref={searchInput} value={query} maxLength={200}
+        <label className={LABEL} htmlFor={`${uid}-search`}>업무 검색</label>
+        <div className="cycle-board-search relative"><Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-secondary" />
+          <Input id={`${uid}-search`} className={cn(FIELD, 'pl-[34px]')} type="text" ref={searchInput} value={query} maxLength={200}
             placeholder="업무 키 또는 제목" disabled={bulk.locked} onChange={event => onFiltersChange({ ...filters, query: event.currentTarget.value })} /></div>
       </div>
       <div>
-        <label htmlFor={`${uid}-cycle`}>보고 있는 사이클</label>
-        <select id={`${uid}-cycle`} className="field" value={cycleId ?? ''} disabled={pending || bulk.locked || !cycles.length}
+        <label className={LABEL} htmlFor={`${uid}-cycle`}>보고 있는 사이클</label>
+        <NativeSelect id={`${uid}-cycle`} wrapperClassName="w-full" className={FIELD} value={cycleId ?? ''} disabled={pending || bulk.locked || !cycles.length}
           onChange={event => { if (event.currentTarget.value) onChangeCycle(event.currentTarget.value); }}>
           {!cycle && <option value="">{cycles.length ? '다른 사이클 선택' : '선택할 사이클 없음'}</option>}
           {cycles.map(item => <option key={item.id} value={item.id}>{item.name} · {item.status === 'active' ? '진행 중' : '계획'}</option>)}
-        </select>
+        </NativeSelect>
       </div>
-      <div className="cycle-board-filters">
+      <div className="col-span-full grid grid-cols-[repeat(2,minmax(0,16rem))] gap-3 max-[720px]:grid-cols-1">
         <div>
-          <label htmlFor={`${uid}-filter-status`}>상태 필터</label>
-          <select className="field" id={`${uid}-filter-status`} value={statusId ?? ''} disabled={bulk.locked}
+          <label className={LABEL} htmlFor={`${uid}-filter-status`}>상태 필터</label>
+          <NativeSelect wrapperClassName="w-full" className={FIELD} id={`${uid}-filter-status`} value={statusId ?? ''} disabled={bulk.locked}
             onChange={event => onFiltersChange({ ...filters, statusId: event.currentTarget.value || undefined })}>
             <option value="">모든 상태</option>
             {statusId && !workflow.statuses.some(status => status.id === statusId) &&
               <option value={statusId} disabled>{statusId} (저장된 상태)</option>}
             {workflow.statuses.map(status => <option value={status.id} key={status.id}>{status.label}</option>)}
-          </select>
+          </NativeSelect>
         </div>
         <div>
-          <label htmlFor={`${uid}-filter-assignee`}>담당자 필터</label>
-          <select className="field" id={`${uid}-filter-assignee`} value={assigneeId === null ? 'none' : assigneeId ? `member:${assigneeId}` : ''}
+          <label className={LABEL} htmlFor={`${uid}-filter-assignee`}>담당자 필터</label>
+          <NativeSelect wrapperClassName="w-full" className={FIELD} id={`${uid}-filter-assignee`} value={assigneeId === null ? 'none' : assigneeId ? `member:${assigneeId}` : ''}
             disabled={bulk.locked} onChange={event => {
               const { value } = event.currentTarget;
               onFiltersChange({ ...filters, assigneeId: value === 'none' ? null : value ? value.slice('member:'.length) : undefined });
@@ -449,60 +455,60 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
             <option value="none">담당자 미지정</option>
             {assigneeId && !users.has(assigneeId) && <option value={`member:${assigneeId}`} disabled>담당자 확인 불가</option>}
             {data.users.map(user => <option value={`member:${user.id}`} key={user.id}>{user.name}</option>)}
-          </select>
+          </NativeSelect>
         </div>
       </div>
-      {(query || hasFieldFilters) && <button className="btn btn-ghost cycle-board-reset-filters" type="button" disabled={bulk.locked}
-        onClick={() => { onFiltersChange({}); searchInput.current?.focus({ preventScroll: true }); }}>업무 필터 초기화</button>}
+      {(query || hasFieldFilters) && <Button variant="ghost" className={cn('justify-self-start', TOUCH)} type="button" disabled={bulk.locked}
+        onClick={() => { onFiltersChange({}); searchInput.current?.focus({ preventScroll: true }); }}>업무 필터 초기화</Button>}
     </div>
-    {(feedback || hold) && <div className="cycle-board-feedback" data-error={feedback?.error || undefined}>
-      {feedback && <p role={feedback.error ? 'alert' : 'status'}>{pending && <Loader2 size={15} className="spin" aria-hidden="true" />}{feedback.text}
+    {(feedback || hold) && <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-brand-border bg-brand-subtle px-3 py-2.5 data-[error=true]:border-danger-border data-[error=true]:bg-danger-subtle data-[error=true]:text-danger-fg" data-error={feedback?.error || undefined}>
+      {feedback && <p className="m-0 flex items-center gap-2 text-base [overflow-wrap:anywhere]" role={feedback.error ? 'alert' : 'status'}>{pending && <Loader2 size={15} className="spin" aria-hidden="true" />}{feedback.text}
         {hiddenCreated && (createdInLane
           ? (hasFieldFilters ? ' 현재 조건에서 숨겨져 있습니다.' : ' 현재 검색 조건에서 숨겨져 있습니다.')
           : ' 현재 선택한 사이클 밖에 있습니다.')}</p>}
-      {hiddenCreated && <button ref={showCreatedButton} className="btn" type="button" disabled={pending}
-        onClick={() => revealCreated(hiddenCreated)}>만든 업무 보기</button>}
-      {hold?.stage === 'uncertain' ? <button className="btn btn-primary" type="button" disabled={pending}
-        onClick={() => void submit(hold.attempt, true)}>이동 결과 다시 확인</button> : hold && <button className="btn btn-primary" type="button" disabled={pending}
-        onClick={() => void retryRefresh()}>{hold.stage === 'conflict' ? '최신 업무 불러오기' : '화면에 다시 반영'}</button>}
+      {hiddenCreated && <Button ref={showCreatedButton} variant="outline" className={TOUCH} type="button" disabled={pending}
+        onClick={() => revealCreated(hiddenCreated)}>만든 업무 보기</Button>}
+      {hold?.stage === 'uncertain' ? <Button className={TOUCH} type="button" disabled={pending}
+        onClick={() => void submit(hold.attempt, true)}>이동 결과 다시 확인</Button> : hold && <Button className={TOUCH} type="button" disabled={pending}
+        onClick={() => void retryRefresh()}>{hold.stage === 'conflict' ? '최신 업무 불러오기' : '화면에 다시 반영'}</Button>}
     </div>}
     {bulk.active && <>
-      <div className="cycle-board-bulk-controls" ref={bulkControls} tabIndex={-1}>
+      <div className="mb-2 flex" ref={bulkControls} tabIndex={-1}>
         <IssueBulkSelectVisible editor={bulk} label="표시된 업무 전체 선택" />
       </div>
       <IssueBulkEdit editor={bulk} statuses={workflow.statuses} users={data.users} onClose={closeBulkEdit}
         selectionNote="현재 백로그와 선택한 사이클에 표시된 업무를 선택할 수 있습니다." />
     </>}
     {cycle && <CycleProgress cycle={cycle} actorId={actorId} data={data} projectId={projectId} openIssue={openIssue} />}
-    <div className="cycle-board-lanes">
+    <div className="grid grid-cols-2 items-start gap-3.5 max-[720px]:grid-cols-1">
       {lanes.map(({ items, targetCycle, visible }) => {
           const targetId = targetCycle?.id ?? null;
           const done = items.filter(item => statusMeta(data, projectId, item.status).category === 'done').length;
           const dateRange = targetCycle && [targetCycle.startDate, targetCycle.endDate].some(Boolean)
             ? `${targetCycle.startDate ?? '시작일 미정'} ~ ${targetCycle.endDate ?? '종료일 미정'}` : '일정 미정';
-          return <section className="cycle-board-lane" key={targetCycle ? `cycle:${targetCycle.id}` : BACKLOG}
+          return <section className={LANE} key={targetCycle ? `cycle:${targetCycle.id}` : BACKLOG}
             aria-label={targetCycle ? '선택한 사이클' : '백로그'}
             data-cycle-id={targetId ?? ''} data-drop-lane={drop?.cycleId === targetId || undefined}
             onDragOver={event => dragOver(event, targetId)} onDrop={event => dropOn(event, targetId)}
             onDragLeave={event => {
               if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDrop(null);
             }}>
-            <div className="cycle-board-lane-header">
-              <div>
-                <h2>{targetCycle ? targetCycle.name : '백로그'}</h2>
-                <p>{targetCycle ? <>{targetCycle.status === 'active' ? '진행 중' : '계획'} · {dateRange}</> : '사이클 미지정'}
+            <div className={LANE_HEADER}>
+              <div className="min-w-0">
+                <h2 className={LANE_TITLE}>{targetCycle ? targetCycle.name : '백로그'}</h2>
+                <p className={SUBTITLE}>{targetCycle ? <>{targetCycle.status === 'active' ? '진행 중' : '계획'} · {dateRange}</> : '사이클 미지정'}
                   {' · '}{filtered ? `${visible.length}/${items.length}` : items.length}개{targetCycle && ` · 완료 ${done}개`}</p>
               </div>
-              <div className="cycle-board-lane-actions">
-                {targetCycle && <button className="btn btn-ghost" type="button" onClick={() => onOpenPlanning(targetCycle.id)}>사이클 상세</button>}
-                <button className="btn btn-primary" type="button" aria-haspopup="dialog" disabled={!actorId || pending || bulk.active || Boolean(hold || moveIssue)}
+              <div className="flex flex-[0_1_auto] flex-wrap justify-end gap-1 max-[720px]:justify-start">
+                {targetCycle && <Button variant="ghost" className={TOUCH} type="button" onClick={() => onOpenPlanning(targetCycle.id)}>사이클 상세</Button>}
+                <Button className={TOUCH} type="button" aria-haspopup="dialog" disabled={!actorId || pending || bulk.active || Boolean(hold || moveIssue)}
                   onClick={event => {
                     setFeedback(null);
                     setCreation({ cycle: targetCycle ?? null, opener: event.currentTarget });
-                  }}><Plus size={16} aria-hidden="true" />{targetCycle ? '사이클에 업무 만들기' : '백로그에 업무 만들기'}</button>
+                  }}><Plus aria-hidden="true" />{targetCycle ? '사이클에 업무 만들기' : '백로그에 업무 만들기'}</Button>
               </div>
             </div>
-            {visible.length ? <ol className="cycle-board-rows">{visible.map((issue, index) => {
+            {visible.length ? <ol className="m-0 grid list-none gap-[7px] p-0">{visible.map((issue, index) => {
               const status = statusMeta(data, projectId, issue.status);
               const choices = actorId && !bulk.active ? allowedNextStatuses(data, issue).filter(option => option.id !== issue.status) : [];
               const statusLabelId = `${uid}-status-${issue.id}`;
@@ -513,61 +519,61 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
               const startDate = isCalendarDate(issue.startDate) ? issue.startDate : null;
               const endDate = isCalendarDate(issue.endDate) ? issue.endDate : null;
               const scheduleAction = startDate && endDate ? '간트에서 일정 보기' : '간트에서 날짜 입력';
-              const statusLabel = <><i aria-hidden="true" style={{ background: status.color }} /><span id={statusLabelId}>{status.label}</span></>;
+              const statusLabel = <><i aria-hidden="true" className="size-[7px] flex-none rounded-full" style={{ background: status.color }} /><span id={statusLabelId}>{status.label}</span></>;
               const selected = bulk.active && bulk.selectedIds.has(issue.id);
-              return <li key={issue.id} className="cycle-board-row" data-issue-id={issue.id} data-cycle-board-card={issue.id}
+              return <li key={issue.id} className={ROW} data-issue-id={issue.id} data-cycle-board-card={issue.id}
                 data-drop-position={inDrop} data-bulk-selected={selected || undefined} draggable={writable}
                 onDragStart={event => dragStart(event, issue)} onDragEnd={clearDrag}>
-                <div className="cycle-board-row-copy">
+                <div className="min-w-0">
                   <button ref={button => { if (button) rowOpeners.current.set(issue.id, button); else rowOpeners.current.delete(issue.id); }}
-                    type="button" className="cycle-board-issue" aria-label={nameOf(issue)} data-issue-review-id={issue.id} disabled={bulk.locked}
+                    type="button" className="group flex max-w-full flex-wrap items-baseline gap-x-[5px] gap-y-0.5 rounded-xs px-0.5 py-[3px] text-start text-base [overflow-wrap:anywhere] text-fg-secondary" aria-label={nameOf(issue)} data-issue-review-id={issue.id} disabled={bulk.locked}
                     onClick={event => reviewIssue(issue, event.currentTarget)}>
-                    <span>{issue.key}</span><span aria-hidden="true">·</span><strong>{issue.title}</strong>
+                    <span>{issue.key}</span><span aria-hidden="true">·</span><strong className="font-semibold text-fg-primary group-hover:underline">{issue.title}</strong>
                   </button>
-                  <div className="cycle-board-row-meta">
-                    {choices.length > 0 ? <button type="button" className="btn btn-ghost cycle-board-status-action" data-cycle-board-status-action=""
+                  <div className={cn(META, '[&>span]:inline-flex [&>span]:items-baseline [&>span]:gap-[3px] [&>span]:[overflow-wrap:anywhere]')}>
+                    {choices.length > 0 ? <Button type="button" variant="outline" size="sm" className="min-h-[30px] px-1.5 text-sm text-fg-secondary max-[720px]:min-h-11" data-cycle-board-status-action=""
                       aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={!canEditStatus}
                       onClick={event => openStatusEdit(issue, status, choices, event.currentTarget)}>
-                      {statusLabel}<ArrowRightLeft size={13} aria-hidden="true" />
-                    </button> : <span>{statusLabel}</span>}
+                      {statusLabel}<ArrowRightLeft className="size-[13px]" aria-hidden="true" />
+                    </Button> : <span>{statusLabel}</span>}
                     <span>우선순위 {PRIORITY[issue.priority]}</span>
                     <span>{owner?.name ?? (issue.assigneeId ? '담당자 확인 불가' : '담당자 미지정')}</span>
                   </div>
-                  <div className="cycle-board-row-schedule">
+                  <div className={cn(META, '[&>span]:whitespace-nowrap')}>
                     <span>시작일 {startDate ? <time dateTime={startDate}>{startDate}</time> : '미정'}</span>
                     <span>종료일 {endDate ? <time dateTime={endDate}>{endDate}</time> : '미정'}</span>
-                    {onOpenIssueSchedule && <button className="btn btn-ghost" type="button" disabled={pending || bulk.locked}
+                    {onOpenIssueSchedule && <Button variant="ghost" size="sm" className="px-1.5 text-sm max-[720px]:min-h-11" type="button" disabled={pending || bulk.locked}
                       aria-label={`${issue.key} ${scheduleAction}`} onClick={() => {
                         if (targetCycle) onOpenIssueSchedule(issue.id, targetCycle.id);
                         else onOpenIssueSchedule(issue.id);
-                      }}><CalendarRange size={15} aria-hidden="true" />{scheduleAction}</button>}
+                      }}><CalendarRange aria-hidden="true" />{scheduleAction}</Button>}
                   </div>
                 </div>
-                {bulk.active ? <label className="issue-bulk-select-control cycle-board-row-select">
-                  <input type="checkbox" aria-label={`${issue.key} 업무 선택`} checked={selected}
-                    disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onChange={() => bulk.toggle(issue)} />
-                </label> : <div className="cycle-board-row-actions">
-                  <button className="btn btn-ghost" type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
+                {bulk.active ? <label className="flex flex-none cursor-pointer items-center justify-center p-1 max-[720px]:size-11">
+                  <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
+                    disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
+                </label> : <div className="flex flex-none flex-wrap items-center gap-0.5">
+                  <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
                     aria-disabled={!writable || !before} onClick={() => { if (before) move(issue, { cycleId: targetId, anchorId: before.id, position: 'before' }); }}>
-                    <ArrowUp size={15} aria-hidden="true" />
-                  </button>
-                  <button className="btn btn-ghost" type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                  <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
                     aria-disabled={!writable || !after} onClick={() => { if (after) move(issue, { cycleId: targetId, anchorId: after.id, position: 'after' }); }}>
-                    <ArrowDown size={15} aria-hidden="true" />
-                  </button>
-                  <button className="btn" type="button" disabled={!writable || (targetId === null && !cycles.length)}
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                  <Button variant="outline" size="sm" className={cn(ROW_ACTION, 'h-8 text-sm')} type="button" disabled={!writable || (targetId === null && !cycles.length)}
                     aria-label={`${issue.key} 사이클 이동`} onClick={event => {
                       moveOpener.current = event.currentTarget;
                       setMoveIssue(issue);
-                    }}>사이클 이동</button>
+                    }}>사이클 이동</Button>
                 </div>}
               </li>;
-            })}</ol> : <p className="cycle-board-empty">{filtered ? '현재 조건에 맞는 업무가 없습니다.' : '아직 배정된 업무가 없습니다.'}</p>}
+            })}</ol> : <p className={EMPTY}>{filtered ? '현재 조건에 맞는 업무가 없습니다.' : '아직 배정된 업무가 없습니다.'}</p>}
           </section>;
         })}
-      {!cycle && <section className="cycle-board-lane" aria-label="선택한 사이클">
-        <div className="cycle-board-lane-header"><h2>사이클</h2></div>
-        <p className="cycle-board-empty" role={requestedCycleUnavailable ? 'status' : undefined}>{requestedCycleUnavailable
+      {!cycle && <section className={LANE} aria-label="선택한 사이클">
+        <div className={LANE_HEADER}><h2 className={LANE_TITLE}>사이클</h2></div>
+        <p className={EMPTY} role={requestedCycleUnavailable ? 'status' : undefined}>{requestedCycleUnavailable
           ? '선택한 사이클에 업무를 등록할 수 없습니다. 다른 사이클을 선택해 주세요.'
           : '계획 또는 진행 중인 사이클이 없습니다.'}</p>
       </section>}
@@ -591,40 +597,51 @@ function CycleAssignmentDialog({ issue, cycles, onClose, onDraft, onMove }: {
   onMove: (id: string | null) => void;
 }) {
   const uid = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const select = useRef<HTMLSelectElement>(null);
   const [destination, setDestination] = useState('');
   const source = cycleIdOf(issue);
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    select.current?.focus({ preventScroll: true });
-    return () => element.close();
-  }, []);
-
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (destination) onMove(destination === BACKLOG ? null : destination.slice(CYCLE_OPTION_PREFIX.length));
   }
 
-  return <dialog className="cycle-board-dialog" ref={dialog} aria-labelledby={`${uid}-title`} aria-describedby={`${uid}-issue`}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
-    <div className="cycle-board-dialog-header">
-      <div><h2 id={`${uid}-title`}>사이클 이동</h2><p id={`${uid}-issue`}>{nameOf(issue)}</p></div>
-      <button type="button" className="btn btn-ghost" aria-label="사이클 이동 닫기" onClick={onClose}><X size={18} aria-hidden="true" /></button>
-    </div>
-    <form onSubmit={submit}>
-      <label htmlFor={`${uid}-destination`}>이동할 사이클</label>
-      <select id={`${uid}-destination`} className="field" ref={select} value={destination}
-        onChange={event => { setDestination(event.currentTarget.value); onDraft(Boolean(event.currentTarget.value)); }}>
-        <option value="">이동할 곳 선택</option>
-        {source !== null && <option value={BACKLOG}>백로그</option>}
-        {cycles.filter(cycle => cycle.id !== source).map(cycle => <option key={cycle.id} value={`${CYCLE_OPTION_PREFIX}${cycle.id}`}>{cycle.name}</option>)}
-      </select>
-      <div className="cycle-board-dialog-actions">
-        <button type="submit" className="btn btn-primary" disabled={!destination}><ArrowDownUp size={15} aria-hidden="true" /> 이동 적용</button>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent showCloseButton={false} className="w-[min(420px,calc(100vw-26px))] max-w-none gap-0 rounded-3xl p-[18px] sm:max-w-none max-h-[calc(100dvh-26px)]"
+      onOpenAutoFocus={event => { event.preventDefault(); select.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
+      <div className="mb-[15px] flex justify-between gap-2.5">
+        <DialogHeader className="pr-0"><DialogTitle className="text-xl">사이클 이동</DialogTitle>
+          <DialogDescription className={SUBTITLE}>{nameOf(issue)}</DialogDescription></DialogHeader>
+        <Button type="button" variant="ghost" size="icon" className="max-[720px]:size-11" aria-label="사이클 이동 닫기" onClick={onClose}><X className="size-[18px]" aria-hidden="true" /></Button>
       </div>
-    </form>
-  </dialog>;
+      <form onSubmit={submit}>
+        <label className={LABEL} htmlFor={`${uid}-destination`}>이동할 사이클</label>
+        <NativeSelect id={`${uid}-destination`} wrapperClassName="w-full" className={FIELD} ref={select} value={destination}
+          onChange={event => { setDestination(event.currentTarget.value); onDraft(Boolean(event.currentTarget.value)); }}>
+          <option value="">이동할 곳 선택</option>
+          {source !== null && <option value={BACKLOG}>백로그</option>}
+          {cycles.filter(cycle => cycle.id !== source).map(cycle => <option key={cycle.id} value={`${CYCLE_OPTION_PREFIX}${cycle.id}`}>{cycle.name}</option>)}
+        </NativeSelect>
+        <div className="mt-3 flex justify-end">
+          <Button type="submit" className={TOUCH} disabled={!destination}><ArrowDownUp aria-hidden="true" /> 이동 적용</Button>
+        </div>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }
+
+const BOARD = 'min-w-0 px-7 pt-[30px] pb-11 text-fg-primary max-[720px]:px-[13px] max-[720px]:pt-[19px] max-[720px]:pb-[34px]';
+const TITLE = 'm-0 text-3xl leading-[1.3] text-fg-primary max-[720px]:text-2xl';
+const SUBTITLE = 'mt-1 mb-0 text-base [overflow-wrap:anywhere] text-fg-secondary';
+const LABEL = 'mb-1 block text-sm font-semibold';
+/* 44px touch targets and a 16px font (keeps iOS from zooming focused inputs) on narrow screens. */
+const TOUCH = 'max-[720px]:min-h-11';
+const FIELD = 'min-w-0 max-[720px]:min-h-11 max-[720px]:text-lg';
+const LANE = 'min-w-0 rounded-xl border border-border-default bg-surface-2 p-3 data-[drop-lane=true]:border-brand';
+const LANE_HEADER = 'flex items-center justify-between gap-3 pt-0.5 pb-2.5 max-[720px]:flex-wrap';
+const LANE_TITLE = 'm-0 text-lg [overflow-wrap:anywhere] text-fg-primary';
+const EMPTY = 'mt-2 mb-0.5 rounded-lg border border-dashed border-border-default p-3 text-base text-fg-secondary';
+const ROW = 'flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-1 p-2 max-[1160px]:flex-wrap ' +
+  'data-[bulk-selected=true]:border-brand-border data-[bulk-selected=true]:bg-selected data-[drop-position=after]:shadow-[0_3px_var(--brand)] data-[drop-position=before]:shadow-[0_-3px_var(--brand)]';
+const META = 'mt-[3px] flex flex-wrap items-center gap-x-[7px] gap-y-1 text-sm text-fg-secondary';
+const ROW_ACTION = 'min-h-9 min-w-[34px] px-1.5 aria-disabled:cursor-default aria-disabled:opacity-50 max-[720px]:min-h-11 max-[720px]:min-w-11';

@@ -1,13 +1,19 @@
 'use client';
 
-import { useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { DocPage, DocumentTemplateSummary, FeatureProps, Issue, LinkedDocumentCreationResult } from '../../shared/types';
 import { api } from '../lib/api';
 import { newRequestId } from '../lib/request-id';
 import { DocumentTemplatePicker, isDefiniteTemplateFailure, templateErrorReason, useDocumentTemplates } from './DocumentTemplates';
 import { DOCUMENT_TEMPLATES, templateContent } from './document-built-in-templates';
-import './issue-linked-document-create.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import {
+  templateDialogClass, templateDialogHeaderClass, templateDialogTextClass, templateDialogTitleClass, templateStatusClass,
+} from './document-block-ui';
 
 type Props = Pick<FeatureProps, 'actorId' | 'data' | 'refresh'> & {
   issue: Issue;
@@ -22,6 +28,7 @@ type Stage =
   | { kind: 'recover'; attempt: Attempt }
   | { kind: 'reflect'; result: LinkedDocumentCreationResult };
 
+const fieldLabelClass = 'm-0 grid min-w-0 gap-1.5 text-sm text-fg-secondary';
 const UNKNOWN_RESULT = '문서 저장 결과를 확인하지 못했습니다. 같은 요청으로 결과를 다시 확인해 주세요.';
 const TITLE_LIMIT = 240;
 
@@ -49,9 +56,6 @@ function verifiedResult(result: LinkedDocumentCreationResult, attempt: Attempt):
 }
 
 export function IssueLinkedDocumentCreate({ issue, data, actorId, refresh, onClose, onCreated, onDraftChange }: Props) {
-  const titleId = useId();
-  const sourceId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
@@ -84,16 +88,10 @@ export function IssueLinkedDocumentCreate({ issue, data, actorId, refresh, onClo
   const dirty = uncertain || editing && Boolean(title || builtIn !== 'blank' || teamTemplate || parentId || projectId !== initialProjectId);
   const canSubmit = Boolean(actorId && title.trim() && !needsRefresh && !issueMoved && !selectedProjectMissing && !selectedParentMissing && !templateNeedsReview);
 
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    titleInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element?.close();
-      onDraftChange(false, false, false);
-    };
+  useLayoutEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    onDraftChange(false, false, false);
   }, [onDraftChange]);
 
   useLayoutEffect(() => { onDraftChange(dirty, pending, uncertain); }, [dirty, onDraftChange, pending, uncertain]);
@@ -206,71 +204,74 @@ export function IssueLinkedDocumentCreate({ issue, data, actorId, refresh, onClo
     });
   }
 
-  return <dialog ref={dialog} className="document-templates-dialog issue-linked-document-create" aria-labelledby={titleId} aria-describedby={sourceId}
-    aria-busy={pending} onCancel={event => { event.preventDefault(); close(); }}>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className={templateDialogClass} aria-busy={pending}
+      onOpenAutoFocus={event => { event.preventDefault(); titleInput.current?.focus({ preventScroll: true }); }}
+      onInteractOutside={event => event.preventDefault()}>
     <form onSubmit={submit}>
-      <header className="document-templates-header">
+      <header className={templateDialogHeaderClass}>
         <div>
-          <h2 id={titleId}>연결 문서 만들기</h2>
-          <p id={sourceId}>{issue.key} · {issue.title}</p>
+          <DialogTitle className={templateDialogTitleClass}>연결 문서 만들기</DialogTitle>
+          <DialogDescription className={templateDialogTextClass}>{issue.key} · {issue.title}</DialogDescription>
         </div>
-        <button type="button" className="issue-icon-button" aria-label="연결 문서 만들기 닫기" disabled={pending} onClick={close}><X size={18} aria-hidden="true" /></button>
+        <Button type="button" variant="ghost" size="icon" aria-label="연결 문서 만들기 닫기" disabled={pending} onClick={close}><X className="size-[18px]" aria-hidden="true" /></Button>
       </header>
-      <fieldset className="issue-linked-document-fields" disabled={!editing || pending}>
-        <label>문서 제목<input className="field" ref={titleInput} value={title} required maxLength={TITLE_LIMIT} onChange={event => {
+      <fieldset className="mt-3.5 grid min-w-0 gap-3 border-0 p-0" disabled={!editing || pending}>
+        <label className={fieldLabelClass}>문서 제목<Input ref={titleInput} value={title} required maxLength={TITLE_LIMIT} onChange={event => {
           customizedTitle.current = true;
           setTitle(event.currentTarget.value);
           setError('');
         }} /></label>
-        <div className="issue-linked-document-location">
-          <label>공간<select className="field" value={projectId ?? ''} onChange={event => {
+        <div className="grid grid-cols-2 gap-3 max-[460px]:grid-cols-1">
+          <label className={fieldLabelClass}>공간<NativeSelect wrapperClassName="w-full" value={projectId ?? ''} onChange={event => {
             setProjectId(event.currentTarget.value || null);
             setParentId('');
             setError('');
           }}>
-            {selectedProjectMissing && <option value={projectId!} disabled>현재 사용할 수 없는 공간</option>}
-            <option value="">팀 공통 문서</option>
-            {data.projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
-          </select></label>
-          <label>상위 문서<select className="field" value={parentId} onChange={event => { setParentId(event.currentTarget.value); setError(''); }}>
-            {selectedParentMissing && <option value={parentId} disabled>현재 사용할 수 없는 상위 문서</option>}
-            <option value="">최상위에 만들기</option>
-            {parents.map(parent => <option value={parent.id} key={parent.id}>{parent.label}</option>)}
-          </select></label>
+            {selectedProjectMissing && <NativeSelectOption value={projectId!} disabled>현재 사용할 수 없는 공간</NativeSelectOption>}
+            <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>
+            {data.projects.map(project => <NativeSelectOption value={project.id} key={project.id}>{project.name}</NativeSelectOption>)}
+          </NativeSelect></label>
+          <label className={fieldLabelClass}>상위 문서<NativeSelect wrapperClassName="w-full" value={parentId} onChange={event => { setParentId(event.currentTarget.value); setError(''); }}>
+            {selectedParentMissing && <NativeSelectOption value={parentId} disabled>현재 사용할 수 없는 상위 문서</NativeSelectOption>}
+            <NativeSelectOption value="">최상위에 만들기</NativeSelectOption>
+            {parents.map(parent => <NativeSelectOption value={parent.id} key={parent.id}>{parent.label}</NativeSelectOption>)}
+          </NativeSelect></label>
         </div>
-        <label>기본 템플릿<select className="field" value={teamTemplate ? '' : builtIn} onChange={event => chooseBuiltIn(event.currentTarget.value as BuiltIn)}>
-          {teamTemplate && <option value="" disabled>팀 템플릿 사용 중</option>}
-          {DOCUMENT_TEMPLATES.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
-        </select></label>
+        <label className={fieldLabelClass}>기본 템플릿<NativeSelect wrapperClassName="w-full" value={teamTemplate ? '' : builtIn} onChange={event => chooseBuiltIn(event.currentTarget.value as BuiltIn)}>
+          {teamTemplate && <NativeSelectOption value="" disabled>팀 템플릿 사용 중</NativeSelectOption>}
+          {DOCUMENT_TEMPLATES.map(template => <NativeSelectOption key={template.id} value={template.id}>{template.name}</NativeSelectOption>)}
+        </NativeSelect></label>
         <DocumentTemplatePicker catalog={catalog} reload={reloadTemplates} value={teamTemplate} projectId={projectId} data={data}
           projectName={destination?.name} disabled={!editing || pending} onChoose={chooseTeamTemplate} />
-        {teamTemplate && <p className="issue-linked-document-template">
+        {teamTemplate && <p className="m-0 text-sm text-fg-tertiary">
           {teamTemplate.projectId === null ? '팀 공통' : data.projects.find(project => project.id === teamTemplate.projectId)?.name ?? '프로젝트'}
           {' · '}템플릿 버전 {teamTemplate.version}{teamTemplate.attachmentCount ? ` · 첨부 ${teamTemplate.attachmentCount}개` : ''}
         </p>}
-        {editing && templateNeedsReview && <div className="document-template-picker-status document-template-review">
+        {editing && templateNeedsReview && <div className={`${templateStatusClass} mb-0`}>
           <span>{currentTemplate ? `현재 템플릿 버전 ${currentTemplate.version}을 확인해 주세요.` : catalog?.state === 'ready'
             ? '이 공간에서 사용할 템플릿을 다시 선택해 주세요.' : '팀 템플릿 목록을 확인하고 있습니다.'}</span>
-          {currentTemplate && <button type="button" className="btn" onClick={() => chooseTeamTemplate(currentTemplate)}>최신 템플릿 사용</button>}
+          {currentTemplate && <Button type="button" variant="outline" size="sm" onClick={() => chooseTeamTemplate(currentTemplate)}>최신 템플릿 사용</Button>}
         </div>}
       </fieldset>
-      {editing && (needsRefresh || issueMoved) && <div className="document-template-picker-status document-template-review">
+      {editing && (needsRefresh || issueMoved) && <div className={`${templateStatusClass} mb-0`}>
         <span>{needsRefresh ? '티켓과 문서 위치를 다시 확인해 주세요.' : `티켓의 현재 위치는 ${issueProject?.name ?? '현재 프로젝트'}입니다.`}</span>
-        <button type="button" className="btn" disabled={pending} onClick={needsRefresh ? recheckIssue : () => {
+        <Button type="button" variant="outline" size="sm" disabled={pending} onClick={needsRefresh ? recheckIssue : () => {
           setReviewedIssueProjectId(issue.projectId);
           setError('');
-        }}>{needsRefresh ? '최신 위치 불러오기' : '현재 티켓 위치 사용'}</button>
+        }}>{needsRefresh ? '최신 위치 불러오기' : '현재 티켓 위치 사용'}</Button>
       </div>}
       {error && <p className="document-template-error" ref={alert} role="alert" tabIndex={-1}>{error}</p>}
-      {pending && <p className="issue-linked-document-progress" role="status">문서와 연결을 확인하는 중입니다.</p>}
-      <footer className="issue-linked-document-footer">
-        <button type="button" className="btn btn-ghost" disabled={pending} onClick={close}>{editing ? '취소' : '닫기'}</button>
-        {stage.kind === 'reflect' ? <button ref={primary} type="button" className="btn btn-primary" disabled={pending}
-          onClick={() => void run(signal => reflect(stage.result, signal))}>문서 목록 다시 불러오기</button>
-          : stage.kind !== 'unavailable' && <button ref={primary} type="submit" className="btn btn-primary" disabled={pending || (editing && !canSubmit)}>
-            <Plus size={15} aria-hidden="true" />{uncertain ? '저장 결과 다시 확인' : '문서 만들기'}
-          </button>}
+      {pending && <p className="m-0 mt-2.5 text-sm text-fg-tertiary" role="status">문서와 연결을 확인하는 중입니다.</p>}
+      <footer className="mt-[18px] flex flex-wrap justify-end gap-2 border-t border-border-subtle pt-3.5">
+        <Button type="button" variant="ghost" disabled={pending} onClick={close}>{editing ? '취소' : '닫기'}</Button>
+        {stage.kind === 'reflect' ? <Button ref={primary} type="button" disabled={pending}
+          onClick={() => void run(signal => reflect(stage.result, signal))}>문서 목록 다시 불러오기</Button>
+          : stage.kind !== 'unavailable' && <Button ref={primary} type="submit" disabled={pending || (editing && !canSubmit)}>
+            <Plus aria-hidden="true" />{uncertain ? '저장 결과 다시 확인' : '문서 만들기'}
+          </Button>}
       </footer>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }

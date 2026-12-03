@@ -1,29 +1,6 @@
-.issue-board-group-picker,
-.issue-board-empty-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-}
-
-.issue-board-group-picker {
-  min-width: 0;
-}
-
-.issue-board-group-picker select:focus-visible,
 .issue-board-grouped:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
-}
-
-.issue-board-empty-toggle {
-  min-height: 36px;
-  cursor: pointer;
-}
-
-.issue-board-empty-toggle input {
-  accent-color: var(--brand);
 }
 
 .issue-board.issue-board-grouped {
@@ -115,27 +92,8 @@
   min-width: 0;
 }
 
-.issue-board-column-leading .issue-board-create {
-  flex: none;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-}
-
 .issue-board-grouped .issue-column-empty {
   padding: 12px 0;
   color: var(--fg-tertiary);
 }
 
-@media (max-width: 700px), (pointer: coarse) {
-  .issue-board-group-picker select,
-  .issue-board-empty-toggle {
-    min-height: 44px;
-  }
-
-  .issue-board-column-leading .issue-board-create {
-    width: 44px;
-    height: 44px;
-  }
-}

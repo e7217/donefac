@@ -36,15 +36,9 @@
   font-size: var(--text-xs);
 }
 
-.doc-label-list-actions,
-.doc-label-list-settings-actions {
+.doc-label-list-actions {
   display: flex;
   gap: 5px;
-}
-
-.doc-label-list-actions .btn {
-  min-width: 32px;
-  min-height: 32px;
 }
 
 .doc-label-list ul.doc-label-list-rows,
@@ -115,24 +109,7 @@ button.doc-label-list-row:hover { background: var(--bg-layer-1-hover); }
 
 .doc-label-list-chips > li > span { min-width: 0; }
 
-.doc-label-list-chips button {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.doc-label-list-chips button:hover { background: var(--brand-subtle-hover); }
-
-.doc-label-list .doc-label-list-message,
-.doc-label-list .doc-label-list-error {
+.doc-label-list .doc-label-list-message {
   margin: 0;
   line-height: 1.5;
   font-size: var(--text-sm);
@@ -152,92 +129,11 @@ button.doc-label-list-row:hover { background: var(--bg-layer-1-hover); }
   gap: 4px 8px;
 }
 
-.doc-label-list-settings {
-  display: grid;
-  gap: 10px;
-  padding: 11px;
-  border-block: 1px solid var(--border-subtle);
-}
-
-.doc-label-list-filter-labels {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 6px;
-}
-
-.doc-label-list-filter-labels > ul,
-.doc-label-list-suggestions,
-.doc-label-list-title-input {
-  grid-column: 1 / -1;
-}
-
-.doc-label-list-filter-labels > button { min-height: 34px; }
-
-.doc-label-list-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.doc-label-list-suggestions .btn { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-
-.doc-label-list-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
-  gap: 8px;
-}
-
-.doc-label-list-settings label {
-  min-width: 0;
-  color: var(--fg-secondary);
-  font-size: var(--text-sm);
-}
-
-.doc-label-list-fields label,
-.doc-label-list-filter-labels label {
-  display: grid;
-  gap: 4px;
-}
-
-.doc-label-list-settings input:not([type='checkbox']),
-.doc-label-list-settings select {
-  width: 100%;
-  min-width: 0;
-  min-height: 34px;
-  padding: 5px 7px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-1);
-  color: var(--fg-primary);
-  font: inherit;
-}
-
-.doc-label-list-checkboxes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-
-.doc-label-list-checkboxes label {
-  display: flex;
-  align-items: center;
-  min-height: 26px;
-  gap: 4px;
-}
-
-.doc-label-list-checkboxes input { accent-color: var(--brand); }
-.doc-label-list-settings-actions { justify-content: flex-end; }
-.doc-label-list .doc-label-list-error { color: var(--danger-fg); }
-
-.doc-label-list :is(button, input, select):focus-visible {
+.doc-label-list button.doc-label-list-row:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: -2px;
 }
 
 @media (max-width: 440px) {
-  .doc-label-list-settings,
   .doc-label-list-row { padding-inline: 8px; }
-  .doc-label-list-settings-actions { flex-wrap: wrap; }
 }

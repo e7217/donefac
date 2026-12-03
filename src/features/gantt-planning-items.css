@@ -17,14 +17,6 @@
   font-size: var(--text-sm);
 }
 
-.gantt-planning-toggle svg:last-child {
-  transition: transform 120ms ease;
-}
-
-.gantt-planning-toggle svg.is-expanded {
-  transform: rotate(180deg);
-}
-
 .gantt-planning-panel {
   margin-top: 12px;
   padding: 22px;
@@ -81,30 +73,6 @@
   min-width: 0;
   font-size: var(--text-sm);
   font-weight: var(--font-weight-semibold);
-}
-
-.gantt-planning-controls .field {
-  width: 100%;
-  min-width: 0;
-  min-height: 40px;
-  font-size: var(--text-base);
-}
-
-.gantt-planning-search {
-  position: relative;
-  display: block;
-}
-
-.gantt-planning-search > svg {
-  position: absolute;
-  top: 13px;
-  left: 10px;
-  color: var(--fg-tertiary);
-  pointer-events: none;
-}
-
-.gantt-planning-search > input {
-  padding-left: 31px;
 }
 
 .gantt-planning-archive {
@@ -241,11 +209,6 @@
   margin-top: 20px;
 }
 
-.gantt-planning-controls .btn {
-  min-height: 36px;
-  font-size: var(--text-base);
-}
-
 .gantt-planning-warning,
 .gantt-planning-error {
   margin: 14px 0 0;
@@ -306,10 +269,5 @@
 
   .gantt-planning-editor {
     padding: 14px;
-  }
-
-  .gantt-planning-editor-actions > .btn {
-    flex: 1 1 100%;
-    justify-content: center;
   }
 }

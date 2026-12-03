@@ -30,7 +30,15 @@ import {
 import { afterAcceptedNavigation, isReportPreservedByNavigation } from '../lib/navigation';
 import { IssueBulkEdit, useIssueBulkEdit } from './IssueBulkEdit';
 import { FieldBreakdownPresets } from './FieldBreakdownPresets';
-import './field-breakdown.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
+import { Toggle } from '@/src/components/ui/toggle';
+import { cn } from '@/src/lib/utils';
+import { FIELD_BREAKDOWN_CARD, FIELD_BREAKDOWN_ERROR, FIELD_BREAKDOWN_H2, FIELD_BREAKDOWN_H3, FIELD_BREAKDOWN_INFO,
+  FIELD_BREAKDOWN_STALE } from './field-breakdown-styles';
 
 type ComparisonQuery = { comparisonBy?: IssueFieldBreakdownDimension; comparisonFieldId?: never }
   | { comparisonBy?: never; comparisonFieldId: string };
@@ -481,8 +489,8 @@ function ProjectFieldBreakdown(props: Props) {
 
   if (!validProject)
     return (
-      <section className="field-breakdown-feature">
-        <h2>필드 집계</h2>
+      <section className="grid min-w-0 gap-6 text-base text-fg-primary">
+        <h2 className={FIELD_BREAKDOWN_H2}>필드 집계</h2>
         <p>프로젝트를 선택하면 업무를 집계할 수 있습니다.</p>
       </section>
     );
@@ -522,34 +530,34 @@ function ProjectFieldBreakdown(props: Props) {
   const editTargets = new Map(page?.editTargets?.map(target => [target.id, target]));
   const pageFullySelected = bulk.pageCount > 0 && bulk.pageSelectedCount === bulk.pageCount;
   return (
-    <section className="field-breakdown-feature" aria-label="업무 필드 집계">
+    <section className="grid min-w-0 gap-6 text-base leading-[1.55] text-fg-primary" aria-label="업무 필드 집계">
       <form
-        className="card field-breakdown-query"
+        className={cn(FIELD_BREAKDOWN_CARD, PAD)}
         aria-label="필드 집계 조회 조건"
         onSubmit={requestReport}
       >
         <header>
-          <h2>
+          <h2 className={FIELD_BREAKDOWN_H2}>
             <BarChart3 size={19} />
             필드별 업무 현황
           </h2>
-          <p>프로젝트 전체 업무나 저장된 보기의 업무를 한두 가지 기준으로 집계합니다.</p>
+          <p className={NOTE}>프로젝트 전체 업무나 저장된 보기의 업무를 한두 가지 기준으로 집계합니다.</p>
         </header>
-        <fieldset disabled={drillBusy || bulk.locked}>
-          <div className="field-breakdown-query-grid">
-            <label>
+        <fieldset className="m-0 mt-[22px] min-w-0 border-0 p-0" disabled={drillBusy || bulk.locked}>
+          <div className="grid grid-cols-2 gap-[18px] max-[600px]:grid-cols-1">
+            <label className={QUERY_LABEL}>
               집계 기준
-              <select className="field" aria-label="집계 기준" value={query.groupBy ?? (query.fieldId === undefined ? '' : 'custom')}
+              <NativeSelect wrapperClassName="w-full" aria-label="집계 기준" value={query.groupBy ?? (query.fieldId === undefined ? '' : 'custom')}
                 onChange={event => choosePrimary(event.currentTarget.value)}>
                 <option value="" disabled>집계 기준 선택</option>
                 {(firstFieldId || query.fieldId) && <option value="custom">사용자 정의 필드</option>}
                 {ISSUE_FIELD_BREAKDOWN_DIMENSIONS.map(value => <option key={value} value={value}>{DIMENSION_LABELS[value]}</option>)}
-              </select>
+              </NativeSelect>
             </label>
-            {query.fieldId !== undefined && <label>
+            {query.fieldId !== undefined && <label className={QUERY_LABEL}>
               집계할 필드
-              <select
-                className="field"
+              <NativeSelect
+                wrapperClassName="w-full"
                 aria-label="집계할 사용자 정의 필드"
                 value={query.fieldId}
                 onChange={event => chooseCustomField(event.currentTarget.value)}
@@ -564,11 +572,11 @@ function ProjectFieldBreakdown(props: Props) {
                     {field.archived ? ' · 보관됨' : ''}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>}
-            <label>
+            <label className={QUERY_LABEL}>
               비교 기준
-              <select className="field" aria-label="비교 기준"
+              <NativeSelect wrapperClassName="w-full" aria-label="비교 기준"
                 value={query.comparisonFieldId ? `${CUSTOM_COMPARISON_PREFIX}${query.comparisonFieldId}` : query.comparisonBy ?? ''}
                 onChange={event => chooseComparison(event.currentTarget.value)}>
                 <option value="">비교 안 함</option>
@@ -582,11 +590,11 @@ function ProjectFieldBreakdown(props: Props) {
                     {field.name} · {KIND_LABELS[field.kind]}{field.archived ? ' · 보관됨' : ''}
                   </option>)}
                 </optgroup>}
-              </select>
+              </NativeSelect>
             </label>
-            <label>
+            <label className={QUERY_LABEL}>
               합계 항목
-              <select className="field" aria-label="합계 항목" value={fieldBreakdownMeasureParameter(query.measure) ?? ''}
+              <NativeSelect wrapperClassName="w-full" aria-label="합계 항목" value={fieldBreakdownMeasureParameter(query.measure) ?? ''}
                 onChange={event => update({ ...query, measure: readFieldBreakdownMeasure(event.currentTarget.value) })}>
                 <option value="">업무 수</option>
                 {Object.entries(ISSUE_FIELD_BREAKDOWN_MEASURE_LABELS).map(([kind, label]) =>
@@ -599,12 +607,12 @@ function ProjectFieldBreakdown(props: Props) {
                     {field.name}{field.archived ? ' · 보관됨' : ''}
                   </option>)}
                 </optgroup>}
-              </select>
+              </NativeSelect>
             </label>
-            <label>
+            <label className={QUERY_LABEL}>
               조회 범위
-              <select
-                className="field"
+              <NativeSelect
+                wrapperClassName="w-full"
                 aria-label="필드 집계 저장된 보기"
                 value={query.savedViewId ?? ''}
                 onChange={(event) => update({ ...query, savedViewId: event.target.value || null })}
@@ -623,41 +631,41 @@ function ProjectFieldBreakdown(props: Props) {
                     {view.name} · 버전 {view.version}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </label>
           </div>
-          <div className="field-breakdown-query-actions">
-            <button
-              className="btn btn-ghost"
+          <div className="mt-5 flex flex-wrap justify-end gap-2.5 max-[600px]:[&>button]:flex-[1_1_100%]">
+            <Button
+              variant="ghost"
               type="button"
               disabled={viewsLoading}
               onClick={() => void reloadViews()}
               aria-label="필드 집계 보기 목록 새로고침"
             >
-              <RefreshCw size={15} />
+              <RefreshCw />
               보기 목록 새로고침
-            </button>
-            <button className="btn btn-primary" type="submit" disabled={!query.fieldId && !query.groupBy}>
-              <BarChart3 size={16} />
+            </Button>
+            <Button type="submit" disabled={!query.fieldId && !query.groupBy}>
+              <BarChart3 />
               {reportLoading ? '집계 중…' : '필드 집계 조회'}
-            </button>
+            </Button>
           </div>
         </fieldset>
-        {linkedScope?.invalid && <p className="field-breakdown-error" role="alert">
+        {linkedScope?.invalid && <p className={cn(FIELD_BREAKDOWN_ERROR, 'mt-4')} role="alert">
           이 링크의 필드 집계 조건을 확인할 수 없습니다. 조건을 선택한 뒤 다시 조회해 주세요.
         </p>}
         {dirty && report && (
-          <p className="field-breakdown-info">
+          <p className={cn(FIELD_BREAKDOWN_INFO, 'mt-4')}>
             조회 조건이 변경되었습니다. 아래에는 이전 조건의 집계가 표시됩니다.
           </p>
         )}
         {viewsError && (
-          <p className="field-breakdown-error" role="alert">
+          <p className={cn(FIELD_BREAKDOWN_ERROR, 'mt-4')} role="alert">
             {viewsError} 기존 보기 선택은 유지됩니다.
           </p>
         )}
         {queryError && (
-          <p ref={queryAlert} className="field-breakdown-error" role="alert" tabIndex={-1}>
+          <p ref={queryAlert} className={cn(FIELD_BREAKDOWN_ERROR, 'mt-4')} role="alert" tabIndex={-1}>
             {queryError}
           </p>
         )}
@@ -667,44 +675,44 @@ function ProjectFieldBreakdown(props: Props) {
         reportBusy={drillBusy || bulk.locked} describeQuery={describePresetQuery} onOpen={openPreset} notify={props.notify} />
 
       {report && (
-        <div className="field-breakdown-result" aria-label="필드 집계 결과">
-          <header className="field-breakdown-asof">
+        <div className="grid min-w-0 gap-5" aria-label="필드 집계 결과">
+          <header className={cn(HEADER_ROW, 'max-[600px]:flex-col max-[600px]:items-start')}>
             <div>
-              <h3 ref={reportHeading} tabIndex={-1}>
+              <h3 ref={reportHeading} tabIndex={-1} className="m-0 flex flex-wrap items-center gap-2.5 text-xl font-semibold [overflow-wrap:anywhere]">
                 {report.field.name}{comparisonLabel && ` × ${comparisonLabel}`}
-                {report.field.archived && <span>보관된 필드</span>}
+                {report.field.archived && <span className="rounded-sm bg-layer-2 px-2 py-0.5 text-xs font-medium text-fg-secondary">보관된 필드</span>}
               </h3>
-              <p>
+              <p className={MUTED}>
                 {!report.groupBy && `${KIND_LABELS[report.field.kind]} · `}
                 {report.savedView
                   ? `${report.savedView.name} · 보기 버전 ${report.savedView.version}`
                   : '프로젝트 전체 업무'}
               </p>
             </div>
-            <time dateTime={report.generatedAt}>
+            <time className={MUTED} dateTime={report.generatedAt}>
               {new Date(report.generatedAt).toLocaleString('ko-KR')} 기준
             </time>
           </header>
-          <div className="field-breakdown-link-actions">
-            <button type="button" className="btn" onClick={() => void copyLink()}>
-              <Link2 size={15} aria-hidden="true" />필드 집계 링크 복사
-            </button>
-            {report.savedView && onOpenSavedIssueView && <button type="button" className="btn"
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" onClick={() => void copyLink()}>
+              <Link2 aria-hidden="true" />필드 집계 링크 복사
+            </Button>
+            {report.savedView && onOpenSavedIssueView && <Button type="button" variant="outline"
               onClick={() => { if (report.savedView) onOpenSavedIssueView(report.savedView.id); }}>
-              <ArrowUpRight size={15} aria-hidden="true" />저장한 업무 보기 열기
-            </button>}
+              <ArrowUpRight aria-hidden="true" />저장한 업무 보기 열기
+            </Button>}
           </div>
-          {copyFallback && <label className="field-breakdown-link-fallback">필드 집계 링크 주소
-            <input ref={copyInput} className="field" readOnly value={copyFallback} onFocus={event => event.currentTarget.select()} />
+          {copyFallback && <label className="grid max-w-[38rem] min-w-0 gap-1 text-sm">필드 집계 링크 주소
+            <Input ref={copyInput} readOnly value={copyFallback} onFocus={event => event.currentTarget.select()} />
           </label>}
           {stale && (
-            <p className="field-breakdown-stale" role="status">
+            <p className={FIELD_BREAKDOWN_STALE} role="status">
               집계 이후 업무·보기·필드 설정이 변경되었습니다. 이전 결과를 표시하고 있습니다. {bulk.active
                 ? '일괄 편집의 ‘최신 업무 불러오기’로 현재 그룹을 갱신할 수 있습니다.'
                 : '위의 ‘필드 집계 조회’로 다시 조회해야 업무 목록을 열 수 있습니다.'}
             </p>
           )}
-          <div className="field-breakdown-summary">
+          <div className="grid grid-cols-5 gap-3 max-[900px]:grid-cols-3 max-[600px]:grid-cols-2">
             <Metric label="조회 대상 업무" value={report.totalIssues} />
             {!report.groupBy && <>
               <Metric label="필드 적용 업무" value={report.applicableIssues} />
@@ -713,43 +721,43 @@ function ProjectFieldBreakdown(props: Props) {
               <Metric label="유형에 미적용" value={report.notApplicableIssues} />
             </>}
           </div>
-          {report.measure && <section className="card field-breakdown-numeric" aria-label="합계 항목 결과">
-            <h3>{report.measure.label} 합계</h3>
-            <dl>
-              <div><dt>전체 합계</dt><dd>{measureTotalLabel(report.measure.total)}</dd></div>
-              <div><dt>합계에 포함된 업무</dt><dd>{numberLabel(report.measure.total.valueCount)}개</dd></div>
-              <div><dt>합계 값이 없는 업무</dt><dd>{numberLabel(report.totalIssues - report.measure.total.valueCount)}개</dd></div>
+          {report.measure && <section className={cn(FIELD_BREAKDOWN_CARD, PAD)} aria-label="합계 항목 결과">
+            <h3 className={cn(FIELD_BREAKDOWN_H3, '[overflow-wrap:anywhere]')}>{report.measure.label} 합계</h3>
+            <dl className={NUMERIC}>
+              <div><dt className={DT}>전체 합계</dt><dd className={DD}>{measureTotalLabel(report.measure.total)}</dd></div>
+              <div><dt className={DT}>합계에 포함된 업무</dt><dd className={DD}>{numberLabel(report.measure.total.valueCount)}개</dd></div>
+              <div><dt className={DT}>합계 값이 없는 업무</dt><dd className={DD}>{numberLabel(report.totalIssues - report.measure.total.valueCount)}개</dd></div>
             </dl>
           </section>}
           {report.numeric && (
-            <section className="card field-breakdown-numeric" aria-label="숫자 필드 통계">
-              <h3>입력된 숫자 통계</h3>
-              <dl>
+            <section className={cn(FIELD_BREAKDOWN_CARD, PAD)} aria-label="숫자 필드 통계">
+              <h3 className={cn(FIELD_BREAKDOWN_H3, '[overflow-wrap:anywhere]')}>입력된 숫자 통계</h3>
+              <dl className={NUMERIC}>
                 <div>
-                  <dt>최솟값</dt>
-                  <dd>{numberLabel(report.numeric.min)}</dd>
+                  <dt className={DT}>최솟값</dt>
+                  <dd className={DD}>{numberLabel(report.numeric.min)}</dd>
                 </div>
                 <div>
-                  <dt>최댓값</dt>
-                  <dd>{numberLabel(report.numeric.max)}</dd>
+                  <dt className={DT}>최댓값</dt>
+                  <dd className={DD}>{numberLabel(report.numeric.max)}</dd>
                 </div>
                 <div>
-                  <dt>평균</dt>
-                  <dd>{numberLabel(report.numeric.average)}</dd>
+                  <dt className={DT}>평균</dt>
+                  <dd className={DD}>{numberLabel(report.numeric.average)}</dd>
                 </div>
                 <div>
-                  <dt>합계</dt>
-                  <dd>{numberLabel(report.numeric.sum)}</dd>
+                  <dt className={DT}>합계</dt>
+                  <dd className={DD}>{numberLabel(report.numeric.sum)}</dd>
                 </div>
               </dl>
             </section>
           )}
-          <section className="card field-breakdown-groups" aria-label="필드 값별 분포">
-            <header>
-              <h3>{report.comparison ? '기준별 교차 집계' : report.measure ? '값별 업무 수와 합계' : '값별 업무 수'}</h3>
-              <span>{groups.length.toLocaleString()}개 그룹</span>
+          <section className={cn(FIELD_BREAKDOWN_CARD, PAD)} aria-label="필드 값별 분포">
+            <header className={HEADER_ROW}>
+              <h3 className={FIELD_BREAKDOWN_H3}>{report.comparison ? '기준별 교차 집계' : report.measure ? '값별 업무 수와 합계' : '값별 업무 수'}</h3>
+              <span className={MUTED}>{groups.length.toLocaleString()}개 그룹</span>
             </header>
-            {(!report.comparison || overlaps) && <p>
+            {(!report.comparison || overlaps) && <p className={NOTE}>
               {!report.comparison && '막대는 조회 대상 전체 업무 대비 비율입니다.'}
               {overlaps && ' 여러 선택 필드는 값을 선택한 만큼 행이나 열에 포함됩니다. 조회 대상 전체 업무 수에는 각 업무를 한 번만 셉니다.'}
               {overlaps && report.measure && ' 전체 합계에는 각 업무의 숫자 값을 한 번만 더합니다.'}
@@ -757,141 +765,140 @@ function ProjectFieldBreakdown(props: Props) {
             {report.comparison ? <FieldBreakdownMatrix key={report.comparison.field ? report.revision : `${report.revision}:${report.generatedAt}`}
               rowLabel={report.field.name} rows={groups.slice(start, start + GROUP_PAGE_SIZE)} comparison={report.comparison} total={report.totalIssues}
               measure={report.measure} page={page} disabled={stale || drillBusy || bulk.locked}
-              onOpen={(bucket, comparisonBucketId) => void loadBucket(bucket, 0, comparisonBucketId, true)} /> : <div className="field-breakdown-table-scroll"
+              onOpen={(bucket, comparisonBucketId) => void loadBucket(bucket, 0, comparisonBucketId, true)} /> : <div className={SCROLL}
               role={report.measure ? 'region' : undefined} aria-label={report.measure ? '필드 값별 집계 표 스크롤' : undefined}
               tabIndex={report.measure ? 0 : undefined}>
-              <table className={report.measure ? 'field-breakdown-measured-groups' : undefined} aria-label="필드 값별 집계 표">
-                <thead>
-                  <tr>
-                    <th scope="col">값 또는 상태</th>
-                    <th scope="col">업무 수</th>
-                    {report.measure && <th scope="col">합계</th>}
-                    <th scope="col">전체 대비</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table containerClassName="overflow-visible" className={cn('min-w-[480px] table-fixed text-base', report.measure && 'min-w-[570px] [&_td]:[overflow-wrap:anywhere]')} aria-label="필드 값별 집계 표">
+                <TableHeader>
+                  <TableRow className={ROW}>
+                    <TableHead scope="col" className={cn(HEAD, 'w-[45%]')}>값 또는 상태</TableHead>
+                    <TableHead scope="col" className={cn(HEAD, 'w-[18%]')}>업무 수</TableHead>
+                    {report.measure && <TableHead scope="col" className={HEAD}>합계</TableHead>}
+                    <TableHead scope="col" className={HEAD}>전체 대비</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {groups.slice(start, start + GROUP_PAGE_SIZE).map((bucket) => {
                     const percent = report.totalIssues ? (bucket.count / report.totalIssues) * 100 : 0;
                     return (
-                      <tr key={bucket.id} className={page?.bucket.id === bucket.id ? 'is-selected' : ''}>
-                        <th scope="row">
+                      <TableRow key={bucket.id} className={ROW} data-state={page?.bucket.id === bucket.id ? 'selected' : undefined}>
+                        <th scope="row" className={CELL}>
                           <button
                             type="button"
-                            className="field-breakdown-bucket"
+                            className={cn('flex w-full flex-col gap-[3px] text-left [overflow-wrap:anywhere] text-brand-fg disabled:text-fg-secondary disabled:opacity-100', FOCUS)}
                             aria-label={`그룹 ${bucket.label} 업무 보기`}
                             disabled={!bucket.count || stale || drillBusy || bulk.locked}
                             onClick={() => void loadBucket(bucket, 0)}
                           >
-                            <strong>{bucket.label}</strong>
-                            <small>{bucketKind(bucket)}</small>
+                            <strong className="text-base font-semibold">{bucket.label}</strong>
+                            <small className="text-xs font-normal text-fg-tertiary">{bucketKind(bucket)}</small>
                           </button>
                         </th>
-                        <td>{bucket.count.toLocaleString()}</td>
-                        {report.measure && <td>{measureTotalLabel(report.measure.rows[bucket.id])}</td>}
-                        <td>
-                          <div className="field-breakdown-bar" aria-hidden="true">
-                            <span style={{ width: `${Math.min(100, percent)}%` }} />
+                        <TableCell className={CELL}>{bucket.count.toLocaleString()}</TableCell>
+                        {report.measure && <TableCell className={CELL}>{measureTotalLabel(report.measure.rows[bucket.id])}</TableCell>}
+                        <TableCell className={CELL}>
+                          <div className="mr-[9px] inline-flex h-[9px] w-[calc(100%-57px)] min-w-8 overflow-hidden rounded-sm bg-layer-2 align-middle" aria-hidden="true">
+                            <span className="h-full rounded-[inherit] bg-brand" style={{ width: `${Math.min(100, percent)}%` }} />
                           </div>
-                          <span className="field-breakdown-percent">
+                          <span className="text-xs whitespace-nowrap tabular-nums">
                             {percent.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%
                           </span>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>}
             {groups.length > GROUP_PAGE_SIZE && (
-              <div className="field-breakdown-pagination">
+              <div className={PAGINATION}>
                 <span>
                   {start + 1}–{Math.min(start + GROUP_PAGE_SIZE, groups.length)} /{' '}
                   {groups.length}
                 </span>
-                <button
-                  className="btn btn-ghost"
+                <Button
+                  variant="ghost"
                   type="button"
                   disabled={start === 0}
                   aria-label="필드 집계 그룹 이전 페이지"
                   onClick={() => setGroupsOffset(Math.max(0, start - GROUP_PAGE_SIZE))}
                 >
                   이전
-                </button>
-                <button
-                  className="btn btn-ghost"
+                </Button>
+                <Button
+                  variant="ghost"
                   type="button"
                   disabled={start + GROUP_PAGE_SIZE >= groups.length}
                   aria-label="필드 집계 그룹 다음 페이지"
                   onClick={() => setGroupsOffset(start + GROUP_PAGE_SIZE)}
                 >
                   다음
-                </button>
+                </Button>
               </div>
             )}
           </section>
           {pageError && (
-            <p className="field-breakdown-error" role="alert">
+            <p className={FIELD_BREAKDOWN_ERROR} role="alert">
               {pageError}
             </p>
           )}
           {pageLoading && (
-            <p className="field-breakdown-info" role="status">
+            <p className={FIELD_BREAKDOWN_INFO} role="status">
               선택한 그룹의 업무를 불러오는 중…
             </p>
           )}
-          {cohortNotice && <p className="field-breakdown-info" role="status">{cohortNotice}</p>}
+          {cohortNotice && <p className={FIELD_BREAKDOWN_INFO} role="status">{cohortNotice}</p>}
           {page ? (
-            <section className="card field-breakdown-issues" aria-label="필드 집계 그룹 업무">
-              <header>
-                <h3 ref={drillHeading} tabIndex={-1}>{page.bucket.label}{page.comparisonBucket && ` × ${page.comparisonBucket.label}`}</h3>
-                <span>업무 {page.total.toLocaleString()}개</span>
+            <section className={cn(FIELD_BREAKDOWN_CARD, PAD)} aria-label="필드 집계 그룹 업무">
+              <header className={HEADER_ROW}>
+                <h3 ref={drillHeading} tabIndex={-1} className={cn(FIELD_BREAKDOWN_H3, FOCUS)}>{page.bucket.label}{page.comparisonBucket && ` × ${page.comparisonBucket.label}`}</h3>
+                <span className={MUTED}>업무 {page.total.toLocaleString()}개</span>
               </header>
-              {fieldBreakdown && !bulk.active && <button type="button" ref={bulkToggle} className="btn field-breakdown-bulk-open"
+              {fieldBreakdown && !bulk.active && <Button type="button" ref={bulkToggle} variant="outline" className="mt-3.5 min-w-0"
                 disabled={stale || drillBusy || !bulk.pageCount} onClick={openBulk}>
-                <ListChecks size={16} aria-hidden="true" />집계 업무 일괄 편집
-              </button>}
+                <ListChecks aria-hidden="true" />집계 업무 일괄 편집
+              </Button>}
               {bulk.active && <>
-                <div className="field-breakdown-bulk" ref={bulkPanel}>
+                <div className="mt-3.5 min-w-0" ref={bulkPanel}>
                   <IssueBulkEdit editor={bulkEditor} statuses={projectStatuses(data, projectId)} users={data.users} onClose={closeBulk} />
                 </div>
-                <label className="field-breakdown-page-selection">
-                  <input type="checkbox" checked={pageFullySelected} disabled={!bulk.canTogglePage || drillBusy || stale}
-                    ref={element => { if (element) element.indeterminate = bulk.pageSelectedCount > 0 && !pageFullySelected; }}
-                    onChange={bulk.togglePage} />
+                <label className={cn(SELECTION, 'mt-3 w-fit')}>
+                  <Checkbox checked={pageFullySelected ? true : bulk.pageSelectedCount > 0 ? 'indeterminate' : false}
+                    disabled={!bulk.canTogglePage || drillBusy || stale} onCheckedChange={() => bulk.togglePage()} />
                   <span>이 페이지의 업무 전체 선택</span>
                 </label>
               </>}
-              <ul>
+              <ul className="m-0 mt-3.5 grid list-none gap-0 p-0 [&>li+li]:border-t [&>li+li]:border-border-subtle">
                 {page.issues.map((issue) => {
                   const target = editTargets.get(issue.id);
                   const selected = bulk.selectedIds.has(issue.id);
-                  return <li key={issue.id} className={bulk.active ? 'field-breakdown-selectable-issue' : undefined}>
-                    {bulk.active && <label className="field-breakdown-issue-selection"><input type="checkbox"
+                  return <li key={issue.id} className={bulk.active ? 'grid grid-cols-[28px_minmax(0,1fr)]' : undefined}>
+                    {bulk.active && <label className={SELECTION}><Checkbox
                       aria-label={`${issue.key} 선택`} checked={selected}
                       disabled={!target || stale || drillBusy || bulk.locked || !selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT}
-                      onChange={() => { if (target) bulk.toggle(target); }} /></label>}
+                      onCheckedChange={() => { if (target) bulk.toggle(target); }} /></label>}
                     <button
                       type="button"
-                      className="field-breakdown-issue"
+                      className={cn('flex w-full flex-wrap items-baseline gap-2.5 py-[13px] text-left text-fg-primary disabled:cursor-default', FOCUS)}
                       disabled={Boolean(openingIssue) || stale || bulk.busy}
                       onClick={() => void openRow(issue)}
                     >
-                      <strong>{issue.key}</strong>
-                      <span>{issue.title}</span>
-                      {report.measure && <small>{report.measure.label} · {issue.measureValue == null ? '값 없음' : numberLabel(issue.measureValue)}</small>}
-                      {openingIssue === issue.id && <small>업무를 여는 중…</small>}
+                      <strong className="text-sm text-brand-fg">{issue.key}</strong>
+                      <span className="flex-[1_1_200px] text-base [overflow-wrap:anywhere]">{issue.title}</span>
+                      {report.measure && <small className="text-xs [overflow-wrap:anywhere]">{report.measure.label} · {issue.measureValue == null ? '값 없음' : numberLabel(issue.measureValue)}</small>}
+                      {openingIssue === issue.id && <small className="text-xs [overflow-wrap:anywhere]">업무를 여는 중…</small>}
                     </button>
                   </li>;
                 })}
               </ul>
-              {!page.issues.length && <p>이 페이지에 업무가 없습니다.</p>}
-              <div className="field-breakdown-pagination">
+              {!page.issues.length && <p className="m-0">이 페이지에 업무가 없습니다.</p>}
+              <div className={PAGINATION}>
                 <span>
                   {page.total ? page.offset + 1 : 0}–
                   {Math.min(page.offset + ISSUE_PAGE_SIZE, page.total)} / {page.total}
                 </span>
-                <button
-                  className="btn btn-ghost"
+                <Button
+                  variant="ghost"
                   type="button"
                   aria-label="필드 집계 업무 이전 페이지"
                   disabled={stale || drillBusy || bulk.locked || page.offset === 0}
@@ -900,9 +907,9 @@ function ProjectFieldBreakdown(props: Props) {
                   }
                 >
                   이전
-                </button>
-                <button
-                  className="btn btn-ghost"
+                </Button>
+                <Button
+                  variant="ghost"
                   type="button"
                   aria-label="필드 집계 업무 다음 페이지"
                   disabled={
@@ -911,27 +918,27 @@ function ProjectFieldBreakdown(props: Props) {
                   onClick={() => void loadBucket(page.bucket, page.offset + ISSUE_PAGE_SIZE, page.comparisonBucket?.id)}
                 >
                   다음
-                </button>
+                </Button>
               </div>
             </section>
           ) : (
             !pageLoading && (
-              <p className="field-breakdown-info">
+              <p className={FIELD_BREAKDOWN_INFO}>
                 {report.comparison ? '교차표에서 업무 수를 누르면 해당 업무를 확인할 수 있습니다.' : '값별 업무 수에서 그룹을 선택하면 해당 업무를 확인할 수 있습니다.'}
               </p>
             )
           )}
-          <details className="field-breakdown-revision">
-            <summary>집계 기준 확인</summary>
-            <code>{report.revision}</code>
+          <details className="text-xs text-fg-secondary">
+            <summary className="cursor-pointer">집계 기준 확인</summary>
+            <code className="mt-2.5 block [overflow-wrap:anywhere]">{report.revision}</code>
           </details>
         </div>
       )}
       {!report && !reportLoading && (
-        <div className="card field-breakdown-empty">
-          <BarChart3 size={30} />
-          <h3>업무 분포를 확인하세요</h3>
-          <p>집계 기준과 조회 범위를 선택하고 집계를 조회하세요.</p>
+        <div className={cn(FIELD_BREAKDOWN_CARD, 'grid justify-items-center gap-2.5 px-5 py-[46px] text-center text-fg-secondary')}>
+          <BarChart3 size={30} className="text-brand" />
+          <h3 className={FIELD_BREAKDOWN_H3}>업무 분포를 확인하세요</h3>
+          <p className="m-0 text-base">집계 기준과 조회 범위를 선택하고 집계를 조회하세요.</p>
         </div>
       )}
     </section>
@@ -952,61 +959,80 @@ function FieldBreakdownMatrix({ rowLabel, rows, comparison, total, measure, page
   const columnCount = comparison.columns.length;
   const columns = comparison.columns.slice(offset, offset + COMPARISON_PAGE_SIZE);
   return <>
-    <div className="field-breakdown-table-scroll" role="region" aria-label="교차 집계 표 스크롤" tabIndex={0}>
-      <table className="field-breakdown-matrix" aria-label="필드 교차 집계 표">
-        <thead><tr>
-          <th scope="col">{rowLabel}</th>
-          <th scope="col">전체</th>
-          {columns.map(column => <th scope="col" key={column.id}>{column.label}</th>)}
-        </tr></thead>
-        <tbody>{rows.map(bucket => <tr key={bucket.id}>
-          <th scope="row">{bucket.label}</th>
-          <td>
-            {bucket.count ? <button type="button" className="field-breakdown-cell"
-              aria-label={`그룹 ${bucket.label} 업무 보기`} aria-pressed={page?.bucket.id === bucket.id && !page.comparisonBucket}
-              disabled={disabled} onClick={() => onOpen(bucket)}>{numberLabel(bucket.count)}</button> : 0}
+    <div className={SCROLL} role="region" aria-label="교차 집계 표 스크롤" tabIndex={0}>
+      <Table containerClassName="overflow-visible" className="w-max min-w-full text-base" aria-label="필드 교차 집계 표">
+        <TableHeader><TableRow className={ROW}>
+          <TableHead scope="col" className={cn(HEAD, MATRIX_ROW_HEAD)}>{rowLabel}</TableHead>
+          <TableHead scope="col" className={cn(HEAD, MATRIX_CELL)}>전체</TableHead>
+          {columns.map(column => <TableHead scope="col" key={column.id} className={cn(HEAD, MATRIX_CELL)}>{column.label}</TableHead>)}
+        </TableRow></TableHeader>
+        <TableBody>{rows.map(bucket => <TableRow key={bucket.id} className={ROW}>
+          <th scope="row" className={cn(CELL, MATRIX_ROW_HEAD)}>{bucket.label}</th>
+          <TableCell className={MATRIX_CELL}>
+            {bucket.count ? <Toggle type="button" className={MATRIX_BUTTON}
+              aria-label={`그룹 ${bucket.label} 업무 보기`} pressed={page?.bucket.id === bucket.id && !page.comparisonBucket}
+              disabled={disabled} onClick={() => onOpen(bucket)}>{numberLabel(bucket.count)}</Toggle> : 0}
             {measure && <MeasureCell total={measure.rows[bucket.id]} />}
-          </td>
+          </TableCell>
           {columns.map(column => {
             const count = comparison.counts[bucket.id]?.[column.id] ?? 0;
             const selected = page?.bucket.id === bucket.id && page.comparisonBucket?.id === column.id;
-            return <td key={column.id}>
-              {count ? <button type="button" className="field-breakdown-cell"
-                aria-label={`${bucket.label} × ${column.label} 업무 보기 · ${numberLabel(count)}개`} aria-pressed={selected}
-                disabled={disabled} onClick={() => onOpen(bucket, column.id)}>{numberLabel(count)}</button> : 0}
+            return <TableCell key={column.id} className={MATRIX_CELL}>
+              {count ? <Toggle type="button" className={MATRIX_BUTTON}
+                aria-label={`${bucket.label} × ${column.label} 업무 보기 · ${numberLabel(count)}개`} pressed={selected}
+                disabled={disabled} onClick={() => onOpen(bucket, column.id)}>{numberLabel(count)}</Toggle> : 0}
               {measure && count > 0 && <MeasureCell total={measure.cells?.[bucket.id]?.[column.id]} />}
-            </td>;
+            </TableCell>;
           })}
-        </tr>)}</tbody>
-        <tfoot><tr>
-          <th scope="row">전체 조회 범위</th>
-          <td>{numberLabel(total)}{measure && <MeasureCell total={measure.total} />}</td>
-          {columns.map(column => <td key={column.id}>
+        </TableRow>)}</TableBody>
+        <TableFooter className="bg-layer-1 font-semibold"><TableRow className={ROW}>
+          <th scope="row" className={cn(CELL, MATRIX_ROW_HEAD)}>전체 조회 범위</th>
+          <TableCell className={MATRIX_CELL}>{numberLabel(total)}{measure && <MeasureCell total={measure.total} />}</TableCell>
+          {columns.map(column => <TableCell key={column.id} className={MATRIX_CELL}>
             {numberLabel(column.count)}{measure && <MeasureCell total={measure.columns?.[column.id]} />}
-          </td>)}
-        </tr></tfoot>
-      </table>
+          </TableCell>)}
+        </TableRow></TableFooter>
+      </Table>
     </div>
-    {!rows.length && <p className="field-breakdown-info">조건에 맞는 업무가 없습니다.</p>}
-    {columnCount > COMPARISON_PAGE_SIZE && <div className="field-breakdown-pagination">
+    {!rows.length && <p className={FIELD_BREAKDOWN_INFO}>조건에 맞는 업무가 없습니다.</p>}
+    {columnCount > COMPARISON_PAGE_SIZE && <div className={PAGINATION}>
       <span aria-live="polite">비교 그룹 {offset + 1}–{Math.min(offset + COMPARISON_PAGE_SIZE, columnCount)} / {columnCount}</span>
-      <button className="btn btn-ghost" type="button" aria-label="교차 집계 열 이전 페이지" disabled={offset === 0}
-        onClick={() => setOffset(Math.max(0, offset - COMPARISON_PAGE_SIZE))}>이전 열</button>
-      <button className="btn btn-ghost" type="button" aria-label="교차 집계 열 다음 페이지" disabled={offset + COMPARISON_PAGE_SIZE >= columnCount}
-        onClick={() => setOffset(offset + COMPARISON_PAGE_SIZE)}>다음 열</button>
+      <Button variant="ghost" type="button" aria-label="교차 집계 열 이전 페이지" disabled={offset === 0}
+        onClick={() => setOffset(Math.max(0, offset - COMPARISON_PAGE_SIZE))}>이전 열</Button>
+      <Button variant="ghost" type="button" aria-label="교차 집계 열 다음 페이지" disabled={offset + COMPARISON_PAGE_SIZE >= columnCount}
+        onClick={() => setOffset(offset + COMPARISON_PAGE_SIZE)}>다음 열</Button>
     </div>}
   </>;
 }
 
 function MeasureCell({ total }: { total: IssueFieldBreakdownMeasureTotal | undefined }) {
-  return <small className="field-breakdown-measure-cell">합계 {measureTotalLabel(total)}</small>;
+  return <small className="mt-[3px] block text-xs text-fg-secondary tabular-nums">합계 {measureTotalLabel(total)}</small>;
 }
 
 function Metric({ label, value }: { label: string; value: number }) {
   return (
-    <div className="card field-breakdown-metric" aria-label={label}>
-      <span>{label}</span>
-      <strong>{value.toLocaleString()}</strong>
+    <div className={cn(FIELD_BREAKDOWN_CARD, 'flex flex-col gap-2.5 p-[18px] max-[600px]:p-[15px]')} aria-label={label}>
+      <span className="text-sm text-fg-secondary">{label}</span>
+      <strong className="text-3xl leading-[1.2] font-semibold tabular-nums">{value.toLocaleString()}</strong>
     </div>
   );
 }
+
+const PAD = 'p-6 max-[600px]:p-[17px]';
+const NOTE = 'm-0 mt-2 text-sm text-fg-secondary';
+const MUTED = 'm-0 text-sm [overflow-wrap:anywhere] text-fg-secondary';
+const HEADER_ROW = 'flex flex-wrap items-center justify-between gap-3';
+const QUERY_LABEL = 'grid min-w-0 gap-[7px] text-sm font-semibold';
+const NUMERIC = 'mt-[18px] mb-0 grid grid-cols-4 gap-[18px] max-[600px]:grid-cols-2';
+const DT = 'text-sm text-fg-secondary';
+const DD = 'mt-[5px] mb-0 ml-0 text-xl font-semibold [overflow-wrap:anywhere]';
+const FOCUS = 'rounded-sm focus-visible:outline-2 focus-visible:outline-offset-[5px] focus-visible:outline-brand';
+const SCROLL = cn('mt-[18px] max-w-full min-w-0 overflow-x-auto', FOCUS);
+const ROW = 'hover:bg-transparent';
+const HEAD = 'h-auto bg-layer-1 p-3 text-left text-sm font-semibold whitespace-normal text-fg-secondary';
+const CELL = 'p-3 text-left align-middle font-normal';
+const MATRIX_ROW_HEAD = 'max-w-48 min-w-24 [overflow-wrap:anywhere]';
+const MATRIX_CELL = 'max-w-32 min-w-[3.6rem] p-1.5 text-center [overflow-wrap:anywhere]';
+const MATRIX_BUTTON = cn('h-auto min-h-10 min-w-10 rounded-sm border border-brand-border bg-brand-subtle p-[3px] text-base font-normal text-brand-fg hover:bg-brand-subtle-hover hover:text-brand-fg disabled:cursor-default data-[state=on]:border-brand data-[state=on]:bg-selected', FOCUS);
+const PAGINATION = 'mt-[18px] flex flex-wrap items-center justify-end gap-2 [&>span]:mr-auto [&>span]:text-sm [&>span]:text-fg-secondary';
+const SELECTION = 'flex min-h-8 items-center gap-2 text-sm text-fg-secondary';

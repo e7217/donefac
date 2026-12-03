@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { AutomaticSchedulePreview, Issue, IssueRelation, LegacyPackageSummary, MigrationConfiguration, MigrationOptions, MigrationPreview,
   Project, SchedulePasteApplyResult, TeamScheduleBlocker, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { expectTabContained } from './gantt-link-review';
 import { editIssueBody, issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
@@ -81,6 +82,7 @@ test('차단 관계가 바뀌면 선행 날짜 입력을 유지하고 최신 후
     await expect(chooser.getByRole('checkbox', { name: `${removed.key} 함께 검토`, exact: true })).toHaveCount(0);
     const choice = chooser.getByRole('checkbox', { name: `${replacement.key} 함께 검토`, exact: true });
     await expect(choice).not.toBeChecked();
+    await expectTabContained(page, chooser);
     await choice.check();
     const [recalculated] = await Promise.all([scheduleResponse(page, previewPath),
       chooser.getByRole('button', { name: '선택한 후행 일정 검토', exact: true }).click()]);

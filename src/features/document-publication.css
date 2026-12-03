@@ -273,17 +273,6 @@
   color: var(--fg-tertiary);
 }
 
-.document-publication-dialog .field {
-  width: 100%;
-  min-width: 0;
-  font-size: var(--text-sm);
-}
-
-.document-publication-dialog textarea {
-  min-height: 84px;
-  resize: vertical;
-}
-
 .document-publication-reviewer-fields {
   display: grid;
   gap: 10px;
@@ -297,25 +286,11 @@
   gap: 8px;
 }
 
-.document-publication-reviewer-field > button {
-  min-inline-size: 38px;
-  justify-content: center;
-}
-
-.document-publication-add-reviewer {
-  justify-self: start;
-}
-
 .document-publication-actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
-}
-
-.document-publication-dialog .btn {
-  min-height: 38px;
-  font-size: var(--text-sm);
 }
 
 .document-publication-error,
@@ -410,14 +385,5 @@
   .document-publication-request,
   .document-publication-snapshot {
     padding: 15px;
-  }
-
-  .document-publication-actions > .btn {
-    flex: 1 1 100%;
-    justify-content: center;
-  }
-
-  .document-publication-footer > .btn {
-    margin-left: auto;
   }
 }

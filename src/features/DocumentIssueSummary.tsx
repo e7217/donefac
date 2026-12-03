@@ -6,6 +6,7 @@ import { DOCUMENT_ISSUE_LIST_LIMIT, ISSUE_SUMMARY_GROUP_LABELS, isIssueSummaryGr
 import { PRIORITY, type Issue, type Priority, type SavedView, type WorkspaceSnapshot } from '../../shared/types';
 import { projectStatuses } from '../../shared/workflow-helpers';
 import { useIssueViewDate } from '../lib/use-issue-view-date';
+import { Button } from '@/src/components/ui/button';
 import { issueListAttrs, keepDocumentSelection, matchingDocumentIssues } from './DocumentIssueList';
 
 const number = new Intl.NumberFormat('ko-KR');
@@ -62,8 +63,8 @@ function PageControls({ page, setPage, pageSize, total, label }: { page: number;
   const start = page * pageSize;
   return <div className="doc-issue-summary-pages">
     <span aria-live="polite">{label} {number.format(start + 1)}–{number.format(Math.min(total, start + pageSize))} / {number.format(total)}</span>
-    <button type="button" className="btn btn-ghost" aria-label={`이전 ${label}`} disabled={page === 0} onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); setPage(page - 1); }}>이전</button>
-    <button type="button" className="btn btn-ghost" aria-label={`다음 ${label}`} disabled={start + pageSize >= total} onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); setPage(page + 1); }}>다음</button>
+    <Button type="button" variant="ghost" size="sm" aria-label={`이전 ${label}`} disabled={page === 0} onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); setPage(page - 1); }}>이전</Button>
+    <Button type="button" variant="ghost" size="sm" aria-label={`다음 ${label}`} disabled={start + pageSize >= total} onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); setPage(page + 1); }}>다음</Button>
   </div>;
 }
 
@@ -152,8 +153,8 @@ export function IssueSummaryCard({ data, attrs, actorId, openIssue, limit = DOCU
       <div className="doc-issue-list-caption"><small>업무 현황 · {ISSUE_SUMMARY_GROUP_LABELS[groupBy]}별</small><strong>{label}</strong></div>
       {!unavailable && <span className="doc-issue-list-count">{number.format(total)}개</span>}
       {onEdit && onDelete && <div className="doc-issue-list-actions">
-        <button type="button" className="btn btn-ghost docs-icon-button" title="업무 현황 설정" aria-label="업무 현황 설정" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onEdit(); }}><SlidersHorizontal size={14} /></button>
-        <button type="button" className="btn btn-ghost docs-icon-button" title="업무 현황 삭제" aria-label="업무 현황 삭제" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onDelete(); }}><X size={14} /></button>
+        <Button type="button" variant="ghost" size="icon-sm" title="업무 현황 설정" aria-label="업무 현황 설정" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onEdit(); }}><SlidersHorizontal className="size-3.5" aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" title="업무 현황 삭제" aria-label="업무 현황 삭제" onMouseDown={keepDocumentSelection} onClick={event => { event.stopPropagation(); onDelete(); }}><X className="size-3.5" aria-hidden="true" /></Button>
       </div>}
     </header>
     {unavailable ? <p className="doc-issue-list-message">{unavailable}</p> : total === 0 ? <p className="doc-issue-list-message">조건에 맞는 업무가 없습니다.</p> :

@@ -6,7 +6,12 @@ import type { FeatureProps, Project } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
-import './project-creation-dialog.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
+
+const formLabel = 'my-4.5 grid gap-1.5 text-xs font-medium text-fg-tertiary';
 
 type Recovery = { kind: 'request'; actorId: string; body: string } | { kind: 'created'; projectId: string } | { kind: 'workspace' };
 type Props = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
@@ -26,22 +31,12 @@ export function ProjectCreationDialog({ actorId, restoreGeneration, refresh, not
   const [recovery, setRecovery] = useState<Recovery | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const pending = useRef(false);
   const opening = useRef(false);
-  const titleId = useId();
   const hintId = useId();
   const dirty = Boolean(name || key || description);
-
-  useEffect(() => {
-    const current = dialog.current;
-    if (!current) return;
-    current.showModal();
-    nameInput.current?.focus();
-    return () => { if (current.open) current.close(); };
-  }, []);
 
   useEffect(() => {
     if (!busy && recovery) submitButton.current?.focus();
@@ -138,30 +133,36 @@ export function ProjectCreationDialog({ actorId, restoreGeneration, refresh, not
   const action = recovery?.kind === 'request' ? '생성 결과 다시 확인' : recovery?.kind === 'created' ? '저장한 프로젝트 열기'
     : recovery?.kind === 'workspace' ? '프로젝트 목록 새로고침' : '프로젝트 만들기';
 
-  return <dialog ref={dialog} className="modal-card project-creation-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="project-creation-dialog w-[min(470px,calc(100%-32px))] max-w-none gap-0 p-6 max-[680px]:p-5"
+      onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus(); }}
+      onCloseAutoFocus={event => { if (document.activeElement && document.activeElement !== document.body) event.preventDefault(); }}
+      onEscapeKeyDown={event => { event.preventDefault(); close(); }}
+      onInteractOutside={event => event.preventDefault()}>
     <form onSubmit={submit}>
-      <div className="card-heading"><h2 id={titleId}>새 프로젝트</h2>
-        <button type="button" className="icon-btn" onClick={close} disabled={busy} aria-label="닫기"><X size={19}/></button>
+      <div className="mb-3.5 flex items-center justify-between gap-2.5"><DialogTitle>새 프로젝트</DialogTitle>
+        <Button type="button" variant="ghost" size="icon" onClick={close} disabled={busy} aria-label="닫기"><X size={19}/></Button>
       </div>
-      <fieldset disabled={busy || Boolean(recovery)}>
-        <label className="form-label">프로젝트 이름<input ref={nameInput} className="field" required maxLength={100} value={name}
+      <fieldset className="m-0 min-w-0 border-0 p-0" disabled={busy || Boolean(recovery)}>
+        <label className={formLabel}>프로젝트 이름<Input ref={nameInput} required maxLength={100} value={name}
           onChange={event => setName(event.target.value)} placeholder="예: 제품 개발"/></label>
-        <div className="form-label"><label htmlFor={`${hintId}-key`}>티켓 접두어</label>
-          <input id={`${hintId}-key`} className="field" required value={key} onChange={event => setKey(event.target.value.toUpperCase())}
+        <div className={formLabel}><label htmlFor={`${hintId}-key`}>티켓 접두어</label>
+          <Input id={`${hintId}-key`} required value={key} onChange={event => setKey(event.target.value.toUpperCase())}
             placeholder="예: DEV" pattern="[A-Z][A-Z0-9]{1,11}" minLength={2} maxLength={12} aria-describedby={hintId}/>
-          <span id={hintId} className="help-text">영문 대문자로 시작하는 영문·숫자 2~12자 · DEV-1처럼 사용합니다.</span>
+          <span id={hintId} className="text-xs leading-relaxed font-normal text-fg-tertiary">영문 대문자로 시작하는 영문·숫자 2~12자 · DEV-1처럼 사용합니다.</span>
         </div>
-        <label className="form-label">프로젝트 소개<textarea className="field" value={description}
+        <label className={formLabel}>프로젝트 소개<Textarea value={description}
           onChange={event => setDescription(event.target.value)} rows={3}/></label>
       </fieldset>
-      {!actorId && <p className="project-creation-message">워크스페이스 설정에서 팀원을 먼저 등록해 주세요.</p>}
-      {error && <p className="project-creation-error" role="alert">{error}</p>}
-      <div className="modal-actions"><button type="button" className="btn" disabled={busy} onClick={close}>취소</button>
-        <button ref={submitButton} type="submit" className="btn btn-primary" disabled={busy || !actorId || !name.trim()}>
+      {!actorId && <p className="mt-3 mb-0 text-sm">워크스페이스 설정에서 팀원을 먼저 등록해 주세요.</p>}
+      {error && <p className="mt-3 mb-0 text-sm text-danger-fg" role="alert">{error}</p>}
+      <DialogFooter className="mt-6 flex-wrap"><Button type="button" variant="ghost" disabled={busy} onClick={close}>취소</Button>
+        <Button ref={submitButton} type="submit" disabled={busy || !actorId || !name.trim()}>
           {busy ? '처리 중…' : action}
-        </button>
-      </div>
+        </Button>
+      </DialogFooter>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }
