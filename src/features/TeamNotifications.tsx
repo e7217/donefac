@@ -4,7 +4,13 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Archive, ArchiveRestore, Bell, Check, Mail, RefreshCw, X } from 'lucide-react';
 import type { TeamNotification, TeamNotificationFilter, TeamNotificationInboxChange, TeamNotificationKind, TeamNotificationPage, User } from '../../shared/types';
 import { api, relativeTime } from '../lib/api';
-import './team-notifications.css';
+import { cn } from '@/src/lib/utils';
+import { Button } from '@/src/components/ui/button';
+import { Toggle } from '@/src/components/ui/toggle';
+
+const emptyText = 'm-0 px-3.5 py-5 text-center text-sm text-fg-tertiary';
+const rowAction = 'text-brand-fg hover:text-brand-fg';
+const meta = 'truncate text-2xs text-fg-tertiary';
 
 interface TeamNotificationsProps {
   actorId: string;
@@ -250,11 +256,15 @@ function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
   const titleId = `${panelId}-title`;
   const countId = `${panelId}-count`;
   const unreadId = `${panelId}-unread`;
+  /*
+   * Intentionally a custom popover rather than Radix Popover: the panel stays inside the wrapper so
+   * the wrapper's onBlur and outside-pointer checks dismiss it, and Escape returns focus to the trigger.
+   */
   return (
-    <div className="team-notifications" ref={wrapper} onBlur={event => {
+    <div className="relative" ref={wrapper} onBlur={event => {
       if (open && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) dismiss(false);
     }}>
-      <button ref={trigger} className="icon-btn team-notifications-trigger" type="button" title="알림" aria-label="알림"
+      <Button ref={trigger} variant="ghost" size="icon" className="relative text-fg-tertiary aria-expanded:bg-brand-subtle aria-expanded:text-brand-fg disabled:opacity-45" type="button" title="알림" aria-label="알림"
         aria-describedby={count === null ? undefined : countId} aria-haspopup="dialog"
         aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={!actorId}
         onClick={() => {
@@ -265,65 +275,65 @@ function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
           setOpen(true);
         }}>
         <Bell size={18} aria-hidden="true" />
-        {count !== null && count > 0 && <span className="team-notifications-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
-      </button>
+        {count !== null && count > 0 && <span className="pointer-events-none absolute -top-0.5 -right-1.5 min-w-4 rounded-2xl border border-surface-1 bg-brand px-0.75 text-2xs leading-[14px] font-bold text-fg-on-color" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+      </Button>
       {count !== null && <span id={countId} className="sr-only">읽지 않은 알림 {count}개</span>}
-      {open && <section className="team-notifications-panel" id={panelId} role="dialog" aria-labelledby={titleId}>
+      {open && <section className="absolute top-[calc(100%+12px)] -right-8 z-[44] flex max-h-[min(520px,calc(100dvh-80px))] w-[min(364px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-1 shadow-md max-[680px]:fixed max-[680px]:top-[53px] max-[680px]:right-3 max-[680px]:w-[min(364px,calc(100%-24px))]" id={panelId} role="dialog" aria-labelledby={titleId}>
         <span id={unreadId} hidden>읽지 않음</span>
-        <header className="team-notifications-header">
-          <h2 id={titleId}>팀 알림</h2>
-          <button className="icon-btn" type="button" onClick={reload} aria-label="알림 새로고침" disabled={busy}>
+        <header className="flex items-center gap-1 px-3 py-2">
+          <h2 id={titleId} className="m-0 flex-1 text-lg">팀 알림</h2>
+          <Button variant="ghost" size="icon" className="text-fg-tertiary" type="button" onClick={reload} aria-label="알림 새로고침" disabled={busy}>
             <RefreshCw size={16} aria-hidden="true" />
-          </button>
-          <button ref={closeButton} className="icon-btn" type="button" onClick={() => dismiss(true)} aria-label="알림함 닫기">
+          </Button>
+          <Button ref={closeButton} variant="ghost" size="icon" className="text-fg-tertiary" type="button" onClick={() => dismiss(true)} aria-label="알림함 닫기">
             <X size={18} aria-hidden="true" />
-          </button>
+          </Button>
         </header>
-        <div className="team-notifications-controls">
-          <div className="team-notifications-filters" role="group" aria-label="알림 필터">
-            {FILTERS.map(value => <button key={value} className="team-notifications-filter" type="button" aria-pressed={value === filter}
-              disabled={busy} onClick={() => {
+        <div className="flex items-center justify-between gap-1 border-b border-border-subtle px-3 pb-2">
+          <div className="flex gap-1" role="group" aria-label="알림 필터">
+            {FILTERS.map(value => <Toggle key={value} size="sm" className="font-normal data-[state=on]:bg-brand-subtle" pressed={value === filter}
+              disabled={busy} onPressedChange={() => {
                 if (value === filter) return;
                 readRequest.current?.abort();
                 resetList();
                 setFilter(value);
-              }}>{FILTER_LABELS[value]}</button>)}
+              }}>{FILTER_LABELS[value]}</Toggle>)}
           </div>
-          {filter !== 'archived' && <button className="team-notifications-mark-all" type="button" disabled={busy || !items.length || !count}
-            onClick={() => void markRead()}>모두 읽음</button>}
+          {filter !== 'archived' && <Button variant="ghost" size="sm" className="font-semibold text-brand-fg hover:bg-brand-subtle hover:text-brand-fg" type="button" disabled={busy || !items.length || !count}
+            onClick={() => void markRead()}>모두 읽음</Button>}
         </div>
-        <div className="team-notifications-results" aria-busy={busy || (page === null && !error)}>
-          {error && <p className="team-notifications-error" role="alert">{error}</p>}
-          {!page && !error && <p className="team-notifications-empty" role="status">알림을 불러오는 중입니다.</p>}
-          {page && !items.length && !error && !page.nextCursor && <p className="team-notifications-empty">
+        <div className="team-notifications-results min-h-0 overflow-auto overscroll-contain" aria-busy={busy || (page === null && !error)}>
+          {error && <p className={cn(emptyText, 'text-danger-fg')} role="alert">{error}</p>}
+          {!page && !error && <p className={emptyText} role="status">알림을 불러오는 중입니다.</p>}
+          {page && !items.length && !error && !page.nextCursor && <p className={emptyText}>
             {EMPTY_LABELS[filter]}
           </p>}
-          {!!items.length && <ul className="team-notifications-list">
-            {items.map(item => <li key={item.id} className={item.readAt ? undefined : 'is-unread'}>
-              <button className="team-notifications-target" type="button" aria-disabled={busy} onClick={() => void markRead(item, true)}
+          {!!items.length && <ul className="m-0 list-none p-0">
+            {items.map(item => <li key={item.id} className={cn('group/notification flex items-center gap-0.5 border-b border-border-subtle pr-2', !item.readAt && 'is-unread bg-brand-subtle')}>
+              <button className="grid min-w-0 [&:not([aria-disabled=true]):hover_strong]:text-brand-fg [&:not([aria-disabled=true]):hover_strong]:underline flex-auto grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 rounded-md border-0 bg-transparent py-2.5 pr-1 pl-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset" type="button" aria-disabled={busy} onClick={() => void markRead(item, true)}
                 aria-describedby={item.readAt ? undefined : unreadId}>
-                <strong>{item.targetLabel}</strong>
-                <span>{EVENT_LABELS[item.kind]} · {item.actorId === null ? '자동 알림' : users.find(user => user.id === item.actorId)?.name ?? '팀원'}</span>
-                <time dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString('ko-KR')}>{relativeTime(item.createdAt)}</time>
-                {item.detail && <span className="team-notifications-detail">{item.detail}</span>}
+                <strong className="col-span-full truncate text-sm group-[.is-unread]/notification:before:mr-1.5 group-[.is-unread]/notification:before:inline-block group-[.is-unread]/notification:before:size-1.5 group-[.is-unread]/notification:before:rounded-full group-[.is-unread]/notification:before:bg-brand group-[.is-unread]/notification:before:align-[2px] group-[.is-unread]/notification:before:content-['']">{item.targetLabel}</strong>
+                <span className={meta}>{EVENT_LABELS[item.kind]} · {item.actorId === null ? '자동 알림' : users.find(user => user.id === item.actorId)?.name ?? '팀원'}</span>
+                <time className={meta} dateTime={item.createdAt} title={new Date(item.createdAt).toLocaleString('ko-KR')}>{relativeTime(item.createdAt)}</time>
+                {item.detail && <span className="col-span-full text-xs leading-[1.45] [overflow-wrap:anywhere] text-fg-secondary">{item.detail}</span>}
               </button>
-              {item.readAt ? <button className="icon-btn team-notifications-mark" type="button" title="읽지 않음으로 표시"
+              {item.readAt ? <Button variant="ghost" size="icon" className={rowAction} type="button" title="읽지 않음으로 표시"
                 aria-label={`${item.targetLabel} 읽지 않음으로 표시`} disabled={busy} onClick={() => void changeInbox(item, { read: false })}>
                 <Mail size={16} aria-hidden="true" />
-              </button> : <button className="icon-btn team-notifications-mark" type="button" title="읽음 처리" aria-label={`${item.targetLabel} 읽음 처리`}
-                disabled={busy} onClick={() => void markRead(item)}><Check size={16} aria-hidden="true" /></button>}
-              <button className="icon-btn team-notifications-mark" type="button" title={item.archivedAt ? '보관 해제' : '보관'}
+              </Button> : <Button variant="ghost" size="icon" className={rowAction} type="button" title="읽음 처리" aria-label={`${item.targetLabel} 읽음 처리`}
+                disabled={busy} onClick={() => void markRead(item)}><Check size={16} aria-hidden="true" /></Button>}
+              <Button variant="ghost" size="icon" className={rowAction} type="button" title={item.archivedAt ? '보관 해제' : '보관'}
                 aria-label={`${item.targetLabel} ${item.archivedAt ? '보관 해제' : '보관'}`} disabled={busy}
                 onClick={() => void changeInbox(item, { archived: !item.archivedAt })}>
                 {item.archivedAt ? <ArchiveRestore size={16} aria-hidden="true" /> : <Archive size={16} aria-hidden="true" />}
-              </button>
+              </Button>
             </li>)}
           </ul>}
-          {page?.nextCursor && <button className="btn team-notifications-more" type="button" disabled={busy || loadingMore}
+          {page?.nextCursor && <Button variant="outline" className="mx-auto my-2.5 flex" type="button" disabled={busy || loadingMore}
             onClick={() => {
               setLoadingMore(true);
               void load(filter, page.nextCursor ?? undefined);
-            }}>{loadingMore ? '불러오는 중…' : '이전 알림 더 보기'}</button>}
+            }}>{loadingMore ? '불러오는 중…' : '이전 알림 더 보기'}</Button>}
         </div>
       </section>}
     </div>

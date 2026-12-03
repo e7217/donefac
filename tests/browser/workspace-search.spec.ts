@@ -563,7 +563,8 @@ test('작성 중인 문서에서 통합 검색 이동을 제어하고 업무 키
     await all.click();
     await cancelled;
     await expect.poll(() => route(page)).toEqual({ path: documentPath, query: {} });
-    await expect(title).toHaveValue(changed);
+    // The open quick search is modal, so the document behind it is hidden from the accessibility tree.
+    await expect(page.getByRole('textbox', { name: '문서 제목', exact: true, includeHidden: true })).toHaveValue(changed);
     await expect(quick).toBeVisible();
     const accepted = page.waitForEvent('dialog').then(dialog => dialog.accept());
     await all.click();
