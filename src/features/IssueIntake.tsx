@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, ClipboardList, Link2, Plus, RefreshCw, X } from 'lucide-react';
 import { PRIORITY, type CustomFieldValue, type FeatureProps, type Issue, type IssueIntakePage, type IssueIntakeRequest, type IssueIntakeResult, type WorkspaceSnapshot } from '../../shared/types';
 import { projectIssueSchema, requiredFieldLabels } from '../../shared/issue-schema';
@@ -11,7 +11,36 @@ import { createIssueAttempt, isDefiniteIssueCreationFailure, type IssueCreationA
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { CustomFields, initialIssueType, IssueTypeSelect } from './CustomFields';
 import { PlanningSelect, PLAN_LABELS } from './PlanningSelectors';
-import './issue-intake.css';
+import { cn } from '@/src/lib/utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+import { Toggle } from '@/src/components/ui/toggle';
+
+/* No preflight: elements that get a display utility also need [hidden] to win. */
+const hideable = '[&[hidden]]:hidden';
+const formSection = 'px-5 pt-3 pb-4 max-[700px]:px-3';
+const formFieldset = cn('m-0 grid min-w-0 gap-3 border-0 p-0', hideable);
+const formLabel = cn('grid min-w-0 gap-1.5 text-sm font-semibold', hideable);
+const fieldGrid = 'grid grid-cols-2 gap-x-3 gap-y-2.5 max-[700px]:grid-cols-1';
+const modalActions = 'flex flex-wrap items-center justify-end gap-2 pt-3.5';
+const metaText = 'm-0 text-sm text-fg-tertiary [overflow-wrap:anywhere]';
+const longText = 'm-0 text-base leading-[1.55] whitespace-pre-wrap [overflow-wrap:anywhere]';
+const errorBox = 'mt-2.5 grid justify-items-start gap-2 rounded-md border border-danger-border bg-danger-subtle p-2.5 text-sm text-danger-fg';
+const feedback = 'px-4 py-6 text-fg-tertiary';
+const stateStyles: Record<IssueIntakeRequest['status'], string> = {
+  pending: 'border-warning-border bg-warning-subtle text-warning-fg',
+  accepted: 'border-success-border bg-success-subtle text-success-fg',
+  duplicate: 'border-info-border bg-info-subtle text-info-fg',
+  rejected: 'border-danger-border bg-danger-subtle text-danger-fg',
+};
+function StateBadge({ status, className }: { status: IssueIntakeRequest['status']; className?: string }) {
+  return <span className={cn('inline-block justify-self-start rounded-sm border px-2 py-1 text-sm whitespace-nowrap', stateStyles[status], className)}
+    data-state={status}>{stateLabels[status]}</span>;
+}
 
 type Props = FeatureProps & {
   composeFromLink: boolean;
@@ -145,28 +174,25 @@ function useIntakeMutation(actorId: string, projectId: string, notify: FeaturePr
 function IntakeModal({ modal, title, description, children }: {
   modal: ReturnType<typeof useIntakeMutation>; title: string; description?: ReactNode; children: ReactNode;
 }) {
-  const titleId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
   const { uncertain, busy, dismiss } = modal;
-  useEffect(() => {
-    const current = dialog.current;
-    if (!current) return;
-    current.showModal();
-    current.querySelector<HTMLElement>('[data-intake-dialog-focus]')?.focus();
-    return () => current.close();
-  }, []);
   useEffect(() => {
     if (uncertain && !busy) dialog.current?.querySelector<HTMLElement>('[data-intake-retry]')?.focus();
   }, [uncertain, busy]);
-  return <dialog ref={dialog} className="issue-intake-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); modal.dismiss(); }}>
-    <header className="issue-intake-dialog-heading">
-      <div><h2 id={titleId}>{title}</h2>{description && <p>{description}</p>}</div>
-      <button type="button" className="btn btn-ghost issue-intake-icon" aria-label="접수 창 닫기"
-        data-intake-dialog-focus={!description || undefined} disabled={busy} onClick={dismiss}><X size={19} aria-hidden="true" /></button>
-    </header>
-    {children}
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
+    <DialogContent ref={dialog} showCloseButton={false} {...(description ? {} : { 'aria-describedby': undefined })}
+      className="block max-h-[calc(100dvh-28px)] w-[min(720px,calc(100vw-28px))] max-w-none gap-0 overflow-auto rounded-xl border-border-strong p-0 sm:max-w-none max-[700px]:w-[calc(100vw-16px)]"
+      onOpenAutoFocus={event => { event.preventDefault(); dialog.current?.querySelector<HTMLElement>('[data-intake-dialog-focus]')?.focus(); }}
+      onEscapeKeyDown={event => { event.preventDefault(); dismiss(); }}
+      onInteractOutside={event => event.preventDefault()}>
+      <header className="sticky top-0 z-[1] flex items-start justify-between gap-2 border-b border-border-default bg-surface-1 px-5 py-4 max-[700px]:px-3">
+        <div><DialogTitle className="text-xl [overflow-wrap:anywhere]">{title}</DialogTitle>{description && <DialogDescription className="mt-1 text-sm text-fg-tertiary">{description}</DialogDescription>}</div>
+        <Button type="button" variant="ghost" size="icon" className="shrink-0" aria-label="접수 창 닫기"
+          data-intake-dialog-focus={!description || undefined} disabled={busy} onClick={dismiss}><X size={19} aria-hidden="true" /></Button>
+      </header>
+      {children}
+    </DialogContent>
+  </Dialog>;
 }
 
 export function IssueIntake(props: Props) {
@@ -234,57 +260,57 @@ function IssueIntakeProject(props: Props) {
   const queueStatus = ready && ready.total > 0
     ? `${ready.offset + 1}~${ready.offset + ready.items.length} / ${ready.total.toLocaleString('ko-KR')}건` : '0건';
 
-  return <section className="issue-intake">
-    <div className="feature-heading">
-      <div><h1>업무 접수</h1>{project && <p>{project.name}</p>}</div>
-      <div className="issue-intake-actions">
-        <button type="button" className="btn" onClick={() => void onCopySubmissionLink()}><Link2 size={15} aria-hidden="true" /> 접수 링크 복사</button>
-        <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} aria-hidden="true" /> 요청 작성</button>
+  return <section className="mx-auto max-w-[1600px] min-w-0 px-9 pt-8 pb-12 text-fg-primary max-[700px]:px-3.5 max-[700px]:pt-4.5 max-[700px]:pb-9">
+    <div className="mb-7 flex items-center justify-between gap-6 max-[700px]:mb-5 max-[700px]:gap-3">
+      <div><h1 className="my-2 text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[700px]:text-2xl">업무 접수</h1>{project && <p className="m-0 text-base leading-[1.7] text-fg-tertiary max-[700px]:text-xs">{project.name}</p>}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" className="max-[700px]:px-2" onClick={() => void onCopySubmissionLink()}><Link2 size={15} aria-hidden="true" /> 접수 링크 복사</Button>
+        <Button type="button" className="max-[700px]:px-2" onClick={() => setCreating(true)}><Plus size={15} aria-hidden="true" /> 요청 작성</Button>
       </div>
     </div>
-    {receipt && <div className="issue-intake-receipt">
-      <p role="status">접수했습니다. <strong>{receipt.title}</strong></p>
-      <button type="button" className="btn" onClick={() => onChangeRequest(receipt.id)}>접수한 요청 열기<ArrowRight size={15} aria-hidden="true" /></button>
+    {receipt && <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-border-default bg-success-subtle px-4 py-3 [overflow-wrap:anywhere]">
+      <p role="status" className="m-0">접수했습니다. <strong>{receipt.title}</strong></p>
+      <Button type="button" variant="outline" onClick={() => onChangeRequest(receipt.id)}>접수한 요청 열기<ArrowRight size={15} aria-hidden="true" /></Button>
     </div>}
-    <div className="card issue-intake-queue">
-      <div className="issue-intake-filters">
-        <div role="group" aria-label="요청 상태" className="issue-intake-toggle">
-          {(['pending', 'closed'] as const).map(state => <button type="button" className="btn" key={state}
-            aria-pressed={filter.state === state} onClick={() => {
+    <div data-slot="card" className="min-w-0 overflow-hidden rounded-xl border border-border-subtle bg-surface-1 shadow-xs">
+      <div className="flex flex-wrap items-center gap-3 border-b border-border-default p-4">
+        <div role="group" aria-label="요청 상태" className="flex flex-wrap items-center gap-2">
+          {(['pending', 'closed'] as const).map(state => <Toggle variant="outline" key={state} className="data-[state=on]:border-brand-border data-[state=on]:bg-brand-subtle"
+            pressed={filter.state === state} onPressedChange={() => {
               if (filter.state !== state) chooseFilter({ state });
-            }}>{state === 'pending' ? '처리 대기' : '처리 완료'}{ready && <span>{ready.counts[state].toLocaleString('ko-KR')}</span>}</button>)}
+            }}>{state === 'pending' ? '처리 대기' : '처리 완료'}{ready && <span className="text-fg-tertiary tabular-nums">{ready.counts[state].toLocaleString('ko-KR')}</span>}</Toggle>)}
         </div>
-        <label className="issue-intake-mine"><input type="checkbox" checked={filter.mine}
-          onChange={event => chooseFilter({ mine: event.currentTarget.checked })} />내 요청만</label>
-        <label className="issue-intake-search"><span>요청 검색</span>
-          <input type="search" className="field" value={filter.query} maxLength={200} placeholder="제목·요청 내용"
+        <label className="flex items-center gap-1.5 text-sm"><Checkbox checked={filter.mine}
+          onCheckedChange={checked => chooseFilter({ mine: checked === true })} />내 요청만</label>
+        <label className="ml-auto flex items-center gap-2 text-sm max-[700px]:ml-0 max-[700px]:flex-[1_0_70%]"><span>요청 검색</span>
+          <Input type="search" className="w-[min(36vw,244px)] max-[700px]:w-full" value={filter.query} maxLength={200} placeholder="제목·요청 내용"
             onChange={event => chooseFilter({ query: event.currentTarget.value })} />
         </label>
-        <button type="button" className="btn issue-intake-icon" onClick={readQueueAgain} disabled={queue.kind === 'loading'} aria-label="접수 목록 새로고침">
+        <Button type="button" variant="outline" size="icon" onClick={readQueueAgain} disabled={queue.kind === 'loading'} aria-label="접수 목록 새로고침">
           <RefreshCw size={16} aria-hidden="true" />
-        </button>
+        </Button>
       </div>
-      {queue.kind === 'loading' ? <p className="issue-intake-feedback" role="status">요청을 불러오는 중입니다.</p> : queue.kind === 'error' ?
-        <div className="issue-intake-feedback"><p role="alert">{queue.message}</p><button type="button" className="btn" onClick={readQueueAgain}>다시 불러오기</button></div>
-        : queue.value.items.length === 0 ? <div className="issue-intake-feedback issue-intake-empty"><ClipboardList size={24} aria-hidden="true" />
-          <p>{filter.query || filter.mine ? '조건에 맞는 요청이 없습니다.' : filter.state === 'pending' ? '처리 대기 중인 요청이 없습니다.' : '처리 완료된 요청이 없습니다.'}</p></div>
-          : <ul className="issue-intake-list" aria-label="접수 요청">
+      {queue.kind === 'loading' ? <p className={cn(feedback, 'm-0')} role="status">요청을 불러오는 중입니다.</p> : queue.kind === 'error' ?
+        <div className={feedback}><p role="alert" className="m-0">{queue.message}</p><Button type="button" variant="outline" className="mt-2" onClick={readQueueAgain}>다시 불러오기</Button></div>
+        : queue.value.items.length === 0 ? <div className={cn(feedback, 'grid justify-items-center gap-2')}><ClipboardList size={24} aria-hidden="true" />
+          <p className="m-0">{filter.query || filter.mine ? '조건에 맞는 요청이 없습니다.' : filter.state === 'pending' ? '처리 대기 중인 요청이 없습니다.' : '처리 완료된 요청이 없습니다.'}</p></div>
+          : <ul className="m-0 list-none p-0 [&>li+li]:border-t [&>li+li]:border-border-default" aria-label="접수 요청">
             {queue.value.items.map(item => <li key={item.id}>
-              <button type="button" className="issue-intake-row" onClick={() => onChangeRequest(item.id)}>
-                <span className="issue-intake-row-title"><strong>{item.title}</strong>
-                  <small>{person(data, item.reporterId)} · <IntakeTime value={item.createdAt} /></small></span>
-                <span className="issue-intake-state" data-state={item.status}>{stateLabels[item.status]}</span>
-                {item.issueKey && <span className="issue-intake-work-key">{item.issueKey}</span>}
-                <ArrowRight size={16} aria-hidden="true" />
+              <button type="button" className="grid w-full cursor-pointer grid-cols-[minmax(0,1fr)_auto_auto_1rem] items-center gap-3 border-0 bg-surface-1 px-4 py-3 text-left text-inherit [grid-template-areas:'title_state_key_arrow'] outline-none hover:bg-layer-1-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset max-[700px]:grid-cols-[minmax(0,1fr)_auto_1rem] max-[700px]:gap-1.5 max-[700px]:px-3.5 max-[700px]:[grid-template-areas:'title_title_arrow'_'state_key_arrow']" onClick={() => onChangeRequest(item.id)}>
+                <span className="grid gap-1 [grid-area:title] [overflow-wrap:anywhere]"><strong className="text-base">{item.title}</strong>
+                  <small className="text-sm text-fg-tertiary">{person(data, item.reporterId)} · <IntakeTime value={item.createdAt} /></small></span>
+                <StateBadge status={item.status} className="[grid-area:state]" />
+                {item.issueKey && <span className="text-sm text-fg-tertiary [grid-area:key]">{item.issueKey}</span>}
+                <ArrowRight size={16} aria-hidden="true" className="text-fg-tertiary [grid-area:arrow]" />
               </button>
             </li>)}
           </ul>}
-      {ready && ready.total > 0 && <div className="issue-intake-pagination">
-        <button type="button" className="btn" aria-label="이전 요청 페이지" disabled={ready.offset === 0}
-          onClick={() => chooseFilter({ offset: Math.max(0, ready.offset - ready.limit) })}><ArrowLeft size={15} aria-hidden="true" /></button>
+      {ready && ready.total > 0 && <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-default px-4 py-2.5 text-sm text-fg-tertiary">
+        <Button type="button" variant="outline" size="icon" aria-label="이전 요청 페이지" disabled={ready.offset === 0}
+          onClick={() => chooseFilter({ offset: Math.max(0, ready.offset - ready.limit) })}><ArrowLeft size={15} aria-hidden="true" /></Button>
         <span>{queueStatus}</span>
-        <button type="button" className="btn" aria-label="다음 요청 페이지" disabled={ready.offset + ready.limit >= ready.total}
-          onClick={() => chooseFilter({ offset: ready.offset + ready.limit })}><ArrowRight size={15} aria-hidden="true" /></button>
+        <Button type="button" variant="outline" size="icon" aria-label="다음 요청 페이지" disabled={ready.offset + ready.limit >= ready.total}
+          onClick={() => chooseFilter({ offset: ready.offset + ready.limit })}><ArrowRight size={15} aria-hidden="true" /></Button>
       </div>}
     </div>
     {compose && <IntakeSubmission {...props} path={path} onClose={closeCompose} onSaved={receiveSubmission} projectName={project?.name ?? ''} />}
@@ -312,20 +338,20 @@ function IntakeSubmission({ actorId, projectId, data, notify, path, projectName,
     }
   }
   return <IntakeModal modal={modal} title="업무 요청 작성" description={projectName}>
-    <form className="issue-intake-form" onSubmit={event => void submit(event)} onChange={modal.markDirty}>
-      <fieldset disabled={modal.busy || modal.uncertain || submitted}>
-        <label>요청 제목<input className="field" data-intake-dialog-focus required maxLength={200} value={title}
+    <form className={formSection} onSubmit={event => void submit(event)} onChange={modal.markDirty}>
+      <fieldset className={formFieldset} disabled={modal.busy || modal.uncertain || submitted}>
+        <label className={formLabel}>요청 제목<Input data-intake-dialog-focus required maxLength={200} value={title}
           onChange={event => setTitle(event.currentTarget.value)} /></label>
-        <label>요청 내용<textarea className="field" maxLength={5000} rows={5} value={description}
+        <label className={formLabel}>요청 내용<Textarea maxLength={5000} rows={5} value={description}
           onChange={event => setDescription(event.currentTarget.value)} /></label>
       </fieldset>
-      {modal.failure && <p className="issue-intake-error" role="alert">{modal.failure.message}</p>}
-      <div className="issue-intake-modal-actions">
-        <button className="btn" type="button" disabled={modal.busy} onClick={modal.dismiss}>취소</button>
-        <button className="btn btn-primary" type="submit" data-intake-retry
+      {modal.failure && <p className={errorBox} role="alert">{modal.failure.message}</p>}
+      <div className={modalActions}>
+        <Button variant="outline" type="button" disabled={modal.busy} onClick={modal.dismiss}>취소</Button>
+        <Button type="submit" data-intake-retry
           disabled={modal.busy || submitted || !modal.uncertain && (!title.trim() || !data.restoreGeneration)}>
           {modal.busy ? '저장 중…' : modal.uncertain ? '같은 요청 다시 확인' : '요청 접수'}
-        </button>
+        </Button>
       </div>
     </form>
   </IntakeModal>;
@@ -405,23 +431,23 @@ function IntakeReview({ id, path, onClose, onSaved, data, projectId, actorId, no
   }
 
   return <IntakeModal modal={modal} title="접수 요청 검토">
-    {!current ? <div className="issue-intake-feedback">
-      {loaded.kind === 'error' ? <><p role="alert">{loaded.message}</p><button type="button" className="btn" onClick={() => {
+    {!current ? <div className={feedback}>
+      {loaded.kind === 'error' ? <><p role="alert" className="m-0">{loaded.message}</p><Button type="button" variant="outline" className="mt-2" onClick={() => {
         setLoaded({ kind: 'loading' }); setRevision(value => value + 1);
-      }}>다시 불러오기</button></> : <p role="status">요청을 불러오는 중입니다.</p>}
+      }}>다시 불러오기</Button></> : <p role="status" className="m-0">요청을 불러오는 중입니다.</p>}
     </div> : <>
-      <section className="issue-intake-original" aria-label="접수 원문">
-        <div className="issue-intake-original-heading"><span className="issue-intake-state" data-state={current.status}>{stateLabels[current.status]}</span>
-          <button type="button" className="btn" onClick={async () => setCopyStatus(await onCopyRequestLink(id) ? 'copied' : 'failed')}>
+      <section className="grid gap-2 border-b border-border-default bg-layer-1 px-5 pt-3 pb-4 max-[700px]:px-3" aria-label="접수 원문">
+        <div className="flex flex-wrap items-center justify-between gap-2"><StateBadge status={current.status} />
+          <Button type="button" variant="outline" onClick={async () => setCopyStatus(await onCopyRequestLink(id) ? 'copied' : 'failed')}>
             <Link2 size={15} aria-hidden="true" /> 요청 링크 복사
-          </button></div>
-        {copyStatus && <p role="status" className="issue-intake-meta">{copyStatus === 'copied' ? '요청 링크를 복사했습니다.' : '요청 링크를 복사하지 못했습니다.'}</p>}
-        <h3>{current.title}</h3>
-        <p className="issue-intake-original-meta">{person(latestData, current.reporterId)} · <IntakeTime value={current.createdAt} /></p>
-        {current.description && <p className="issue-intake-text">{current.description}</p>}
+          </Button></div>
+        {copyStatus && <p role="status" className={metaText}>{copyStatus === 'copied' ? '요청 링크를 복사했습니다.' : '요청 링크를 복사하지 못했습니다.'}</p>}
+        <h3 className="m-0 text-lg [overflow-wrap:anywhere]">{current.title}</h3>
+        <p className={metaText}>{person(latestData, current.reporterId)} · <IntakeTime value={current.createdAt} /></p>
+        {current.description && <p className={longText}>{current.description}</p>}
         {!editing && current.status === 'pending' && current.reporterId === actorId &&
-          <button type="button" className="btn" ref={editButton} disabled={checking || modal.changed || modal.busy || modal.uncertain}
-            onClick={() => setEditing(true)}>요청 수정</button>}
+          <Button type="button" variant="outline" className="justify-self-start" ref={editButton} disabled={checking || modal.changed || modal.busy || modal.uncertain}
+            onClick={() => setEditing(true)}>요청 수정</Button>}
       </section>
       {editing ? <IntakeOriginalEdit item={current} generation={latestData.restoreGeneration} modal={modal} checking={checking}
         readLatest={readLatest} onCancel={() => { if (modal.discard()) closeEdit(); }} onSubmit={async fields => {
@@ -439,13 +465,13 @@ function IntakeReview({ id, path, onClose, onSaved, data, projectId, actorId, no
           onSaved();
           notify('접수 요청의 처리 결과를 저장했습니다.');
         }} />}
-      {current.status !== 'pending' && <section className="issue-intake-result" aria-label="처리 결과">
-        <h3>처리 결과</h3>
-        <p>{stateLabels[current.status]} · {person(latestData, current.reviewerId)} · <IntakeTime value={current.updatedAt} /></p>
-        {current.reason && <p className="issue-intake-text">{current.reason}</p>}
-        {current.issueId && <button type="button" className="btn btn-primary" onClick={() => void openLinkedIssue()} disabled={checking}>
+      {current.status !== 'pending' && <section className="grid justify-items-start gap-2 px-5 pt-3 pb-4 text-base max-[700px]:px-3" aria-label="처리 결과">
+        <h3 className="m-0 text-lg">처리 결과</h3>
+        <p className="m-0">{stateLabels[current.status]} · {person(latestData, current.reviewerId)} · <IntakeTime value={current.updatedAt} /></p>
+        {current.reason && <p className={longText}>{current.reason}</p>}
+        {current.issueId && <Button type="button" onClick={() => void openLinkedIssue()} disabled={checking}>
           {current.issueKey ? `${current.issueKey} 업무 열기` : '업무 열기'} <ArrowRight size={15} aria-hidden="true" />
-        </button>}
+        </Button>}
       </section>}
     </>}
   </IntakeModal>;
@@ -473,24 +499,24 @@ function IntakeOriginalEdit({ item, generation, modal, checking, readLatest, onC
     void onSubmit(() => ({ restoreGeneration: generation, expectedVersion: item.version, title: title.trim(), description: description.trim() }));
   }
 
-  return <form aria-label="요청 수정" className="issue-intake-form" onSubmit={submit} onChange={modal.markDirty}>
-    {!open && <p role="status">요청은 이미 처리됐습니다. 입력한 내용을 확인할 수 있습니다.</p>}
-    <fieldset disabled={locked}>
-      <label>요청 제목<input className="field" ref={titleInput} value={title} maxLength={200} required
+  return <form aria-label="요청 수정" className={formSection} onSubmit={submit} onChange={modal.markDirty}>
+    {!open && <p role="status" className="mt-0 mb-2">요청은 이미 처리됐습니다. 입력한 내용을 확인할 수 있습니다.</p>}
+    <fieldset className={formFieldset} disabled={locked}>
+      <label className={formLabel}>요청 제목<Input ref={titleInput} value={title} maxLength={200} required
         onChange={event => setTitleEdit(event.currentTarget.value === item.title ? null : event.currentTarget.value)} /></label>
-      <label>요청 내용<textarea className="field" value={description} maxLength={5000} rows={5}
+      <label className={formLabel}>요청 내용<Textarea value={description} maxLength={5000} rows={5}
         onChange={event => setDescriptionEdit(event.currentTarget.value === item.description ? null : event.currentTarget.value)} /></label>
     </fieldset>
-    {modal.failure && <div className="issue-intake-error"><p role="alert">{modal.failure.message}</p>
-      {modal.failure.conflict && <button type="button" className="btn" disabled={checking} onClick={() => void readLatest()}>
+    {modal.failure && <div className={errorBox}><p role="alert" className="m-0">{modal.failure.message}</p>
+      {modal.failure.conflict && <Button type="button" variant="outline" disabled={checking} onClick={() => void readLatest()}>
         {checking ? '확인 중…' : '최신 상태 확인'}
-      </button>}
+      </Button>}
     </div>}
-    <div className="issue-intake-modal-actions">
-      <button type="button" className="btn" disabled={modal.busy || checking} onClick={onCancel}>수정 취소</button>
-      <button type="submit" className="btn btn-primary" data-intake-retry disabled={!open || modal.busy || checking || !modal.uncertain && blocked}>
+    <div className={modalActions}>
+      <Button type="button" variant="outline" disabled={modal.busy || checking} onClick={onCancel}>수정 취소</Button>
+      <Button type="submit" data-intake-retry disabled={!open || modal.busy || checking || !modal.uncertain && blocked}>
         {modal.busy ? '저장 중…' : modal.uncertain ? '같은 요청 다시 확인' : '수정 저장'}
-      </button>
+      </Button>
     </div>
   </form>;
 }
@@ -542,72 +568,72 @@ function IntakeDecision({ item, snapshot, modal, checking, readLatest, onSubmit 
     });
   }
 
-  return <form className="issue-intake-form" hidden={!open && !modal.changed} onSubmit={submit} onChange={modal.markDirty}>
-    {!open && <p role="status">요청은 이미 처리됐습니다. 작성 중이던 검토 내용을 확인할 수 있습니다.</p>}
-    <fieldset disabled={locked}>
-      <label>처리 방식<select className="field" value={decision} onChange={event => setDecision(event.currentTarget.value as Decision)}>
+  return <form className={cn(formSection, hideable)} hidden={!open && !modal.changed} onSubmit={submit} onChange={modal.markDirty}>
+    {!open && <p role="status" className="mt-0 mb-2">요청은 이미 처리됐습니다. 작성 중이던 검토 내용을 확인할 수 있습니다.</p>}
+    <fieldset className={formFieldset} disabled={locked}>
+      <label className={formLabel}>처리 방식<NativeSelect wrapperClassName="w-full" value={decision} onChange={event => setDecision(event.currentTarget.value as Decision)}>
         {Object.entries(decisionLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-      </select></label>
-      <fieldset hidden={decision !== 'accept'} disabled={decision !== 'accept'}>
-        <label>업무 제목<input className="field" required value={title} maxLength={300}
+      </NativeSelect></label>
+      <fieldset className={formFieldset} hidden={decision !== 'accept'} disabled={decision !== 'accept'}>
+        <label className={formLabel}>업무 제목<Input required value={title} maxLength={300}
           onChange={event => setTitleEdit(event.currentTarget.value === item.title ? null : event.currentTarget.value)} /></label>
-        <label>업무 설명<textarea className="field" value={description} rows={4} maxLength={200000}
+        <label className={formLabel}>업무 설명<Textarea value={description} rows={4} maxLength={200000}
           required={required.includes('description')} onChange={event => setDescriptionEdit(event.currentTarget.value === item.description ? null : event.currentTarget.value)} /></label>
-        <div className="issue-intake-field-grid">
-          <label>유형<IssueTypeSelect data={snapshot} projectId={projectId} value={type} onChange={setType} /></label>
-          <label>상태<select className="field" value={status} required onChange={event => setStatus(event.currentTarget.value)}>
+        <div className={fieldGrid}>
+          <label className={formLabel}>유형<IssueTypeSelect data={snapshot} projectId={projectId} value={type} onChange={setType} /></label>
+          <label className={formLabel}>상태<NativeSelect wrapperClassName="w-full" value={status} required onChange={event => setStatus(event.currentTarget.value)}>
             {!workflow.statuses.some(value => value.id === status) && <option value={status} disabled>{status} (현재 사용 불가)</option>}
             {workflow.statuses.map(value => <option value={value.id} key={value.id}>{value.label}</option>)}
-          </select></label>
-          <label>우선순위<select className="field" name="priority" defaultValue="medium">
+          </NativeSelect></label>
+          <label className={formLabel}>우선순위<NativeSelect wrapperClassName="w-full" name="priority" defaultValue="medium">
             {Object.entries(PRIORITY).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
-          </select></label>
-          <label>담당자<select className="field" name="assigneeId" required={required.includes('assigneeId')} defaultValue="">
+          </NativeSelect></label>
+          <label className={formLabel}>담당자<NativeSelect wrapperClassName="w-full" name="assigneeId" required={required.includes('assigneeId')} defaultValue="">
             <option value="">미지정</option>{snapshot.users.map(user => <option value={user.id} key={user.id}>{user.name}</option>)}
-          </select></label>
-          <label>목표 마감일<input className="field" type="date" name="dueDate" required={required.includes('dueDate')} /></label>
+          </NativeSelect></label>
+          <label className={formLabel}>목표 마감일<Input type="date" name="dueDate" required={required.includes('dueDate')} /></label>
         </div>
         <CustomFields data={snapshot} projectId={projectId} issueType={type} status={status} values={customFields} disabled={locked || decision !== 'accept'}
           onChange={value => { modal.markDirty(); setCustomFields(value); }} requiredFields={required} />
-        {required.length > 0 && <p className="issue-intake-meta">필수 속성 · {requiredFieldLabels(snapshot, projectId, required).join(', ')}</p>}
-        <details className="issue-intake-details"
+        {required.length > 0 && <p className={metaText}>필수 속성 · {requiredFieldLabels(snapshot, projectId, required).join(', ')}</p>}
+        <details className="group/details rounded-md border border-border-default p-2.5"
           open={required.some(field => ['startDate', 'endDate', 'estimate', 'labels', 'parentId', 'collaboratorIds', 'cycle', 'module', 'release'].includes(field)) || undefined}>
-          <summary>추가 속성</summary>
-          <div className="issue-intake-field-grid">
-            <label>시작일<input className="field" type="date" name="startDate" required={required.includes('startDate')} /></label>
-            <label>종료일<input className="field" type="date" name="endDate" required={required.includes('endDate')} /></label>
-            <label>예상 소요 (포인트)<input className="field" type="number" name="estimate" min={0} step="any" required={required.includes('estimate')} /></label>
-            <label>계획 작업 시간 (분)<input className="field" type="number" name="plannedEffortMinutes" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} /></label>
-            <label>라벨<input className="field" name="labels" placeholder="쉼표로 구분" required={required.includes('labels')} /></label>
-            <label>상위 업무<select className="field" name="parentId" required={required.includes('parentId')} defaultValue=""><option value="">미지정</option>
+          <summary className="cursor-pointer text-sm group-open/details:mb-2.5">추가 속성</summary>
+          <div className={fieldGrid}>
+            <label className={formLabel}>시작일<Input type="date" name="startDate" required={required.includes('startDate')} /></label>
+            <label className={formLabel}>종료일<Input type="date" name="endDate" required={required.includes('endDate')} /></label>
+            <label className={formLabel}>예상 소요 (포인트)<Input type="number" name="estimate" min={0} step="any" required={required.includes('estimate')} /></label>
+            <label className={formLabel}>계획 작업 시간 (분)<Input type="number" name="plannedEffortMinutes" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} /></label>
+            <label className={formLabel}>라벨<Input name="labels" placeholder="쉼표로 구분" required={required.includes('labels')} /></label>
+            <label className={formLabel}>상위 업무<NativeSelect wrapperClassName="w-full" name="parentId" required={required.includes('parentId')} defaultValue=""><option value="">미지정</option>
               {snapshot.issues.filter(issue => issue.projectId === projectId)
-                .map(issue => <option value={issue.id} key={issue.id}>{issue.key} · {issue.title}</option>)}</select></label>
-            {(['cycle', 'module', 'release'] as const).map(kind => <label key={kind}>{PLAN_LABELS[kind]}<PlanningSelect data={snapshot} projectId={projectId}
+                .map(issue => <option value={issue.id} key={issue.id}>{issue.key} · {issue.title}</option>)}</NativeSelect></label>
+            {(['cycle', 'module', 'release'] as const).map(kind => <label key={kind} className={formLabel}>{PLAN_LABELS[kind]}<PlanningSelect data={snapshot} projectId={projectId}
               kind={kind} required={required.includes(kind)} /></label>)}
-            <label>참여자<select className="field" name="collaboratorIds" required={required.includes('collaboratorIds')} multiple>
-              {snapshot.users.map(user => <option value={user.id} key={user.id}>{user.name}</option>)}</select></label>
+            <label className={formLabel}>참여자<NativeSelect wrapperClassName="w-full" name="collaboratorIds" required={required.includes('collaboratorIds')} multiple>
+              {snapshot.users.map(user => <option value={user.id} key={user.id}>{user.name}</option>)}</NativeSelect></label>
           </div>
         </details>
       </fieldset>
-      <fieldset hidden={decision !== 'duplicate'} disabled={decision !== 'duplicate'}>
+      <fieldset className={formFieldset} hidden={decision !== 'duplicate'} disabled={decision !== 'duplicate'}>
         <IntakeDuplicatePicker issues={snapshot.issues} projectId={projectId} target={target}
           onChoose={issue => { modal.markDirty(); setTarget(issue); }} />
-        {targetChanged && <p role="status">선택한 업무가 변경됐습니다. 목록에서 최신 업무를 다시 선택해 주세요.</p>}
+        {targetChanged && <p role="status" className="m-0">선택한 업무가 변경됐습니다. 목록에서 최신 업무를 다시 선택해 주세요.</p>}
       </fieldset>
-      <label hidden={decision === 'accept'}>{decision === 'reject' ? '반려 사유' : '연결 메모'}
-        <textarea className="field" maxLength={1000} rows={3} value={reason} required={decision === 'reject'}
+      <label className={formLabel} hidden={decision === 'accept'}>{decision === 'reject' ? '반려 사유' : '연결 메모'}
+        <Textarea maxLength={1000} rows={3} value={reason} required={decision === 'reject'}
           disabled={decision === 'accept'} onChange={event => setReason(event.currentTarget.value)} /></label>
     </fieldset>
-    {modal.failure && <div className="issue-intake-error"><p role="alert">{modal.failure.message}</p>
-      {modal.failure.conflict && <button type="button" className="btn" disabled={checking} onClick={() => void readLatest()}>
+    {modal.failure && <div className={errorBox}><p role="alert" className="m-0">{modal.failure.message}</p>
+      {modal.failure.conflict && <Button type="button" variant="outline" disabled={checking} onClick={() => void readLatest()}>
         {checking ? '확인 중…' : '최신 상태 확인'}
-      </button>}
+      </Button>}
     </div>}
-    {open && <div className="issue-intake-modal-actions">
-      <button type="button" className="btn" disabled={modal.busy} onClick={modal.dismiss}>닫기</button>
-      <button type="submit" className="btn btn-primary" data-intake-retry disabled={modal.busy || checking || !modal.uncertain && blocked}>
+    {open && <div className={modalActions}>
+      <Button type="button" variant="outline" disabled={modal.busy} onClick={modal.dismiss}>닫기</Button>
+      <Button type="submit" data-intake-retry disabled={modal.busy || checking || !modal.uncertain && blocked}>
         {modal.busy ? '저장 중…' : modal.uncertain ? '같은 요청 다시 확인' : decisionLabels[decision]}
-      </button>
+      </Button>
     </div>}
   </form>;
 }
@@ -621,16 +647,17 @@ function IntakeDuplicatePicker({ issues, projectId, target, onChoose }: {
   const matching = issues.filter(issue => issue.projectId === projectId && (!needle ||
     `${issue.key} ${issue.title}`.toLocaleLowerCase('ko-KR').includes(needle)))
     .sort((a, b) => Number(b.key.toLowerCase() === needle) - Number(a.key.toLowerCase() === needle) || b.updatedAt.localeCompare(a.updatedAt));
-  return <div className="issue-intake-picker">
-    <label>기존 업무 검색<input className="field" type="search" value={query} maxLength={200}
+  return <div className="grid gap-1.5">
+    <label className={formLabel}>기존 업무 검색<Input type="search" value={query} maxLength={200}
       placeholder="업무 번호·제목" onChange={event => setQuery(event.currentTarget.value)} /></label>
-    {target && <p className="issue-intake-meta">선택한 업무 · <strong>{target.key} {target.title}</strong></p>}
-    {matching.length > 0 ? <ul aria-label="연결할 기존 업무">{matching.slice(0, 20).map(issue => <li key={issue.id}>
-      <button type="button" className="btn" aria-pressed={target?.id === issue.id && target.version === issue.version}
-        onClick={() => onChoose({ id: issue.id, key: issue.key, title: issue.title, version: issue.version })}>
-        <span>{issue.key}</span><strong>{issue.title}</strong>
-      </button>
-    </li>)}</ul> : <p role="status">이 프로젝트에서 검색 조건에 맞는 업무가 없습니다.</p>}
-    {matching.length > 20 && <small>20건을 표시합니다. 더 자세한 검색어를 입력해 주세요.</small>}
+    {target && <p className={metaText}>선택한 업무 · <strong>{target.key} {target.title}</strong></p>}
+    {matching.length > 0 ? <ul className="m-0 grid max-h-[205px] list-none gap-1 overflow-auto p-0" aria-label="연결할 기존 업무">{matching.slice(0, 20).map(issue => <li key={issue.id}>
+      <Toggle variant="outline" className="h-auto min-h-8 w-full justify-start gap-2 py-1.5 text-left whitespace-normal data-[state=on]:border-brand-border data-[state=on]:bg-brand-subtle"
+        pressed={target?.id === issue.id && target.version === issue.version}
+        onPressedChange={() => onChoose({ id: issue.id, key: issue.key, title: issue.title, version: issue.version })}>
+        <span className="shrink-0 text-fg-tertiary">{issue.key}</span><strong className="[overflow-wrap:anywhere]">{issue.title}</strong>
+      </Toggle>
+    </li>)}</ul> : <p role="status" className="m-0">이 프로젝트에서 검색 조건에 맞는 업무가 없습니다.</p>}
+    {matching.length > 20 && <small className="text-fg-tertiary">20건을 표시합니다. 더 자세한 검색어를 입력해 주세요.</small>}
   </div>;
 }
