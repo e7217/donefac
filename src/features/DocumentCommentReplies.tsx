@@ -7,6 +7,8 @@ import { ApiError, api, relativeTime } from '../lib/api';
 import { newRequestId } from '../lib/request-id';
 import { CommentEditBody, CommentEditButton, CommentEditedMark, type CommentEditing } from './CommentEdit';
 import { COMMENT_LIST_CHANGED, CommentTrashButton } from './CommentTrashButton';
+import { Button } from '@/src/components/ui/button';
+import { docsTextareaClass, docsTouchTargetClass } from './document-ui';
 import { CommentMentionInput, commentDraftPayload, decodeCommentDraft, emptyCommentDraft,
   encodeCommentDraft, sameCommentDraft, type CommentDraft } from './CommentMentions';
 
@@ -229,15 +231,15 @@ export function DocumentReplyComposer({ editor, resolved, busy, users, onChange,
       onClose();
     }}>
     <label htmlFor={inputId}>답글 내용</label>
-    <CommentMentionInput id={inputId} textareaRef={inputRef} className="field" rows={3} users={users}
+    <CommentMentionInput id={inputId} textareaRef={inputRef} className={`${docsTextareaClass} min-h-[74px] leading-relaxed`} rows={3} users={users}
       draft={editor.draft} disabled={busy} readOnly={recovering || resolved} onChange={onChange} />
     {editor.error && <p className="docs-panel-error" role="alert">{editor.error}</p>}
     {resolved && !recovering && <p className="docs-panel-muted" role="status">답글을 남기려면 문장 댓글을 다시 열어 주세요.</p>}
     <div className="docs-comment-reply-actions">
-      <button className="btn btn-ghost" type="button" disabled={busy} onClick={onClose}>답글 닫기</button>
-      <button ref={submitRef} className="btn btn-primary" type="submit" disabled={busy || editor.rejected || (!recovering && (resolved || !editor.draft.body.trim()))}>
-        <Send size={14} aria-hidden="true" />{busy ? '등록 중…' : recovering ? '답글 결과 다시 확인' : '답글 등록'}
-      </button>
+      <Button variant="ghost" size="sm" className={docsTouchTargetClass} type="button" disabled={busy} onClick={onClose}>답글 닫기</Button>
+      <Button ref={submitRef} size="sm" className={docsTouchTargetClass} type="submit" disabled={busy || editor.rejected || (!recovering && (resolved || !editor.draft.body.trim()))}>
+        <Send aria-hidden="true" />{busy ? '등록 중…' : recovering ? '답글 결과 다시 확인' : '답글 등록'}
+      </Button>
     </div>
   </form>;
 }
@@ -257,10 +259,10 @@ export function DocumentReplyList({ replies, users, actorId, notify, refresh, ed
           <time dateTime={reply.createdAt} title={new Date(reply.createdAt).toLocaleString('ko-KR')}>{relativeTime(reply.createdAt)}</time>
           <CommentEditedMark comment={reply} />
           <CommentEditButton comment={reply} editing={editing} disabled={disabled} />
-          {onCopyCommentLink && <button type="button" className="btn btn-ghost docs-comment-reply-link"
+          {onCopyCommentLink && <Button type="button" variant="ghost" size="icon-sm" className={docsTouchTargetClass}
             aria-label="답글 링크 복사" title="답글 링크 복사" onClick={() => onCopyCommentLink(reply.id)}>
-            <Link2 size={13} aria-hidden="true" />
-          </button>}
+            <Link2 className="size-3.5" aria-hidden="true" />
+          </Button>}
           <CommentTrashButton comment={reply} actorId={actorId} notify={notify} refresh={refresh}
             disabled={disabled || editing.current?.base.id === reply.id} onArchived={onArchived} />
         </div>

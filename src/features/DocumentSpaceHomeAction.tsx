@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { House, LoaderCircle } from 'lucide-react';
 import type { DocPage, DocumentSpaceHome, FeatureProps } from '../../shared/types';
 import { api, ApiError, patch } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
 
 type Props = Pick<FeatureProps, 'refresh' | 'notify'> & {
   document: DocPage;
@@ -53,9 +54,9 @@ export function DocumentSpaceHomeAction({ document, home, restoreGeneration, ref
     }
   }
 
-  return <button type="button" className="btn btn-ghost docs-icon-button"
+  return <Button type="button" variant="ghost" size="icon"
     aria-label={label} title={label} disabled={disabled || busy || !restoreGeneration}
     aria-busy={busy} onClick={() => void save()}>
-    {busy ? <LoaderCircle size={16} className="docs-spin" aria-hidden="true" /> : <House size={16} aria-hidden="true" />}
-  </button>;
+    {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <House aria-hidden="true" />}
+  </Button>;
 }

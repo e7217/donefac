@@ -7,6 +7,11 @@ import {
 } from '../../shared/document-markdown-archive';
 import type { DocPage, FeatureProps, Project } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { docsZipControlClass, docsZipDialogClass, keepEscapeInside } from './document-ui';
 import './document-offline-export.css';
 import './document-markdown-archive.css';
 
@@ -42,7 +47,6 @@ function hasUncertainApplyError(cause: unknown) {
 
 export function DocumentMarkdownArchiveImport({ projects, documents, initialProjectId, actorId, refresh, openDocument, onNavigationChange, onClose }: Props) {
   const uid = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const scopeInput = useRef<HTMLSelectElement>(null);
   const appliedHeading = useRef<HTMLHeadingElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -61,17 +65,10 @@ export function DocumentMarkdownArchiveImport({ projects, documents, initialProj
     (parentId && !parents.some(page => page.id === parentId)));
   const inputsLocked = Boolean(phase || uncertain || result);
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    scopeInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      onNavigationChange('ready');
-      element.close();
-    };
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    onNavigationChange('ready');
   }, [onNavigationChange]);
 
   useEffect(() => {
@@ -177,82 +174,88 @@ export function DocumentMarkdownArchiveImport({ projects, documents, initialProj
     if (confirmMarkdownArchiveClose(state)) onClose();
   }
 
-  return <dialog ref={dialog} className="document-offline-export document-markdown-archive-import" aria-labelledby={`${uid}-title`}
-    onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }}>
-    <header className="document-offline-export-heading">
-      <h2 id={`${uid}-title`}>Markdown ZIP 가져오기</h2>
-      <button type="button" className="btn btn-ghost" aria-label="가져오기 닫기" disabled={Boolean(phase)} onClick={close}>
-        <X size={20} aria-hidden="true" />
-      </button>
-    </header>
-    {!result && <form className="document-offline-export-form" onSubmit={analyze}>
-      <fieldset className="document-markdown-archive-fields" disabled={inputsLocked}>
-        <div>
-          <label htmlFor={`${uid}-project`}>가져올 문서 공간</label>
-          <select id={`${uid}-project`} className="field" ref={scopeInput} value={projectId}
-            onChange={event => { setProjectId(event.currentTarget.value); setParentId(''); invalidatePreview(); }}>
-            <option value="">팀 공통</option>
-            {projectId && !projects.some(project => project.id === projectId) && <option value={projectId} disabled>현재 문서 공간 없음</option>}
-            {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-          </select>
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className={`${docsZipDialogClass} document-markdown-archive-import w-[min(620px,calc(100vw-28px))]`}
+      onOpenAutoFocus={event => { event.preventDefault(); scopeInput.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside}
+      onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}>
+      <header className="flex items-start justify-between gap-2">
+        <DialogTitle className="text-2xl leading-snug max-[480px]:text-xl">Markdown ZIP 가져오기</DialogTitle>
+        <Button type="button" variant="ghost" size="icon" className="max-[480px]:size-11" aria-label="가져오기 닫기" disabled={Boolean(phase)} onClick={close}>
+          <X aria-hidden="true" />
+        </Button>
+      </header>
+      {!result && <form className="document-offline-export-form" onSubmit={analyze}>
+        <fieldset className="document-markdown-archive-fields" disabled={inputsLocked}>
+          <div>
+            <label htmlFor={`${uid}-project`}>가져올 문서 공간</label>
+            <NativeSelect id={`${uid}-project`} wrapperClassName="w-full" className={docsZipControlClass} ref={scopeInput} value={projectId}
+              onChange={event => { setProjectId(event.currentTarget.value); setParentId(''); invalidatePreview(); }}>
+              <NativeSelectOption value="">팀 공통</NativeSelectOption>
+              {projectId && !projects.some(project => project.id === projectId) && <NativeSelectOption value={projectId} disabled>현재 문서 공간 없음</NativeSelectOption>}
+              {projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+          <div>
+            <label htmlFor={`${uid}-parent`}>상위 문서</label>
+            <NativeSelect id={`${uid}-parent`} wrapperClassName="w-full" className={docsZipControlClass} value={parentId}
+              onChange={event => { setParentId(event.currentTarget.value); invalidatePreview(); }}>
+              <NativeSelectOption value="">공간의 최상위</NativeSelectOption>
+              {parentId && !parents.some(parent => parent.id === parentId) && <NativeSelectOption value={parentId} disabled>현재 상위 문서 없음</NativeSelectOption>}
+              {parents.map(parent => <NativeSelectOption key={parent.id} value={parent.id}>{parent.title}</NativeSelectOption>)}
+            </NativeSelect>
+          </div>
+          <div>
+            <label htmlFor={`${uid}-file`}>가져올 ZIP 파일</label>
+            <Input id={`${uid}-file`} type="file" accept=".zip,application/zip" aria-describedby={`${uid}-limit`}
+              className="h-auto min-h-8 overflow-hidden py-1 file:mr-2 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-fg-primary"
+              onChange={event => selectFile(event.currentTarget.files?.[0] ?? null)} />
+            <p id={`${uid}-limit`}>Markdown 문서와 첨부가 담긴 ZIP, 최대 64 MiB</p>
+          </div>
+        </fieldset>
+        <div className="document-offline-export-actions">
+          <Button type="submit" variant="outline" className="max-[480px]:h-11" disabled={!file || inputsLocked || missingDestination}>ZIP 미리보기</Button>
         </div>
-        <div>
-          <label htmlFor={`${uid}-parent`}>상위 문서</label>
-          <select id={`${uid}-parent`} className="field" value={parentId}
-            onChange={event => { setParentId(event.currentTarget.value); invalidatePreview(); }}>
-            <option value="">공간의 최상위</option>
-            {parentId && !parents.some(parent => parent.id === parentId) && <option value={parentId} disabled>현재 상위 문서 없음</option>}
-            {parents.map(parent => <option key={parent.id} value={parent.id}>{parent.title}</option>)}
-          </select>
+      </form>}
+      {phase && <p className="document-offline-export-status" role="status"><Loader2 size={14} className="inline animate-spin" aria-hidden="true" /> {phaseLabels[phase]}</p>}
+      {error && <p className="document-offline-export-error" role="alert">{error}</p>}
+      {!result && preview && <section className="document-markdown-archive-review" aria-label="ZIP 가져오기 미리보기">
+        <h3>{formatLabels[preview.format]}</h3>
+        <p role="status">문서 {preview.pages.length}개 · 첨부 {preview.attachmentCount}개</p>
+        <ul className="document-markdown-archive-pages" aria-label="가져올 문서 목록">
+          {preview.pages.map(item => <li key={item.path}>
+            <strong>{item.title}</strong>
+            <small>{item.path}{item.attachmentCount > 0 && ` · 첨부 ${item.attachmentCount}개`}</small>
+          </li>)}
+        </ul>
+        {preview.warnings.length > 0 && <details className="document-markdown-archive-warnings" open><summary>확인할 항목 {preview.warnings.length}개</summary>
+          <ul>{preview.warnings.map((warning, index) => <li key={index}>{warning.path && <strong>{warning.path} </strong>}{warning.message}</li>)}</ul>
+        </details>}
+        <div className="document-offline-export-actions">
+          <Button type="button" className="max-[480px]:h-11" disabled={Boolean(phase) || (missingDestination && !uncertain)} onClick={() => void apply()}>
+            <FileInput aria-hidden="true" />{uncertain ? '적용 결과 다시 확인' : '문서와 첨부 가져오기'}
+          </Button>
         </div>
-        <div>
-          <label htmlFor={`${uid}-file`}>가져올 ZIP 파일</label>
-          <input id={`${uid}-file`} type="file" className="field" accept=".zip,application/zip" aria-describedby={`${uid}-limit`}
-            onChange={event => selectFile(event.currentTarget.files?.[0] ?? null)} />
-          <p id={`${uid}-limit`}>Markdown 문서와 첨부가 담긴 ZIP, 최대 64 MiB</p>
-        </div>
-      </fieldset>
-      <div className="document-offline-export-actions">
-        <button type="submit" className="btn" disabled={!file || inputsLocked || missingDestination}>ZIP 미리보기</button>
-      </div>
-    </form>}
-    {phase && <p className="document-offline-export-status" role="status"><Loader2 size={14} className="spin" aria-hidden="true" /> {phaseLabels[phase]}</p>}
-    {error && <p className="document-offline-export-error" role="alert">{error}</p>}
-    {!result && preview && <section className="document-markdown-archive-review" aria-label="ZIP 가져오기 미리보기">
-      <h3>{formatLabels[preview.format]}</h3>
-      <p role="status">문서 {preview.pages.length}개 · 첨부 {preview.attachmentCount}개</p>
-      <ul className="document-markdown-archive-pages" aria-label="가져올 문서 목록">
-        {preview.pages.map(item => <li key={item.path}>
-          <strong>{item.title}</strong>
-          <small>{item.path}{item.attachmentCount > 0 && ` · 첨부 ${item.attachmentCount}개`}</small>
-        </li>)}
-      </ul>
-      {preview.warnings.length > 0 && <details className="document-markdown-archive-warnings" open><summary>확인할 항목 {preview.warnings.length}개</summary>
-        <ul>{preview.warnings.map((warning, index) => <li key={index}>{warning.path && <strong>{warning.path} </strong>}{warning.message}</li>)}</ul>
-      </details>}
-      <div className="document-offline-export-actions">
-        <button type="button" className="btn btn-primary" disabled={Boolean(phase) || (missingDestination && !uncertain)} onClick={() => void apply()}>
-          <FileInput size={15} aria-hidden="true" />{uncertain ? '적용 결과 다시 확인' : '문서와 첨부 가져오기'}
-        </button>
-      </div>
-    </section>}
-    {result && <section className="document-markdown-archive-review" aria-labelledby={`${uid}-applied`}>
-      <h3 ref={appliedHeading} id={`${uid}-applied`} tabIndex={-1}>가져오기 완료</h3>
-      <p>문서 {result.documentIds.length}개 · 첨부 {result.attachmentCount}개</p>
-      {!refreshPending && <ul className="document-markdown-archive-pages" aria-label="가져온 최상위 문서">
-        {result.rootIds.flatMap(id => {
-          const page = documents.find(document => document.id === id);
-          return page ? [<li key={id}><button type="button" className="btn btn-ghost" onClick={() => openDocument(id)}>{page.title} 열기</button></li>] : [];
-        })}
-      </ul>}
-      {refreshPending && !phase && <div className="document-offline-export-actions">
-        <button type="button" className="btn" onClick={() => void retryRefresh()}>문서 목록 다시 불러오기</button>
-      </div>}
-    </section>}
-  </dialog>;
+      </section>}
+      {result && <section className="document-markdown-archive-review" aria-labelledby={`${uid}-applied`}>
+        <h3 ref={appliedHeading} id={`${uid}-applied`} tabIndex={-1}>가져오기 완료</h3>
+        <p>문서 {result.documentIds.length}개 · 첨부 {result.attachmentCount}개</p>
+        {!refreshPending && <ul className="document-markdown-archive-pages" aria-label="가져온 최상위 문서">
+          {result.rootIds.flatMap(id => {
+            const page = documents.find(document => document.id === id);
+            return page ? [<li key={id}><Button type="button" variant="ghost" className="h-auto min-h-8 text-left whitespace-normal" onClick={() => openDocument(id)}>{page.title} 열기</Button></li>] : [];
+          })}
+        </ul>}
+        {refreshPending && !phase && <div className="document-offline-export-actions">
+          <Button type="button" variant="outline" className="max-[480px]:h-11" onClick={() => void retryRefresh()}>문서 목록 다시 불러오기</Button>
+        </div>}
+      </section>}
+    </DialogContent>
+  </Dialog>;
 }

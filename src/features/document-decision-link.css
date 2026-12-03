@@ -1,36 +1,8 @@
-.document-decision-link-dialog {
-  position: fixed;
-  inset: 0;
-  width: min(560px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  margin: auto;
-  padding: 0;
-  overflow: auto;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-surface-1);
-  color: var(--fg-primary);
-  box-shadow: var(--shadow-lg);
-}
-
-.document-decision-link-dialog::backdrop { background: var(--bg-backdrop); }
-
 .document-decision-link-dialog form {
   display: grid;
   gap: 14px;
   padding: 18px;
 }
-
-.document-decision-link-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.document-decision-link-header h2 { margin: 0; font-size: var(--text-xl); line-height: 1.4; }
-.document-decision-link-header p { margin: 4px 0 0; color: var(--fg-secondary); font-size: var(--text-base); overflow-wrap: anywhere; }
-.document-decision-link-header > .btn { flex: none; min-width: 36px; padding: 5px; }
 
 .document-decision-link-excerpt {
   min-width: 0;
@@ -60,7 +32,6 @@
 }
 
 .document-decision-link-filters label { display: grid; min-width: 0; gap: 4px; font-size: var(--text-sm); font-weight: var(--font-weight-semibold); }
-.document-decision-link-filters .field { width: 100%; min-width: 0; }
 .document-decision-link-results { margin-top: 11px; }
 .document-decision-link-results legend { padding: 0; font-size: var(--text-sm); font-weight: var(--font-weight-semibold); }
 
@@ -91,16 +62,13 @@
 
 .document-decision-link-choice.is-selected,
 .document-decision-link-choice:focus-within { border-color: var(--brand-border); background: var(--bg-selected); }
-.document-decision-link-choice input { margin-top: 2px; accent-color: var(--brand); }
 .document-decision-link-choice small { display: block; margin-top: 2px; color: var(--fg-tertiary); }
 .document-decision-link-key { color: var(--brand-fg); font-weight: var(--font-weight-semibold); white-space: nowrap; }
 .document-decision-link-empty { margin: 5px 0 0; color: var(--fg-tertiary); font-size: var(--text-base); }
 .document-decision-link-error { margin: 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--danger-subtle); color: var(--danger-fg); font-size: var(--text-base); }
-.document-decision-link-dialog footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
 @media (max-width: 440px) {
   .document-decision-link-dialog form { gap: 10px; padding: 13px; }
   .document-decision-link-filters { grid-template-columns: minmax(0, 1fr); }
-  .document-decision-link-filters .field { font-size: var(--text-lg); }
   .document-decision-link-choices { max-height: min(26dvh, 200px); }
 }

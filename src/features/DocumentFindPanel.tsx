@@ -9,6 +9,9 @@ import {
   DOCUMENT_FIND_QUERY_LIMIT, DOCUMENT_FIND_REPLACEMENT_LIMIT, documentFindReplacementFitsBatch, findDocumentText,
   replaceDocumentFindMatches, showDocumentFindMatches,
 } from './document-find';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
 import './document-find.css';
 
 type Props = {
@@ -100,7 +103,7 @@ export function DocumentFindPanel({ editor, inputRef, canReplace, onClose }: Pro
     }
   }}>
     <div className="docs-find-controls">
-      <input ref={inputRef} type="text" className="field" aria-label="찾을 텍스트" placeholder="찾을 텍스트"
+      <Input ref={inputRef} type="text" className="text-base" aria-label="찾을 텍스트" placeholder="찾을 텍스트"
         autoComplete="off" maxLength={DOCUMENT_FIND_QUERY_LIMIT} value={query} onChange={event => {
           setQuery(event.currentTarget.value);
           resetPosition();
@@ -110,38 +113,38 @@ export function DocumentFindPanel({ editor, inputRef, canReplace, onClose }: Pro
             navigate(event.shiftKey ? -1 : 1);
           }
         }} />
-      <button type="button" className="btn" aria-label="이전 결과" title="이전 결과" disabled={!count} onClick={() => navigate(-1)}>
-        <ChevronUp size={16} aria-hidden="true" />
-      </button>
-      <button type="button" className="btn" aria-label="다음 결과" title="다음 결과" disabled={!count} onClick={() => navigate(1)}>
-        <ChevronDown size={16} aria-hidden="true" />
-      </button>
-      <button type="button" className="btn btn-ghost" aria-label="찾기 닫기" title="찾기 닫기" onClick={onClose}>
-        <X size={16} aria-hidden="true" />
-      </button>
+      <Button type="button" variant="outline" size="icon" aria-label="이전 결과" title="이전 결과" disabled={!count} onClick={() => navigate(-1)}>
+        <ChevronUp aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="outline" size="icon" aria-label="다음 결과" title="다음 결과" disabled={!count} onClick={() => navigate(1)}>
+        <ChevronDown aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="ghost" size="icon" aria-label="찾기 닫기" title="찾기 닫기" onClick={onClose}>
+        <X aria-hidden="true" />
+      </Button>
     </div>
     <div className="docs-find-options">
       <span role="status" className="docs-find-count">{query && (count
         ? `${count.toLocaleString('ko-KR')}개${result?.truncated ? ' 이상' : ''} 중 ${(active + 1).toLocaleString('ko-KR')}번째`
         : '검색 결과 없음')}</span>
-      <label><input type="checkbox" checked={caseSensitive} onChange={event => {
-        setCaseSensitive(event.currentTarget.checked);
+      <label className="inline-flex items-center gap-1.5"><Checkbox checked={caseSensitive} onCheckedChange={checked => {
+        setCaseSensitive(checked === true);
         resetPosition();
       }} />대소문자 구분</label>
-      {canEdit && <button type="button" className="btn btn-ghost" aria-expanded={showReplace} onClick={() => {
+      {canEdit && <Button type="button" variant="ghost" aria-expanded={showReplace} onClick={() => {
         if (showReplace) inputRef.current?.focus({ preventScroll: true });
         setReplaceOpen(value => !value);
         setNotice('');
-      }}>{showReplace ? '바꾸기 닫기' : '바꾸기 열기'}</button>}
+      }}>{showReplace ? '바꾸기 닫기' : '바꾸기 열기'}</Button>}
     </div>
     {showReplace && <div className="docs-find-replace">
-      <input ref={replacementInput} type="text" className="field" aria-label="바꿀 텍스트" placeholder="바꿀 텍스트"
+      <Input ref={replacementInput} type="text" className="flex-[1_1_10rem] text-base" aria-label="바꿀 텍스트" placeholder="바꿀 텍스트"
         autoComplete="off" maxLength={DOCUMENT_FIND_REPLACEMENT_LIMIT} value={replacement} onChange={event => {
           setReplacement(event.currentTarget.value);
           setNotice('');
         }} />
-      <button type="button" className="btn" disabled={!count} onClick={() => replace(false)}>현재 결과 바꾸기</button>
-      <button type="button" className="btn" disabled={!count || result?.truncated} onClick={() => replace(true)}>모두 바꾸기</button>
+      <Button type="button" variant="outline" disabled={!count} onClick={() => replace(false)}>현재 결과 바꾸기</Button>
+      <Button type="button" variant="outline" disabled={!count || result?.truncated} onClick={() => replace(true)}>모두 바꾸기</Button>
     </div>}
     {showReplace && result?.truncated && <p className="docs-find-message">모두 바꾸려면 찾을 텍스트를 더 구체적으로 입력하세요.</p>}
     {notice && <p className="docs-find-message" role="status">{notice}</p>}
