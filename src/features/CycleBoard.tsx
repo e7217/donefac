@@ -407,7 +407,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
   }
 
 
-  if (!project) return <section className={BOARD}><h1 className={TITLE}>백로그 · 사이클</h1><p>프로젝트를 선택해 주세요.</p></section>;
+  if (!project) return <section className={cn('cycle-board', BOARD)}><h1 className={TITLE}>백로그 · 사이클</h1><p>프로젝트를 선택해 주세요.</p></section>;
   return <><section className={cn('cycle-board', BOARD)} aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
     <header className="flex items-start justify-between gap-3 max-[720px]:flex-wrap">
       <div><h1 id={`${uid}-title`} className={TITLE}>백로그 · 사이클</h1><p className={SUBTITLE}>{project.name}</p></div>
@@ -636,7 +636,7 @@ const SUBTITLE = 'mt-1 mb-0 text-base [overflow-wrap:anywhere] text-fg-secondary
 const LABEL = 'mb-1 block text-sm font-semibold';
 /* 44px touch targets and a 16px font (keeps iOS from zooming focused inputs) on narrow screens. */
 const TOUCH = 'max-[720px]:min-h-11';
-const FIELD = 'h-10 min-w-0 max-[720px]:min-h-11 max-[720px]:text-lg';
+const FIELD = 'min-w-0 max-[720px]:min-h-11 max-[720px]:text-lg';
 const LANE = 'min-w-0 rounded-xl border border-border-default bg-surface-2 p-3 data-[drop-lane=true]:border-brand';
 const LANE_HEADER = 'flex items-center justify-between gap-3 pt-0.5 pb-2.5 max-[720px]:flex-wrap';
 const LANE_TITLE = 'm-0 text-lg [overflow-wrap:anywhere] text-fg-primary';
