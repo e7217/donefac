@@ -8,7 +8,10 @@ import { api, ApiError } from '../lib/api';
 import { todayDate } from './schedule-utils';
 import { formatWorklogMinutes } from '../lib/worklogs';
 import { newRequestId } from '../lib/request-id';
-import './worklogs.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
+import { cn } from '@/src/lib/utils';
 
 export interface IssueWorklogsProps {
   issueId: string;
@@ -348,22 +351,22 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
     ? null
     : Number(draft.hours || 0) * 60 + Number(draft.minutes || 0);
   return (
-    <section className="issue-worklogs" aria-label="업무 작업 기록">
-      <header className="issue-worklogs-heading">
+    <section className="mt-6 border-t border-border-subtle pt-5 text-base leading-normal text-fg-primary [&_label]:block [&_label]:text-sm" aria-label="업무 작업 기록">
+      <header className="flex items-start justify-between gap-3 max-[550px]:flex-wrap">
         <div>
-          <h3>
+          <h3 className="m-0 flex items-center gap-2 text-md">
             <Clock3 size={18} />
             작업 기록
           </h3>
           {page && (
-            <p>
-              <strong aria-label="업무 총 작업 시간">{formatWorklogMinutes(page.totalMinutes)}</strong>
-              <span>전체 {page.totalEntries.toLocaleString()}개 기록</span>
+            <p className="mt-2 mb-4 flex flex-wrap items-baseline gap-2.5">
+              <strong className="text-md text-brand-fg" aria-label="업무 총 작업 시간">{formatWorklogMinutes(page.totalMinutes)}</strong>
+              <span className="text-sm text-fg-tertiary">전체 {page.totalEntries.toLocaleString()}개 기록</span>
             </p>
           )}
         </div>
-        <button
-          className="btn btn-ghost"
+        <Button
+          variant="ghost"
           type="button"
           aria-label="작업 기록 새로고침"
           disabled={Boolean(pending) || loading}
@@ -371,24 +374,24 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
         >
           <RefreshCw size={16} />
           새로고침
-        </button>
+        </Button>
       </header>
       <form
-        className="issue-worklog-form"
+        className="mb-4 rounded-lg border border-border-default bg-layer-1 p-4"
         aria-label={editing ? '작업 기록 수정' : '새 작업 기록'}
         onSubmit={(event) => void submit(event)}
         noValidate
       >
-        <div className="issue-worklog-form-heading">
-          <h4>{editing ? '작업 기록 수정' : '새 기록 남기기'}</h4>
-          {editing && <span>편집 버전 {editing.version}</span>}
+        <div className="flex items-start justify-between gap-3">
+          <h4 className="m-0 mb-3 text-base">{editing ? '작업 기록 수정' : '새 기록 남기기'}</h4>
+          {editing && <span className="text-sm text-fg-tertiary">편집 버전 {editing.version}</span>}
         </div>
-        <fieldset disabled={Boolean(pending || uncertain)}>
-          <div className="issue-worklog-inputs">
+        <fieldset className="m-0 min-w-0 border-0 p-0" disabled={Boolean(pending || uncertain)}>
+          <div className="grid grid-cols-[minmax(140px,1.5fr)_repeat(2,minmax(70px,0.7fr))] gap-3 max-[550px]:grid-cols-2 max-[550px]:[&>label:first-child]:col-span-full">
             <label>
               작업한 날짜
-              <input
-                className="field"
+              <Input
+                className="mt-1.5"
                 type="date"
                 aria-label="작업 기록 날짜"
                 value={draft.workDate}
@@ -397,8 +400,8 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
             </label>
             <label>
               시간
-              <input
-                className="field"
+              <Input
+                className="mt-1.5"
                 type="text"
                 inputMode="numeric"
                 aria-label="작업 기록 시간"
@@ -409,8 +412,8 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
             </label>
             <label>
               분
-              <input
-                className="field"
+              <Input
+                className="mt-1.5"
                 type="text"
                 inputMode="numeric"
                 aria-label="작업 기록 분"
@@ -420,15 +423,15 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
               />
             </label>
           </div>
-          <p className="issue-worklog-help">
+          <p className="m-0 my-2.5 text-sm text-fg-tertiary">
             {keepImportedDuration && editing
               ? `이관 작업 시간은 ${formatWorklogMinutes(editing.minutes)}입니다. 새 시간과 분을 입력해 변경할 수 있습니다.`
               : <>입력 가능한 시간은 1분~24시간입니다. {payloadMinutes !== null && `입력한 시간 ${formatWorklogMinutes(payloadMinutes)}`}</>}
           </p>
           <label>
             작업 내용
-            <textarea
-              className="field"
+            <Textarea
+              className="mt-1.5 min-h-[85px] leading-normal"
               aria-label="작업 기록 내용"
               aria-describedby="worklog-note-length"
               rows={3}
@@ -437,34 +440,34 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
               placeholder="어떤 작업을 했나요?"
             />
           </label>
-          <p id="worklog-note-length" className="issue-worklog-help">
+          <p id="worklog-note-length" className="m-0 my-2.5 text-sm text-fg-tertiary">
             {draft.note.length.toLocaleString()} / 2,000자
           </p>
         </fieldset>
-        <p className="issue-worklog-author">
+        <p className="m-0 my-2.5 text-sm text-fg-tertiary">
           작성자 {users.find((user) => user.id === actorId)?.name || actorId} · 작성자 본인만 수정·삭제할
           수 있습니다.
         </p>
         {error && (
-          <p className="issue-worklog-error" role="alert">
+          <p className="my-3 rounded-md border border-danger-border bg-danger-subtle px-3.5 py-3 text-sm text-danger-fg" role="alert">
             {error}
           </p>
         )}
         {conflict && (
-          <p className="issue-worklog-warning">
+          <p className="my-3 rounded-md border border-warning-border bg-warning-subtle px-3.5 py-3 text-sm text-warning-fg">
             다른 변경과 충돌했습니다. 기존 버전으로 덮어쓰지 않습니다. 목록을 새로고침하고 최신 기록의
             수정을 다시 선택하세요.
           </p>
         )}
         {uncertain && (
-          <p className="issue-worklog-warning">
+          <p className="my-3 rounded-md border border-warning-border bg-warning-subtle px-3.5 py-3 text-sm text-warning-fg">
             기록이 이미 저장됐을 수 있어 입력을 잠갔습니다. 결과 재확인은 같은 요청 ID와 입력으로
             진행합니다.
           </p>
         )}
-        <div className="issue-worklog-actions">
-          <button
-            className="btn btn-ghost"
+        <div className="flex flex-wrap justify-end gap-1.5">
+          <Button
+            variant="ghost"
             type="button"
             disabled={Boolean(pending)}
             onClick={() => {
@@ -473,48 +476,46 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
           >
             <X size={15} />
             {editing ? '새 기록 작성' : '입력 초기화'}
-          </button>
+          </Button>
           {uncertain ? (
-            <button
-              className="btn btn-primary"
+            <Button
               type="button"
               disabled={Boolean(pending)}
               onClick={() => void submit(undefined, uncertain)}
             >
               기록 결과 다시 확인
-            </button>
+            </Button>
           ) : (
-            <button
-              className="btn btn-primary"
+            <Button
               type="submit"
               disabled={Boolean(pending) || Boolean(editing && (!dirty || conflict))}
             >
               <Save size={16} />
               {pending === 'save' ? '저장 중…' : editing ? '기록 수정 저장' : '작업 기록 저장'}
-            </button>
+            </Button>
           )}
         </div>
       </form>
       {loadError && (
-        <p className="issue-worklog-error" role="alert">
+        <p className="my-3 rounded-md border border-danger-border bg-danger-subtle px-3.5 py-3 text-sm text-danger-fg" role="alert">
           {loadError} 기존 목록과 입력은 유지됩니다.
         </p>
       )}
       {loading && !page && <p role="status">작업 기록을 불러오는 중…</p>}
       {page && (
         <>
-          <ul className="issue-worklog-list" aria-label="작업 기록 목록">
+          <ul className="m-0 list-none p-0" aria-label="작업 기록 목록">
             {page.entries.map((entry) => (
-              <li key={entry.id} className={editing?.id === entry.id ? 'is-editing' : ''}>
-                <div className="issue-worklog-row-heading">
-                  <div>
-                    <strong>{formatWorklogMinutes(entry.minutes)}</strong>
-                    <time dateTime={entry.workDate}>{entry.workDate}</time>
+              <li key={entry.id} className={cn('border-b border-border-subtle py-4', editing?.id === entry.id && 'rounded-md bg-selected p-4')}>
+                <div className="flex items-start justify-between gap-3 max-[550px]:flex-wrap">
+                  <div className="flex flex-col gap-1">
+                    <strong className="text-md">{formatWorklogMinutes(entry.minutes)}</strong>
+                    <time className="text-sm text-fg-tertiary" dateTime={entry.workDate}>{entry.workDate}</time>
                   </div>
                   {entry.authorId === actorId && (
-                    <div className="issue-worklog-row-actions">
-                      <button
-                        className="btn btn-ghost"
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <Button
+                        variant="ghost"
                         type="button"
                         aria-label={`${entry.workDate} 작업 기록 수정`}
                         disabled={Boolean(pending)}
@@ -522,9 +523,9 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
                       >
                         <Pencil size={15} />
                         수정
-                      </button>
-                      <button
-                        className="btn btn-ghost"
+                      </Button>
+                      <Button
+                        variant="ghost"
                         type="button"
                         aria-label={`${entry.workDate} 작업 기록 삭제`}
                         disabled={Boolean(pending) || Boolean(uncertain)}
@@ -532,45 +533,45 @@ function Worklogs({ issueId, actorId, users, notify, onChanged, onDraftChange }:
                       >
                         <Trash2 size={15} />
                         {deletingId === entry.id ? '삭제 중…' : '삭제'}
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
-                <span className="issue-worklog-row-author">
+                <span className="mt-1.5 block text-sm text-fg-tertiary">
                   {users.find((user) => user.id === entry.authorId)?.name || entry.authorId}
                   {entry.sourceRecordId && ' · Jira 이관'}
                 </span>
-                {entry.note && <p>{entry.note}</p>}
-                <small>
+                {entry.note && <p className="my-3 text-base whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.note}</p>}
+                <small className="mt-1.5 block text-sm text-fg-tertiary">
                   버전 {entry.version} · {new Date(entry.updatedAt).toLocaleString('ko-KR')} 수정
                 </small>
               </li>
             ))}
           </ul>
-          {!page.entries.length && <p className="issue-worklog-empty">아직 작업 기록이 없습니다.</p>}
-          <div className="issue-worklog-pagination">
-            <span>
+          {!page.entries.length && <p className="py-4 text-base text-fg-tertiary">아직 작업 기록이 없습니다.</p>}
+          <div className="mt-3 flex items-center gap-2 text-sm">
+            <span className="mr-auto">
               {page.totalEntries ? offset + 1 : 0}–{Math.min(offset + PAGE_SIZE, page.totalEntries)} /{' '}
               {page.totalEntries.toLocaleString()}
             </span>
-            <button
-              className="btn btn-ghost"
+            <Button
+              variant="ghost"
               type="button"
               aria-label="작업 기록 이전 페이지"
               disabled={loading || Boolean(pending) || offset === 0}
               onClick={() => void loadPage(Math.max(0, offset - PAGE_SIZE))}
             >
               이전
-            </button>
-            <button
-              className="btn btn-ghost"
+            </Button>
+            <Button
+              variant="ghost"
               type="button"
               aria-label="작업 기록 다음 페이지"
               disabled={loading || Boolean(pending) || offset + PAGE_SIZE >= page.totalEntries}
               onClick={() => void loadPage(offset + PAGE_SIZE)}
             >
               다음
-            </button>
+            </Button>
           </div>
         </>
       )}

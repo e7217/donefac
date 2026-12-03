@@ -8,7 +8,10 @@ import { fieldApplies, fieldValueLabel, hasCustomValue, issueTypeMeta, projectIs
 import { MAX_PLANNED_EFFORT_MINUTES } from '../../shared/project-workload';
 import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
 import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
 import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
 import { cn } from '@/src/lib/utils';
 import { CustomFieldInput, IssueTypeSelect } from './CustomFields';
 import { IssueReporterSelect } from './IssueReporterSelect';
@@ -45,7 +48,6 @@ export interface IssuePropertiesPanelProps {
 type SummaryChipsProps = Pick<IssuePropertiesPanelProps, 'issue' | 'data' | 'save'> &
   Partial<Pick<IssuePropertiesPanelProps, 'statusRequest' | 'onStatusRequestHandled' | 'disabled'>>;
 
-const POPOVER_LAYER = 'z-[400]';
 const EMPTY = '미지정';
 
 function userName(data: WorkspaceSnapshot, id: string | null | undefined, empty = EMPTY) {
@@ -125,7 +127,7 @@ function Picker({ label, display, variant, disabled, children, open: controlledO
         ? <span className="inline-flex min-w-0 items-center gap-1.5"><span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: dot }} /><span className="truncate">{display}</span></span>
         : display} aria-label={`${label}: ${display}`} />
     </PopoverTrigger>
-    <PopoverContent aria-label={`${label} 선택`} className={cn(POPOVER_LAYER, 'w-64')}>
+    <PopoverContent aria-label={`${label} 선택`} className="w-64">
       {children(() => setOpen(false))}
     </PopoverContent>
   </Popover>;
@@ -187,7 +189,7 @@ function PeopleEditor({ data, selected, onChange }: { data: WorkspaceSnapshot; s
     {data.users.map(user => {
       const checked = selected.includes(user.id);
       return <label key={user.id} className="flex min-h-8 items-center gap-2 rounded-md px-2 text-sm text-fg-primary hover:bg-layer-1-hover">
-        <input type="checkbox" checked={checked} onChange={() => onChange(checked ? selected.filter(id => id !== user.id) : [...selected, user.id])} />
+        <Checkbox checked={checked} onCheckedChange={() => onChange(checked ? selected.filter(id => id !== user.id) : [...selected, user.id])} />
         <span className="truncate">{user.name}</span>
       </label>;
     })}
@@ -230,9 +232,9 @@ function RequiredStepInput({ field, data, issue, value, onChange }: { field: Iss
   const control = (() => {
     switch (field) {
       case 'assigneeId':
-        return <select className="field" aria-label={label} value={(value as string | null) ?? ''} onChange={event => onChange(event.target.value || null)}>
+        return <NativeSelect wrapperClassName="w-full" aria-label={label} value={(value as string | null) ?? ''} onChange={event => onChange(event.target.value || null)}>
           <option value="">{EMPTY}</option>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-        </select>;
+        </NativeSelect>;
       case 'collaboratorIds':
         return <PeopleEditor data={data} selected={(value as string[] | undefined) ?? []} onChange={onChange} />;
       case 'startDate': case 'endDate': case 'dueDate':
@@ -244,16 +246,16 @@ function RequiredStepInput({ field, data, issue, value, onChange }: { field: Iss
         return <Input aria-label={label} placeholder="쉼표로 구분" value={Array.isArray(value) ? value.join(', ') : String(value ?? '')}
           onChange={event => onChange(event.target.value)} />;
       case 'parentId':
-        return <select className="field" aria-label={label} value={(value as string | null) ?? ''} onChange={event => onChange(event.target.value || null)}>
+        return <NativeSelect wrapperClassName="w-full" aria-label={label} value={(value as string | null) ?? ''} onChange={event => onChange(event.target.value || null)}>
           <option value="">없음</option>
           {data.issues.filter(candidate => candidate.projectId === issue.projectId && candidate.id !== issue.id)
             .map(candidate => <option key={candidate.id} value={candidate.id}>{candidate.key} · {candidate.title}</option>)}
-        </select>;
+        </NativeSelect>;
       case 'cycle': case 'module': case 'release':
         return <PlanningSelect data={data} projectId={issue.projectId} kind={field} value={(value as string | null) ?? null}
           existingId={issue[PLAN_ID_FIELDS[field]]} ariaLabel={label} onChange={onChange} />;
       case 'description':
-        return <textarea className="field" aria-label={label} rows={3} value={String(value ?? '')} onChange={event => onChange(event.target.value)} />;
+        return <Textarea aria-label={label} rows={3} value={String(value ?? '')} onChange={event => onChange(event.target.value)} />;
       default:
         return <Input aria-label={label} value={String(value ?? '')} onChange={event => onChange(event.target.value)} />;
     }
@@ -484,11 +486,10 @@ export function IssuePropertiesPanel(props: IssuePropertiesPanelProps) {
           onChange={ids => void save({ group: 'collaboratorIds', patch: { collaboratorIds: ids } })} />}
       </Picker>
     </Row>
-    <button type="button" aria-expanded={more} onClick={() => setMore(value => !value)}
-      className="mt-1 flex min-h-8 items-center gap-1 self-start rounded-md px-2 text-sm text-fg-secondary hover:bg-layer-1-hover hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-brand">
+    <Button type="button" variant="ghost" aria-expanded={more} onClick={() => setMore(value => !value)} className="mt-1 gap-1 self-start px-2">
       {more ? <ChevronUp className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
       {more ? '속성 접어 두기' : '속성 더 보기'}
-    </button>
+    </Button>
     {more && <>
       <Row label="유형" group="typeStatus" props={{ ...props, failedGroups: new Map() }}>
         <Picker label="유형" display={typeName} variant="row" disabled={disabled}>

@@ -8,7 +8,16 @@ import { DEFAULT_RESERVATION_TIME_ZONE, reservationDayRange, reservationInstant,
 import { api, ApiError } from '../lib/api';
 import { newRequestId } from '../lib/request-id';
 import { errorMessage, moveDate } from './schedule-utils';
-import './time-reservations.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
+import { issueFormError, issueFormLabel } from './issue-form-classes';
+
+const touch = 'max-[640px]:h-10';
+const actions = 'flex flex-wrap items-center justify-end gap-1.5';
+const muted = 'text-sm text-fg-secondary';
+const panel = 'my-3 rounded-lg border border-border-subtle bg-layer-1 p-3';
 
 type Ticket = Pick<Issue, 'id' | 'key' | 'title' | 'projectId' | 'assigneeId' | 'startDate'>;
 type TrackDraft = (dirty: boolean, pending: boolean, discard: () => void) => void;
@@ -317,84 +326,86 @@ export function TimeReservations(props: Props) {
   const zone = DEFAULT_RESERVATION_TIME_ZONE;
   const renderRow = (entry: IssueTimeReservationEntry) => {
     const canChange = Boolean(issue || entry.projectId === props.projectId);
-    return <li key={entry.id}>
-      <div className="time-reservation-row-main">
-        <strong>{formatRange(entry)}</strong>
-        {issue ? <span>{team.get(entry.userId) ?? '팀원'}</span>
-          : <><span>{team.get(entry.userId) ?? '팀원'}</span><button type="button" className="time-reservation-ticket"
-            onClick={() => props.openIssue?.(entry.issueId)}><span>{entry.issueKey}</span> {entry.issueTitle}</button></>}
-        {entry.state === 'needs-review' && <span className="time-reservation-review">재검토 필요</span>}
+    return <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-t border-border-subtle py-2 max-[640px]:items-start" key={entry.id}>
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 max-[640px]:flex-[1_1_100%]">
+        <strong className="text-base tabular-nums">{formatRange(entry)}</strong>
+        {issue ? <span className={muted}>{team.get(entry.userId) ?? '팀원'}</span>
+          : <><span className={muted}>{team.get(entry.userId) ?? '팀원'}</span><button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-left text-sm text-fg-primary [overflow-wrap:anywhere] hover:underline"
+            onClick={() => props.openIssue?.(entry.issueId)}><span className="font-semibold text-brand-fg">{entry.issueKey}</span> {entry.issueTitle}</button></>}
+        {entry.state === 'needs-review' && <span className="rounded-sm bg-warning-subtle px-1.5 py-0.5 text-xs text-warning-fg">재검토 필요</span>}
       </div>
-      {canChange && <div className="time-reservation-actions">
-        <button className="btn btn-ghost" type="button" disabled={pending} onClick={() => openEditor(entry)}><Pencil size={13} aria-hidden="true" />배정 수정</button>
-        <button className="btn btn-ghost" type="button" disabled={pending} onClick={() => askDelete(entry)}><Trash2 size={13} aria-hidden="true" />배정 삭제</button>
+      {canChange && <div className={cn(actions, 'max-[640px]:ml-auto')}>
+        <Button variant="ghost" className={touch} type="button" disabled={pending} onClick={() => openEditor(entry)}><Pencil size={13} aria-hidden="true" />배정 수정</Button>
+        <Button variant="ghost" className={touch} type="button" disabled={pending} onClick={() => askDelete(entry)}><Trash2 size={13} aria-hidden="true" />배정 삭제</Button>
       </div>}
     </li>;
   };
 
-  return <section className={`time-reservations${issue ? ' time-reservations-ticket' : ' card'}`} aria-labelledby={`${id}-heading`}>
-    <header className="time-reservation-header">
-      <div><h3 id={`${id}-heading`}><CalendarClock size={17} aria-hidden="true" />{issue ? '업무 시간 배정' : '팀원 시간 배정'}</h3>
-        <p>시간대 {zone}</p></div>
-      <button ref={addButton} type="button" className="btn btn-primary" disabled={pending || !users.length || !availableTickets.length}
-        onClick={() => openEditor(null)}><Plus size={15} aria-hidden="true" />시간 배정 추가</button>
+  const select = { wrapperClassName: 'w-full', className: cn('truncate', touch) };
+  /* The team view is a card region (same metrics as Card); inside the issue panel it is a plain tab region. */
+  return <section className={cn('min-w-0 text-fg-primary', !issue && 'my-3.5 rounded-xl border border-border-subtle bg-surface-1 p-[clamp(12px,2vw,18px)] shadow-xs')} aria-labelledby={`${id}-heading`}>
+    <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div><h3 className="m-0 flex items-center gap-2 text-lg" id={`${id}-heading`}><CalendarClock className="text-brand" size={17} aria-hidden="true" />{issue ? '업무 시간 배정' : '팀원 시간 배정'}</h3>
+        <p className={cn('m-0 mt-1', muted)}>시간대 {zone}</p></div>
+      <Button ref={addButton} type="button" className={touch} disabled={pending || !users.length || !availableTickets.length}
+        onClick={() => openEditor(null)}><Plus size={15} aria-hidden="true" />시간 배정 추가</Button>
     </header>
-    {!issue && <div className="time-reservation-filters">
-      <div className="time-reservation-date-picker">
-        <button className="btn btn-ghost" type="button" aria-label="배정 이전 날짜" disabled={pending || date <= MIN_DATE}
-          onClick={() => changeFilter(() => setDate(moveDate(date, -1)))}><ArrowLeft size={15} aria-hidden="true" /></button>
-        <label className="issue-form-label">배정 조회 날짜<input className="field" type="date" value={date} disabled={pending}
+    {!issue && <div className="mt-3.5 mb-2 flex flex-wrap items-end gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-end gap-1">
+        <Button variant="ghost" size="icon" className={touch} type="button" aria-label="배정 이전 날짜" disabled={pending || date <= MIN_DATE}
+          onClick={() => changeFilter(() => setDate(moveDate(date, -1)))}><ArrowLeft size={15} aria-hidden="true" /></Button>
+        <label className={issueFormLabel}>배정 조회 날짜<Input className={cn('w-[142px] min-w-0', touch)} type="date" value={date} disabled={pending}
           min={MIN_DATE} max={MAX_DATE} onChange={event => {
             const next = event.target.value;
             if (validListDate(next) && next !== date) changeFilter(() => setDate(next));
           }} /></label>
-        <button className="btn btn-ghost" type="button" aria-label="배정 다음 날짜" disabled={pending || date >= MAX_DATE}
-          onClick={() => changeFilter(() => setDate(moveDate(date, 1)))}><ArrowRight size={15} aria-hidden="true" /></button>
+        <Button variant="ghost" size="icon" className={touch} type="button" aria-label="배정 다음 날짜" disabled={pending || date >= MAX_DATE}
+          onClick={() => changeFilter(() => setDate(moveDate(date, 1)))}><ArrowRight size={15} aria-hidden="true" /></Button>
       </div>
-      <label className="issue-form-label">팀원 필터<select className="field" aria-label="팀원 필터" value={userFilter} disabled={pending}
+      <label className={cn(issueFormLabel, 'min-w-[min(100%,155px)]')}>팀원 필터<NativeSelect {...select} aria-label="팀원 필터" value={userFilter} disabled={pending}
         onChange={event => { const next = event.target.value; changeFilter(() => setUserFilter(next)); }}>
         <option value="">모든 팀원</option>{users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-      </select></label>
+      </NativeSelect></label>
     </div>}
-    {editor && <form ref={form} className="time-reservation-form" aria-label="시간 배정 편집" aria-busy={pending}
+    {editor && <form ref={form} className={panel} aria-label="시간 배정 편집" aria-busy={pending}
       onSubmit={save} onKeyDown={event => {
         if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
           event.preventDefault(); event.stopPropagation(); cancelEditor();
         }
       }}>
-      <fieldset disabled={pending || uncertain}>
-        {!issue && !editor.original && <label className="issue-form-label time-reservation-work-field">예약 업무<select className="field" aria-label="예약 업무"
+      <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2.5 border-0 p-0 max-[640px]:grid-cols-1" disabled={pending || uncertain}>
+        {!issue && !editor.original && <label className={cn(issueFormLabel, 'col-span-full')}>예약 업무<NativeSelect {...select} aria-label="예약 업무"
           value={editor.draft.issueId} onChange={event => editField('issueId', event.target.value)} required>
           <option value="">업무를 선택하세요</option>{availableTickets.map(ticket => <option key={ticket.id} value={ticket.id}>{ticket.key} · {ticket.title}</option>)}
-        </select></label>}
-        {!issue && editor.original && <p className="time-reservation-edit-title">{editor.original.issueKey} · {editor.original.issueTitle}</p>}
-        <label className="issue-form-label">배정 팀원<select className="field" aria-label="배정 팀원" value={editor.draft.userId} onChange={event => editField('userId', event.target.value)} required>
+        </NativeSelect></label>}
+        {!issue && editor.original && <p className="col-span-full m-0 text-base [overflow-wrap:anywhere]">{editor.original.issueKey} · {editor.original.issueTitle}</p>}
+        <label className={issueFormLabel}>배정 팀원<NativeSelect {...select} aria-label="배정 팀원" value={editor.draft.userId} onChange={event => editField('userId', event.target.value)} required>
           <option value="">팀원을 선택하세요</option>{users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
-        </select></label>
-        <label className="issue-form-label">시작 시각<input className="field" type="datetime-local" value={editor.draft.start}
+        </NativeSelect></label>
+        <label className={issueFormLabel}>시작 시각<Input className={touch} type="datetime-local" value={editor.draft.start}
           onChange={event => editField('start', event.target.value)} required /></label>
-        <label className="issue-form-label">종료 시각<input className="field" type="datetime-local" value={editor.draft.end}
+        <label className={issueFormLabel}>종료 시각<Input className={touch} type="datetime-local" value={editor.draft.end}
           onChange={event => editField('end', event.target.value)} required /></label>
       </fieldset>
-      {error && <p className="issue-form-error" role="alert">{error}</p>}
-      {latest && <div className="time-reservation-latest">
+      {error && <p className={cn(issueFormError, 'mt-2 mb-0')} role="alert">{error}</p>}
+      {latest && <div className={cn('mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2', muted)}>
         <span>최신 배정 {team.get(latest.userId) ?? '팀원'} · {formatRange(latest)}</span>
-        <button type="button" className="btn" onClick={adoptLatest}>최신 버전으로 계속 편집</button>
+        <Button type="button" variant="outline" className={touch} onClick={adoptLatest}>최신 버전으로 계속 편집</Button>
       </div>}
-      <div className="time-reservation-actions"><button type="button" className="btn btn-ghost" disabled={pending} onClick={cancelEditor}>배정 취소</button>
-        <button className="btn btn-primary" type="submit" disabled={pending || conflict}>{pending ? '저장 중…' : uncertain ? '배정 저장 결과 확인' : '배정 저장'}</button></div>
+      <div className={cn(actions, 'mt-2.5')}><Button type="button" variant="ghost" className={touch} disabled={pending} onClick={cancelEditor}>배정 취소</Button>
+        <Button type="submit" className={touch} disabled={pending || conflict}>{pending ? '저장 중…' : uncertain ? '배정 저장 결과 확인' : '배정 저장'}</Button></div>
     </form>}
-    {deleting && <div className="time-reservation-delete" role="group" aria-label="배정 삭제 확인">
-      <p>{deleting.entry.issueKey} · {formatRange(deleting.entry)} 배정을 삭제할까요?</p>
-      <div className="time-reservation-actions"><button ref={deleteCancel} type="button" className="btn btn-ghost" disabled={pending} onClick={cancelEditor}>취소</button>
-        <button type="button" className="btn issue-btn-danger" disabled={pending} onClick={() => void deleteReservation()}>{uncertain ? '배정 삭제 결과 확인' : '삭제 확인'}</button></div>
+    {deleting && <div className={panel} role="group" aria-label="배정 삭제 확인">
+      <p className="m-0 text-base [overflow-wrap:anywhere]">{deleting.entry.issueKey} · {formatRange(deleting.entry)} 배정을 삭제할까요?</p>
+      <div className={cn(actions, 'mt-2.5')}><Button ref={deleteCancel} type="button" variant="ghost" className={touch} disabled={pending} onClick={cancelEditor}>취소</Button>
+        <Button type="button" variant="destructive" className={touch} disabled={pending} onClick={() => void deleteReservation()}>{uncertain ? '배정 삭제 결과 확인' : '삭제 확인'}</Button></div>
     </div>}
-    {!editor && error && <p className="issue-form-error" role="alert">{error}</p>}
-    {listPath && !list && <p role="status" className="time-reservation-empty">시간 배정을 불러오는 중입니다.</p>}
-    {!listPath && <p role="alert" className="issue-form-error">조회 날짜를 확인하세요.</p>}
-    {list?.error && <div className="time-reservation-latest"><p className="issue-form-error" role="alert">{list.error}</p>
-      <button type="button" className="btn" onClick={() => setRevision(value => value + 1)}><RefreshCw size={14} aria-hidden="true" />다시 불러오기</button></div>}
-    {list && !list.error && (rows.length ? <ul className="time-reservation-list" aria-label="시간 배정 목록">{rows.map(renderRow)}</ul>
-      : <p className="time-reservation-empty">{issue ? '이 업무에 배정된 시간이 없습니다.' : '조회 날짜에 배정된 시간이 없습니다.'}</p>)}
+    {!editor && error && <p className={issueFormError} role="alert">{error}</p>}
+    {listPath && !list && <p role="status" className={cn('mt-3 mb-0', muted)}>시간 배정을 불러오는 중입니다.</p>}
+    {!listPath && <p role="alert" className={issueFormError}>조회 날짜를 확인하세요.</p>}
+    {list?.error && <div className={cn('mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2', muted)}><p className={cn(issueFormError, 'm-0')} role="alert">{list.error}</p>
+      <Button type="button" variant="outline" className={touch} onClick={() => setRevision(value => value + 1)}><RefreshCw size={14} aria-hidden="true" />다시 불러오기</Button></div>}
+    {list && !list.error && (rows.length ? <ul className="m-0 mt-3 list-none p-0" aria-label="시간 배정 목록">{rows.map(renderRow)}</ul>
+      : <p className={cn('mt-3 mb-0', muted)}>{issue ? '이 업무에 배정된 시간이 없습니다.' : '조회 날짜에 배정된 시간이 없습니다.'}</p>)}
   </section>;
 }

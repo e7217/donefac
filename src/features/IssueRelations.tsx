@@ -8,7 +8,18 @@ import { allowedNextStatuses, isTerminalStatus, projectWorkflow, statusMeta } fr
 import { issueSearchAliasLabel, searchIssueCandidates } from '../../shared/workspace-search';
 import { api, ApiError, post, remove } from '../lib/api';
 import { newRequestId } from '../lib/request-id';
-import './issue-relations.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { cn } from '@/src/lib/utils';
+import { issueFormError, issueFormLabel, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty } from './issue-form-classes';
+
+const relationActions = 'flex flex-wrap items-center gap-2';
+const relationHint = 'm-0 text-xs text-fg-tertiary [overflow-wrap:anywhere]';
+const relationEditor = 'my-2.5 grid gap-2.5 rounded-lg border border-border-default bg-layer-1 p-3';
+const relationEditorHeading = 'm-0 text-base text-fg-primary [overflow-wrap:anywhere]';
+const relationLabel = cn(issueFormLabel, 'text-fg-secondary');
+const relationError = cn(issueFormError, 'm-0');
 
 const CHOICES = {
   related: { type: 'related', direction: 'outgoing', label: '관련 업무' },
@@ -440,13 +451,13 @@ function RelationList({
 
   function targetPicker(target: TargetDraft, searchLabel: string, selectLabel: string, update: (changes: Partial<TargetDraft>) => void) {
     return <>
-      <label className="issue-form-label">{searchLabel}
-        <input className="field" ref={searchInput} type="search" value={target.query} disabled={controlsDisabled}
+      <label className={relationLabel}>{searchLabel}
+        <Input ref={searchInput} type="search" value={target.query} disabled={controlsDisabled}
           placeholder="업무 키, 이전 키, 제목 또는 프로젝트" onChange={event => update({ query: event.target.value })}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); otherSelect.current?.focus(); } }} />
       </label>
-      <label className="issue-form-label">{selectLabel}
-        <select className="field" ref={otherSelect} value={target.otherIssueId} disabled={controlsDisabled} required
+      <label className={relationLabel}>{selectLabel}
+        <NativeSelect wrapperClassName="w-full" ref={otherSelect} value={target.otherIssueId} disabled={controlsDisabled} required
           onChange={event => update({ otherIssueId: event.target.value })}>
           <option value="">{matches.length ? '업무 선택' : '조건에 맞는 업무 없음'}</option>
           {shownMatches.map(({ issue, matchedAliases }) => <option key={issue.id} value={issue.id}>
@@ -454,92 +465,92 @@ function RelationList({
           </option>)}
           {selectedIssue && !shownMatches.some(({ issue }) => issue.id === selectedIssue.id) && <option value={selectedIssue.id}>{optionLabel(selectedIssue)}</option>}
           {target.otherIssueId && !selectedIssue && <option value={target.otherIssueId} disabled>현재 목록에 없는 업무</option>}
-        </select>
+        </NativeSelect>
       </label>
-      {matches.length > MATCH_LIMIT && <p className="issue-relations-hint">검색 결과 {matches.length}개 중 {MATCH_LIMIT}개를 표시합니다. 검색어로 범위를 좁히세요.</p>}
+      {matches.length > MATCH_LIMIT && <p className={relationHint}>검색 결과 {matches.length}개 중 {MATCH_LIMIT}개를 표시합니다. 검색어로 범위를 좁히세요.</p>}
     </>;
   }
 
-  return <section ref={section} className="issue-related-section issue-relations" aria-label="업무 관계" tabIndex={-1}>
-    <header className="issue-relations-header">
-      <h3><Link2 size={16} aria-hidden="true" />업무 관계 <span>{relations.length}</span></h3>
-      <div className="issue-relations-actions">
-        <button className="btn btn-ghost" type="button" aria-label="업무 관계 새로고침"
-          disabled={controlsDisabled || loading} onClick={() => void load()}><RefreshCw size={14} aria-hidden="true" />새로고침</button>
-        <button ref={addButton} className="btn" type="button" disabled={controlsDisabled || actionsOpen || !otherIssues.length}
-          onClick={event => editRelation(event.currentTarget)}><Plus size={14} aria-hidden="true" />업무 관계 추가</button>
-        {data.projects.some(project => project.id !== currentIssue.projectId) && <button className="btn" type="button"
+  return <section ref={section} className={cn(issueRelatedSection, 'focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-brand')} aria-label="업무 관계" tabIndex={-1}>
+    <header className={cn(relationActions, 'mb-3 justify-between')}>
+      <h3 className={cn(issueRelatedHeading, 'm-0')}><Link2 size={16} aria-hidden="true" />업무 관계 <span className={issueHeadingCount}>{relations.length}</span></h3>
+      <div className={relationActions}>
+        <Button variant="ghost" type="button" aria-label="업무 관계 새로고침"
+          disabled={controlsDisabled || loading} onClick={() => void load()}><RefreshCw size={14} aria-hidden="true" />새로고침</Button>
+        <Button ref={addButton} variant="outline" type="button" disabled={controlsDisabled || actionsOpen || !otherIssues.length}
+          onClick={event => editRelation(event.currentTarget)}><Plus size={14} aria-hidden="true" />업무 관계 추가</Button>
+        {data.projects.some(project => project.id !== currentIssue.projectId) && <Button variant="outline" type="button"
           aria-haspopup="dialog" disabled={controlsDisabled || actionsOpen}
-          onClick={event => onCreateBlockedIssue(event.currentTarget)}><Plus size={14} aria-hidden="true" />새 차단 대상 업무</button>}
-        <button className="btn" type="button" disabled={controlsDisabled || duplicateCloseDisabled || actionsOpen || loading || !otherIssues.length || !duplicateStatuses.length}
+          onClick={event => onCreateBlockedIssue(event.currentTarget)}><Plus size={14} aria-hidden="true" />새 차단 대상 업무</Button>}
+        <Button variant="outline" type="button" disabled={controlsDisabled || duplicateCloseDisabled || actionsOpen || loading || !otherIssues.length || !duplicateStatuses.length}
           title={duplicateStatuses.length ? undefined : '이 업무에서 이동할 수 있는 종료 상태가 없습니다.'}
-          onClick={event => editDuplicate(event.currentTarget)}>중복으로 닫기</button>
+          onClick={event => editDuplicate(event.currentTarget)}>중복으로 닫기</Button>
       </div>
     </header>
-    {loadError && <p className="issue-form-error" role="alert">{loadError}</p>}
-    {!relations.length && !loadError && <p className="issue-section-empty" role={loading ? 'status' : undefined}>
+    {loadError && <p className={issueFormError} role="alert">{loadError}</p>}
+    {!relations.length && !loadError && <p className={issueSectionEmpty} role={loading ? 'status' : undefined}>
       {loading ? '업무 관계를 불러오는 중…' : '연결된 업무 관계가 없습니다.'}
     </p>}
-    {draft && <form className="issue-relations-editor" aria-labelledby={editHeading} aria-busy={busy} onSubmit={submit}
+    {draft && <form className={relationEditor} aria-labelledby={editHeading} aria-busy={busy} onSubmit={submit}
       onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if (!busy) cancelRelationEdit(); } }}>
-      <h4 id={editHeading}>{draft.original ? '업무 관계 수정' : '업무 관계 추가'}</h4>
-      {draft.original ? <p className="issue-relations-fixed">{selectedIssue ? optionLabel(selectedIssue) : '현재 목록에 없는 업무'}</p>
+      <h4 className={relationEditorHeading} id={editHeading}>{draft.original ? '업무 관계 수정' : '업무 관계 추가'}</h4>
+      {draft.original ? <p className={relationEditorHeading}>{selectedIssue ? optionLabel(selectedIssue) : '현재 목록에 없는 업무'}</p>
         : targetPicker(draft, '연결할 업무 검색', '연결할 업무', changes => setDraft({ ...draft, ...changes }))}
-      <label className="issue-form-label">업무 관계 유형
-        <select className="field" ref={typeSelect} value={draft.choice} disabled={controlsDisabled || Boolean(updateAttempt)}
+      <label className={relationLabel}>업무 관계 유형
+        <NativeSelect wrapperClassName="w-full" ref={typeSelect} value={draft.choice} disabled={controlsDisabled || Boolean(updateAttempt)}
           onChange={event => setDraft({ ...draft, choice: event.target.value as Choice })}>
           {Object.entries(CHOICES).map(([key, choice]) => <option key={key} value={key}>{choice.label}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      {draftError && <p className="issue-form-error" role="alert">{draftError}</p>}
-      <footer className="issue-relations-actions">
-        <button className="btn btn-ghost" type="button" disabled={busy} onClick={cancelRelationEdit}>취소</button>
-        {!updateAttempt && stale && current && <button className="btn" type="button" disabled={controlsDisabled}
-          onClick={() => { if (opener.current) editRelation(opener.current, current); }}>최신 관계 열기</button>}
-        <button className="btn btn-primary" type="submit" disabled={controlsDisabled || (!updateAttempt &&
+      {draftError && <p className={relationError} role="alert">{draftError}</p>}
+      <footer className={cn(relationActions, 'justify-end')}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={cancelRelationEdit}>취소</Button>
+        {!updateAttempt && stale && current && <Button variant="outline" type="button" disabled={controlsDisabled}
+          onClick={() => { if (opener.current) editRelation(opener.current, current); }}>최신 관계 열기</Button>}
+        <Button type="submit" disabled={controlsDisabled || (!updateAttempt &&
           (stale || !selectedIssue || !edited || Boolean(draft.original && !draft.restoreGeneration)))}>
           {updateAttempt ? '관계 수정 결과 확인' : '관계 저장'}
-        </button>
+        </Button>
       </footer>
     </form>}
-    {duplicateDraft && <form className="issue-relations-editor" aria-labelledby={duplicateHeading} aria-busy={busy} onSubmit={submitDuplicate}
+    {duplicateDraft && <form className={relationEditor} aria-labelledby={duplicateHeading} aria-busy={busy} onSubmit={submitDuplicate}
       onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if (!busy) closeAction(); } }}>
-      <h4 id={duplicateHeading}>중복으로 닫기</h4>
-      <p className="issue-relations-hint">{currentIssue.key} 업무를 원본 업무에 연결하고 선택한 상태로 닫습니다.</p>
+      <h4 className={relationEditorHeading} id={duplicateHeading}>중복으로 닫기</h4>
+      <p className={relationHint}>{currentIssue.key} 업무를 원본 업무에 연결하고 선택한 상태로 닫습니다.</p>
       {targetPicker(duplicateDraft, '원본 업무 검색', '원본 업무', changes => setDuplicateDraft({
         ...duplicateDraft, ...changes,
         expectedOriginalVersion: changes.otherIssueId === undefined ? duplicateDraft.expectedOriginalVersion : issueById.get(changes.otherIssueId)?.version ?? null,
       }))}
-      <label className="issue-form-label">닫을 상태
-        <select className="field" value={duplicateDraft.status} disabled={controlsDisabled} required
+      <label className={relationLabel}>닫을 상태
+        <NativeSelect wrapperClassName="w-full" value={duplicateDraft.status} disabled={controlsDisabled} required
           onChange={event => setDuplicateDraft({ ...duplicateDraft, status: event.target.value })}>
           {duplicateDraft.status && !duplicateStatusValid && <option value={duplicateDraft.status} disabled>이전 선택 상태를 사용할 수 없음</option>}
           {duplicateStatuses.map(status => <option key={status.id} value={status.id}>{status.label}</option>)}
-        </select>
+        </NativeSelect>
       </label>
-      {hasUnsavedStatus && <p className="issue-relations-hint">업무 상세에서 저장하지 않은 상태는 여기에서 선택한 상태로 바뀝니다.</p>}
-      {duplicateCloseDisabled && <p className="issue-relations-hint">업무 상세의 최신 버전을 확인한 뒤 적용해 주세요.</p>}
-      {(actionError || duplicateStale) && <p className="issue-form-error" role="alert">
+      {hasUnsavedStatus && <p className={relationHint}>업무 상세에서 저장하지 않은 상태는 여기에서 선택한 상태로 바뀝니다.</p>}
+      {duplicateCloseDisabled && <p className={relationHint}>업무 상세의 최신 버전을 확인한 뒤 적용해 주세요.</p>}
+      {(actionError || duplicateStale) && <p className={relationError} role="alert">
         {actionError || '닫을 업무, 원본 업무 또는 워크플로가 바뀌었습니다. 최신 정보를 확인해 주세요.'}
       </p>}
-      <footer className="issue-relations-actions">
-        <button className="btn btn-ghost" type="button" disabled={busy} onClick={() => closeAction()}>취소</button>
-        {(duplicateNeedsReview || duplicateStale) && <button className="btn" type="button" disabled={controlsDisabled}
-          onClick={reviewDuplicate}>최신 정보 확인</button>}
-        <button className="btn btn-primary" type="submit" disabled={controlsDisabled || !canCloseDuplicate}>중복으로 닫기 적용</button>
+      <footer className={cn(relationActions, 'justify-end')}>
+        <Button variant="ghost" type="button" disabled={busy} onClick={() => closeAction()}>취소</Button>
+        {(duplicateNeedsReview || duplicateStale) && <Button variant="outline" type="button" disabled={controlsDisabled}
+          onClick={reviewDuplicate}>최신 정보 확인</Button>}
+        <Button type="submit" disabled={controlsDisabled || !canCloseDuplicate}>중복으로 닫기 적용</Button>
       </footer>
     </form>}
-    {unlinkTarget && <div className="issue-relations-editor" role="group" aria-labelledby={removeHeading}
+    {unlinkTarget && <div className={relationEditor} role="group" aria-labelledby={removeHeading}
       onKeyDown={event => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); if (!busy) closeAction(); } }}>
-      <h4 id={removeHeading}>업무 관계 해제</h4>
-      <p className="issue-relations-hint">{targetName ? `${targetName} 업무와의 관계를 해제합니다.` : '선택한 업무 관계를 해제합니다.'}</p>
-      {(actionError || stale) && <p className="issue-form-error" role="alert">{stale ? staleMessage : actionError}</p>}
-      <footer className="issue-relations-actions">
-        <button ref={cancelUnlink} className="btn btn-ghost" type="button" disabled={busy} onClick={() => closeAction()}>취소</button>
-        <button className="btn issue-btn-danger" type="button" disabled={controlsDisabled || stale} onClick={unlink}>업무 관계 해제</button>
+      <h4 className={relationEditorHeading} id={removeHeading}>업무 관계 해제</h4>
+      <p className={relationHint}>{targetName ? `${targetName} 업무와의 관계를 해제합니다.` : '선택한 업무 관계를 해제합니다.'}</p>
+      {(actionError || stale) && <p className={relationError} role="alert">{stale ? staleMessage : actionError}</p>}
+      <footer className={cn(relationActions, 'justify-end')}>
+        <Button ref={cancelUnlink} variant="ghost" type="button" disabled={busy} onClick={() => closeAction()}>취소</Button>
+        <Button variant="destructive" type="button" disabled={controlsDisabled || stale} onClick={unlink}>업무 관계 해제</Button>
       </footer>
     </div>}
-    {!!relations.length && <ul className="issue-relations-list">
+    {!!relations.length && <ul className="m-0 list-none p-0">
       {displayRelations.slice(activeOffset, activeOffset + PAGE_SIZE).map((relation, index) => {
         const targetId = otherId(relation, issueId);
         const other = issueById.get(targetId);
@@ -550,40 +561,40 @@ function RelationList({
         const labelId = `${editHeading}-${activeOffset + index}`;
         const created = new Date(relation.createdAt);
         const blockerStatus = openBlockerStatuses.get(relation.id);
-        return <li className="issue-relations-row" key={relation.id} data-open-blocker={blockerStatus !== undefined ? '' : undefined}>
-          <div className="issue-relations-label">
+        return <li className="grid grid-cols-[minmax(110px,160px)_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 border-b border-border-subtle py-2 max-[540px]:grid-cols-[minmax(0,1fr)_auto]" key={relation.id} data-open-blocker={blockerStatus !== undefined ? '' : undefined}>
+          <div className="flex min-w-0 flex-col gap-0.5 text-sm text-fg-secondary [overflow-wrap:anywhere] max-[540px]:col-span-full">
             <strong id={labelId}>{label}</strong>
-            {blockerStatus !== undefined && <small className="issue-relations-open-blocker"><strong>열린 차단 업무</strong><span> · {blockerStatus}</span></small>}
-            {!local && <small>{relation.verifiedBlockerDirection
+            {blockerStatus !== undefined && <small className="text-xs text-warning-fg"><strong>열린 차단 업무</strong><span> · {blockerStatus}</span></small>}
+            {!local && <small className="text-xs text-fg-tertiary">{relation.verifiedBlockerDirection
               ? `Jira 이관 관계 · ${relation.verifiedBlockerDirection === 'incoming' ? '이 업무가 차단됨' : '이 업무가 차단함'}`
               : `이관 관계 · ${relation.sourceIssueId === issueId ? '이 업무가 출발' : '이 업무가 도착'}`}</small>}
-            {Number.isFinite(created.getTime()) && <time dateTime={relation.createdAt}>{dateFormat.format(created)}</time>}
+            {Number.isFinite(created.getTime()) && <time className="text-xs text-fg-tertiary" dateTime={relation.createdAt}>{dateFormat.format(created)}</time>}
           </div>
-          {other ? <button className="btn btn-ghost issue-relations-target" type="button"
+          {other ? <Button variant="ghost" className="h-auto min-h-8 max-w-full min-w-0 flex-col items-start gap-0.5 py-1 text-left whitespace-normal [overflow-wrap:anywhere]" type="button"
             aria-label={blockerStatus !== undefined ? `${other.key} 업무 열기` : undefined} onClick={() => openIssue(targetId)}>
-            <span><strong>{other.key}</strong> · {other.title}</span><small>{projectsById.get(other.projectId)?.name}</small>
-          </button> : <span className="issue-relations-hint">현재 목록에 없는 업무 · {targetId}</span>}
-          {local && other && <div className="issue-relations-row-actions">
-            <button className="issue-icon-button" type="button" aria-label={`${other.key} 관계 수정`} aria-describedby={labelId} title="관계 수정"
-              disabled={controlsDisabled || actionsOpen} onClick={event => editRelation(event.currentTarget, relation)}><Pencil size={15} aria-hidden="true" /></button>
-            <button className="issue-icon-button" type="button" aria-label={`${other.key} 관계 해제`} aria-describedby={labelId} title="관계 해제"
-              disabled={controlsDisabled || actionsOpen} onClick={event => confirmUnlink(event.currentTarget, relation)}><Unlink2 size={15} aria-hidden="true" /></button>
+            <span><strong>{other.key}</strong> · {other.title}</span><small className="text-xs text-fg-tertiary">{projectsById.get(other.projectId)?.name}</small>
+          </Button> : <span className={relationHint}>현재 목록에 없는 업무 · {targetId}</span>}
+          {local && other && <div className="flex">
+            <Button variant="ghost" size="icon" type="button" aria-label={`${other.key} 관계 수정`} aria-describedby={labelId} title="관계 수정"
+              disabled={controlsDisabled || actionsOpen} onClick={event => editRelation(event.currentTarget, relation)}><Pencil size={15} aria-hidden="true" /></Button>
+            <Button variant="ghost" size="icon" type="button" aria-label={`${other.key} 관계 해제`} aria-describedby={labelId} title="관계 해제"
+              disabled={controlsDisabled || actionsOpen} onClick={event => confirmUnlink(event.currentTarget, relation)}><Unlink2 size={15} aria-hidden="true" /></Button>
           </div>}
-          {scheduleMode && other && <div className="issue-relations-schedule">
+          {scheduleMode && other && <div className="col-start-2 -col-end-1 text-xs text-fg-tertiary max-[540px]:col-span-full">
             {scheduledIssueIds.has(other.id) ? <span>일정 연결됨</span> :
-              <button className="btn btn-ghost" type="button" aria-label={`${other.key} 일정 연결 검토`} aria-describedby={labelId}
+              <Button variant="ghost" type="button" aria-label={`${other.key} 일정 연결 검토`} aria-describedby={labelId}
                 disabled={controlsDisabled || actionsOpen || loading}
                 onClick={event => onReviewSchedule(event.currentTarget, relation, scheduleMode, load)}>
                 <SquareChartGantt size={14} aria-hidden="true" />일정 연결 검토
-              </button>}
+              </Button>}
           </div>}
         </li>;
       })}
     </ul>}
-    {relations.length > PAGE_SIZE && <div className="issue-relations-actions issue-relations-pager">
+    {relations.length > PAGE_SIZE && <div className={cn(relationActions, 'mt-2 text-xs text-fg-tertiary')}>
       <span>{activeOffset + 1}–{Math.min(activeOffset + PAGE_SIZE, relations.length)} / {relations.length}</span>
-      <button className="btn btn-ghost" type="button" disabled={!activeOffset || actionsOpen} onClick={() => setOffset(activeOffset - PAGE_SIZE)}>관계 이전 페이지</button>
-      <button className="btn btn-ghost" type="button" disabled={activeOffset + PAGE_SIZE >= relations.length || actionsOpen} onClick={() => setOffset(activeOffset + PAGE_SIZE)}>관계 다음 페이지</button>
+      <Button variant="ghost" type="button" disabled={!activeOffset || actionsOpen} onClick={() => setOffset(activeOffset - PAGE_SIZE)}>관계 이전 페이지</Button>
+      <Button variant="ghost" type="button" disabled={activeOffset + PAGE_SIZE >= relations.length || actionsOpen} onClick={() => setOffset(activeOffset + PAGE_SIZE)}>관계 다음 페이지</Button>
     </div>}
   </section>;
 }

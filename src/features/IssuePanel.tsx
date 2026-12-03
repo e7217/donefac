@@ -56,9 +56,15 @@ import { IssueActionBar, type IssueAction } from './IssueActionBar';
 import { IssueActivityTabs, type IssueActivityTab } from './IssueActivityTabs';
 import { Button } from '@/src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
+import { Input } from '@/src/components/ui/input';
+import { cn } from '@/src/lib/utils';
+import { issueFormError, issueFormLabel, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty, issueWarningBox } from './issue-form-classes';
 import './issues.css';
 import './issue-decision-source.css';
-import './issue-review.css';
+
+const sectionHeading = cn(issueRelatedHeading, 'm-0');
+const sectionHeader = 'mb-3 flex flex-wrap items-center justify-between gap-x-3.5 gap-y-2';
+const sectionActions = 'flex flex-wrap items-center gap-2';
 
 const DocumentDecisionRevision = lazy(() => import('./DocumentBlocks').then(module => ({ default: module.DocumentDecisionRevision })));
 // TipTap/ProseMirror stay out of the workspace bundle; the body editor loads when an issue opens.
@@ -935,7 +941,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     }
   }
 
-  if (!issue || !draft || !serverIssue) return <div className="issue-panel-backdrop"><aside className="issue-detail-panel"><button className="issue-icon-button" onClick={closePanel} aria-label="닫기"><X /></button><div className="issue-empty">업무를 찾을 수 없습니다.</div></aside></div>;
+  if (!issue || !draft || !serverIssue) return <div className="issue-panel-backdrop"><aside className="issue-detail-panel"><Button variant="ghost" size="icon" onClick={closePanel} aria-label="닫기"><X /></Button><div className="issue-empty">업무를 찾을 수 없습니다.</div></aside></div>;
   const savedRelationIssue = serverIssue;
   const displayIssue = [...overlays.values()].reduce(applyPropertyChange, serverIssue);
   const bodyOnlyReferences = [...bodyReferences.values()].filter(({ document }) => !linkedDocumentIds.has(document.id));
@@ -1595,13 +1601,13 @@ function IssuePanelContent(props: IssuePanelProps) {
           {count && <span>본문 참조 {count}곳</span>}
         </small>}
       </div>
-      <button type="button" className="issue-document-preview-trigger" aria-label={`${title} 미리보기`} data-preview-document-id={doc.id}
+      <Button type="button" variant="outline" size="sm" className="flex-none" aria-label={`${title} 미리보기`} data-preview-document-id={doc.id}
         onClick={event => {
           if (onPreviewDocument(doc.id)) previewOpener.current = event.currentTarget;
-        }}><Eye size={14} aria-hidden="true" />미리보기</button>
-      {link && <button type="button" className="issue-icon-button" disabled={linking || saving}
+        }}><Eye size={14} aria-hidden="true" />미리보기</Button>
+      {link && <Button type="button" variant="ghost" size="icon-sm" className="shrink-0" disabled={linking || saving}
         onClick={event => void unlinkDocument(link, title, event.currentTarget)}
-        aria-label={`${title} 연결 해제`} title="연결 해제"><X size={14} /></button>}
+        aria-label={`${title} 연결 해제`} title="연결 해제"><X size={14} /></Button>}
     </div>;
   }
   const parent = data.issues.find(i => i.id === issue.parentId);
@@ -1618,27 +1624,27 @@ function IssuePanelContent(props: IssuePanelProps) {
   const waitingGroups = queueHeld ? new Set(savingCounts.keys()) : undefined;
   const propertiesDisabled = dependencyBusy || dateReviewBusy;
   const scheduleActions = <>
-    <div className="issue-date-actions">
-      <button ref={rowScheduleOpener} className="btn" type="button" aria-haspopup="dialog" disabled={dependencyBusy || commenting}
-        onClick={openRowScheduleEdit}><CalendarRange size={15} aria-hidden="true" />일정과 연결 편집</button>
-      {teamFollowUpChoices.length > 0 && <button ref={teamFollowUpOpener} className="btn" type="button" aria-haspopup="dialog"
-        disabled={reviewBusy} onClick={openTeamFollowUp}><CalendarRange size={15} aria-hidden="true" />프로젝트 간 일정 검토</button>}
-      <button className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
-        onClick={() => onOpenIssueSchedule(issue.id)}><SquareChartGantt size={15} aria-hidden="true" />간트에서 일정 보기</button>
-      {scheduleUndoId && <button ref={rowScheduleUndoButton} className="btn btn-ghost" type="button" disabled={dependencyBusy || commenting}
+    <div className="flex flex-wrap gap-2">
+      <Button ref={rowScheduleOpener} variant="outline" type="button" aria-haspopup="dialog" disabled={dependencyBusy || commenting}
+        onClick={openRowScheduleEdit}><CalendarRange size={15} aria-hidden="true" />일정과 연결 편집</Button>
+      {teamFollowUpChoices.length > 0 && <Button ref={teamFollowUpOpener} variant="outline" type="button" aria-haspopup="dialog"
+        disabled={reviewBusy} onClick={openTeamFollowUp}><CalendarRange size={15} aria-hidden="true" />프로젝트 간 일정 검토</Button>}
+      <Button variant="ghost" type="button" disabled={dependencyBusy || commenting}
+        onClick={() => onOpenIssueSchedule(issue.id)}><SquareChartGantt size={15} aria-hidden="true" />간트에서 일정 보기</Button>
+      {scheduleUndoId && <Button ref={rowScheduleUndoButton} variant="ghost" type="button" disabled={dependencyBusy || commenting}
         onClick={() => void undoRowScheduleEdit()}><Undo2 size={15} aria-hidden="true" />
-        {recoveringScheduleUndo ? '되돌리기 결과 다시 확인' : '일정과 연결 되돌리기'}</button>}
+        {recoveringScheduleUndo ? '되돌리기 결과 다시 확인' : '일정과 연결 되돌리기'}</Button>}
     </div>
-    {scheduleWarnings.length > 0 && <div className="issue-schedule-warnings" role="status">
-      <ul>{scheduleWarnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
-      <button className="issue-icon-button" type="button" onClick={() => setScheduleWarnings([])} aria-label="일정 경고 닫기"><X size={14} aria-hidden="true" /></button>
+    {scheduleWarnings.length > 0 && <div className={issueWarningBox} role="status">
+      <ul className="my-0.5 pl-4 [overflow-wrap:anywhere]">{scheduleWarnings.map((warning, index) => <li key={`${index}:${warning}`}>{warning}</li>)}</ul>
+      <Button variant="ghost" size="icon-xs" type="button" onClick={() => setScheduleWarnings([])} aria-label="일정 경고 닫기"><X size={14} aria-hidden="true" /></Button>
     </div>}
   </>;
   const propertiesPanel = <IssuePropertiesPanel issue={displayIssue} data={data} collapsed={!propertiesVisible} compact={compact}
     save={saveProperty} savingGroups={savingGroups} waitingGroups={waitingGroups} failedGroups={failedGroups} onRetry={retryProperty} onDiscard={discardProperty}
     scheduleActions={scheduleActions} disabled={propertiesDisabled}
-    statusFailureAction={statusFailure?.openBlockers && <button className="btn issue-transition-blocker-action" type="button"
-      onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</button>}
+    statusFailureAction={statusFailure?.openBlockers && <Button variant="outline" className="mt-1.5" type="button"
+      onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</Button>}
     statusRequest={propertiesVisible ? statusRequest : null} onStatusRequestHandled={() => setStatusRequest(null)} />;
   const canMoveProject = data.projects.some(project => project.id !== issue.projectId);
   const moveDisabled = saving || commenting || dependencyBusy || linking || jiraDeadlinePending;
@@ -1685,15 +1691,15 @@ function IssuePanelContent(props: IssuePanelProps) {
       tabIndex={manageFocus ? -1 : undefined} onKeyDown={manageFocus ? keepIssuePanelFocus : undefined}>
     <header className="issue-panel-header">
       <div className="issue-panel-breadcrumb"><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span>{data.projects.find(p => p.id === issue.projectId)?.name}</span><ChevronRight size={13} /><strong>{issue.key}</strong></div>
-      <div className="issue-panel-header-actions">
+      <div className="flex shrink-0 items-center gap-1.5">
         <FavoriteAction type="issue" id={issue.id} />
         <NotificationSubscriptionButton actorId={props.actorId} targetType="issue" targetId={issue.id} notify={notify} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button ref={node => { cloneCreationTrigger.current = node; projectMoveTrigger.current = node; }}
-              className="issue-icon-button" type="button" aria-label="업무 동작 더 보기" title="업무 동작 더 보기"><Ellipsis size={18} aria-hidden="true" /></button>
+            <Button ref={node => { cloneCreationTrigger.current = node; projectMoveTrigger.current = node; }}
+              variant="ghost" size="icon" type="button" aria-label="업무 동작 더 보기" title="업무 동작 더 보기"><Ellipsis size={18} aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="z-[400]" onCloseAutoFocus={event => {
+          <DropdownMenuContent onCloseAutoFocus={event => {
             // A chosen action opens its own dialog, which takes focus.
             if (menuActionChosen.current) { menuActionChosen.current = false; event.preventDefault(); }
           }}>
@@ -1717,23 +1723,23 @@ function IssuePanelContent(props: IssuePanelProps) {
             }}><Trash2 aria-hidden="true" />휴지통으로 이동</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <button className="issue-icon-button" type="button" aria-expanded={propertiesVisible} onClick={toggleProperties}
+        <Button variant="ghost" size="icon" type="button" aria-expanded={propertiesVisible} onClick={toggleProperties}
           aria-label={propertiesVisible ? '속성 접기' : '속성 펴기'} title={propertiesVisible ? '속성 접기' : '속성 펴기'}>
           {propertiesVisible ? <PanelRightClose size={18} aria-hidden="true" /> : <PanelRightOpen size={18} aria-hidden="true" />}
-        </button>
-        <button ref={closeButton} className="issue-icon-button" onClick={closePanel} disabled={saving || dependencyBusy || commenting || linking || jiraDeadlinePending} aria-label="업무 상세 닫기"><X size={20} /></button>
+        </Button>
+        <Button ref={closeButton} variant="ghost" size="icon" onClick={closePanel} disabled={saving || dependencyBusy || commenting || linking || jiraDeadlinePending} aria-label="업무 상세 닫기"><X size={20} /></Button>
       </div>
     </header>
-    {reviewPosition && onAdvanceReview && <nav className="issue-review-navigation" aria-label="업무 검토 순서">
-      <button ref={previousReviewButton} className="btn" type="button" aria-label="이전 업무" title={reviewPosition.previous?.key}
+    {reviewPosition && onAdvanceReview && <nav className="grid shrink-0 grid-cols-[auto_1fr_auto] items-center gap-1.5 border-b border-border-subtle bg-surface-2 px-6 py-2 text-sm text-fg-secondary max-[700px]:px-5" aria-label="업무 검토 순서">
+      <Button ref={previousReviewButton} variant="outline" className="gap-1 px-2" type="button" aria-label="이전 업무" title={reviewPosition.previous?.key}
         disabled={reviewBusy || !reviewPosition.previous} onClick={() => onAdvanceReview('previous')}>
         <ChevronLeft size={15} aria-hidden="true" />이전 업무
-      </button>
-      <span role="status">{reviewPosition.total.toLocaleString('ko-KR')}개 중 {reviewPosition.position.toLocaleString('ko-KR')}번째</span>
-      <button ref={nextReviewButton} className="btn" type="button" aria-label="다음 업무" title={reviewPosition.next?.key}
+      </Button>
+      <span className="text-center tabular-nums" role="status">{reviewPosition.total.toLocaleString('ko-KR')}개 중 {reviewPosition.position.toLocaleString('ko-KR')}번째</span>
+      <Button ref={nextReviewButton} variant="outline" className="gap-1 px-2" type="button" aria-label="다음 업무" title={reviewPosition.next?.key}
         disabled={reviewBusy || !reviewPosition.next} onClick={() => onAdvanceReview('next')}>
         다음 업무<ChevronRight size={15} aria-hidden="true" />
-      </button>
+      </Button>
     </nav>}
     {deleteConfirm && <div role="alertdialog" aria-labelledby={`${deleteDialogId}-title`} aria-describedby={`${deleteDialogId}-detail`}
       className="mx-6 mt-3 flex shrink-0 flex-wrap items-start justify-between gap-3 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5"
@@ -1774,8 +1780,8 @@ function IssuePanelContent(props: IssuePanelProps) {
       {parent && <button className="issue-parent-link" onClick={() => navigateIssue(parent.id)}>
         상위 업무 · {parent.key} {parent.title}<ArrowRight size={13} />
       </button>}
-      {createdClone && data.issues.some(value => value.id === createdClone.id) && <button ref={createdCloneLink} className="btn" type="button"
-        onClick={() => navigateIssue(createdClone.id)}>{createdClone.key} 복제 업무 열기<ArrowRight size={14} aria-hidden="true" /></button>}
+      {createdClone && data.issues.some(value => value.id === createdClone.id) && <Button ref={createdCloneLink} variant="outline" type="button"
+        onClick={() => navigateIssue(createdClone.id)}>{createdClone.key} 복제 업무 열기<ArrowRight size={14} aria-hidden="true" /></Button>}
     </div>
     <div className="issue-panel-content">{compact && propertiesPanel}
       {hasTextConflict(conflict) && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
@@ -1794,7 +1800,7 @@ function IssuePanelContent(props: IssuePanelProps) {
           onClick={() => setRestoredNotice(false)}><X aria-hidden="true" /></Button>
       </div>}
       <div className="issue-detail-form">
-        <label className="issue-form-label">제목<input aria-label="제목" className="field issue-title-input" value={draft.title} maxLength={300}
+        <label className={issueFormLabel}>제목<Input aria-label="제목" className="font-semibold" value={draft.title} maxLength={300}
           onChange={event => editText({ title: event.target.value })} onBlur={flushText}
           onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); flushText(); } }} /></label>
         {!draft.title.trim() && <p className="-mt-3 mb-0 text-sm text-danger-fg" role="alert">제목을 입력하면 저장합니다.</p>}
@@ -1807,7 +1813,7 @@ function IssuePanelContent(props: IssuePanelProps) {
               if (!signal.aborted) openDocument(documentId, sectionId);
             },
           } : undefined} /></Suspense>
-        {error && <div className="issue-form-error">
+        {error && <div className={issueFormError}>
           <div role="alert">{error.message}</div>
         </div>}
         <div role="status" className="-mt-2 flex min-h-7 flex-wrap items-center gap-2 text-xs text-fg-tertiary">
@@ -1820,37 +1826,37 @@ function IssuePanelContent(props: IssuePanelProps) {
             : textSave.savedAt ? `마지막 저장 · ${relativeTime(textSave.savedAt)}` : null}
         </div>
       </div>
-      {linkedMilestones.length > 0 && <section className="issue-related-section" aria-label="연결된 이정표">
-        <h3><Flag size={16} aria-hidden="true" />연결된 이정표 <span>{linkedMilestones.length}</span></h3>
-        <ul className="issue-milestone-list" role="list">
-          {linkedMilestones.map(item => <li key={item.id}>
-            <div><strong>{item.title}</strong><small><time dateTime={item.date}>{item.date}</time> · {item.status === 'reached' ? '달성' : '예정'}</small></div>
-            <a className="btn btn-ghost" href={`#/${encodeURIComponent(item.projectId)}/gantt?${new URLSearchParams({ milestone: item.id })}`}
+      {linkedMilestones.length > 0 && <section className={issueRelatedSection} aria-label="연결된 이정표">
+        <h3 className={issueRelatedHeading}><Flag size={16} aria-hidden="true" />연결된 이정표 <span className={issueHeadingCount}>{linkedMilestones.length}</span></h3>
+        <ul className="m-0 list-none p-0" role="list">
+          {linkedMilestones.map(item => <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-subtle py-2" key={item.id}>
+            <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]"><strong>{item.title}</strong><small className="text-fg-tertiary"><time dateTime={item.date}>{item.date}</time> · {item.status === 'reached' ? '달성' : '예정'}</small></div>
+            <Button asChild variant="ghost"><a href={`#/${encodeURIComponent(item.projectId)}/gantt?${new URLSearchParams({ milestone: item.id })}`}
               aria-label={`${item.title} 간트에서 보기`} onClick={event => {
                 if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                 event.preventDefault(); onOpenMilestone(item.id);
-              }}><SquareChartGantt size={15} aria-hidden="true" />간트에서 보기</a>
+              }}><SquareChartGantt size={15} aria-hidden="true" />간트에서 보기</a></Button>
           </li>)}
         </ul>
       </section>}
       <IssueActionBar onAction={startAction} disabled={saving} />
-      {showDependencies && <section ref={dependencySection} className="issue-related-section" aria-label="업무 의존성">
-        <div className="issue-schedule-heading">
-          <h3><Link2 size={16} aria-hidden="true" />업무 의존성 <span>{dependencies.length}</span></h3>
-          <div className="issue-schedule-actions">
-            <button ref={addPredecessorButton} className="btn" type="button" disabled={!hasOtherIssueInProject || saving || dependencyBusy}
-              onClick={event => openDependencyEditor(event.currentTarget, 'predecessor')}><Plus size={14} aria-hidden="true" />선행 업무 추가</button>
-            <button className="btn" type="button" disabled={!hasOtherIssueInProject || saving || dependencyBusy}
-              onClick={event => openDependencyEditor(event.currentTarget, 'successor')}><Link2 size={14} aria-hidden="true" />기존 후행 업무 연결</button>
+      {showDependencies && <section ref={dependencySection} className={issueRelatedSection} aria-label="업무 의존성">
+        <div className={sectionHeader}>
+          <h3 className={sectionHeading}><Link2 size={16} aria-hidden="true" />업무 의존성 <span className={issueHeadingCount}>{dependencies.length}</span></h3>
+          <div className={sectionActions}>
+            <Button ref={addPredecessorButton} variant="outline" type="button" disabled={!hasOtherIssueInProject || saving || dependencyBusy}
+              onClick={event => openDependencyEditor(event.currentTarget, 'predecessor')}><Plus size={14} aria-hidden="true" />선행 업무 추가</Button>
+            <Button variant="outline" type="button" disabled={!hasOtherIssueInProject || saving || dependencyBusy}
+              onClick={event => openDependencyEditor(event.currentTarget, 'successor')}><Link2 size={14} aria-hidden="true" />기존 후행 업무 연결</Button>
             {(['predecessor', 'successor'] as const).map(direction => (
-              <button key={direction} className="btn" type="button" disabled={saving || dependencyBusy}
+              <Button key={direction} variant="outline" type="button" disabled={saving || dependencyBusy}
                 onClick={event => setScheduleIssueCreation({ link: { direction, issue }, opener: event.currentTarget })}>
                 <Plus size={14} aria-hidden="true" />새 {direction === 'predecessor' ? '선행' : '후행'} 업무 추가
-              </button>
+              </Button>
             ))}
           </div>
         </div>
-        {!dependencies.length && <p className="issue-section-empty">연결된 선행·후행 업무가 없습니다.</p>}
+        {!dependencies.length && <p className={issueSectionEmpty}>연결된 선행·후행 업무가 없습니다.</p>}
         {dependencies.map(dependency => {
           const otherIsSuccessor = dependency.predecessorId === issueId;
           const related = data.issues.find(value => value.id === (otherIsSuccessor ? dependency.successorId : dependency.predecessorId));
@@ -1862,22 +1868,22 @@ function IssuePanelContent(props: IssuePanelProps) {
               <span className="issue-dependency-description"><span>{related.title}</span><small>{dependencyLabel(dependency)}</small></span>
               <ChevronRight size={14} aria-hidden="true" />
             </button>
-            <div className="issue-schedule-row-actions">
-              <button type="button" className="issue-icon-button" aria-label={`${related.key} 연결 수정`} title="연결 수정" disabled={saving || dependencyBusy}
-                onClick={event => openDependencyEditor(event.currentTarget, otherIsSuccessor ? 'successor' : 'predecessor', dependency)}><Pencil size={15} aria-hidden="true" /></button>
-              <button type="button" className="issue-icon-button" aria-label={`${related.key} 연결 해제`} title="연결 해제" disabled={saving || dependencyBusy}
-                onClick={event => void unlinkDependency(dependency, event.currentTarget)}><X size={15} aria-hidden="true" /></button>
+            <div className="flex shrink-0 gap-0.5 pr-1">
+              <Button type="button" variant="ghost" size="icon" aria-label={`${related.key} 연결 수정`} title="연결 수정" disabled={saving || dependencyBusy}
+                onClick={event => openDependencyEditor(event.currentTarget, otherIsSuccessor ? 'successor' : 'predecessor', dependency)}><Pencil size={15} aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon" aria-label={`${related.key} 연결 해제`} title="연결 해제" disabled={saving || dependencyBusy}
+                onClick={event => void unlinkDependency(dependency, event.currentTarget)}><X size={15} aria-hidden="true" /></Button>
             </div>
           </div>;
         })}
       </section>}
-      {showChildren && <section className="issue-related-section" aria-label="하위 업무">
-        <div className="issue-children-heading">
-          <h3><ListTree size={16} aria-hidden="true" />하위 업무 <span>{children.length}</span></h3>
-          {children.length > 0 && <span className="issue-children-completed">완료 {completedChildren}개</span>}
-          <button ref={childCreationTrigger} className="btn" type="button" disabled={saving} onClick={() => setChildCreation(issue)}>
+      {showChildren && <section className={issueRelatedSection} aria-label="하위 업무">
+        <div className="mb-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <h3 className={sectionHeading}><ListTree size={16} aria-hidden="true" />하위 업무 <span className={issueHeadingCount}>{children.length}</span></h3>
+          {children.length > 0 && <span className="text-xs text-fg-tertiary">완료 {completedChildren}개</span>}
+          <Button ref={childCreationTrigger} variant="outline" className="ms-auto" type="button" disabled={saving} onClick={() => setChildCreation(issue)}>
             <Plus size={14} aria-hidden="true" />하위 업무 추가
-          </button>
+          </Button>
         </div>
         {children.map(({ child, status }) => <button type="button" className="issue-related-row" key={child.id} onClick={() => navigateIssue(child.id)}>
           <IssueTypeIcon type={child.type} data={data} projectId={child.projectId} /><span className="issue-key">{child.key}</span><span>{child.title}</span>
@@ -1890,18 +1896,18 @@ function IssuePanelContent(props: IssuePanelProps) {
         hasUnsavedStatus={overlays.has('typeStatus')} onDuplicateClosed={reflectDuplicateClosure}
         onCreateBlockedIssue={opener => setBlockedIssueCreation({ issue: savedRelationIssue, opener })}
         onDraftChange={trackRelationDraft} onReviewSchedule={openRelationScheduleReview} onContentChange={setRelationContent} /></div>
-      {showDocuments && <section ref={documentSection} className="issue-related-section issue-linked-documents" aria-label="연결된 문서">
-        <div className="issue-linked-documents-heading">
-          <h3><FileText size={16} aria-hidden="true" /> 연결된 문서 <span>{linkedDocuments.length}</span></h3>
-          <button ref={linkedDocumentOpener} className="btn" type="button" aria-haspopup="dialog"
+      {showDocuments && <section ref={documentSection} className={cn(issueRelatedSection, 'issue-linked-documents')} aria-label="연결된 문서">
+        <div className={sectionHeader}>
+          <h3 className={sectionHeading}><FileText size={16} aria-hidden="true" /> 연결된 문서 <span className={issueHeadingCount}>{linkedDocuments.length}</span></h3>
+          <Button ref={linkedDocumentOpener} variant="outline" type="button" aria-haspopup="dialog"
             disabled={saving || dependencyBusy || linking || commenting || Boolean(commentEditing.operation)} onClick={() => setLinkedDocumentCreation(true)}>
             <Plus size={14} aria-hidden="true" />새 연결 문서 만들기
-          </button>
+          </Button>
         </div>
-        {linkNotice && <div className="issue-link-notice">
-          <p className="issue-form-error" role="alert">{linkNotice.message}</p>
-          {linkNotice.reload && <button className="btn" type="button" disabled={linking}
-            onClick={event => void reloadLinkedDocuments(event.currentTarget)}>문서 연결 다시 불러오기</button>}
+        {linkNotice && <div className="mt-1.5 mb-2.5 grid justify-items-start gap-1.5">
+          <p className={cn(issueFormError, 'm-0')} role="alert">{linkNotice.message}</p>
+          {linkNotice.reload && <Button variant="outline" type="button" disabled={linking}
+            onClick={event => void reloadLinkedDocuments(event.currentTarget)}>문서 연결 다시 불러오기</Button>}
         </div>}
         {linkedDocuments.map(link => {
           const doc = data.documents.find(d => d.id === link.documentId);
@@ -1912,7 +1918,7 @@ function IssuePanelContent(props: IssuePanelProps) {
             {source && <section className="issue-decision-source" aria-label="결정 근거">
               <h4>결정 근거</h4>
               <blockquote>{source.text}</blockquote>
-              <Suspense fallback={<p className="issue-section-empty" role="status">원문 저장본 열기를 준비하는 중…</p>}>
+              <Suspense fallback={<p className={issueSectionEmpty} role="status">원문 저장본 열기를 준비하는 중…</p>}>
                 <DocumentDecisionRevision key={source.revisionId} data={data} documentId={doc.id} revisionId={source.revisionId} label={doc.title}
                   selection={source} />
               </Suspense>
@@ -1921,8 +1927,8 @@ function IssuePanelContent(props: IssuePanelProps) {
         })}
         <ResourceLinkPicker kind="document" items={availableDocuments} projects={data.projects} busy={linking} onLink={linkDocument} />
       </section>}
-      {bodyOnlyReferences.length > 0 && <section className="issue-related-section issue-linked-documents" aria-label="본문에서 이 업무를 참조한 문서">
-        <h3><Link2 size={16} aria-hidden="true" /> 본문에서 이 업무를 참조한 문서 <span>{bodyOnlyReferences.length}</span></h3>
+      {bodyOnlyReferences.length > 0 && <section className={cn(issueRelatedSection, 'issue-linked-documents')} aria-label="본문에서 이 업무를 참조한 문서">
+        <h3 className={issueRelatedHeading}><Link2 size={16} aria-hidden="true" /> 본문에서 이 업무를 참조한 문서 <span className={issueHeadingCount}>{bodyOnlyReferences.length}</span></h3>
         {bodyOnlyReferences.map(({ document }) => <div key={document.id}>{linkedDocumentRow(document)}</div>)}
       </section>}
       <AtlassianLinks targetType="issue" targetId={issue.id} actorId={props.actorId} notify={notify} />
@@ -1935,15 +1941,15 @@ function IssuePanelContent(props: IssuePanelProps) {
         canPrepareStatusSuggestion={canPrepareGitlabStatusSuggestion} onPrepareStatusSuggestion={prepareGitlabStatusSuggestion} /></div>
       <div hidden={!automationContent}><IssueAutomationHistory issueId={issue.id} issueVersion={issue.version} links={gitlabLinks} users={data.users} refresh={refresh}
         canPrepareStatus={canPrepareAutomationStatus} onPrepareStatus={prepareAutomationStatus} onContentChange={setAutomationContent} /></div>
-      <section className="issue-related-section" hidden={!showAttachments}><Attachments resourceType="issue" resourceId={issueId} actorId={props.actorId} notify={notify}
+      <section className={issueRelatedSection} hidden={!showAttachments}><Attachments resourceType="issue" resourceId={issueId} actorId={props.actorId} notify={notify}
         onChanged={refresh} onContentChange={setAttachmentContent} controlsRef={attachmentControls} /></section>
       <IssueActivityTabs value={tab} onChange={setTab} panels={{ comments: <section className="issue-comments">
         <h3 ref={commentsHeading} tabIndex={-1} aria-describedby={missingFocusedComment ? 'issue-comment-unavailable' : undefined}
           className="m-0 mb-3 flex items-center gap-2 text-sm font-semibold text-fg-secondary">
           <MessageSquare size={16} aria-hidden="true" /> 댓글 <span className="text-2xs font-normal text-fg-tertiary">{comments.length}</span>
         </h3>
-        {missingFocusedComment && <p id="issue-comment-unavailable" className="issue-section-empty">댓글을 찾을 수 없습니다.</p>}
-        {loadingComments ? <p className="issue-section-empty">댓글을 불러오는 중…</p> : comments.length === 0 ? <p className="issue-section-empty">논의와 결정사항을 남겨주세요.</p> : comments.map(comment => {
+        {missingFocusedComment && <p id="issue-comment-unavailable" className={issueSectionEmpty}>댓글을 찾을 수 없습니다.</p>}
+        {loadingComments ? <p className={issueSectionEmpty}>댓글을 불러오는 중…</p> : comments.length === 0 ? <p className={issueSectionEmpty}>논의와 결정사항을 남겨주세요.</p> : comments.map(comment => {
           const user = data.users.find(value => value.id === comment.authorId);
           return <article id={`issue-comment-${comment.id}`} key={comment.id} className="issue-comment" tabIndex={-1}>
             <span className="issue-avatar" style={{ background: user?.color || 'var(--chart-7)' }}>{user?.name.slice(0, 1) || '?'}</span>
@@ -1962,20 +1968,20 @@ function IssuePanelContent(props: IssuePanelProps) {
         })}
         {commentEditing.current && !comments.some(comment => comment.id === commentEditing.current?.base.id) &&
           <CommentEditBody comment={commentEditing.current.base} editing={commentEditing} users={data.users} />}
-        {commentError && <div className="issue-form-error" role="alert">{commentError}</div>}
+        {commentError && <div className={issueFormError} role="alert">{commentError}</div>}
         <form onSubmit={addComment}>
-          <CommentMentionInput className="field" placeholder="댓글을 작성하세요…" aria-label="댓글 내용" draft={commentDraft} textareaRef={commentField}
+          <CommentMentionInput className="leading-relaxed" placeholder="댓글을 작성하세요…" aria-label="댓글 내용" draft={commentDraft} textareaRef={commentField}
             onChange={value => { setCommentError(''); storeCommentDraft(value); }} users={data.users} rows={3} required maxLength={ISSUE_COMMENT_LENGTH_LIMIT}
             readOnly={commenting || Boolean(commentRequestId)} />
-          {commentDraft.body.trim() && !commentStored && <p className="issue-form-error" role="status">이 탭에 댓글 초안을 보관하지 못했습니다.</p>}
-          <div className="issue-comment-submit"><button className="btn" disabled={!commentDraft.body.trim() || commenting} type="submit"><Plus size={14} />
-            {commenting ? '등록 중…' : commentRequestId ? '등록 결과 다시 확인' : '댓글 등록'}</button></div>
+          {commentDraft.body.trim() && !commentStored && <p className={issueFormError} role="status">이 탭에 댓글 초안을 보관하지 못했습니다.</p>}
+          <div className="mt-2 flex justify-end"><Button variant="outline" disabled={!commentDraft.body.trim() || commenting} type="submit"><Plus size={14} />
+            {commenting ? '등록 중…' : commentRequestId ? '등록 결과 다시 확인' : '댓글 등록'}</Button></div>
         </form>
       </section>,
       history: <>
         <IssueChangeHistory issueId={issue.id} issueVersion={issue.version} />
         <section className="issue-activity-list" aria-label="Donefac 변경 이력">
-          <h3 className="issue-history-heading">Donefac 변경 이력</h3>
+          <h3 className="m-0 mb-3.5 text-base text-fg-secondary">Donefac 변경 이력</h3>
           {activities.length ? activities.map(activity => {
             const user = data.users.find(candidate => candidate.id === activity.actorId);
             return <article key={activity.id}>

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { commentWebUrl } from '../../shared/comment-web-links';
 import type { JiraOriginalCommentLinksResult } from '../../shared/types';
 import { api } from '../lib/api';
-import './jira-original-comment-links.css';
+import { Button } from '@/src/components/ui/button';
 
 type LinkPanel = { kind: 'closed' | 'loading' | 'error' } | { kind: 'ready'; result: JiraOriginalCommentLinksResult };
 
@@ -59,25 +59,26 @@ export function JiraOriginalCommentLinks({ commentId, actorId }: { commentId: st
     setState({ kind: 'closed' });
   }
 
-  return <div className="jira-original-comment-links">
-    <button ref={button} type="button" className="btn btn-ghost" aria-expanded={open} aria-controls={contentId} onClick={toggle}>
+  const action = 'text-brand-fg hover:text-brand-fg max-[600px]:h-11';
+  return <div className="mt-1.5 min-w-0 text-sm text-fg-secondary">
+    <Button ref={button} type="button" variant="ghost" className={action} aria-expanded={open} aria-controls={contentId} onClick={toggle}>
       {open ? 'Jira 원본 링크 닫기' : 'Jira 원본 링크 확인'}
-    </button>
-    <div id={contentId} className="jira-original-comment-link-panel" hidden={!open}>
+    </Button>
+    <div id={contentId} className="mt-1 rounded-md border border-border-default bg-layer-1 px-2.5 py-2 [&_p]:m-0" hidden={!open}>
       {state.kind === 'loading' && <p role="status">Jira 원본 링크를 확인하는 중입니다.</p>}
       {state.kind === 'error' && <>
-        <p role="alert">Jira 원본 링크를 불러오지 못했습니다.</p>
-        <button type="button" className="btn btn-ghost" onClick={() => { button.current?.focus({ preventScroll: true }); read(); }}>다시 확인</button>
+        <p className="text-danger-fg" role="alert">Jira 원본 링크를 불러오지 못했습니다.</p>
+        <Button type="button" variant="ghost" className={action} onClick={() => { button.current?.focus({ preventScroll: true }); read(); }}>다시 확인</Button>
       </>}
       {state.kind === 'ready' && <>
         {state.result.links.length ? <>
           <p className="sr-only" role="status">Jira 원본 링크 {state.result.links.length}개를 확인했습니다.</p>
-          <ul aria-label="Jira 원본 링크">
+          <ul className="m-0 grid gap-2 ps-4.5" aria-label="Jira 원본 링크">
             {state.result.links.map(({ label, href }, index) => {
               const caption = label.trim() || href;
               return <li key={`${href}:${index}`}>
                 <a className="comment-web-link" href={href} target="_blank" rel="noopener noreferrer">{caption}</a>
-                {caption !== href && <span className="jira-original-comment-link-address">{href}</span>}
+                {caption !== href && <span className="block text-xs [overflow-wrap:anywhere]">{href}</span>}
               </li>;
             })}
           </ul>
