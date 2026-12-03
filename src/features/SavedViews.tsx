@@ -345,7 +345,9 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
       onClose={() => setJiraOpen(false)} onSaved={view => { void acceptJiraView(view); }} />}
     {editing && editorState && <Dialog open onOpenChange={open => { if (!open && !busy) setEditing(null); }}>
       <DialogContent showCloseButton={false} aria-describedby={undefined} className="block w-[440px] p-5 sm:max-w-[calc(100%-2rem)]"
-        onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus(); }}>
+        onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus(); }}
+        /* As before, only 닫기/취소 close the editor, so a typed view name is never dropped silently. */
+        onEscapeKeyDown={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <form onSubmit={save}>
       <div className="mb-3.5 flex items-center justify-between gap-2.5"><DialogTitle>{editing.mode === 'create' ? '업무 보기 저장' : '저장된 보기 수정'}</DialogTitle><Button type="button" variant="ghost" size="icon" disabled={busy} onClick={() => setEditing(null)} aria-label="보기 저장 닫기"><X aria-hidden="true"/></Button></div>
       <p className="m-0 text-xs text-fg-tertiary">적용된 검색어, 필터, 정렬을 {editorState.layout === 'board' ? '보드' : '목록'} 보기로 저장해 프로젝트에서 공유합니다.</p>

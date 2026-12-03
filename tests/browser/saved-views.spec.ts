@@ -19,6 +19,11 @@ test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장�
     await page.getByRole('button',{name:'현재 보기 저장',exact:true}).click();
     const dialog = page.getByRole('dialog',{name:'업무 보기 저장',exact:true});
     await dialog.getByLabel('보기 이름',{exact:true}).fill(prefix);
+    // Only 닫기/취소 close the editor: Escape and an outside click keep the typed name.
+    await dialog.getByLabel('보기 이름',{exact:true}).press('Escape');
+    await page.mouse.click(4,4);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('보기 이름',{exact:true})).toHaveValue(prefix);
     const createdResponse = page.waitForResponse(response=>response.url().endsWith('/api/views') && response.request().method()==='POST');
     await dialog.getByRole('button',{name:'저장',exact:true}).click();
     const saved = await (await createdResponse).json() as SavedView;savedId=saved.id;

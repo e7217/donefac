@@ -37,6 +37,8 @@ const conflictQuote = 'm-0 max-h-[8em] overflow-auto whitespace-pre-wrap [overfl
 const fieldLabel = 'grid min-w-0 gap-1 text-sm text-fg-secondary';
 const propertyGroup = 'm-0 grid min-w-0 gap-2 rounded-md border border-border-default p-2';
 const groupLegend = 'px-1 font-semibold';
+/* CommentMentionInput sets aria-controls only while its @mention list is showing. */
+const OPEN_MENTION_FIELD = '[aria-haspopup="listbox"][aria-controls]';
 /* CommentMentionInput renders its own <textarea>; these are the Textarea primitive's classes. */
 const mentionTextarea = 'block min-h-16 w-full min-w-0 resize-y rounded-md border border-input bg-surface-1 px-2.5 py-1.5 text-sm text-fg-primary outline-none transition-colors placeholder:text-fg-placeholder focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-55';
 
@@ -378,6 +380,8 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
       className="max-h-[88dvh] w-[min(450px,calc(100%-24px))] max-w-none gap-0 p-0 sm:max-w-none"
       onOpenAutoFocus={event => { event.preventDefault(); statusField.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={event => event.preventDefault()}
+      /* Escape in the comment field with the @mention list open only closes the list. */
+      onEscapeKeyDown={event => { if (event.target instanceof Element && event.target.matches(OPEN_MENTION_FIELD)) event.preventDefault(); }}
       onInteractOutside={event => event.preventDefault()}>
     <form className="min-w-0" onSubmit={event => void submit(event)}>
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle px-[clamp(12px,4vw,18px)] py-2.5">
