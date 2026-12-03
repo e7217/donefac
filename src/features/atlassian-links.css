@@ -22,31 +22,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.atlassian-links-form {
-  display: grid;
-  grid-template-columns: minmax(0, 7rem) minmax(0, 1fr);
-  gap: 8px;
-  align-items: end;
-}
-
-.atlassian-links-form > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.atlassian-links-form label {
-  color: var(--fg-tertiary);
-  font-size: var(--text-xs);
-}
-
-.atlassian-links-form .field { min-width: 0; }
-
-.atlassian-links-form > button {
-  grid-column: 1 / -1;
-  justify-self: start;
-}
-
 .atlassian-links-list {
   display: grid;
   gap: 8px;
@@ -73,7 +48,6 @@
 }
 
 .atlassian-link-actions { display: flex; flex-wrap: wrap; gap: 4px; }
-.atlassian-link-actions .btn { padding-inline: 7px; }
 
 .atlassian-link-preview {
   min-width: 0;
@@ -97,9 +71,3 @@
 
 .atlassian-links-note { color: var(--fg-tertiary); }
 .atlassian-links-error { color: var(--danger-fg); }
-
-@media (max-width: 520px) {
-  .atlassian-links-form { grid-template-columns: 1fr; }
-  .atlassian-links-form .field { font-size: var(--text-lg); }
-  .atlassian-links .field, .atlassian-links .btn { min-height: 44px; }
-}

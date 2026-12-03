@@ -8,6 +8,10 @@ import type { DocPage, FeatureProps, WorkspaceSnapshot } from '../../shared/type
 import { issueSearchAliases, normalizeWorkspaceSearchKey, WORKSPACE_SEARCH_QUERY_LIMIT } from '../../shared/workspace-search';
 import type { OpenIssueForReview } from '../lib/issue-review';
 import { DocumentDecisionRevision } from './DocumentBlocks';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './document-linked-work.css';
 
 type StatusFilter = 'all' | 'open' | 'closed';
@@ -74,29 +78,29 @@ export function DocumentLinkedWork({ data, document, openIssue, onOpenIssueForRe
   }
 
   return <section className="document-linked-work" aria-labelledby={titleId}>
-    <div className="docs-panel-heading document-linked-work-header">
-      <h3 id={titleId} ref={heading} tabIndex={-1}>연결된 업무</h3>
+    <div className="document-linked-work-header mb-3">
+      <h3 id={titleId} ref={heading} tabIndex={-1} className="m-0 mb-1.5 text-sm font-semibold text-fg-secondary">연결된 업무</h3>
       <div className="document-linked-work-actions">
         {children}
-        <button type="button" className="btn btn-ghost" ref={refreshControl} disabled={refreshing}
+        <Button type="button" variant="ghost" size="sm" ref={refreshControl} disabled={refreshing}
           aria-label="연결된 업무 새로고침" onClick={() => void reload()}>
-          <RefreshCw className={refreshing ? 'docs-spin' : undefined} size={14} aria-hidden="true" />
+          <RefreshCw className={refreshing ? 'animate-spin' : undefined} aria-hidden="true" />
           {refreshing ? '새로고치는 중…' : '새로고침'}
-        </button>
+        </Button>
       </div>
     </div>
-    {refreshError && <p className="docs-panel-error" role="alert">연결된 업무를 새로고치지 못했습니다.</p>}
-    {(rows.length > 0 || query || statusFilter !== 'all' || evidenceOnly) && <div className="document-linked-work-filters">
-      <input className="field" type="search" aria-label="연결된 업무 검색" placeholder="업무 키, 제목, 프로젝트"
+    {refreshError && <p className="text-xs leading-relaxed text-danger-fg" role="alert">연결된 업무를 새로고치지 못했습니다.</p>}
+    {(rows.length > 0 || query || statusFilter !== 'all' || evidenceOnly) && <div className="mb-3 grid gap-2">
+      <Input type="search" aria-label="연결된 업무 검색" placeholder="업무 키, 제목, 프로젝트"
         maxLength={WORKSPACE_SEARCH_QUERY_LIMIT} value={query} onChange={event => setQuery(event.currentTarget.value)} />
-      <select ref={statusControl} className="field" aria-label="연결된 업무 상태" value={statusFilter}
+      <NativeSelect ref={statusControl} wrapperClassName="w-full" aria-label="연결된 업무 상태" value={statusFilter}
         onChange={event => setStatusFilter(event.currentTarget.value as StatusFilter)}>
-        <option value="all">전체 {rows.length}개</option>
-        <option value="open">미완료 {counts.open}개</option>
-        <option value="closed">종료 {counts.closed}개</option>
-      </select>
-      <div className="document-linked-work-evidence-filter">
-        <label><input type="checkbox" checked={evidenceOnly} onChange={event => setEvidenceOnly(event.currentTarget.checked)} />결정 근거가 있는 업무만</label>
+        <NativeSelectOption value="all">전체 {rows.length}개</NativeSelectOption>
+        <NativeSelectOption value="open">미완료 {counts.open}개</NativeSelectOption>
+        <NativeSelectOption value="closed">종료 {counts.closed}개</NativeSelectOption>
+      </NativeSelect>
+      <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-xs leading-normal text-fg-secondary">
+        <label className="inline-flex cursor-pointer items-center gap-1.5"><Checkbox checked={evidenceOnly} onCheckedChange={checked => setEvidenceOnly(checked === true)} />결정 근거가 있는 업무만</label>
         <span>결정 근거 {counts.evidence}개</span>
       </div>
       {terms.length > 0 && visible.length > 0 && <span className="document-linked-work-search-count" role="status">검색 결과 {visible.length}개</span>}
@@ -127,18 +131,18 @@ export function DocumentLinkedWork({ data, document, openIssue, onOpenIssueForRe
           <span>{deadline ? <>{deadline.source === 'dueDate' ? '목표 마감일' : '계획 종료일'} <time dateTime={deadline.value}>{deadline.value}</time></> : '기한 없음'}</span>
         </span>
       </button>
-      {onOpenIssueSchedule && <button className="btn btn-ghost document-linked-work-schedule" type="button"
+      {onOpenIssueSchedule && <Button variant="ghost" size="sm" className="mt-1 max-[560px]:h-11" type="button"
         onClick={() => onOpenIssueSchedule(issue.id)}>
-        <SquareChartGantt size={14} aria-hidden="true" />
+        <SquareChartGantt aria-hidden="true" />
         {isCalendarDate(issue.startDate) && isCalendarDate(issue.endDate) ? '간트에서 일정 보기' : '간트에서 날짜 입력'}
-      </button>}
+      </Button>}
       {link?.documentSource && <section className="document-linked-work-evidence" aria-label={`${issue.key} 결정 근거`}>
         <h4>결정 근거</h4>
         <blockquote>{link.documentSource.text}</blockquote>
         <DocumentDecisionRevision key={link.documentSource.revisionId} data={data} documentId={document.id}
           revisionId={link.documentSource.revisionId} label={document.title} selection={link.documentSource} />
       </section>}
-    </li>)}</ul> : <div className="docs-panel-empty" role="status">
+    </li>)}</ul> : <div className="flex flex-col items-center pt-3 pb-3.5 text-center text-fg-disabled [&_strong]:mt-3 [&_strong]:mb-1.5 [&_strong]:text-sm [&_strong]:font-medium [&_strong]:text-fg-tertiary" role="status">
       <Link2 size={21} aria-hidden="true" /><strong>{rows.length ? '조건에 맞는 업무가 없습니다.' : '연결된 업무가 없습니다.'}</strong>
     </div>}
   </section>;

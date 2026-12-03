@@ -91,20 +91,3 @@
 button.document-status-badge { cursor: pointer; }
 button.document-status-badge:hover { border-color: currentColor; }
 .document-callout-edit:focus-visible, button.document-status-badge:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-
-.document-annotation-dialog {
-  width: min(420px, calc(100vw - 32px));
-  margin: auto;
-  max-height: calc(100vh - 32px);
-  padding: 22px;
-  overflow-y: auto;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-2xl);
-  background: var(--bg-surface-1);
-  color: var(--fg-secondary);
-  box-shadow: var(--shadow-lg);
-}
-
-.document-annotation-dialog::backdrop { background: var(--bg-backdrop); }
-.document-annotation-dialog .docs-modal-label + .docs-modal-label { margin-top: 15px; }
-.document-annotation-dialog .docs-panel-error { margin: 12px 0 0; }

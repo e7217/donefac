@@ -10,7 +10,13 @@ import {
   STATUS_BADGE_TONE_LABELS, STATUS_BADGE_TONES, isCalloutVariant, isStatusBadgeTone,
 } from '../../shared/document-nodes';
 import { useDocumentSlashRange, type DocumentSlashAnchor } from './document-slash-insertion';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import './document-annotations.css';
+
+const annotationLabelClass = 'flex flex-col gap-2 text-xs font-medium text-fg-tertiary';
 
 export type DocumentAnnotationKind = 'callout' | 'statusBadge';
 type AnnotationAttrs = Record<string, unknown>;
@@ -108,7 +114,6 @@ export function DocumentAnnotationDialog({ selection, onClose }: { selection: Do
     return $from.sameParent($to) ? editor.state.doc.textBetween(from, to, ' ').trim().slice(0, MAX_STATUS_BADGE_LABEL_LENGTH) : '';
   });
   const [error, setError] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const slash = mode === 'insert' ? selection.slash : undefined;
   const resolveSlash = useDocumentSlashRange(editor, slash);
@@ -116,16 +121,12 @@ export function DocumentAnnotationDialog({ selection, onClose }: { selection: Do
   const inserted = useRef(false);
 
   useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    input.current?.focus();
     const map = ({ transaction }: { transaction: Transaction }) => {
       if (bookmark.current) bookmark.current = bookmark.current.map(transaction.mapping);
     };
     editor.on('transaction', map);
     return () => {
       editor.off('transaction', map);
-      element?.close();
       requestAnimationFrame(() => {
         if (!inserted.current && selection.opener?.isConnected) selection.opener.focus({ preventScroll: true });
         else if (!editor.isDestroyed && editor.view.dom.isConnected) editor.view.focus();
@@ -188,32 +189,37 @@ export function DocumentAnnotationDialog({ selection, onClose }: { selection: Do
     }
   }
 
-  return <dialog ref={dialog} className="document-annotation-dialog" aria-label={title}
-    onCancel={event => { event.preventDefault(); onClose(); }}
-    onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); } }}>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="block max-h-[calc(100vh-32px)] w-[min(420px,calc(100vw-32px))] max-w-none p-[22px] text-fg-secondary sm:max-w-none"
+      onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus(); }}
+      onCloseAutoFocus={event => event.preventDefault()}
+      onInteractOutside={event => event.preventDefault()}
+      onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); } }}>
     <form onSubmit={apply}>
-      <header className="docs-modal-header">
-        <h2>{title}</h2>
-        <button type="button" className="btn btn-ghost docs-icon-button" aria-label="닫기" onClick={onClose}><X size={17} /></button>
+      <header className="mb-6 flex items-center justify-between">
+        <DialogTitle className="text-2xl tracking-tight">{title}</DialogTitle>
+        <Button type="button" variant="ghost" size="icon" aria-label="닫기" onClick={onClose}><X className="size-[17px]" aria-hidden="true" /></Button>
       </header>
-      <label className="docs-modal-label">{isCallout ? '안내 상자 제목 (선택)' : '배지 이름'}
-        <input ref={input} className="field" value={text} onChange={event => setText(event.target.value)}
+      <label className={annotationLabelClass}>{isCallout ? '안내 상자 제목 (선택)' : '배지 이름'}
+        <Input ref={input} value={text} onChange={event => setText(event.target.value)}
           maxLength={isCallout ? MAX_CALLOUT_TITLE_LENGTH : MAX_STATUS_BADGE_LABEL_LENGTH} required={!isCallout} />
       </label>
-      {isCallout ? <label className="docs-modal-label">안내 상자 유형
-        <select className="field" value={variant} onChange={event => { if (isCalloutVariant(event.target.value)) setVariant(event.target.value); }}>
-          {CALLOUT_VARIANTS.map(item => <option key={item} value={item}>{CALLOUT_LABELS[item]}</option>)}
-        </select>
-      </label> : <label className="docs-modal-label">배지 색상
-        <select className="field" value={tone} onChange={event => { if (isStatusBadgeTone(event.target.value)) setTone(event.target.value); }}>
-          {STATUS_BADGE_TONES.map(item => <option key={item} value={item}>{STATUS_BADGE_TONE_LABELS[item]}</option>)}
-        </select>
+      {isCallout ? <label className={`${annotationLabelClass} mt-4`}>안내 상자 유형
+        <NativeSelect wrapperClassName="w-full" value={variant} onChange={event => { if (isCalloutVariant(event.target.value)) setVariant(event.target.value); }}>
+          {CALLOUT_VARIANTS.map(item => <NativeSelectOption key={item} value={item}>{CALLOUT_LABELS[item]}</NativeSelectOption>)}
+        </NativeSelect>
+      </label> : <label className={`${annotationLabelClass} mt-4`}>배지 색상
+        <NativeSelect wrapperClassName="w-full" value={tone} onChange={event => { if (isStatusBadgeTone(event.target.value)) setTone(event.target.value); }}>
+          {STATUS_BADGE_TONES.map(item => <NativeSelectOption key={item} value={item}>{STATUS_BADGE_TONE_LABELS[item]}</NativeSelectOption>)}
+        </NativeSelect>
       </label>}
-      {error && <p className="docs-panel-error" role="alert">{error}</p>}
-      <footer className="docs-modal-footer">
-        <button className="btn btn-ghost" type="button" onClick={onClose}>취소</button>
-        <button className="btn btn-primary" type="submit">{mode === 'edit' ? '적용' : '삽입'}</button>
+      {error && <p className="mt-3 mb-0 text-xs leading-relaxed text-danger-fg" role="alert">{error}</p>}
+      <footer className="mt-6 flex justify-end gap-2 border-t border-border-subtle pt-5">
+        <Button variant="ghost" type="button" onClick={onClose}>취소</Button>
+        <Button type="submit">{mode === 'edit' ? '적용' : '삽입'}</Button>
       </footer>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }
