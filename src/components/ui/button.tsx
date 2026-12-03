@@ -16,17 +16,20 @@ const buttonVariants = cva(
         link: 'text-brand-fg underline-offset-4 hover:underline',
       },
       size: {
+        xs: "h-6 gap-1 px-2 text-xs [&_svg:not([class*='size-'])]:size-3.5",
         default: 'h-8 px-3 text-sm',
         sm: 'h-7 gap-1 px-2.5 text-xs',
         lg: 'h-9 px-4 text-base',
         icon: 'size-8',
         'icon-sm': 'size-7',
+        'icon-xs': "size-6 [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },
   },
 );
 
+/* React 19 passes `ref` as a prop; ref, data-* and aria-* reach the element through the spread. */
 function Button({ className, variant, size, asChild = false, ...props }:
   React.ComponentProps<'button'> & VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot.Root : 'button';

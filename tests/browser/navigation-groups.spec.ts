@@ -35,7 +35,8 @@ const test = base.extend<{ navigationGroups: NavigationGroupsFixture }>({
   }, { timeout: 30_000 }],
 });
 
-const sidebar = (page: Page) => page.locator('aside.sidebar');
+// Desktop sidebar or the open mobile sheet: both are the shadcn Sidebar with the 'sidebar' class.
+const sidebar = (page: Page) => page.locator('[data-slot="sidebar"].sidebar');
 const workspaceNav = (page: Page) => sidebar(page).getByRole('navigation', { name: '워크스페이스', exact: true });
 const projectNav = (page: Page, project: Project) => sidebar(page).getByRole('navigation', { name: `${project.name} 메뉴`, exact: true });
 const tabs = (page: Page, group: string) => page.getByRole('navigation', { name: `${group} 화면`, exact: true });
@@ -288,10 +289,12 @@ test('360px 화면은 가로 스크롤 없이 탭 줄과 설정 섹션을 보여
   await expect.poll(() => team.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
   await expect.poll(pageOverflow).toBeLessThanOrEqual(0);
 
-  await expect(sidebar(page)).not.toHaveClass(/is-open/u);
+  // On a phone the sidebar is a sheet that only exists while it is open.
+  await expect(sidebar(page)).toHaveCount(0);
   await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
   await expect(sidebar(page)).toHaveClass(/is-open/u);
+  await expect(sidebar(page)).toHaveAttribute('data-mobile', 'true');
   await projectNav(page, project).getByRole('button', { name: '사이클', exact: true }).click();
-  await expect(sidebar(page)).not.toHaveClass(/is-open/u);
+  await expect(sidebar(page)).toHaveCount(0);
   await expectCurrent(tabs(page, '사이클'), '백로그 · 사이클 보드');
 });

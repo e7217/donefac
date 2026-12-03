@@ -3,7 +3,7 @@
 // Must run before any module reads browser storage under the current key names.
 import './lib/legacy-storage';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
-import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, CircleDot, Command, FolderPlus, Inbox, ListTodo, LoaderCircle, Menu, Plus, Search, SquareChartGantt, X } from 'lucide-react';
+import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, CircleDot, Command, FolderPlus, Inbox, ListTodo, LoaderCircle, Plus, Search, SquareChartGantt, X } from 'lucide-react';
 import type { DeliveryBlockerDraftScope, DocumentPublicationListTab, DocumentPublicationTarget, FeatureProps, IssueIntakeRequest, TeamBoardFilters, TeamGanttScheduleFilters, TeamNotification, TeamOverviewFilters, WorkspaceSnapshot } from '../shared/types';
 import { DELIVERY_BLOCKER_REASONS, INTAKE_NOTIFICATION_KIND_BY_STATUS, RELEASE_BLOCKER_REASONS, isIntakeNotificationKind, isIssueViewGitlabFilter, isTeamOverviewIssueMetric } from '../shared/types';
 import { reservationDayRange } from '../shared/time-reservations';
@@ -46,6 +46,7 @@ import { WorkspaceSettings } from './features/WorkspaceSettings';
 import { readSettingsSection, SETTINGS_SECTIONS, type SettingsSectionId } from './features/workspace-settings-sections';
 import { SectionTabs, SECTION_TABS_HEIGHT } from './components/navigation/SectionTabs';
 import { WorkspaceSidebar } from './components/navigation/WorkspaceSidebar';
+import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar';
 import { activeNavTab, navGroupOf, navTab, NAV_GROUPS, type NavGroupId, type NavTabId } from './components/navigation/nav-groups';
 import TeamNotifications from './features/TeamNotifications';
 import './features/workspace-search.css';
@@ -361,10 +362,16 @@ function canPreviewIssueDocument(snapshot: WorkspaceSnapshot, issueId: string, d
 function requestIssueCommentFocus(issueId: string) {
   return window.dispatchEvent(new CustomEvent('donefac:focus-issue-comment', { cancelable: true, detail: { issueId } }));
 }
+/** Radix dialogs (src/components/ui/dialog) mark their content with data-slot="dialog-content". */
+const RADIX_DIALOG_SELECTOR = '[data-slot="dialog-content"]';
+/** The mobile sidebar is a Radix sheet; an open menu is navigation, not a modal task. */
+const MOBILE_SIDEBAR_SELECTOR = '[data-sidebar="sidebar"][data-mobile="true"]';
 function hasOpenModal() {
   let modalDialog: Element | null;
   try { modalDialog = document.querySelector('dialog:modal'); } catch { modalDialog = document.querySelector('dialog[open]'); }
-  return Boolean(modalDialog || document.querySelector('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]'));
+  return Boolean(modalDialog || Array.from(document.querySelectorAll(
+    `[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], ${RADIX_DIALOG_SELECTOR}`,
+  )).some(element => !element.matches(MOBILE_SIDEBAR_SELECTOR)));
 }
 function confirmRouteNavigation(previous: WorkspaceRoute | null, next: WorkspaceRoute): boolean {
   // Settings sections stay mounted while hidden, so switching sections keeps every draft;
@@ -665,7 +672,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
       const route = acceptedRouteRef.current;
       return !signal.aborted && refreshContextEpoch.current === epoch && route?.view === scope && !route.issueId &&
         (mode === 'manual' || document.visibilityState === 'visible') &&
-        !document.querySelector('dialog:modal, .modal-backdrop') && canApply();
+        !document.querySelector(`dialog:modal, .modal-backdrop, ${RADIX_DIALOG_SELECTOR}`) && canApply();
     };
     const revision = workspaceRevisions.current[scope];
     if (!isCurrent() || (mode === 'automatic' && !revision)) return 'skipped';
@@ -687,7 +694,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
     const handler = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        if (!document.querySelector('dialog:modal') && !hasDocumentIssueOverlay(acceptedRouteRef.current) && !hasContextualIssueOverlay(acceptedRouteRef.current) &&
+        if (!document.querySelector(`dialog:modal, ${RADIX_DIALOG_SELECTOR}`) && !hasDocumentIssueOverlay(acceptedRouteRef.current) && !hasContextualIssueOverlay(acceptedRouteRef.current) &&
             !hasTeamBoardIssueOverlay(acceptedRouteRef.current) &&
             !acceptedRouteRef.current?.documentPreviewId && !boardIssueOpener.current) {
           setSearchOpen(value => !value);
@@ -1541,17 +1548,17 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         ...(currentGroup && currentTab ? [{ label: currentGroup.label, kind: 'group' as const }, { label: navTab(currentTab).label }]
           : [{ label: projectViewLabels[view] ?? '' }])];
 
-  return <FavoritesProvider actorId={actorId} notify={notify}><div className="workspace">
-    {sidebarOpen && !workspaceObscured && <button className="sidebar-scrim" aria-label="메뉴 닫기" onClick={() => setSidebarOpen(false)}/>}
-    <WorkspaceSidebar open={sidebarOpen} inert={workspaceObscured} onClose={() => setSidebarOpen(false)} onOpenSearch={() => setSearchOpen(true)}
+  return <FavoritesProvider actorId={actorId} notify={notify}><SidebarProvider className="workspace" openMobile={sidebarOpen} onOpenMobileChange={setSidebarOpen}>
+    <WorkspaceSidebar inert={workspaceObscured} onOpenSearch={() => setSearchOpen(true)}
       projects={data.projects} selectedProjectId={project?.id ?? ''} hasProject={Boolean(project)} location={navLocation}
       myWorkCount={countActiveMyWork(data, actorId, issueSubscriptions.ids)} issueCount={projectIssues.length}
       environmentLabel={environmentLabel} pilotAccess={pilotAccess} onNavigate={view => navigate(view)} onOpenGroup={openNavGroup}
       onSelectProject={id => navigate('overview', id)} onCreateProject={() => setProjectModal(true)} onGanttPointerDown={keepGanttDateFocus}/>
-    <div className="workspace-content" inert={workspaceObscured}
+    <SidebarInset className="workspace-content" inert={workspaceObscured}
       style={{ '--workspace-chrome-height': `${65 + (currentGroup ? SECTION_TABS_HEIGHT : 0)}px` } as CSSProperties}>
-      <header className="topbar"><button className="icon-btn mobile-only" aria-label="메뉴 열기" data-gantt-focus-control={view === 'gantt' ? '' : undefined}
-        onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined} onClick={() => setSidebarOpen(true)}><Menu size={20} aria-hidden="true"/></button><Breadcrumbs crumbs={breadcrumbs}/><div className="topbar-actions">
+      <header className="topbar"><div className="flex min-w-0 flex-1 items-center gap-2">
+        <SidebarTrigger className="-ml-2 shrink-0" data-gantt-focus-control={view === 'gantt' ? '' : undefined}
+          onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined}/><Breadcrumbs crumbs={breadcrumbs}/></div><div className="topbar-actions">
         <PublicationInboxButton actorId={actorId} onClick={() => navigate('publication')}/>
         {actorId && <TeamNotifications actorId={actorId} users={data.users} onOpen={openNotification}/>}
         <button className="icon-btn" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></button>
@@ -1662,7 +1669,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         {view === 'trash' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>휴지통을 불러오는 중입니다.</p></div>}><Trash key={actorId} {...props}/></Suspense>}
         {!project && view !== 'trash' && view !== 'teamoverview' && view !== 'search' && view !== 'favorites' && <div className="empty-state"><FolderPlus/><h2>첫 프로젝트를 만들어보세요</h2><button className="btn btn-primary" onClick={() => setProjectModal(true)}>프로젝트 만들기</button></div>}
       </main>
-    </div>
+    </SidebarInset>
     {openedIssue && <IssuePanel key={`${openedIssue.id}:${actorId}`} {...props} projectId={openedIssue.projectId} documentOverlay={documentIssueOpen} modalFocus={boardIssueFocus || contextualIssueOpen || Boolean(reviewPosition)}
       issueId={openedIssue.id} onOpenIssueSchedule={openIssueSchedule} onOpenMilestone={openIssueMilestone} onClose={() => closeIssuePanel(openedIssue.id)}
       ganttDateDraftsRef={view === 'gantt' ? ganttDateDraftsRef : undefined}
@@ -1679,7 +1686,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         return true;
       }}/>}
     {toast && <div role="status" className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check size={18}/> : <Bell size={18}/>}<span>{toast.message}</span><button onClick={() => setToast(null)} className="icon-btn" aria-label="알림 닫기"><X size={15}/></button></div>}
-  </div></FavoritesProvider>;
+  </SidebarProvider></FavoritesProvider>;
 }
 
 type Crumb = { label: string; kind?: 'project' | 'group' };
