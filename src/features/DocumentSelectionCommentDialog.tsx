@@ -8,6 +8,9 @@ import { afterAcceptedNavigation } from '../lib/navigation';
 import { newRequestId } from '../lib/request-id';
 import { COMMENT_LIST_CHANGED } from './CommentTrashButton';
 import { CommentMentionInput, commentDraftPayload, emptyCommentDraft, sameCommentDraft, type CommentDraft } from './CommentMentions';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { decisionLinkDialogClass, docsTextareaClass, keepEscapeInside } from './document-ui';
 import './document-decision-link.css';
 import './document-selection-comment.css';
 
@@ -27,9 +30,7 @@ const UNKNOWN_RESULT = '댓글 등록 결과를 확인하지 못했습니다. �
 const STALE_SOURCE = '문서의 저장본이 변경됐습니다. 댓글 입력을 유지한 채 본문을 다시 선택할 수 있습니다.';
 
 export function DocumentSelectionCommentDialog({ source, initialDraft, users, actorId, refresh, notify, onClose, onSaved, onReselect }: Props) {
-  const titleId = useId();
   const inputId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const reselectButton = useRef<HTMLButtonElement>(null);
@@ -42,14 +43,6 @@ export function DocumentSelectionCommentDialog({ source, initialDraft, users, ac
   const [sourceConflict, setSourceConflict] = useState(false);
   const [replayRejected, setReplayRejected] = useState(false);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    element.showModal();
-    textarea.current?.focus({ preventScroll: true });
-    return () => element.close();
-  }, []);
 
   const confirmDiscard = useCallback(() => {
     if (attempt.current) return window.confirm('댓글이 등록됐을 수 있습니다. 문서의 댓글 목록에서 확인할 수 있습니다. 계속할까요?');
@@ -140,33 +133,37 @@ export function DocumentSelectionCommentDialog({ source, initialDraft, users, ac
     }
   }
 
-  return <dialog ref={dialog} className="document-decision-link-dialog document-selection-comment-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }} onKeyDown={event => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
-    }}>
-    <form onSubmit={submit}>
-      <header className="document-decision-link-header">
-        <div><h2 id={titleId}>선택한 본문에 댓글 남기기</h2><p>{source.title} · 버전 {source.version}</p></div>
-        <button type="button" className="btn btn-ghost" aria-label="닫기" disabled={busy} onClick={close}><X size={19} aria-hidden="true" /></button>
-      </header>
-      <section className="document-decision-link-excerpt" aria-label="선택한 본문">
-        <blockquote tabIndex={0}>{source.sourceSelection.text}</blockquote>
-      </section>
-      <div className="document-selection-comment-input">
-        <label htmlFor={inputId}>발췌 댓글</label>
-        <CommentMentionInput id={inputId} textareaRef={textarea} className="field" rows={4} maxLength={COMMENT_LIMIT}
-          draft={draft} users={users} disabled={busy} readOnly={recovering}
-          onChange={value => { draftRef.current = value; setDraft(value); }} />
-      </div>
-      {error && <p className="document-decision-link-error" role="alert">{error}</p>}
-      <footer>
-        <button type="button" className="btn btn-ghost" disabled={busy} onClick={close}>취소</button>
-        {sourceConflict ? <button ref={reselectButton} className="btn btn-primary" type="button" disabled={busy}
-          onClick={() => onReselect(draftRef.current)}>본문 다시 선택</button>
-          : <button ref={submitButton} type="submit" className="btn btn-primary" disabled={busy || replayRejected || !draft.body.trim()}>
-            <MessageSquarePlus size={16} aria-hidden="true" />{busy ? '등록 중…' : recovering ? '댓글 결과 다시 확인' : '발췌 댓글 등록'}
-          </button>}
-      </footer>
-    </form>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} className={decisionLinkDialogClass}
+      onOpenAutoFocus={event => { event.preventDefault(); textarea.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside} onKeyDown={event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
+      }}>
+      <form onSubmit={submit}>
+        <header className="flex items-start justify-between gap-2">
+          <div><DialogTitle className="text-xl leading-snug">선택한 본문에 댓글 남기기</DialogTitle>
+            <DialogDescription className="mt-1 text-base text-fg-secondary [overflow-wrap:anywhere]">{source.title} · 버전 {source.version}</DialogDescription></div>
+          <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={busy} onClick={close}><X aria-hidden="true" /></Button>
+        </header>
+        <section className="document-decision-link-excerpt" aria-label="선택한 본문">
+          <blockquote tabIndex={0}>{source.sourceSelection.text}</blockquote>
+        </section>
+        <div className="document-selection-comment-input">
+          <label htmlFor={inputId}>발췌 댓글</label>
+          <CommentMentionInput id={inputId} textareaRef={textarea} className={`${docsTextareaClass} min-h-[85px] text-base font-normal`} rows={4} maxLength={COMMENT_LIMIT}
+            draft={draft} users={users} disabled={busy} readOnly={recovering}
+            onChange={value => { draftRef.current = value; setDraft(value); }} />
+        </div>
+        {error && <p className="document-decision-link-error" role="alert">{error}</p>}
+        <footer className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" disabled={busy} onClick={close}>취소</Button>
+          {sourceConflict ? <Button ref={reselectButton} type="button" disabled={busy}
+            onClick={() => onReselect(draftRef.current)}>본문 다시 선택</Button>
+            : <Button ref={submitButton} type="submit" disabled={busy || replayRejected || !draft.body.trim()}>
+              <MessageSquarePlus aria-hidden="true" />{busy ? '등록 중…' : recovering ? '댓글 결과 다시 확인' : '발췌 댓글 등록'}
+            </Button>}
+        </footer>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }

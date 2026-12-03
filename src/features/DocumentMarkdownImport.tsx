@@ -3,6 +3,10 @@
 import { useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 import { ReadonlyDocumentContent } from './DocumentBlocks';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
+import { docsFieldLabelClass } from './document-ui';
 
 export type MarkdownImportPreview = ReturnType<typeof import('../../shared/document-markdown-import')['previewMarkdownImport']>;
 type ImportOperation = 'read' | 'preview' | null;
@@ -82,24 +86,24 @@ export function DocumentMarkdownImport({ preview, onPreview, disabled }: {
   }
 
   return <div className="docs-markdown-import">
-    <label className="docs-modal-label">Markdown 파일<input className="field" type="file" accept=".md,.markdown,.mdown,text/markdown,text/plain"
+    <label className={docsFieldLabelClass}>Markdown 파일<Input className="h-auto min-h-8 py-1 text-sm file:mr-2 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-fg-primary" type="file" accept=".md,.markdown,.mdown,text/markdown,text/plain"
       disabled={disabled} onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = '';
         if (file) void readFile(file);
       }} /></label>
     {fileName && <span className="docs-markdown-filename">{fileName}</span>}
-    <label className="docs-modal-label">Markdown 내용<textarea ref={sourceField} className="field" rows={6} value={source} disabled={disabled}
+    <label className={docsFieldLabelClass}>Markdown 내용<Textarea ref={sourceField} className="max-h-60 min-h-[86px] p-2 font-mono text-sm" rows={6} value={source} disabled={disabled}
       placeholder="Markdown을 붙여넣으세요."
       onChange={event => { invalidate(); setSource(event.target.value); setFileName(''); }} /></label>
     <div>
-      <label className="docs-modal-label">원본 파일 URL<input className="field" type="url" value={sourceUrl} disabled={disabled}
+      <label className={docsFieldLabelClass}>원본 파일 URL<Input className="text-sm" type="url" value={sourceUrl} disabled={disabled}
         placeholder="https://gitlab.example/team/project/-/blob/main/README.md" aria-describedby="docs-markdown-url-hint"
         onChange={event => { if (operation.current.kind !== 'read') invalidate(); setSourceUrl(event.target.value); }} /></label>
       <small className="docs-markdown-hint" id="docs-markdown-url-hint">선택 사항입니다. 상대 링크를 원본 파일 주소 기준으로 연결합니다.</small>
     </div>
-    <div className="docs-markdown-actions"><button className="btn btn-ghost" type="button" disabled={disabled || Boolean(busy) || !source.trim()}
-      onClick={() => void convert()}>{busy === 'preview' && <Loader2 size={14} className="docs-spin" />} 미리보기</button>
+    <div className="docs-markdown-actions"><Button variant="ghost" type="button" disabled={disabled || Boolean(busy) || !source.trim()}
+      onClick={() => void convert()}>{busy === 'preview' && <Loader2 className="animate-spin" aria-hidden="true" />} 미리보기</Button>
       {busy === 'read' && <span role="status">파일 읽는 중…</span>}
     </div>
     {error && <p className="error-text docs-markdown-message" role="alert">{error}</p>}

@@ -6,6 +6,7 @@ import { MessageSquarePlus } from 'lucide-react';
 import { DOCUMENT_SELECTION_TEXT_LIMIT, documentSelectionText } from '../../shared/document-selection';
 import { createEditorSchema } from '../../shared/editor-schema';
 import type { DocumentSourceSelection, RichContent } from '../../shared/types';
+import { Button } from '@/src/components/ui/button';
 
 const sourceMarker = '[data-document-find-text]';
 let schema: ReturnType<typeof createEditorSchema> | undefined;
@@ -96,11 +97,11 @@ export function DocumentReadSelectionComment({ content, contentRef, disabled, on
   }, [contentRef, reader]);
   const enabled = !disabled && available === reader;
   const label = '선택한 본문에 댓글 남기기';
-  return <button type="button" className="btn btn-ghost docs-icon-button docs-read-selection-comment" aria-disabled={!enabled}
+  return <Button type="button" variant="ghost" size="icon" className="aria-disabled:cursor-not-allowed aria-disabled:opacity-55" aria-disabled={!enabled}
     aria-label={label} title={enabled ? label : '저장본 본문에서 문장을 선택해 주세요.'}
     onMouseDown={event => { if (enabled) event.preventDefault(); }} onClick={event => {
       if (!enabled) return;
       const selection = reader.read(contentRef.current);
       if (selection) onComment(selection, event.currentTarget);
-    }}><MessageSquarePlus size={15} aria-hidden="true" /></button>;
+    }}><MessageSquarePlus aria-hidden="true" /></Button>;
 }

@@ -1,12 +1,14 @@
 'use client';
 
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DocPage, DocumentSiblingOrder, Project } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
 import { reorderDocumentPlacement, type DocumentOrderPlacement } from './document-tree-drag';
-import './document-sibling-order.css';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { docsDialogBodyClass, docsDialogClass, docsDialogFooterClass, docsDialogHeaderClass, docsDialogTitleClass, keepEscapeInside } from './document-ui';
 
 interface Props {
   documentId: string;
@@ -30,8 +32,7 @@ function sameIds(first: readonly string[], second: readonly string[]) {
 }
 
 export function DocumentSiblingOrderDialog({ documentId, documents, projects, placement, refreshWorkspace, onClose }: Props) {
-  const headingId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [opener] = useState(() => typeof window === 'undefined' ? null : window.document.activeElement);
   const heading = useRef<HTMLHeadingElement>(null);
   const updatedDocumentFocus = useRef<HTMLButtonElement | null>(null);
   const pending = useRef<AbortController | null>(null);
@@ -73,19 +74,11 @@ export function DocumentSiblingOrderDialog({ documentId, documents, projects, pl
     setBusy(null);
   }, []);
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener = window.document.activeElement;
-    element.showModal();
-    heading.current?.focus({ preventScroll: true });
-    return () => {
-      pending.current?.abort();
-      pending.current = null;
-      element.close();
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => () => {
+    pending.current?.abort();
+    pending.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   useEffect(() => {
     const guard = (event: Event) => {
@@ -223,47 +216,50 @@ export function DocumentSiblingOrderDialog({ documentId, documents, projects, pl
   const space = baseline?.projectId ? projects.find(project => project.id === baseline.projectId)?.name ?? '프로젝트 문서' : '팀 공통 문서';
   const parent = baseline?.parentId ? pages.get(baseline.parentId)?.title ?? '상위 문서' : '최상위 문서';
 
-  return <dialog ref={dialog} className="docs-move-dialog docs-sibling-order-dialog" aria-labelledby={headingId} aria-busy={busy !== null}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <header>
-      <h2 ref={heading} id={headingId} tabIndex={-1}>문서 순서 편집</h2>
-      <button className="btn btn-ghost docs-icon-button" type="button" aria-label="문서 순서 편집 닫기" disabled={busy !== null} onClick={close}>
-        <X size={18} aria-hidden="true" />
-      </button>
-    </header>
-    <div className="docs-move-body">
-      {!baseline && busy === 'load' && <p role="status">문서 순서를 불러오는 중입니다.</p>}
-      {feedback && <p className={feedback.kind === 'status' ? undefined : 'issue-form-error'}
-        role={feedback.kind === 'status' ? 'status' : 'alert'}>{feedback.message}</p>}
-      {baseline && <>
-        <p className="docs-sibling-order-position"><strong>{space}</strong> / {parent}</p>
-        {draft.length === 1 && <p>같은 위치에 다른 문서가 없습니다.</p>}
-        <ol className="docs-sibling-order-list" role="list" aria-label="같은 위치의 문서">
-          {draft.map((id, index) => {
-            const page = pages.get(id);
-            const title = page?.title || '제목을 확인할 수 없는 문서';
-            return <li key={id} data-document-id={id}>
-              <span className="docs-sibling-order-title" aria-current={id === documentId ? placement ? 'true' : 'page' : undefined}>
-                <strong>{title}</strong>{id === documentId && <small>{placement ? '선택한 문서' : '현재 문서'}</small>}
-              </span>
-              <div className="docs-sibling-order-arrows">
-                <button type="button" className="btn btn-ghost docs-icon-button" aria-label={`${title} 위로 이동`}
-                  aria-disabled={busy !== null || blocked || index === 0} onClick={event => move(index, -1, event.currentTarget)}><ArrowUp size={16} aria-hidden="true" /></button>
-                <button type="button" className="btn btn-ghost docs-icon-button" aria-label={`${title} 아래로 이동`}
-                  aria-disabled={busy !== null || blocked || index === draft.length - 1} onClick={event => move(index, 1, event.currentTarget)}><ArrowDown size={16} aria-hidden="true" /></button>
-              </div>
-            </li>;
-          })}
-        </ol>
-      </>}
-    </div>
-    <footer>
-      <button className="btn btn-ghost" type="button" disabled={busy !== null} onClick={close}>취소</button>
-      <button className="btn" type="button" disabled={busy !== null} onClick={() => void reload()}>최신 순서 불러오기</button>
-      {savingLost ? <button className="btn btn-primary" type="button" disabled={busy !== null} onClick={() => void verifySave()}>저장 결과 확인</button> :
-        <button className="btn btn-primary" type="button" disabled={busy !== null || !dirty || blocked} onClick={() => void save()}>
-          {busy === 'save' ? '문서 순서 저장 중…' : '문서 순서 저장'}
-        </button>}
-    </footer>
-  </dialog>;
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined} className={docsDialogClass} aria-busy={busy !== null}
+      onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()} onEscapeKeyDown={keepEscapeInside}>
+      <header className={docsDialogHeaderClass}>
+        <DialogTitle ref={heading} tabIndex={-1} className={`${docsDialogTitleClass} outline-none`}>문서 순서 편집</DialogTitle>
+        <Button variant="ghost" size="icon" type="button" aria-label="문서 순서 편집 닫기" disabled={busy !== null} onClick={close}>
+          <X aria-hidden="true" />
+        </Button>
+      </header>
+      <div className={`${docsDialogBodyClass} [&_p]:m-0 [&_p]:mb-2.5 [&_p]:leading-normal`}>
+        {!baseline && busy === 'load' && <p role="status">문서 순서를 불러오는 중입니다.</p>}
+        {feedback && <p className={feedback.kind === 'status' ? undefined : 'text-sm text-danger-fg'}
+          role={feedback.kind === 'status' ? 'status' : 'alert'}>{feedback.message}</p>}
+        {baseline && <>
+          <p className="text-fg-secondary"><strong>{space}</strong> / {parent}</p>
+          {draft.length === 1 && <p>같은 위치에 다른 문서가 없습니다.</p>}
+          <ol className="m-0 list-none p-0" role="list" aria-label="같은 위치의 문서">
+            {draft.map((id, index) => {
+              const page = pages.get(id);
+              const title = page?.title || '제목을 확인할 수 없는 문서';
+              return <li key={id} data-document-id={id} className="flex min-h-11 items-center justify-between gap-2.5 border-b border-border-subtle py-1 pr-1.5 pl-2.5">
+                <span className="min-w-0 [overflow-wrap:anywhere]" aria-current={id === documentId ? placement ? 'true' : 'page' : undefined}>
+                  <strong>{title}</strong>{id === documentId && <small className="ms-1.5 inline-block text-xs text-brand-fg">{placement ? '선택한 문서' : '현재 문서'}</small>}
+                </span>
+                <div className="flex flex-none gap-1">
+                  <Button type="button" variant="ghost" size="icon" className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-label={`${title} 위로 이동`}
+                    aria-disabled={busy !== null || blocked || index === 0} onClick={event => move(index, -1, event.currentTarget)}><ArrowUp aria-hidden="true" /></Button>
+                  <Button type="button" variant="ghost" size="icon" className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50" aria-label={`${title} 아래로 이동`}
+                    aria-disabled={busy !== null || blocked || index === draft.length - 1} onClick={event => move(index, 1, event.currentTarget)}><ArrowDown aria-hidden="true" /></Button>
+                </div>
+              </li>;
+            })}
+          </ol>
+        </>}
+      </div>
+      <footer className={docsDialogFooterClass}>
+        <Button variant="ghost" type="button" disabled={busy !== null} onClick={close}>취소</Button>
+        <Button variant="outline" type="button" disabled={busy !== null} onClick={() => void reload()}>최신 순서 불러오기</Button>
+        {savingLost ? <Button type="button" disabled={busy !== null} onClick={() => void verifySave()}>저장 결과 확인</Button> :
+          <Button type="button" disabled={busy !== null || !dirty || blocked} onClick={() => void save()}>
+            {busy === 'save' ? '문서 순서 저장 중…' : '문서 순서 저장'}
+          </Button>}
+      </footer>
+    </DialogContent>
+  </Dialog>;
 }

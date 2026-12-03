@@ -6,6 +6,9 @@ import { Selection } from '@tiptap/pm/state';
 import { cellAround, CellSelection, columnIsHeader, isInTable, rowIsHeader, selectedRect } from '@tiptap/pm/tables';
 import { useEditorState, type Editor } from '@tiptap/react';
 import { MAX_DOCUMENT_TABLE_SPAN } from '../../shared/document-nodes';
+import { Button } from '@/src/components/ui/button';
+
+const toolClass = 'text-xs text-fg-secondary aria-pressed:border-brand-border aria-pressed:bg-brand-subtle aria-pressed:text-brand-fg';
 
 type RangeStart = { doc: ProseMirrorNode; tableStart: number; position: number };
 
@@ -140,14 +143,14 @@ export function DocumentTableTools({ editor }: { editor: Editor }) {
     onMouseDown={event => { if (event.target instanceof HTMLButtonElement) event.preventDefault(); }}>
     <div className="docs-table-tool-actions">
       {tools.rangeActive ? <>
-        <button type="button" disabled={!tools.canEndRange} onClick={finishRange}>여기까지 선택</button>
-        <button type="button" onClick={cancelRange}>셀 범위 취소</button>
-      </> : <button type="button" onClick={beginRange}>셀 범위 시작</button>}
-      {editActions.map(([action, label]) => <button key={action} type="button" data-action={action}
-        className={action === 'deleteTable' ? 'docs-table-delete' : undefined} disabled={!tools.available[action]}
+        <Button type="button" variant="outline" size="sm" className={toolClass} disabled={!tools.canEndRange} onClick={finishRange}>여기까지 선택</Button>
+        <Button type="button" variant="outline" size="sm" className={toolClass} onClick={cancelRange}>셀 범위 취소</Button>
+      </> : <Button type="button" variant="outline" size="sm" className={toolClass} onClick={beginRange}>셀 범위 시작</Button>}
+      {editActions.map(([action, label]) => <Button key={action} type="button" variant="outline" size="sm" data-action={action}
+        className={action === 'deleteTable' ? `${toolClass} text-danger-fg` : toolClass} disabled={!tools.available[action]}
         aria-pressed={action === 'toggleHeaderRow' ? tools.firstRowHeader : action === 'toggleHeaderColumn' ? tools.firstColumnHeader
           : action === 'toggleHeaderCell' ? tools.currentCellHeader : undefined}
-        onClick={() => apply(action)}>{label}</button>)}
+        onClick={() => apply(action)}>{label}</Button>)}
     </div>
     {tools.rangeActive && <p role="status">같은 표에서 마지막 셀을 고른 뒤 ‘여기까지 선택’을 누르세요.</p>}
     <p id={hintId}>셀을 끌거나 Shift+클릭으로 범위를 고를 수 있습니다. 키보드로는 셀 끝에서 Shift+방향키로 선택한 뒤 Shift+Tab으로 표 편집 도구를 여세요.</p>

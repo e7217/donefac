@@ -44,39 +44,11 @@
   border-left: 1px solid var(--brand-border);
   padding: 4px;
 }
-.docs-label-form, .docs-label-filters {
+.docs-label-filters {
   display: flex;
   align-items: stretch;
   gap: 6px;
 }
-.docs-label-form input, .docs-label-filters select {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-1);
-  color: var(--fg-primary);
-  padding: 6px 8px;
-  font-size: var(--text-sm);
-}
-.docs-label-form { max-width: 320px; }
-.docs-label-form button, .docs-label-filters button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex-shrink: 0;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-md);
-  background: var(--bg-surface-1);
-  color: var(--fg-secondary);
-  padding: 4px 7px;
-  font-size: var(--text-xs);
-}
-.docs-label-form button:enabled, .docs-label-filters button { cursor: pointer; }
-.docs-label-form button:enabled:hover, .docs-label-filters button:hover { background: var(--bg-layer-1-hover); }
-.docs-label-form button:disabled { opacity: .6; }
-.docs-label-error { margin: 0; color: var(--danger-fg); font-size: var(--text-xs); }
 .docs-label-filters { margin: -7px 13px 7px; }
 .docs-filter-count {
   margin: 4px 13px 5px;
@@ -90,7 +62,7 @@
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
-.docs-label-form :focus-visible, .docs-label-filters :focus-visible, .docs-label-chip :focus-visible {
+.docs-label-chip :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }

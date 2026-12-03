@@ -15,6 +15,8 @@ import { CollaborationClient, hasPendingCollaboration, type CollaborationView } 
 import { OrderedCollaboration } from '../lib/collaboration-order-binding';
 import { collaborativeCursors, publishEditorCursor } from './CollaborationCursors';
 import { downloadDocument } from './document-utils';
+import { Button } from '@/src/components/ui/button';
+import { docsNoticeActionClass } from './document-ui';
 
 const COPY_OPEN_AGAIN = '사본을 저장했습니다. 사본으로 보관을 눌러 다시 열어 주세요.';
 
@@ -119,23 +121,23 @@ export function CollaborativeEditor(props: CollaborativeEditorProps) {
   const otherRecoveries = view?.otherRecoveries ?? 0;
   return <div className="docs-collaborative-editor">
     <div className={`docs-collaboration-bar ${view?.phase || 'connecting'}`} role="status" aria-live="polite">
-      <span className="docs-collaboration-state">{view?.phase === 'connected' ? <span className="docs-live-dot" /> : view?.phase === 'offline' ? <WifiOff size={13} /> : <Loader2 size={13} className={recovery ? '' : 'docs-spin'} />}
+      <span className="docs-collaboration-state">{view?.phase === 'connected' ? <span className="docs-live-dot" /> : view?.phase === 'offline' ? <WifiOff size={13} /> : <Loader2 size={13} className={recovery ? '' : 'animate-spin'} />}
         {error || (view?.phase === 'connected' ? view.pending ? '변경 전송 중' : '서버에 동기화됨' : view?.phase === 'offline' ? view.pending ? '연결 끊김 · 편집 보관 중' : '연결 끊김' : recovery ? '편집 복구 필요' : '공동 편집 연결 중')}
       </span>
       {view?.phase === 'connected' && <span className="docs-collaboration-presence"><Users size={13} /><span>{peers.length}명 접속</span><span className="docs-peer-avatars">{peers.map(peer => <span key={peer.actorId} style={{ background: peer.color }} title={peer.name} aria-label={`${peer.name} 접속 중`}>{peer.name.slice(0, 1)}</span>)}</span></span>}
     </div>
-    {view?.storageError && <div className="docs-notice" role="alert">브라우저에 편집을 임시 보관하지 못했습니다. 서버 동기화가 끝나기 전에 이 화면을 닫지 말고 복구 데이터를 내려받아주세요.<button className="docs-collab-text-button" onClick={downloadRecovery}><Download size={12} /> 복구 데이터 내려받기</button></div>}
+    {view?.storageError && <div className="docs-notice" role="alert">브라우저에 편집을 임시 보관하지 못했습니다. 서버 동기화가 끝나기 전에 이 화면을 닫지 말고 복구 데이터를 내려받아주세요.<Button type="button" variant="link" size="xs" className={`ml-1 ${docsNoticeActionClass}`} onClick={downloadRecovery}><Download className="size-3" aria-hidden="true" /> 복구 데이터 내려받기</Button></div>}
     {recovery && <div className="docs-notice docs-collaboration-recovery" role="alert">
       <strong>{view?.error || '문서가 교체되어 이전 편집을 자동으로 합치지 않았습니다.'}</strong>
       {copyError && <p>{copyError}</p>}
       {otherRecoveries > 0 && <p>별도로 보관된 편집 {otherRecoveries}건이 있습니다.</p>}
-      <div>
-        <button onClick={downloadRecovery}><Download size={12} /> 복구 데이터 내려받기</button>
-        <button onClick={() => void saveRecoveryCopy()} disabled={busy || !view?.ready}>사본으로 보관</button>
-        <button onClick={discardRecovery} disabled={busy}><RotateCcw size={12} />{otherRecoveries > 0 ? '이 편집 버리기' : '최신 문서 열기'}</button>
+      <div className="flex flex-wrap gap-3">
+        <Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={downloadRecovery}><Download className="size-3" aria-hidden="true" /> 복구 데이터 내려받기</Button>
+        <Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={() => void saveRecoveryCopy()} disabled={busy || !view?.ready}>사본으로 보관</Button>
+        <Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={discardRecovery} disabled={busy}><RotateCcw className="size-3" aria-hidden="true" />{otherRecoveries > 0 ? '이 편집 버리기' : '최신 문서 열기'}</Button>
       </div>
     </div>}
-    {client && view?.ready ? <LiveBinding key={view.epoch} {...props} client={client} connected={view.phase === 'connected'} readOnly={Boolean(recovery || props.locked)} onEditor={receiveEditor} /> : <div className="docs-collaboration-loading">{error ? <><p>{error}</p><button className="btn" onClick={restartSession}>다시 연결</button></> : recovery ? <p>보관한 데이터 형식을 확인해야 합니다. 복구 데이터를 내려받아 보존해주세요.</p> : <><Loader2 size={20} className="docs-spin" /><p>서버의 문서를 불러오고 있어요.</p></>}</div>}
+    {client && view?.ready ? <LiveBinding key={view.epoch} {...props} client={client} connected={view.phase === 'connected'} readOnly={Boolean(recovery || props.locked)} onEditor={receiveEditor} /> : <div className="docs-collaboration-loading">{error ? <><p>{error}</p><Button type="button" variant="outline" onClick={restartSession}>다시 연결</Button></> : recovery ? <p>보관한 데이터 형식을 확인해야 합니다. 복구 데이터를 내려받아 보존해주세요.</p> : <><Loader2 size={20} className="animate-spin" /><p>서버의 문서를 불러오고 있어요.</p></>}</div>}
   </div>;
 }
 

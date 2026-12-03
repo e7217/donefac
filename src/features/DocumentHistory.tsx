@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, Columns2, GitCompareArrows, History, List, RotateCcw, X } from 'lucide-react';
 import type { DocRevision, RichContent, User } from '../../shared/types';
 import { diffDocuments, DOCUMENT_DIFF_LIMITS, type DocumentDiffResult, type DocumentDiffRun, type DocumentDiffSource, type DocumentDiffUnit } from '../../shared/document-diff';
@@ -9,6 +8,11 @@ import { CALLOUT_LABELS, contentReferences, ISSUE_SUMMARY_GROUP_LABELS, isCallou
 import { documentPropertyReportProjectIds, normalizeDocumentPropertyReportOptions } from '../../shared/document-properties';
 import { containsDocumentNavigation, ReadonlyDocumentContent } from './DocumentBlocks';
 import { documentRevisionLabel, hasDocumentFormattedBlocks } from './document-utils';
+import { Button } from '@/src/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Toggle } from '@/src/components/ui/toggle';
+import { docsNoticeActionClass } from './document-ui';
 import './document-history.css';
 
 export interface DocumentHistoryProps {
@@ -45,23 +49,23 @@ export function DocumentHistory({ revisions, loading, error, current, users, onR
   const dirtyLabel = current.dirty ? '현재 미저장 초안' : currentSource;
   function openCompare(revision?: DocRevision) { setBeforeId((revision || ordered[1] || ordered[0])?.id || ''); setAfterId('current'); setCompareOpen(true); }
   return <div className="document-history">
-    <div className="docs-panel-heading"><h3>문서 변경 이력</h3><button className="btn btn-ghost document-compare-open" disabled={!ordered.length || loading} onClick={() => openCompare()}><GitCompareArrows size={14} />버전 비교</button></div>
+    <div className="docs-panel-heading"><h3>문서 변경 이력</h3><Button variant="ghost" size="sm" className="mt-2.5 -ml-2.5" disabled={!ordered.length || loading} onClick={() => openCompare()}><GitCompareArrows aria-hidden="true" />버전 비교</Button></div>
     {restoreRecovery}
-    {current.dirty && <div className="docs-history-hint">현재 편집을 저장한 후 이전 버전으로 복구할 수 있어요. 비교에서는 미저장 초안도 확인할 수 있습니다.{onSaveCopy && <button disabled={saving} onClick={() => void onSaveCopy()}>편집을 새 문서로 보관</button>}</div>}
+    {current.dirty && <div className="docs-history-hint">현재 편집을 저장한 후 이전 버전으로 복구할 수 있어요. 비교에서는 미저장 초안도 확인할 수 있습니다.{onSaveCopy && <Button type="button" variant="link" size="xs" className={`mt-1 flex ${docsNoticeActionClass}`} disabled={saving} onClick={() => void onSaveCopy()}>편집을 새 문서로 보관</Button>}</div>}
     {loading && <p className="docs-panel-muted">이력을 불러오는 중…</p>}
-    {error && <><p className="docs-panel-error" role="alert">{error}</p><button type="button" className="btn btn-ghost" onClick={onReload}>이력 다시 불러오기</button></>}
+    {error && <><p className="docs-panel-error" role="alert">{error}</p><Button type="button" variant="ghost" onClick={onReload}>이력 다시 불러오기</Button></>}
     {preview && selection ? <div className="docs-history-preview">
-      <button className="docs-history-back" onClick={() => setSelection(null)}><ArrowLeft size={13} />이력 목록</button><strong>{documentRevisionLabel(preview)}</strong><h4>{preview.title}</h4><time>{when(preview.createdAt)} · {users.find(user => user.id === preview.authorId)?.name || '팀원'}</time>
+      <Button type="button" variant="ghost" size="xs" className="-ml-2 text-xs text-fg-tertiary" onClick={() => setSelection(null)}><ArrowLeft aria-hidden="true" />이력 목록</Button><strong>{documentRevisionLabel(preview)}</strong><h4>{preview.title}</h4><time>{when(preview.createdAt)} · {users.find(user => user.id === preview.authorId)?.name || '팀원'}</time>
       {hasFormattedPreview ? <><span className="document-history-preview-label">본문 미리보기</span><ReadonlyDocumentContent key={preview.id} content={preview.content} documentId={preview.documentId} mode="history" showOutline
         pinnedSource={{ documentId: preview.documentId, revisionId: preview.id }} /></> : <>
         <span className="document-history-preview-label">텍스트 미리보기</span><pre>{preview.plainText ? preview.plainText.slice(0, 2000) : '텍스트 미리보기가 없습니다. 버전 비교에서 전체 문서 구조를 확인하세요.'}</pre>{preview.plainText.length > 2000 && <p className="document-history-preview-limit">전체 {preview.plainText.length.toLocaleString('ko-KR')}자 중 2,000자를 표시했습니다. 나머지 내용과 구조는 버전 비교에서 빠짐없이 확인할 수 있습니다.</p>}
       </>}
       {onRestore && staleReview && <p className="docs-panel-muted" role="status">현재 저장본이 변경되었습니다. 이력 목록에서 복구할 버전을 다시 확인해 주세요.</p>}
-      <button className="btn document-history-preview-compare" onClick={() => openCompare(preview)}><GitCompareArrows size={13} />이 버전과 {dirtyLabel} 비교</button>
-      {onRestore && <button className="btn btn-primary" disabled={saving || restoreDisabled || staleReview} onClick={() => onRestore(preview, selection.reviewedVersion)}><RotateCcw size={13} />이 버전으로 복구</button>}
+      <Button type="button" variant="outline" size="sm" className="mb-2 h-auto min-h-7 py-1 whitespace-normal" onClick={() => openCompare(preview)}><GitCompareArrows aria-hidden="true" />이 버전과 {dirtyLabel} 비교</Button>
+      {onRestore && <Button type="button" size="sm" disabled={saving || restoreDisabled || staleReview} onClick={() => onRestore(preview, selection.reviewedVersion)}><RotateCcw aria-hidden="true" />이 버전으로 복구</Button>}
     </div> : ordered.map(revision => <button className="docs-revision" key={revision.id} onClick={() => setSelection({ id: revision.id, reviewedVersion: current.version })}><div className="docs-revision-icon"><History size={15} /></div><div><strong>{documentRevisionLabel(revision)}{revision.confluenceSourceVersion == null && revision.version === current.version && <span>현재</span>}</strong><p>{revision.summary || revision.title}</p><time>{when(revision.createdAt)} · {users.find(user => user.id === revision.authorId)?.name || '팀원'}</time></div><ChevronRight size={13} /></button>)}
     {!loading && !error && !ordered.length && <p className="docs-panel-muted">저장된 이력이 없습니다.</p>}
-    {compareOpen && typeof document !== 'undefined' && createPortal(<Comparison revisions={ordered} current={current} currentSource={currentSource} beforeId={beforeId} afterId={afterId} setBeforeId={setBeforeId} setAfterId={setAfterId} onClose={() => setCompareOpen(false)} />, document.body)}
+    {compareOpen && <Comparison revisions={ordered} current={current} currentSource={currentSource} beforeId={beforeId} afterId={afterId} setBeforeId={setBeforeId} setAfterId={setAfterId} onClose={() => setCompareOpen(false)} />}
   </div>;
 }
 
@@ -91,17 +95,16 @@ function Comparison({ revisions, current, currentSource, beforeId, afterId, setB
   setBeforeId: (id: string) => void; setAfterId: (id: string) => void; onClose: () => void;
 }) {
   const [currentSnapshot, setCurrentSnapshot] = useState(() => structuredClone(current));
-  const closeRef = useRef<HTMLButtonElement>(null), dialogRef = useRef<HTMLElement>(null);
-  useEffect(() => { const previous = document.activeElement; closeRef.current?.focus(); return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }; }, []);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const [previous] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
+  useEffect(() => () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }, [previous]);
   const before = revisions.find(value => value.id === beforeId);
   const savedAfter = revisions.find(value => value.id === afterId);
   const currentLabel = `${currentSnapshot.dirty ? '현재 미저장 초안' : currentSource} · 버전 ${currentSnapshot.version} 기준`;
-  function keyboard(event: KeyboardEvent) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
-    if (event.key === 'Tab') { const focusable = dialogRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),input:not(:disabled),a[href],[tabindex="0"]'); if (!focusable?.length) return; const first = focusable[0], last = focusable[focusable.length - 1]; if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); } else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); } }
-  }
-  return <div className="document-diff-overlay" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><section ref={dialogRef} className="document-diff-dialog" role="dialog" aria-modal="true" aria-labelledby="document-diff-title" onKeyDown={keyboard}>
-    <header><div><span>DOCUMENT HISTORY</span><h2 id="document-diff-title"><GitCompareArrows size={20} />문서 버전 비교</h2><p>제목과 저장된 본문 구조를 비교합니다. 비교 화면에서는 문서를 수정하지 않습니다.</p></div><button ref={closeRef} className="issue-icon-button" aria-label="문서 버전 비교 닫기" onClick={onClose}><X size={20} /></button></header>
+  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+    <DialogContent showCloseButton={false} className="document-diff-dialog flex max-h-[94vh] w-[min(1240px,calc(100%-50px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-fg-secondary sm:max-w-none max-[800px]:max-h-[97vh] max-[800px]:w-[calc(100%-24px)]"
+      onOpenAutoFocus={event => { event.preventDefault(); closeRef.current?.focus(); }} onCloseAutoFocus={event => event.preventDefault()}>
+    <header><div><span>DOCUMENT HISTORY</span><DialogTitle className="mt-2 flex items-center gap-2 text-2xl tracking-tight"><GitCompareArrows size={20} aria-hidden="true" />문서 버전 비교</DialogTitle><DialogDescription className="mt-2 text-xs leading-loose">제목과 저장된 본문 구조를 비교합니다. 비교 화면에서는 문서를 수정하지 않습니다.</DialogDescription></div><Button ref={closeRef} type="button" variant="ghost" size="icon" aria-label="문서 버전 비교 닫기" onClick={onClose}><X aria-hidden="true" /></Button></header>
     <DocumentComparisonContent
       before={before}
       after={afterId === 'current' ? currentSnapshot : savedAfter}
@@ -109,21 +112,22 @@ function Comparison({ revisions, current, currentSource, beforeId, afterId, setB
       afterLabel={afterId === 'current' ? currentLabel : savedAfter ? documentRevisionLabel(savedAfter) : '대상 버전 없음'}
       pairKey={`${beforeId}:${afterId}`}
       controls={reset => <>
-        <label>기준<select className="field" aria-label="비교 기준 버전" value={beforeId} onChange={event => { setBeforeId(event.target.value); reset(); }}>
-          {revisions.map(revision => <option key={revision.id} value={revision.id}>{documentRevisionLabel(revision)} · {revision.title}</option>)}
-        </select></label>
-        <label>대상<select className="field" aria-label="비교 대상 버전" value={afterId} onChange={event => { setAfterId(event.target.value); reset(); }}>
-          <option value="current">{currentLabel}</option>
-          {revisions.map(revision => <option key={revision.id} value={revision.id}>{documentRevisionLabel(revision)} · {revision.title}</option>)}
-        </select></label>
+        <label>기준<NativeSelect wrapperClassName="w-full" className="text-ellipsis" aria-label="비교 기준 버전" value={beforeId} onChange={event => { setBeforeId(event.target.value); reset(); }}>
+          {revisions.map(revision => <NativeSelectOption key={revision.id} value={revision.id}>{documentRevisionLabel(revision)} · {revision.title}</NativeSelectOption>)}
+        </NativeSelect></label>
+        <label>대상<NativeSelect wrapperClassName="w-full" className="text-ellipsis" aria-label="비교 대상 버전" value={afterId} onChange={event => { setAfterId(event.target.value); reset(); }}>
+          <NativeSelectOption value="current">{currentLabel}</NativeSelectOption>
+          {revisions.map(revision => <NativeSelectOption key={revision.id} value={revision.id}>{documentRevisionLabel(revision)} · {revision.title}</NativeSelectOption>)}
+        </NativeSelect></label>
       </>}
       note={reset => <div className="document-diff-current-note">
         <span>{currentSource}은 비교를 열거나 다시 불러온 시점의 내용입니다.</span>
-        <button className="btn btn-ghost" onClick={() => { setCurrentSnapshot(structuredClone(current)); reset(); }}>{currentSource} 다시 불러오기</button>
+        <Button type="button" variant="ghost" size="sm" onClick={() => { setCurrentSnapshot(structuredClone(current)); reset(); }}>{currentSource} 다시 불러오기</Button>
       </div>}
     />
-    <footer><span>서식·블록 속성·표·이미지·참조 대상의 변경도 구조 정보에 표시합니다.</span><button className="btn" onClick={onClose}>비교 닫기</button></footer>
-  </section></div>;
+    <footer><span>서식·블록 속성·표·이미지·참조 대상의 변경도 구조 정보에 표시합니다.</span><Button type="button" variant="outline" className="shrink-0" onClick={onClose}>비교 닫기</Button></footer>
+    </DialogContent>
+  </Dialog>;
 }
 
 interface DocumentComparisonContentProps {
@@ -169,12 +173,15 @@ export function DocumentComparisonContent({ before, after, beforeLabel, afterLab
   const currentPage = Math.min(page, totalPages - 1);
   const visible = rows.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const reset = () => { setExpanded(new Set()); setPage(0); };
+  /* Inline comparisons (publication review) keep 44px touch targets on phones. */
+  const inlineTouchClass = controls ? undefined : 'max-[800px]:min-h-11';
+  const layoutToggleClass = `text-xs data-[state=on]:bg-surface-1 data-[state=on]:shadow-xs ${inlineTouchClass ?? ''}`;
   return <div className={`document-diff-content${controls ? '' : ' is-inline'}`}>
     <div className="document-diff-controls">
       {controls?.(reset)}
       <div className="document-diff-layout" role="group" aria-label="비교 표시 방식">
-        <button type="button" className={layout === 'split' ? 'active' : ''} aria-pressed={layout === 'split'} onClick={() => { setLayout('split'); setPage(0); }}><Columns2 size={14} />나란히</button>
-        <button type="button" className={layout === 'unified' ? 'active' : ''} aria-pressed={layout === 'unified'} onClick={() => { setLayout('unified'); setPage(0); }}><List size={14} />통합</button>
+        <Toggle size="sm" className={layoutToggleClass} pressed={layout === 'split'} onPressedChange={() => { setLayout('split'); setPage(0); }}><Columns2 aria-hidden="true" />나란히</Toggle>
+        <Toggle size="sm" className={layoutToggleClass} pressed={layout === 'unified'} onPressedChange={() => { setLayout('unified'); setPage(0); }}><List aria-hidden="true" />통합</Toggle>
       </div>
     </div>
     {note?.(reset)}
@@ -201,12 +208,12 @@ export function DocumentComparisonContent({ before, after, beforeLabel, afterLab
         })}
       </div>
       <div className="document-diff-pagination">
-        <button type="button" className="btn btn-ghost" aria-label="문서 차이 이전 페이지" disabled={currentPage === 0}
-          onClick={() => setPage(currentPage - 1)}><ChevronLeft size={14} />이전</button>
+        <Button type="button" variant="ghost" size="sm" className={inlineTouchClass} aria-label="문서 차이 이전 페이지" disabled={currentPage === 0}
+          onClick={() => setPage(currentPage - 1)}><ChevronLeft aria-hidden="true" />이전</Button>
         <span>{currentPage + 1} / {totalPages} 페이지 · {rows.length.toLocaleString('ko-KR')}개 표시 행 · 페이지당 최대 {PAGE_SIZE}행</span>
-        <button type="button" className="btn btn-ghost" aria-label="문서 차이 다음 페이지" disabled={currentPage + 1 >= totalPages}
-          onClick={() => setPage(currentPage + 1)}>다음<ChevronRight size={14} /></button>
-        <button type="button" className="btn btn-ghost" disabled={!expanded.size} onClick={reset}>변경 없는 내용 접기</button>
+        <Button type="button" variant="ghost" size="sm" className={inlineTouchClass} aria-label="문서 차이 다음 페이지" disabled={currentPage + 1 >= totalPages}
+          onClick={() => setPage(currentPage + 1)}>다음<ChevronRight aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="sm" className={inlineTouchClass} disabled={!expanded.size} onClick={reset}>변경 없는 내용 접기</Button>
       </div>
     </>}
   </div>;

@@ -6,14 +6,6 @@
   font-weight: var(--font-weight-semibold);
 }
 
-.document-selection-comment-input textarea {
-  width: 100%;
-  min-height: 85px;
-  font-size: var(--text-base);
-  font-weight: var(--font-weight-normal);
-  resize: vertical;
-}
-
 .docs-comment-source {
   display: grid;
   min-width: 0;
