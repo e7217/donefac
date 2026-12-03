@@ -8,6 +8,14 @@ import {
   type DocumentChildListOptions,
 } from '../../shared/document-child-list';
 import type { WorkspaceSnapshot } from '../../shared/types';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import {
+  blockCheckboxesClass, blockCheckboxLabelClass, blockFieldClass, blockFieldsClass, blockSettingsActionsClass,
+  blockSettingsClass, blockSettingsErrorClass, nodeViewCheckboxClass,
+} from './document-block-ui';
 import './document-label-list.css';
 import './document-child-list.css';
 
@@ -102,51 +110,51 @@ function DocumentChildListSettings({ options, data, onApply, onClose, onDraftCha
     onClose();
   }
 
-  return <form className="doc-label-list-settings" aria-label="하위 문서 목록 설정" onSubmit={apply} onKeyDown={event => {
+  return <form className={blockSettingsClass} aria-label="하위 문서 목록 설정" onSubmit={apply} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
     onClose();
   }}>
-    <div className="doc-label-list-fields">
-      <label>목록 범위<select ref={scopeInput} value={draft.scope} onChange={event => setOption('scope', event.target.value as Draft['scope'])}>
-        <option value="current">이 문서</option><option value="document">다른 상위 문서</option>
-        <option value="current-space">이 문서의 공간</option><option value="space">지정한 공간</option>
-      </select></label>
-      {draft.scope === 'document' && <label>상위 문서<select required value={draft.documentId ?? ''} onChange={event => setOption('documentId', event.target.value || null)}>
-        <option value="">상위 문서 선택</option>
-        {missingDocument && draft.documentId && <option value={draft.documentId}>찾을 수 없는 문서</option>}
-        {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
-      </select></label>}
-      {draft.scope === 'space' && <label>문서 공간<select value={draft.projectId ?? ''} onChange={event => setOption('projectId', event.target.value || null)}>
-        <option value="">팀 공통 문서</option>
-        {missingProject && <option value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</option>}
-        {data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select></label>}
-      <label>표시 단계<input type="number" min={1} max={MAX_DOCUMENT_CHILD_LIST_DEPTH} step={1} placeholder="모든 단계" value={draft.depth}
+    <div className={blockFieldsClass}>
+      <label className={blockFieldClass}>목록 범위<NativeSelect ref={scopeInput} wrapperClassName="w-full" value={draft.scope} onChange={event => setOption('scope', event.target.value as Draft['scope'])}>
+        <NativeSelectOption value="current">이 문서</NativeSelectOption><NativeSelectOption value="document">다른 상위 문서</NativeSelectOption>
+        <NativeSelectOption value="current-space">이 문서의 공간</NativeSelectOption><NativeSelectOption value="space">지정한 공간</NativeSelectOption>
+      </NativeSelect></label>
+      {draft.scope === 'document' && <label className={blockFieldClass}>상위 문서<NativeSelect wrapperClassName="w-full" required value={draft.documentId ?? ''} onChange={event => setOption('documentId', event.target.value || null)}>
+        <NativeSelectOption value="">상위 문서 선택</NativeSelectOption>
+        {missingDocument && draft.documentId && <NativeSelectOption value={draft.documentId}>찾을 수 없는 문서</NativeSelectOption>}
+        {choices.map(choice => <NativeSelectOption key={choice.id} value={choice.id}>{choice.label}</NativeSelectOption>)}
+      </NativeSelect></label>}
+      {draft.scope === 'space' && <label className={blockFieldClass}>문서 공간<NativeSelect wrapperClassName="w-full" value={draft.projectId ?? ''} onChange={event => setOption('projectId', event.target.value || null)}>
+        <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>
+        {missingProject && <NativeSelectOption value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</NativeSelectOption>}
+        {data.projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+      </NativeSelect></label>}
+      <label className={blockFieldClass}>표시 단계<Input type="number" min={1} max={MAX_DOCUMENT_CHILD_LIST_DEPTH} step={1} placeholder="모든 단계" value={draft.depth}
         onChange={event => setOption('depth', event.target.value)} /></label>
-      <label>최상위 문서 수<input type="number" min={1} max={MAX_DOCUMENT_CHILD_LIST_FIRST} step={1} placeholder="모두 표시" value={draft.first}
+      <label className={blockFieldClass}>최상위 문서 수<Input type="number" min={1} max={MAX_DOCUMENT_CHILD_LIST_FIRST} step={1} placeholder="모두 표시" value={draft.first}
         onChange={event => setOption('first', event.target.value)} /></label>
-      <label>문서 정렬<select value={draft.sort} onChange={event => setOption('sort', event.target.value as Draft['sort'])}>
-        <option value="title">제목</option><option value="created">작성일</option><option value="updated">수정일</option>
-        <option value="manual">사용자 지정 순서</option>
-      </select></label>
-      <label>표시 형식<select value={draft.style} onChange={event => setOption('style', event.target.value as Draft['style'])}>
-        <option value="list">목록</option>{headings.map((heading, index) => <option key={heading} value={heading}>제목 {index + 1}</option>)}
-      </select></label>
-      <label className="doc-label-list-title-input">목록 제목<input maxLength={MAX_DOCUMENT_CHILD_LIST_TITLE_LENGTH} value={draft.title}
+      <label className={blockFieldClass}>문서 정렬<NativeSelect wrapperClassName="w-full" value={draft.sort} onChange={event => setOption('sort', event.target.value as Draft['sort'])}>
+        <NativeSelectOption value="title">제목</NativeSelectOption><NativeSelectOption value="created">작성일</NativeSelectOption><NativeSelectOption value="updated">수정일</NativeSelectOption>
+        <NativeSelectOption value="manual">사용자 지정 순서</NativeSelectOption>
+      </NativeSelect></label>
+      <label className={blockFieldClass}>표시 형식<NativeSelect wrapperClassName="w-full" value={draft.style} onChange={event => setOption('style', event.target.value as Draft['style'])}>
+        <NativeSelectOption value="list">목록</NativeSelectOption>{headings.map((heading, index) => <NativeSelectOption key={heading} value={heading}>제목 {index + 1}</NativeSelectOption>)}
+      </NativeSelect></label>
+      <label className={`${blockFieldClass} col-span-full`}>목록 제목<Input maxLength={MAX_DOCUMENT_CHILD_LIST_TITLE_LENGTH} value={draft.title}
         onChange={event => setOption('title', event.target.value)} /></label>
     </div>
-    <div className="doc-label-list-checkboxes"><label><input type="checkbox" checked={draft.descending}
-      onChange={event => setOption('descending', event.target.checked)} />내림차순</label></div>
-    {outdated && <p className="doc-label-list-error" role="alert">다른 곳에서 목록 설정을 변경했습니다. 입력한 값은 유지됩니다.</p>}
-    {!outdated && error && <p className="doc-label-list-error" role="alert">{error}</p>}
-    <div className="doc-label-list-settings-actions">
-      <button type="button" className="btn btn-ghost" onClick={onClose}>취소</button>
-      {outdated && <button type="button" className="btn" onClick={() => {
+    <div className={blockCheckboxesClass}><label className={blockCheckboxLabelClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.descending}
+      onCheckedChange={checked => setOption('descending', checked === true)} />내림차순</label></div>
+    {outdated && <p className={blockSettingsErrorClass} role="alert">다른 곳에서 목록 설정을 변경했습니다. 입력한 값은 유지됩니다.</p>}
+    {!outdated && error && <p className={blockSettingsErrorClass} role="alert">{error}</p>}
+    <div className={blockSettingsActionsClass}>
+      <Button type="button" variant="ghost" onClick={onClose}>취소</Button>
+      {outdated && <Button type="button" variant="outline" onClick={() => {
         if (!dirty || window.confirm('입력한 값을 버리고 최신 목록 설정을 불러올까요?')) loadLatest();
-      }}>최신 목록 설정 불러오기</button>}
-      <button type="submit" className="btn btn-primary" disabled={outdated || missingDocument || missingProject}>목록 설정 적용</button>
+      }}>최신 목록 설정 불러오기</Button>}
+      <Button type="submit" disabled={outdated || missingDocument || missingProject}>목록 설정 적용</Button>
     </div>
   </form>;
 }
@@ -207,8 +215,8 @@ function DocumentChildListRows({ projection, limit, style, documentId, openDocum
     <ChildRows rows={rows} style={style} documentId={documentId} openDocument={openDocument} />
     {(shown < projection.items.length || projection.truncated) && <footer className="doc-label-list-footer">
       <span>{projection.truncated ? `표시 한도에 도달했습니다. ${shown}개 표시` : `${projection.items.length}개 중 ${shown}개 표시`}</span>
-      {shown < Math.min(limit, projection.items.length) && <button type="button" className="btn btn-ghost"
-        onClick={() => setVisible(previous => previous + pageSize)}>하위 문서 더 보기</button>}
+      {shown < Math.min(limit, projection.items.length) && <Button type="button" variant="ghost" size="sm"
+        onClick={() => setVisible(previous => previous + pageSize)}>하위 문서 더 보기</Button>}
     </footer>}
   </>;
 }
@@ -238,15 +246,15 @@ export function DocumentChildListCard({ attrs, data, documentId, projection, ope
       <strong>{options?.title || '하위 문서 목록'}</strong>
       {result && available && <span className="doc-label-list-count">{result.items.length}개{result.truncated && ' 이상'}</span>}
       {(onChange || onDelete) && <div className="doc-label-list-actions">
-        {onChange && <button ref={settingsButton} type="button" className="btn btn-ghost docs-icon-button" aria-label="하위 문서 목록 설정"
+        {onChange && <Button ref={settingsButton} type="button" variant="ghost" size="icon" aria-label="하위 문서 목록 설정"
           aria-expanded={settingsOpen} title="하위 문서 목록 설정" onClick={() => {
             if (!settingsOpen) setSettingsOpen(true);
             else if (!settingsDirty.current || window.confirm('적용하지 않은 문서 목록 설정을 버릴까요?')) closeSettings();
-          }}><SlidersHorizontal size={14} aria-hidden="true" /></button>}
-        {onDelete && <button type="button" className="btn btn-ghost docs-icon-button" aria-label="하위 문서 목록 삭제" title="하위 문서 목록 삭제"
+          }}><SlidersHorizontal className="size-3.5" aria-hidden="true" /></Button>}
+        {onDelete && <Button type="button" variant="ghost" size="icon" aria-label="하위 문서 목록 삭제" title="하위 문서 목록 삭제"
           onMouseDown={event => event.preventDefault()} onClick={() => {
             if (!settingsDirty.current || window.confirm('설정 중인 하위 문서 목록을 삭제할까요?')) onDelete();
-          }}><X size={14} aria-hidden="true" /></button>}
+          }}><X className="size-3.5" aria-hidden="true" /></Button>}
       </div>}
     </header>
     {settingsOpen && onChange && <DocumentChildListSettings options={options} data={data} onApply={onChange} onClose={closeSettings} onDraftChange={trackDraft} />}

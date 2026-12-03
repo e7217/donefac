@@ -4,9 +4,12 @@ import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { NodeViewWrapper, type Editor, type NodeViewProps } from '@tiptap/react';
 import { DOCUMENT_HEADING_LEVELS, documentTocOptions, isDocumentTocLayout, isDocumentTocLevel, type DocumentTocOptions } from '../../shared/document-nodes';
 import { editorHeadings, useOutlineDocument } from './DocumentEditorOutline';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import { jumpToReadonlyHeading, OutlineEntries, revealDocumentTarget, type DocumentOutlineEntry } from './DocumentOutline';
 
 const headingPageSize = 100;
+const tocFieldClass = 'grid max-w-full gap-1';
 
 const preserveSelection = (event: MouseEvent<HTMLElement>) => event.preventDefault();
 
@@ -25,10 +28,10 @@ function DocumentToc<Target extends string | number>({ entries, options, navigat
     {selected.length ? <OutlineEntries entries={selected} label="본문 목차" layout={layout} limit={limit}
       onNavigate={navigate} onMouseDown={editable ? preserveSelection : undefined} />
       : <p className="document-toc-empty">선택한 단계에 제목이 없습니다.</p>}
-    {selected.length > limit && <button type="button" className="btn btn-ghost document-toc-more"
+    {selected.length > limit && <Button type="button" variant="ghost" className="mx-2 mb-2"
       onMouseDown={editable ? preserveSelection : undefined} onClick={() => setLimit(current => current + headingPageSize)}>
       목차 제목 더 보기 ({limit.toLocaleString()} / {selected.length.toLocaleString()})
-    </button>}
+    </Button>}
   </>;
 }
 
@@ -60,26 +63,26 @@ export function DocumentTocNodeView({ node, editor, selected, updateAttributes, 
   return <NodeViewWrapper as="aside" className={`document-toc${selected ? ' is-selected' : ''}`} data-donefac-node="documentToc" contentEditable={false}>
     <DocumentToc entries={entries} options={options} navigate={navigate} editable controls={editor.isEditable && <details className="document-toc-settings">
       <summary>목차 설정</summary>
-      <div className="document-toc-fields">
-        <label>시작 제목 단계
-          <select value={options.minLevel} onChange={event => {
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <label className={tocFieldClass}>시작 제목 단계
+          <NativeSelect value={options.minLevel} onChange={event => {
             const minLevel = Number(event.target.value);
             if (editor.isEditable && isDocumentTocLevel(minLevel) && minLevel <= options.maxLevel) updateAttributes({ minLevel });
-          }}>{DOCUMENT_HEADING_LEVELS.filter(level => level <= options.maxLevel).map(level => <option key={level} value={level}>제목 {level}</option>)}</select>
+          }}>{DOCUMENT_HEADING_LEVELS.filter(level => level <= options.maxLevel).map(level => <NativeSelectOption key={level} value={level}>제목 {level}</NativeSelectOption>)}</NativeSelect>
         </label>
-        <label>끝 제목 단계
-          <select value={options.maxLevel} onChange={event => {
+        <label className={tocFieldClass}>끝 제목 단계
+          <NativeSelect value={options.maxLevel} onChange={event => {
             const maxLevel = Number(event.target.value);
             if (editor.isEditable && isDocumentTocLevel(maxLevel) && maxLevel >= options.minLevel) updateAttributes({ maxLevel });
-          }}>{DOCUMENT_HEADING_LEVELS.filter(level => level >= options.minLevel).map(level => <option key={level} value={level}>제목 {level}</option>)}</select>
+          }}>{DOCUMENT_HEADING_LEVELS.filter(level => level >= options.minLevel).map(level => <NativeSelectOption key={level} value={level}>제목 {level}</NativeSelectOption>)}</NativeSelect>
         </label>
-        <label>목차 배치
-          <select value={options.layout} onChange={event => {
+        <label className={tocFieldClass}>목차 배치
+          <NativeSelect value={options.layout} onChange={event => {
             const { value } = event.target;
             if (editor.isEditable && isDocumentTocLayout(value)) updateAttributes({ layout: value });
-          }}><option value="list">세로 목록</option><option value="flat">가로 목록</option></select>
+          }}><NativeSelectOption value="list">세로 목록</NativeSelectOption><NativeSelectOption value="flat">가로 목록</NativeSelectOption></NativeSelect>
         </label>
-        <button type="button" className="btn btn-ghost" onClick={() => { if (editor.isEditable) deleteNode(); }}>목차 블록 삭제</button>
+        <Button type="button" variant="ghost" onClick={() => { if (editor.isEditable) deleteNode(); }}>목차 블록 삭제</Button>
       </div>
     </details>} />
   </NodeViewWrapper>;

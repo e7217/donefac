@@ -8,6 +8,14 @@ import {
   normalizeDocumentLabelListOptions, type DocumentLabelListOptions,
 } from '../../shared/document-label-list';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import {
+  blockCheckboxesClass, blockCheckboxLabelClass, blockFieldClass, blockFieldsClass, blockSettingsActionsClass,
+  blockSettingsClass, blockSettingsErrorClass, nodeViewCheckboxClass,
+} from './document-block-ui';
 import './document-label-list.css';
 
 type Props = {
@@ -138,15 +146,15 @@ function DocumentLabelListSettings({ options, data, onApply, onClose, onDraftCha
     onClose();
   }
 
-  return <form className="doc-label-list-settings" aria-label="문서 목록 설정" onSubmit={apply} onKeyDown={event => {
+  return <form className={blockSettingsClass} aria-label="문서 목록 설정" onSubmit={apply} onKeyDown={event => {
     if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.stopPropagation();
     onClose();
   }}>
-    <div className="doc-label-list-filter-labels">
-      <label>목록 라벨
-        <input ref={input} value={labelInput} onChange={event => { setLabelInput(event.target.value); setError(''); }}
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1.5">
+      <label className={blockFieldClass}>목록 라벨
+        <Input ref={input} value={labelInput} onChange={event => { setLabelInput(event.target.value); setError(''); }}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
             event.preventDefault();
@@ -154,48 +162,48 @@ function DocumentLabelListSettings({ options, data, onApply, onClose, onDraftCha
             addLabel();
           }} />
       </label>
-      <button type="button" className="btn" onClick={() => addLabel()} disabled={!labelInput.trim()}>목록 라벨 추가</button>
-      {!!suggestions.length && <div className="doc-label-list-suggestions" role="group" aria-label="기존 라벨 추천">
-        {suggestions.map(label => <button key={label} type="button" className="btn btn-ghost" onClick={() => addLabel(label)}>{label}</button>)}
+      <Button type="button" variant="outline" onClick={() => addLabel()} disabled={!labelInput.trim()}>목록 라벨 추가</Button>
+      {!!suggestions.length && <div className="col-span-full flex flex-wrap gap-1" role="group" aria-label="기존 라벨 추천">
+        {suggestions.map(label => <Button key={label} type="button" variant="ghost" size="sm" className="h-auto min-h-7 max-w-full whitespace-normal [overflow-wrap:anywhere]" onClick={() => addLabel(label)}>{label}</Button>)}
       </div>}
-      {!!draft.labels.length && <ul className="doc-label-list-chips" aria-label="목록 라벨 조건">
+      {!!draft.labels.length && <ul className="doc-label-list-chips col-span-full" aria-label="목록 라벨 조건">
         {draft.labels.map(label => <li key={label}>
           <span>{label}</span>
-          <button type="button" aria-label={`목록 라벨 ${label} 삭제`} onClick={() => {
+          <Button type="button" variant="ghost" size="icon-xs" className="rounded-xs text-current hover:bg-brand-subtle-hover hover:text-current" aria-label={`목록 라벨 ${label} 삭제`} onClick={() => {
             setOption('labels', draft.labels.filter(value => value !== label));
             input.current?.focus({ preventScroll: true });
-          }}><X size={13} aria-hidden="true" /></button>
+          }}><X className="size-[13px]" aria-hidden="true" /></Button>
         </li>)}
       </ul>}
     </div>
-    <div className="doc-label-list-fields">
-      <label>문서 목록 범위<select value={draft.projectId ?? ''} onChange={event => setOption('projectId', event.target.value || null)}>
-        <option value="">팀 공통 문서</option>
-        {missingProject && <option value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</option>}
-        {data.projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
-      </select></label>
-      <label>라벨 일치 방식<select value={draft.match} onChange={event => setOption('match', event.target.value === 'all' ? 'all' : 'any')}>
-        <option value="any">하나라도 일치</option><option value="all">모두 일치</option>
-      </select></label>
-      <label>문서 목록 정렬<select value={draft.sort} onChange={event => {
+    <div className={blockFieldsClass}>
+      <label className={blockFieldClass}>문서 목록 범위<NativeSelect wrapperClassName="w-full" value={draft.projectId ?? ''} onChange={event => setOption('projectId', event.target.value || null)}>
+        <NativeSelectOption value="">팀 공통 문서</NativeSelectOption>
+        {missingProject && <NativeSelectOption value={draft.projectId ?? ''}>찾을 수 없는 프로젝트</NativeSelectOption>}
+        {data.projects.map(project => <NativeSelectOption key={project.id} value={project.id}>{project.name}</NativeSelectOption>)}
+      </NativeSelect></label>
+      <label className={blockFieldClass}>라벨 일치 방식<NativeSelect wrapperClassName="w-full" value={draft.match} onChange={event => setOption('match', event.target.value === 'all' ? 'all' : 'any')}>
+        <NativeSelectOption value="any">하나라도 일치</NativeSelectOption><NativeSelectOption value="all">모두 일치</NativeSelectOption>
+      </NativeSelect></label>
+      <label className={blockFieldClass}>문서 목록 정렬<NativeSelect wrapperClassName="w-full" value={draft.sort} onChange={event => {
         const { value } = event.target;
         if (value === 'title' || value === 'created' || value === 'updated') setOption('sort', value);
-      }}><option value="updated">수정일</option><option value="created">작성일</option><option value="title">제목</option></select></label>
-      <label>최대 문서 수<input type="number" min={1} max={MAX_DOCUMENT_LABEL_LIST_LIMIT} step={1} required value={draft.limit}
+      }}><NativeSelectOption value="updated">수정일</NativeSelectOption><NativeSelectOption value="created">작성일</NativeSelectOption><NativeSelectOption value="title">제목</NativeSelectOption></NativeSelect></label>
+      <label className={blockFieldClass}>최대 문서 수<Input type="number" min={1} max={MAX_DOCUMENT_LABEL_LIST_LIMIT} step={1} required value={draft.limit}
         onChange={event => setOption('limit', event.target.value)} /></label>
-      <label className="doc-label-list-title-input">목록 제목<input value={draft.title} maxLength={MAX_DOCUMENT_LABEL_LIST_TITLE_LENGTH}
+      <label className={`${blockFieldClass} col-span-full`}>목록 제목<Input value={draft.title} maxLength={MAX_DOCUMENT_LABEL_LIST_TITLE_LENGTH}
         onChange={event => setOption('title', event.target.value)} /></label>
     </div>
-    <div className="doc-label-list-checkboxes">
-      <label><input type="checkbox" checked={draft.descending} onChange={event => setOption('descending', event.target.checked)} />내림차순</label>
-      <label><input type="checkbox" checked={draft.showLabels} onChange={event => setOption('showLabels', event.target.checked)} />문서 라벨 표시</label>
-      <label><input type="checkbox" checked={draft.showSpace} onChange={event => setOption('showSpace', event.target.checked)} />공간 이름 표시</label>
-      <label><input type="checkbox" checked={draft.excludeCurrent} onChange={event => setOption('excludeCurrent', event.target.checked)} />현재 문서 제외</label>
+    <div className={blockCheckboxesClass}>
+      <label className={blockCheckboxLabelClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.descending} onCheckedChange={checked => setOption('descending', checked === true)} />내림차순</label>
+      <label className={blockCheckboxLabelClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.showLabels} onCheckedChange={checked => setOption('showLabels', checked === true)} />문서 라벨 표시</label>
+      <label className={blockCheckboxLabelClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.showSpace} onCheckedChange={checked => setOption('showSpace', checked === true)} />공간 이름 표시</label>
+      <label className={blockCheckboxLabelClass}><Checkbox className={nodeViewCheckboxClass} checked={draft.excludeCurrent} onCheckedChange={checked => setOption('excludeCurrent', checked === true)} />현재 문서 제외</label>
     </div>
-    {(outdated || error) && <p className="doc-label-list-error" role="alert">{outdated ? '목록 설정이 변경되었습니다. 창을 닫고 다시 열어 주세요.' : error}</p>}
-    <div className="doc-label-list-settings-actions">
-      <button type="button" className="btn btn-ghost" onClick={onClose}>취소</button>
-      <button type="submit" className="btn btn-primary" disabled={outdated || missingProject}>목록 설정 적용</button>
+    {(outdated || error) && <p className={blockSettingsErrorClass} role="alert">{outdated ? '목록 설정이 변경되었습니다. 창을 닫고 다시 열어 주세요.' : error}</p>}
+    <div className={blockSettingsActionsClass}>
+      <Button type="button" variant="ghost" onClick={onClose}>취소</Button>
+      <Button type="submit" disabled={outdated || missingProject}>목록 설정 적용</Button>
     </div>
   </form>;
 }
@@ -229,7 +237,7 @@ function DocumentLabelListRows({ documents, space, options, openDocument, limit 
     </ul>}
     {shown.length < documents.length && <footer className="doc-label-list-footer">
       <span>{number.format(documents.length)}개 중 {number.format(shown.length)}개 표시</span>
-      {shown.length < Math.min(limit, documents.length) && <button type="button" className="btn btn-ghost" onClick={() => setVisible(previous => previous + pageSize)}>문서 더 보기</button>}
+      {shown.length < Math.min(limit, documents.length) && <Button type="button" variant="ghost" size="sm" onClick={() => setVisible(previous => previous + pageSize)}>문서 더 보기</Button>}
     </footer>}
   </>;
 }
@@ -259,13 +267,13 @@ export function DocumentLabelListCard({ attrs, data, documentId, openDocument, r
       <strong>{options?.title || '라벨별 문서 목록'}</strong>
       {options && options.labels.length > 0 && space !== undefined && <span className="doc-label-list-count">{number.format(matching.length)}개</span>}
       {(editable || onDelete) && <div className="doc-label-list-actions">
-        {editable && <button ref={settingsButton} type="button" className="btn btn-ghost docs-icon-button" aria-label="문서 목록 설정" aria-expanded={settingsOpen}
+        {editable && <Button ref={settingsButton} type="button" variant="ghost" size="icon" aria-label="문서 목록 설정" aria-expanded={settingsOpen}
           title="문서 목록 설정" onClick={() => {
             if (!settingsOpen) setSettingsOpen(true);
             else if (!settingsDirty.current || window.confirm('적용하지 않은 문서 목록 설정을 버릴까요?')) closeSettings();
-          }}><SlidersHorizontal size={14} aria-hidden="true" /></button>}
-        {onDelete && <button type="button" className="btn btn-ghost docs-icon-button" aria-label="문서 목록 삭제" title="문서 목록 삭제"
-          onMouseDown={event => event.preventDefault()} onClick={onDelete}><X size={14} aria-hidden="true" /></button>}
+          }}><SlidersHorizontal className="size-3.5" aria-hidden="true" /></Button>}
+        {onDelete && <Button type="button" variant="ghost" size="icon" aria-label="문서 목록 삭제" title="문서 목록 삭제"
+          onMouseDown={event => event.preventDefault()} onClick={onDelete}><X className="size-3.5" aria-hidden="true" /></Button>}
       </div>}
     </header>
     {settingsOpen && onChange && <DocumentLabelListSettings options={options} data={data} onApply={onChange} onClose={closeSettings} onDraftChange={trackDraft} />}

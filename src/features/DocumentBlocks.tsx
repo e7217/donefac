@@ -29,6 +29,11 @@ import { DocumentTocNodeView, ReadonlyDocumentToc } from './DocumentToc';
 import { documentColumnLayoutEditingPlugin, exitDocumentColumnLayout } from './document-column-layout';
 import { insertDocumentSlashBlocks, restoreDocumentSlashFocus, useDocumentSlashRange, type DocumentSlashAnchor } from './document-slash-insertion';
 import { documentRevisionLabel } from './document-utils';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { nodeViewCheckboxClass, referenceChooserClass, referenceChooserDescriptionClass, referenceChooserHeaderClass, referenceChooserTitleClass } from './document-block-ui';
 import './document-blocks.css';
 import './document-column-layout.css';
 
@@ -220,7 +225,7 @@ function PinnedRevision({ documentId, revisionId, label, nodeBudget, sourceLabel
     </button>
     {open && !loaded && <p className="doc-pinned-message" role="status">고정 버전을 불러오는 중…</p>}
     {open && loaded && 'error' in loaded && <div className="doc-pinned-message"><p role="alert">{loaded.error}</p>
-      {!loaded.missing && <button className="btn btn-ghost" type="button" onClick={() => { setLoaded(null); setAttempt(previous => previous + 1); }}>고정 버전 다시 불러오기</button>}
+      {!loaded.missing && <Button variant="ghost" size="sm" type="button" onClick={() => { setLoaded(null); setAttempt(previous => previous + 1); }}>고정 버전 다시 불러오기</Button>}
     </div>}
     {open && saved?.quote && <blockquote aria-label="결정 근거 발췌">{saved.quote}</blockquote>}
     {open && revision && <ReadonlyDocumentContent content={revision.content} documentId={documentId} nodeBudget={nodeBudget} mode="pinned"
@@ -514,13 +519,15 @@ export function ReadonlyDocumentContent({ content, documentId, nodeBudget = TOTA
   }, [excerptTarget, canRevealExcerpt, goToExcerpt]);
   return <>
     {sectionId && !sectionTarget && <p className="document-section-not-found" role="status">이 문서에서 연결된 절을 찾을 수 없습니다.</p>}
-    {excerptTarget && <button type="button" className="btn btn-ghost doc-excerpt-jump" onClick={goToExcerpt}>발췌 위치로 이동</button>}
+    {excerptTarget && <Button type="button" variant="ghost" className="mx-2.5 mt-2" onClick={goToExcerpt}>발췌 위치로 이동</Button>}
     {excerpt !== undefined && !excerptTarget && <p className="doc-pinned-message" role="status">저장본에서 발췌 위치를 찾을 수 없습니다.</p>}
     {showOutline && <DocumentOutline entries={outline} sectionLinkHref={sectionLinkHref}
       onNavigate={target => { if (!routeHeading(target)) goToHeading(target); }} />}
     <div className="doc-readonly-content" data-document-outline-root="" data-static-document-content={mode ? '' : undefined} ref={attachContentRoot}>{body}{state.exhausted && <Notice>내용이 많거나 구조가 깊어 표시 한도에 도달했습니다. 원본 문서에서 이어서 확인하세요.</Notice>}</div>
   </>;
 }
+const excerptToggleClass = 'flex w-fit items-center gap-1.5 py-1 text-sm text-fg-secondary';
+
 function ReferenceNodeView({ node, selected, deleteNode, updateAttributes, editor }: NodeViewProps) {
   const context = contextOf(useContext(BlockContext));
   const label = typeof node.attrs.label === 'string' ? node.attrs.label : '';
@@ -535,9 +542,9 @@ function ReferenceNodeView({ node, selected, deleteNode, updateAttributes, edito
       ? pinnedRevision(node.attrs.documentId, node.attrs.revisionId, label, context.includeBudget, 'pin') : included
         ? renderIncluded(context, node.attrs.documentId, label, state, 'include', { excerpt, noPanel })
         : documentCard(context, node.attrs.documentId, label)}
-    {excerpt && editor.isEditable && <label className="document-excerpt-panel-toggle">
-      <input type="checkbox" checked={noPanel} onChange={event => {
-        if (editor.isEditable) updateAttributes({ noPanel: event.target.checked });
+    {excerpt && editor.isEditable && <label className={`my-[3px] ${excerptToggleClass}`}>
+      <Checkbox className={nodeViewCheckboxClass} checked={noPanel} onCheckedChange={checked => {
+        if (editor.isEditable) updateAttributes({ noPanel: checked === true });
       }} /> 원본 안내 숨기기
     </label>}
     {editor.isEditable && <button className="doc-reference-remove" type="button" aria-label={`${blockLabel} 블록 삭제`} onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={event => { event.stopPropagation(); if (editor.isEditable) deleteNode(); }}><X size={12} /></button>}
@@ -562,9 +569,9 @@ function DocumentExcerptNodeView({ node, selected, editor, getPos, updateAttribu
     <div className="document-excerpt-heading" contentEditable={false}>
       <strong>발췌 구역</strong>
       {editor.isEditable && <>
-        <label><input type="checkbox" checked={node.attrs.hidden === true}
-          onChange={event => { if (editor.isEditable) updateAttributes({ hidden: event.target.checked }); }} /> 원본에서 숨기기</label>
-        <button className="btn btn-ghost" type="button" onClick={unwrapExcerpt}>발췌 구역 해제</button>
+        <label className={excerptToggleClass}><Checkbox className={nodeViewCheckboxClass} checked={node.attrs.hidden === true}
+          onCheckedChange={checked => { if (editor.isEditable) updateAttributes({ hidden: checked === true }); }} /> 원본에서 숨기기</label>
+        <Button variant="ghost" size="sm" type="button" onClick={unwrapExcerpt}>발췌 구역 해제</Button>
       </>}
     </div>
     <NodeViewContent className="document-excerpt-body" />
@@ -730,8 +737,8 @@ function RevisionChoices({ source, onBack, onChoose }: { source: DocPage; onBack
   }, [source.id, offset, attempt]);
 
   return <>
-    <div className="doc-revision-chooser-source">
-      <button type="button" className="btn btn-ghost" ref={backButton} onClick={onBack}><ArrowLeft size={14} /> 문서 고르기</button>
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-5 pb-2 text-base text-fg-primary [overflow-wrap:anywhere] max-[440px]:px-3">
+      <Button type="button" variant="ghost" size="sm" ref={backButton} onClick={onBack}><ArrowLeft aria-hidden="true" /> 문서 고르기</Button>
       <strong>{source.title}</strong>
     </div>
     <div className="doc-reference-results doc-revision-options" aria-label="포함할 저장 버전" aria-busy={!current}>
@@ -742,9 +749,9 @@ function RevisionChoices({ source, onBack, onChoose }: { source: DocPage; onBack
       </button>)}
       {current?.page && !current.page.items.length && <p>포함할 저장 버전이 없습니다.</p>}
     </div>
-    {(offsets.length > 1 || typeof next === 'number') && <div className="doc-revision-chooser-pages">
-      <button type="button" className="btn btn-ghost" disabled={offsets.length === 1 || !current} onClick={() => setOffsets(previous => previous.slice(0, -1))}>이전 버전 목록</button>
-      <button type="button" className="btn btn-ghost" disabled={typeof next !== 'number'} onClick={() => { if (typeof next === 'number') setOffsets(previous => [...previous, next]); }}>다음 버전 목록</button>
+    {(offsets.length > 1 || typeof next === 'number') && <div className="flex justify-between gap-2 border-t border-border-subtle px-3 py-2">
+      <Button type="button" variant="ghost" size="sm" disabled={offsets.length === 1 || !current} onClick={() => setOffsets(previous => previous.slice(0, -1))}>이전 버전 목록</Button>
+      <Button type="button" variant="ghost" size="sm" disabled={typeof next !== 'number'} onClick={() => { if (typeof next === 'number') setOffsets(previous => [...previous, next]); }}>다음 버전 목록</Button>
     </div>}
   </>;
 }
@@ -804,18 +811,21 @@ export function ReferenceChooser({ selection, onClose, notify }: { selection: Re
       onClose();
     } catch (cause) { notify(cause instanceof Error ? cause.message : '블록을 삽입하지 못했습니다.', 'error'); }
   }
-  return <div className="doc-reference-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
-    <section className="doc-reference-chooser" role="dialog" aria-modal="true" aria-label={dialogLabel} onKeyDown={event => {
-      if (event.nativeEvent.isComposing) return;
-      if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancel(); }
-      else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
-    }}>
-      <header><div><h3>{heading}</h3><p>{description}</p></div><button type="button" className="btn btn-ghost" aria-label="참조 삽입 닫기" onClick={cancel}><X size={16} /></button></header>
-      {slashError && <p role="alert">{slashError}</p>}
+  return <Dialog open onOpenChange={open => { if (!open) cancel(); }}>
+    <DialogContent showCloseButton={false} aria-label={dialogLabel} aria-labelledby={undefined}
+      className={referenceChooserClass}
+      onCloseAutoFocus={event => event.preventDefault()}
+      onEscapeKeyDown={event => { if (event.isComposing) event.preventDefault(); }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); event.stopPropagation(); }
+      }}>
+      <header className={referenceChooserHeaderClass}><div><DialogTitle asChild><h3 className={referenceChooserTitleClass}>{heading}</h3></DialogTitle><DialogDescription className={referenceChooserDescriptionClass}>{description}</DialogDescription></div><Button type="button" variant="ghost" size="icon" aria-label="참조 삽입 닫기" onClick={cancel}><X aria-hidden="true" /></Button></header>
+      {slashError && <p role="alert" className="mx-5 mb-2 text-xs text-danger-fg">{slashError}</p>}
       {source ? <RevisionChoices key={source.id} source={source} onBack={() => setSource(null)} onChoose={revision => insert(source.id, revision.title, revision.id)} /> : <>
-        <label><Search size={15} /><input className="field" aria-label="참조할 항목 검색" placeholder={issueMode ? '업무 키(이전 키 포함), 제목, 속성 검색' : '문서 제목 또는 내용 검색'} autoFocus value={query} onChange={event => setQuery(event.target.value)} /></label>
-        {excerptMode && <label className="document-excerpt-panel-toggle"><input type="checkbox" checked={noPanel}
-          onChange={event => setNoPanel(event.target.checked)} /> 원본 안내 숨기기</label>}
+        <label className="mx-5 mb-3 flex items-center gap-2 text-fg-tertiary"><Search size={15} aria-hidden="true" /><Input aria-label="참조할 항목 검색" placeholder={issueMode ? '업무 키(이전 키 포함), 제목, 속성 검색' : '문서 제목 또는 내용 검색'} autoFocus value={query} onChange={event => setQuery(event.target.value)} /></label>
+        {excerptMode && <label className={`mx-5 mb-3 ${excerptToggleClass}`}><Checkbox checked={noPanel}
+          onCheckedChange={checked => setNoPanel(checked === true)} /> 원본 안내 숨기기</label>}
         <div className="doc-reference-results">
           {issues.map(({ issue, matchedAliases }) => {
             const project = projects.get(issue.projectId);
@@ -839,6 +849,6 @@ export function ReferenceChooser({ selection, onClose, notify }: { selection: Re
           {!(issueMode ? issues : pages).length && <p>{excerptMode ? '조건에 맞는 발췌 문서가 없습니다.' : '조건에 맞는 항목이 없습니다.'}</p>}
         </div>
       </>}
-    </section>
-  </div>;
+    </DialogContent>
+  </Dialog>;
 }

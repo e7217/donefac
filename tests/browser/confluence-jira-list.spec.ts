@@ -304,7 +304,8 @@ test('공동 작업자가 이관 Jira 원본을 편집하면 검토 중인 목�
     await peerHeading.click();
     await peer.keyboard.press('Home');
     await peer.keyboard.insertText('동료 검토 · ');
-    await expect(editor.getByRole('heading', { name: `동료 검토 · ${beforeList}`, exact: true })).toBeVisible();
+    // The open restore dialog is modal, so the editor behind it is aria-hidden: check the DOM instead of the role tree.
+    await expect(editor.locator(':is(h1, h2, h3, h4, h5, h6)').getByText(`동료 검토 · ${beforeList}`, { exact: true })).toBeVisible();
     await expect(replace).toBeEnabled();
 
     const peerMacro = peer.locator('.docs-live-prose pre code').filter({ hasText: 'jqlQuery' });
@@ -317,7 +318,7 @@ test('공동 작업자가 이관 Jira 원본을 편집하면 검토 중인 목�
     await expect(chooser.getByRole('alert')).toHaveText('원본 Jira 블록이 변경되었거나 삭제되었습니다. 현재 문서에서 다시 열어 주세요.');
     await expect(replace).toBeDisabled();
     await expect(originalMacro).toContainText('동료가 남긴 변경');
-    await expect(editor.getByRole('region', { name: '업무 목록', exact: true })).toHaveCount(0);
+    await expect(editor.locator('.doc-issue-list:not(.doc-issue-summary)')).toHaveCount(0);
     expect(await nativeViewList(request, f.jiraProjectId)).toHaveLength(1);
     expect((await currentDoc(request, f.original.id))?.plainText).toContain('동료가 남긴 변경');
   } finally {
