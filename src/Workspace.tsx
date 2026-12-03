@@ -1585,7 +1585,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         tabIndex={teamBoard || view === 'teamoverview' || view === 'issues' || view === 'gantt' || view === 'search' || view === 'favorites' || view === 'mywork' ? -1 : undefined}>
         <IssueStatusRecovery key={JSON.stringify([actorId, data.restoreGeneration])} {...props} />
         {view === 'overview' && <Overview {...props} navigate={navigate}/>}
-        {view === 'teamoverview' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>팀 개요를 불러오는 중입니다.</p></div>}>
+        {view === 'teamoverview' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>팀 개요를 불러오는 중입니다.</p></div>}>
           <TeamOverview {...props} filters={teamOverviewFilters} openPublication={openPublication}
             onFiltersChange={filters => requestRoute({projectId,view,documentId:null,issueId,teamOverviewFilters:filters})}
             openProject={(id, destination) => navigate(destination,id)} onOpenIssueSchedule={openIssueSchedule}
@@ -1593,7 +1593,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             openGitlabActivity={(id, memberId) => requestRoute({ projectId: id, view: 'development', documentId: null, issueId: null,
               gitlabActivityFilters: { ...DEFAULT_GITLAB_ACTIVITY_FILTERS, memberId: memberId || undefined } })}/>
         </Suspense>}
-        {teamBoard && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>전체 프로젝트 보드를 불러오는 중입니다.</p></div>}>
+        {teamBoard && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>전체 프로젝트 보드를 불러오는 중입니다.</p></div>}>
           <TeamBoard {...props} filters={teamBoardFilters} onFiltersChange={changeTeamBoardFilters} onOpenGantt={openTeamGanttFromBoard} onOpenBoardIssue={openIssue}
             onOpenIssueForReview={openIssueForReview}
             refreshBoard={refreshBoard} issueOverlayOpen={boardIssueFocus}/>
@@ -1601,7 +1601,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         {view === 'mywork' && <MyWork key={actorId} data={data} actorId={actorId} openIssue={openIssue} refresh={refresh} notify={notify}
           subscriptions={issueSubscriptions} onOpenIssueForReview={openIssueForReview}/>}
         {view === 'favorites' && <FavoritesPage data={data} openIssue={openIssue} openDocument={openDocument} refresh={refresh}/>}
-        {view === 'search' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>검색을 불러오는 중입니다.</p></div>}>
+        {view === 'search' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>검색을 불러오는 중입니다.</p></div>}>
           <WorkspaceSearch data={data} filters={searchFilters} onChange={changeSearchFilters} refresh={refresh} openIssue={openSearchIssue} openDocument={openDocument}/>
         </Suspense>}
         {view === 'issues' && <Issues {...props} savedViewId={savedViewId} refreshIssues={refreshIssues} issueOverlayOpen={Boolean(issueId)}
@@ -1611,13 +1611,13 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           onChangeSavedView={id => requestRoute({projectId,view:'issues',documentId:null,issueId,savedViewId:id})}
           onOpenGantt={id => requestRoute({projectId,view:'gantt',documentId:null,issueId:null,savedViewId:id})}
           onOpenFieldBreakdown={id => requestRoute({projectId,view:'reports',documentId:null,issueId:null,fieldBreakdownScope:{savedViewId:id}})}/>}
-        {view === 'intake' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>업무 접수를 불러오는 중입니다.</p></div>}>
+        {view === 'intake' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>업무 접수를 불러오는 중입니다.</p></div>}>
           <IssueIntake {...props} composeFromLink={intakeRoute.compose} selectedRequestId={intakeRoute.requestId}
             onChangeRequest={changeIntakeRequest} onCloseCompose={closeIntakeCompose}
             onCopySubmissionLink={() => copyIntakeLink()} onCopyRequestLink={copyIntakeLink}
             issueOverlayOpen={Boolean(issueId)} onOpenLinkedIssue={openIntakeIssue} />
         </Suspense>}
-        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>사이클 계획을 불러오는 중입니다.</p></div>}>
+        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>사이클 계획을 불러오는 중입니다.</p></div>}>
           <CycleBoard key={`${projectId}:${actorId}`} {...props} initialCycleId={planningId} onChangeCycle={id => openPlanIn('backlog', id)}
             filters={cycleFilters} onFiltersChange={changeCycleFilters} onOpenIssueSchedule={openPlannedIssueSchedule}
             onOpenIssueForReview={openIssueForReview}
@@ -1638,7 +1638,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           }}
           onChangeGanttView={id => requestRoute({projectId,view:'gantt',documentId:null,issueId,planningId,savedViewId:id,ganttMilestoneId,ganttTimelineLink})}
           onOpenSavedIssueView={id => requestRoute({projectId,view:'issues',documentId:null,issueId:null,savedViewId:id})}/>}
-        {view === 'planning' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>프로젝트 계획을 불러오는 중입니다.</p></div>}>
+        {view === 'planning' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>프로젝트 계획을 불러오는 중입니다.</p></div>}>
           <Planning {...props} initialPlanningId={planningId} onOpenGantt={id => openPlanIn('gantt',id)}
             completionRecordId={completionRecordId} onOpenCycleRetrospective={openCycleRetrospective}
             onOpenCompletionRecord={openCycleCompletionRecord}
@@ -1647,7 +1647,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             onSelectPlanning={selectPlanning} onOpenIssueSchedule={openPlannedIssueSchedule}
             onOpenCycleBoard={id => openPlanIn('backlog', id)} onOpenReleaseReadiness={openReleaseReadiness} />
         </Suspense>}
-        {view === 'reports' && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>보고서를 불러오는 중입니다.</p></div>}>
+        {view === 'reports' && project && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>보고서를 불러오는 중입니다.</p></div>}>
           <Reports {...props} snapshotId={reportId} initialBlockerScope={blockerScope} decisionFollowUpScope={decisionFollowUpScope}
             onChangeBlockerScope={changeBlockerScope} onOpenReleasePlan={id => openPlanIn('planning', id)} onOpenReleaseGantt={id => openPlanIn('gantt', id)}
             onChangeDecisionFollowUpScope={changeDecisionFollowUpScope} onOpenIssueSchedule={openFollowUpSchedule} fieldBreakdownScope={fieldBreakdownScope}
@@ -1655,7 +1655,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             onOpenSavedIssueView={id => requestRoute({projectId,view:'issues',documentId:null,issueId:null,savedViewId:id})}
             issueOverlayOpen={reportIssueOpen}/>
         </Suspense>}
-        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
+        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
           commentFocus={activeCommentFocus?.targetType === 'document' && activeCommentFocus.targetId === documentId ? activeCommentFocus : undefined}
           reading={documentReading} onChangeReading={changeDocumentReading}
           onCopyCommentLink={copyDocumentCommentLink} onOpenIssueSchedule={openFollowUpSchedule} onOpenIssueForReview={openIssueForReview}
@@ -1664,7 +1664,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             const current = acceptedRouteRef.current;
             if (current?.view === 'documents') requestRoute({...current, documentLabel:label});
           }}/></Suspense>}
-        {view === 'publication' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="spin"/><p>검토함을 불러오는 중입니다.</p></div>}><DocumentPublicationLibrary {...props} tab={publicationTab} criteria={publicationCriteria}
+        {view === 'publication' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>검토함을 불러오는 중입니다.</p></div>}><DocumentPublicationLibrary {...props} tab={publicationTab} criteria={publicationCriteria}
           onTabChange={changePublicationTab} onCriteriaChange={changePublicationCriteria}
           onOpenPublication={(id, kind, revisionId) => { void openPublication(id, kind, revisionId, true); }}
           returnFocus={publicationReturnFocus?.actorId === actorId ? publicationReturnFocus.target : undefined}/></Suspense>}
