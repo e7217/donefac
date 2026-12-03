@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { CalendarError, calculateWorkingDateRange, isCalendarDate, MAX_WORKING_DURATION_DAYS, type createCalendarMath } from '../../shared/calendar';
-import './working-day-range-picker.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 
 type Anchor = 'startDate' | 'endDate';
 type DateRange = { startDate: string; endDate: string };
@@ -40,30 +42,30 @@ export function WorkingDayRangePicker({ calendarMath, startDate, endDate, onAppl
   const nonworkingAnchor = validDate && !calendarMath.isWorking(date);
   const hasChange = range && (range.startDate !== startDate || range.endDate !== endDate);
 
-  return <details className="working-day-range">
-    <summary>근무일 기간 계산</summary>
-    <div className="working-day-range-fields">
-      <label>계산 기준<select className="field" value={anchor} disabled={disabled} onChange={event => {
+  return <details className="working-day-range my-1.5 min-w-0 rounded-md border border-border-subtle bg-layer-1 px-2.5 py-2 text-base text-fg-secondary">
+    <summary className="cursor-pointer font-semibold">근무일 기간 계산</summary>
+    <div className="my-2 grid grid-cols-2 gap-2.5">
+      <label className="m-0 grid min-w-0 gap-1">계산 기준<NativeSelect wrapperClassName="w-full" value={anchor} disabled={disabled} onChange={event => {
         event.stopPropagation();
         setSelectedAnchor(event.currentTarget.value === 'endDate' ? 'endDate' : 'startDate');
-      }}><option value="startDate">시작일</option><option value="endDate">종료일</option></select></label>
-      <label>근무일 수<input className="field" type="text" inputMode="numeric" value={input} disabled={disabled}
+      }}><NativeSelectOption value="startDate">시작일</NativeSelectOption><NativeSelectOption value="endDate">종료일</NativeSelectOption></NativeSelect></label>
+      <label className="m-0 grid min-w-0 gap-1">근무일 수<Input type="text" inputMode="numeric" value={input} disabled={disabled}
         onChange={event => { event.stopPropagation(); setInput(event.currentTarget.value); }}
         onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }} /></label>
     </div>
-    <div className="working-day-range-result">
-      {range && <output aria-label={oppositeLabel}>
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+      {range && <output className="flex flex-wrap gap-x-1.5 gap-y-1" aria-label={oppositeLabel}>
         <span>{oppositeLabel}</span><strong>{anchor === 'startDate' ? range.endDate : range.startDate}</strong>
       </output>}
-      <button type="button" className="btn" disabled={disabled || !hasChange} onClick={() => {
+      <Button type="button" variant="outline" disabled={disabled || !hasChange} onClick={() => {
         if (!range) return;
         setSelectedAnchor(anchor);
         onApply(range);
       }}>
         날짜에 반영
-      </button>
+      </Button>
     </div>
-    {message && <p className="working-day-range-message" role="status">{message}</p>}
-    {nonworkingAnchor && <p className="working-day-range-message" role="status">기준 날짜는 비근무일입니다. 날짜는 유지하고 근무일 수에서 제외합니다.</p>}
+    {message && <p className="mt-1.5 mb-0 text-sm text-fg-secondary" role="status">{message}</p>}
+    {nonworkingAnchor && <p className="mt-1.5 mb-0 text-sm text-fg-secondary" role="status">기준 날짜는 비근무일입니다. 날짜는 유지하고 근무일 수에서 제외합니다.</p>}
   </details>;
 }

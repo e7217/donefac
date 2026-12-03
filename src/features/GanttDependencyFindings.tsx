@@ -8,7 +8,11 @@ import {
 } from '../../shared/schedule-dependencies';
 import type { Dependency, Issue, TeamScheduleBlocker } from '../../shared/types';
 import { dependencyLabel } from './schedule-utils';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
 import './gantt-dependency-findings.css';
+
+const actionClass = 'h-auto min-h-8 min-w-0 px-2 py-1 text-xs whitespace-normal [overflow-wrap:anywhere] text-brand-fg';
 
 export interface GanttDependencyFinding {
   dependency: Dependency;
@@ -64,17 +68,17 @@ export function GanttDependencyFindings({
   const currentPage = Math.min(page, lastPage);
   const offset = currentPage * PAGE_SIZE;
 
-  return <section id={id} className="gantt-findings card" aria-labelledby={heading}>
-    <header className="gantt-findings-header">
+  return <Card id={id} role="region" className="gantt-findings my-4 block p-4 max-[480px]:p-3" aria-labelledby={heading}>
+    <header className="flex items-start justify-between gap-2">
       <div>
-        <h2 id={heading}><TriangleAlert size={17} aria-hidden="true" />일정 충돌</h2>
-        <p>{focused ? '현재 업무 흐름에 연결된 선후행 일정과 프로젝트 간 차단을 점검합니다.' : allProjects
+        <h2 id={heading} className="m-0 flex items-center gap-1.5 text-lg"><TriangleAlert size={17} className="text-warning-fg" aria-hidden="true" />일정 충돌</h2>
+        <p className="mt-1 mb-0 text-sm leading-normal text-fg-secondary">{focused ? '현재 업무 흐름에 연결된 선후행 일정과 프로젝트 간 차단을 점검합니다.' : allProjects
           ? '프로젝트별 선후행 일정과 프로젝트 간 차단을 점검합니다.'
           : '이 프로젝트의 선후행 일정과 다른 프로젝트와의 차단을 점검합니다.'}</p>
       </div>
-      <button className="issue-icon-button" type="button" aria-label="일정 충돌 닫기" onClick={onClose}>
+      <Button variant="ghost" size="icon" type="button" aria-label="일정 충돌 닫기" onClick={onClose}>
         <X size={17} aria-hidden="true" />
-      </button>
+      </Button>
     </header>
     <dl className="gantt-findings-summary" aria-label="일정 점검 요약">
       {counts.map(({ kind, count }) => <div key={kind} className={kind === 'conflict' && count > 0 ? 'has-conflicts' : undefined}>
@@ -92,17 +96,17 @@ export function GanttDependencyFindings({
           </li>;
         })}
       </ul>
-      {lastPage > 0 && <nav className="gantt-findings-pagination" aria-label="일정 점검 항목 페이지">
+      {lastPage > 0 && <nav className="mt-1.5 flex flex-wrap items-center justify-end gap-1 text-xs text-fg-secondary" aria-label="일정 점검 항목 페이지">
         <span aria-live="polite">{offset + 1}–{Math.min(offset + PAGE_SIZE, ordered.length)} / {ordered.length.toLocaleString('ko-KR')}</span>
-        <button type="button" className="btn btn-ghost" aria-label="일정 점검 항목 이전 페이지" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
+        <Button type="button" variant="ghost" size="icon" aria-label="일정 점검 항목 이전 페이지" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>
           <ArrowLeft size={15} aria-hidden="true" />
-        </button>
-        <button type="button" className="btn btn-ghost" aria-label="일정 점검 항목 다음 페이지" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>
+        </Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="일정 점검 항목 다음 페이지" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>
           <ArrowRight size={15} aria-hidden="true" />
-        </button>
+        </Button>
       </nav>}
-    </> : <p className="gantt-findings-empty" role="status">현재 충돌이나 날짜 확인이 필요한 연결이 없습니다.</p>}
-  </section>;
+    </> : <p className="mt-1 mb-0 text-sm leading-normal text-fg-secondary" role="status">현재 충돌이나 날짜 확인이 필요한 연결이 없습니다.</p>}
+  </Card>;
 }
 
 function FindingDetails({ finding, onLocateDate, onEditLink, onReviewDependency, onReviewTeamBlocker, onPointerDown, disabled }: {
@@ -139,27 +143,27 @@ function FindingDetails({ finding, onLocateDate, onEditLink, onReviewDependency,
         <dd><time dateTime={requiredDate}>{requiredDate}</time>부터</dd>
       </div>}
     </dl>}
-    <div className="gantt-findings-actions">
+    <div className="mt-auto flex flex-wrap items-center gap-1">
       {(check.kind === 'conflict' || (check.kind === 'missing' && !check.predecessorDate)) && <EditDateButton
         issue={predecessor} endpoint={check.predecessorEndpoint} onLocateDate={onLocateDate} onPointerDown={onPointerDown} disabled={disabled}
       />}
       {(check.kind === 'conflict' || (check.kind === 'missing' && !check.successorDate)) && <EditDateButton
         issue={successor} endpoint={check.successorEndpoint} onLocateDate={onLocateDate} onPointerDown={onPointerDown} disabled={disabled}
       />}
-      {dependency && <button type="button" className="btn btn-ghost" disabled={disabled} aria-label={`${predecessor.key} → ${successor.key} 연결 수정`}
+      {dependency && <Button type="button" variant="ghost" className={actionClass} disabled={disabled} aria-label={`${predecessor.key} → ${successor.key} 연결 수정`}
         onClick={event => onEditLink(dependency, event.currentTarget)}>
         <Link2 size={14} aria-hidden="true" />연결 수정
-      </button>}
-      {'dependency' in finding && finding.canSuggestDates && <button type="button" className="btn" aria-haspopup="dialog"
+      </Button>}
+      {'dependency' in finding && finding.canSuggestDates && <Button type="button" variant="outline" className={actionClass} aria-haspopup="dialog"
         aria-label={`${successor.key} 후행 일정 검토`} aria-describedby={heading} data-gantt-focus-control="" onPointerDown={onPointerDown}
         disabled={disabled} onClick={event => onReviewDependency(finding, event.currentTarget)}>
         <Sparkles size={14} aria-hidden="true" />후행 일정 검토
-      </button>}
-      {teamBlocker && check.kind === 'conflict' && <button type="button" className="btn" aria-haspopup="dialog" aria-describedby={heading}
+      </Button>}
+      {teamBlocker && check.kind === 'conflict' && <Button type="button" variant="outline" className={actionClass} aria-haspopup="dialog" aria-describedby={heading}
         data-gantt-focus-control="" onPointerDown={onPointerDown} disabled={disabled}
         onClick={event => onReviewTeamBlocker(teamBlocker, event.currentTarget)}>
         <CalendarDays size={14} aria-hidden="true" />프로젝트 간 일정 검토
-      </button>}
+      </Button>}
     </div>
   </>;
 }
@@ -168,8 +172,8 @@ function EditDateButton({ issue, endpoint, onLocateDate, onPointerDown, disabled
   issue: Issue;
   endpoint: ScheduleDependencyEndpoint;
 } & Pick<GanttDependencyFindingsProps, 'onLocateDate' | 'onPointerDown' | 'disabled'>) {
-  return <button type="button" className="btn btn-ghost" data-gantt-focus-control="" onPointerDown={onPointerDown}
+  return <Button type="button" variant="ghost" className={actionClass} data-gantt-focus-control="" onPointerDown={onPointerDown}
     disabled={disabled} onClick={() => onLocateDate(issue.id, endpoint)}>
     <CalendarDays size={14} aria-hidden="true" />{`${issue.key} ${SCHEDULE_DATE_LABELS[endpoint]} 수정`}
-  </button>;
+  </Button>;
 }

@@ -1,74 +1,9 @@
-.schedule-milestone-review-action {
-  flex: none;
-  color: var(--brand);
-  font-size: var(--text-sm);
-}
+
 
 .schedule-milestone-review {
   min-width: 0;
   padding: 14px 15px;
   border-top: 1px solid var(--border-subtle);
-}
-
-.schedule-milestone-review-header,
-.schedule-milestone-review-item {
-  display: flex;
-  align-items: start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.schedule-milestone-review-header > div {
-  min-width: 0;
-}
-
-.schedule-milestone-review-header h2 {
-  margin: 0;
-  font-size: var(--text-lg);
-  overflow-wrap: anywhere;
-}
-
-.schedule-milestone-review-header .btn {
-  flex: none;
-}
-
-.schedule-milestone-review-header p,
-.schedule-milestone-review-note {
-  margin: 5px 0 0;
-  color: var(--fg-tertiary);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.schedule-milestone-review-filters,
-.schedule-milestone-review-actions,
-.schedule-milestone-review-pagination {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.schedule-milestone-review-filters {
-  margin-block: 12px;
-}
-
-.schedule-milestone-review-filters .btn {
-  border: 1px solid var(--border-default);
-}
-
-.schedule-milestone-review-filters .btn[aria-pressed='true'] {
-  border-color: var(--brand);
-  background: var(--brand-subtle);
-  color: var(--brand-fg);
-  font-weight: var(--font-weight-semibold);
-}
-
-.schedule-milestone-review .btn {
-  min-height: 36px;
-  min-width: 0;
-  font-size: var(--text-sm);
-  white-space: normal;
 }
 
 .schedule-milestone-review-list {
@@ -88,7 +23,11 @@
 }
 
 .schedule-milestone-review-item {
+  display: flex;
   flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .schedule-milestone-review-item h3 {
@@ -139,13 +78,6 @@
   overflow-wrap: anywhere;
 }
 
-.schedule-milestone-review-pagination {
-  justify-content: end;
-  margin-top: 6px;
-  color: var(--fg-tertiary);
-  font-size: var(--text-sm);
-}
-
 @media (max-width: 760px) {
   .schedule-milestone-review-list {
     grid-template-columns: minmax(0, 1fr);
@@ -155,22 +87,5 @@
 @media (max-width: 560px) {
   .schedule-milestone-review {
     padding-inline: 10px;
-  }
-
-  .schedule-milestone-review .btn,
-  .schedule-milestone-review-action {
-    min-height: 44px;
-  }
-
-  .schedule-milestone-list .schedule-milestone-row {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    row-gap: 0;
-  }
-
-  .schedule-milestone-review-action {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
   }
 }

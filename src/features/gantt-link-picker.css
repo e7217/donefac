@@ -1,45 +1,4 @@
-.gantt-link-picker-trigger[aria-pressed='true'] {
-  background: var(--bg-selected);
-  border-color: var(--brand-border);
-  color: var(--brand-fg);
-}
 
-.gantt-link-prompt {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 10px 0;
-  padding: 10px 12px;
-  border: 1px solid var(--brand-border);
-  border-radius: var(--radius-md);
-  background: var(--brand-subtle);
-}
-
-.gantt-link-instructions {
-  flex: 1 1 250px;
-  min-width: 0;
-}
-
-.gantt-link-instructions p {
-  margin: 0;
-  color: var(--fg-primary);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.gantt-link-instructions p + p {
-  margin-top: 3px;
-  color: var(--fg-secondary);
-  font-size: var(--text-xs);
-}
-
-.gantt-link-prompt-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
 .gantt-feature .gantt-link-source-row > .gantt-left,
 .gantt-feature .gantt-link-source-row > .gantt-row-timeline {

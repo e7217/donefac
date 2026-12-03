@@ -7,7 +7,15 @@ import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, areGanttDateDraftsPreservedByNavigation, dispatchWorkspaceNavigation, isGanttIssueOverlayNavigation, isGanttPreservedByNavigation } from '../lib/navigation';
 import { ScheduleMilestoneIssuePicker } from './ScheduleMilestoneIssuePicker';
 import { ScheduleMilestoneReview, SCHEDULE_MILESTONE_REVIEW_ID } from './ScheduleMilestoneReview';
-import './schedule-planning.css';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+
+const formLabel = 'flex min-w-0 flex-col gap-1 text-xs text-fg-tertiary';
+const formWide = `${formLabel} col-span-full`;
+const formWarning = 'mb-2.5 rounded-md bg-warning-subtle px-2.5 py-2 text-sm text-warning-fg';
+const formFieldset = 'm-0 grid grid-cols-[minmax(150px,2fr)_repeat(3,minmax(100px,1fr))] gap-2.5 border-0 p-0 max-[760px]:grid-cols-2 max-[760px]:[&>label:first-child]:col-span-full';
 
 type Props = FeatureProps & {
   selectedBaselineId: string | null;
@@ -122,50 +130,51 @@ function ProjectSchedulePlanning({ data, projectId, actorId, refresh, notify, se
   };
   const captureStale = capture && calendar && (JSON.stringify(capture.expectedIssueVersions) !== JSON.stringify(Object.fromEntries(issues.map(item => [item.id, item.version]))) || JSON.stringify(capture.expectedMilestoneVersions) !== JSON.stringify(Object.fromEntries(milestones.map(item => [item.id, item.version]))) || capture.expectedCalendarVersion !== calendar.version);
 
-  return <section className="schedule-planning" aria-label="이정표와 일정 기준선">
-    <div className="schedule-planning-toolbar">
-      <span className="schedule-planning-title"><Flag size={16} />이정표 · 기준선</span>
-      <label className="schedule-baseline-label"><History size={14} /><select aria-label="비교 기준선" value={selected?.id || ''} disabled={busy} onChange={event => selectBaseline(event.currentTarget.value || null)}><option value="">기준선 비교 안 함</option>{baselines.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <button className="btn btn-ghost" disabled={busy || !calendar} title={!calendar ? '근무일 기준을 불러오는 중입니다.' : undefined} onClick={openCapture}><History size={14} />기준선 저장</button>
-      <button className="btn btn-ghost" disabled={busy} onClick={() => openMilestone()}><Plus size={14} />이정표 만들기</button>
+  const formTitle = (title: string) => <div className="mb-2 flex items-center justify-between text-base"><strong>{title}</strong><Button type="button" variant="ghost" size="icon" aria-label="일정 양식 닫기" disabled={busy} onClick={cancel}><X size={15} /></Button></div>;
+  return <section className="schedule-planning mb-4.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface-1" aria-label="이정표와 일정 기준선">
+    <div className="flex flex-wrap items-center gap-2 px-4 py-3 max-[760px]:p-2.5">
+      <span className="mr-auto flex items-center gap-1.5 text-base font-semibold"><Flag size={16} />이정표 · 기준선</span>
+      <label className="flex items-center gap-1.5 text-sm text-fg-tertiary max-[760px]:w-full"><History size={14} /><NativeSelect wrapperClassName="max-w-[230px] max-[760px]:max-w-full max-[760px]:flex-1" className="truncate" aria-label="비교 기준선" value={selected?.id || ''} disabled={busy} onChange={event => selectBaseline(event.currentTarget.value || null)}><NativeSelectOption value="">기준선 비교 안 함</NativeSelectOption>{baselines.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}</NativeSelect></label>
+      <Button variant="ghost" disabled={busy || !calendar} title={!calendar ? '근무일 기준을 불러오는 중입니다.' : undefined} onClick={openCapture}><History size={14} />기준선 저장</Button>
+      <Button variant="ghost" disabled={busy} onClick={() => openMilestone()}><Plus size={14} />이정표 만들기</Button>
       {busy && <LoaderCircle size={15} className="spin" aria-label="일정 정보 저장 중" />}
     </div>
-    {selected && <div className="schedule-baseline-summary"><span><strong>{selected.name}</strong> · {new Date(selected.createdAt).toLocaleString('ko-KR')} · 업무 {selected.issues.length}개 · 이정표 {selected.milestones.length}개 · {selected.calendar.name} v{selected.calendar.version}{selected.description && <small>{selected.description}</small>}</span><button className="btn btn-ghost" aria-label="선택한 기준선 삭제" disabled={busy} onClick={deleteBaseline}><Trash2 size={13} />삭제</button></div>}
-    <details className="schedule-milestone-list">
-      <summary>이정표 {milestones.length}개</summary>
-      {milestones.length === 0 && <p className="muted">출시와 검토 등 중요한 날짜를 이정표로 표시하세요.</p>}
-      {milestones.map(item => <div className="schedule-milestone-row" key={item.id}>
-        <span className={`schedule-milestone-dot ${item.status}`} />
-        <button className="schedule-milestone-name" onClick={() => openMilestone(item)} disabled={busy}>
-          <strong>{item.title}</strong>
-          <small>{item.date} · {item.status === 'reached' ? '달성' : '예정'} · {data.users.find(user => user.id === item.ownerId)?.name || '담당자 없음'}</small>
-        </button>
-        <button className="btn btn-ghost schedule-milestone-review-action" type="button" disabled={busy}
+    {selected && <div className="flex items-center justify-between gap-3 bg-layer-1 px-4 py-2.5 text-sm text-fg-tertiary max-[760px]:items-start"><span><strong className="text-fg-primary">{selected.name}</strong> · {new Date(selected.createdAt).toLocaleString('ko-KR')} · 업무 {selected.issues.length}개 · 이정표 {selected.milestones.length}개 · {selected.calendar.name} v{selected.calendar.version}{selected.description && <small className="mt-1 block whitespace-pre-wrap">{selected.description}</small>}</span><Button variant="ghost" aria-label="선택한 기준선 삭제" disabled={busy} onClick={deleteBaseline}><Trash2 size={13} />삭제</Button></div>}
+    <details className="schedule-milestone-list border-t border-border-subtle px-4">
+      <summary className="cursor-pointer py-2.5 text-sm font-semibold">이정표 {milestones.length}개</summary>
+      {milestones.length === 0 && <p className="pb-2.5 text-sm text-fg-tertiary">출시와 검토 등 중요한 날짜를 이정표로 표시하세요.</p>}
+      {milestones.map(item => <div className="schedule-milestone-row flex items-center gap-2.5 border-t border-border-subtle py-2 max-[560px]:grid max-[560px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[560px]:gap-y-0" key={item.id}>
+        <span className={`size-2.25 shrink-0 rotate-45 ${item.status === 'reached' ? 'bg-success' : 'bg-warning'}`} />
+        <Button variant="ghost" className="schedule-milestone-name h-auto min-w-0 flex-1 flex-col items-start gap-1 px-1.5 py-1 text-left font-normal whitespace-normal text-fg-primary" onClick={() => openMilestone(item)} disabled={busy}>
+          <strong className="block text-sm font-semibold [overflow-wrap:anywhere]">{item.title}</strong>
+          <small className="block text-xs text-fg-tertiary">{item.date} · {item.status === 'reached' ? '달성' : '예정'} · {data.users.find(user => user.id === item.ownerId)?.name || '담당자 없음'}</small>
+        </Button>
+        <Button variant="ghost" className="schedule-milestone-review-action flex-none text-brand max-[560px]:col-start-2 max-[560px]:row-start-2 max-[560px]:min-h-11 max-[560px]:justify-self-start" type="button" disabled={busy}
           aria-label={`${item.title} 연결 업무 확인`} aria-expanded={milestoneReviewId === item.id}
           aria-controls={milestoneReviewId === item.id ? SCHEDULE_MILESTONE_REVIEW_ID : undefined}
           onClick={event => onOpenMilestoneReview(item.id, event.currentTarget)}>
           연결 업무 {item.issueIds.length}개
-        </button>
-        <button className="btn btn-ghost" disabled={busy} onClick={() => deleteMilestone(item)} aria-label={`${item.title} 이정표 삭제`}><Trash2 size={14} /></button>
+        </Button>
+        <Button variant="ghost" size="icon" disabled={busy} onClick={() => deleteMilestone(item)} aria-label={`${item.title} 이정표 삭제`}><Trash2 size={14} /></Button>
       </div>)}
     </details>
     {milestoneReviewId && <ScheduleMilestoneReview key={milestoneReviewId} milestone={reviewedMilestone} issues={issues}
       workflows={data.workflows} busy={busy} onClose={onCloseMilestoneReview} onLocateIssue={onLocateMilestoneIssue} onOpenIssue={onOpenMilestoneIssue} />}
-    {draft && <form className="schedule-artifact-form" aria-label="이정표 편집" onSubmit={saveMilestone}>
-      <div className="schedule-artifact-form-title"><strong>{draft.id ? '이정표 편집' : '새 이정표'}</strong><button type="button" className="btn btn-ghost" aria-label="일정 양식 닫기" disabled={busy} onClick={cancel}><X size={15} /></button></div>
-      {draft.id && (!current || current.version !== draft.expectedVersion) && <div className="schedule-artifact-warning">다른 변경사항이 있습니다. 입력은 유지됩니다. 취소 후 이정표를 다시 열어 최신 내용을 확인하세요.</div>}
-      <fieldset disabled={busy}>
-        <label>제목<input className="field" aria-label="이정표 제목" maxLength={300} required value={draft.fields.title} onChange={event => update('title', event.target.value)} /></label>
-        <label>날짜<input className="field" aria-label="이정표 날짜" type="date" required value={draft.fields.date} onChange={event => update('date', event.target.value)} /></label>
-        <label>상태<select className="field" aria-label="이정표 상태" value={draft.fields.status} onChange={event => update('status', event.target.value as Milestone['status'])}><option value="open">예정</option><option value="reached">달성</option></select></label>
-        <label>책임자<select className="field" aria-label="이정표 책임자" value={draft.fields.ownerId || ''} onChange={event => update('ownerId', event.target.value || null)}><option value="">미지정</option>{data.users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
-        <label className="schedule-form-wide">설명<textarea className="field" aria-label="이정표 설명" value={draft.fields.description} onChange={event => update('description', event.target.value)} /></label>
+    {draft && <form className="mx-4 mb-4 border-t border-border-subtle pt-3 max-[760px]:mx-2.5 max-[760px]:mb-3" aria-label="이정표 편집" onSubmit={saveMilestone}>
+      {formTitle(draft.id ? '이정표 편집' : '새 이정표')}
+      {draft.id && (!current || current.version !== draft.expectedVersion) && <div className={formWarning}>다른 변경사항이 있습니다. 입력은 유지됩니다. 취소 후 이정표를 다시 열어 최신 내용을 확인하세요.</div>}
+      <fieldset className={formFieldset} disabled={busy}>
+        <label className={formLabel}>제목<Input aria-label="이정표 제목" maxLength={300} required value={draft.fields.title} onChange={event => update('title', event.target.value)} /></label>
+        <label className={formLabel}>날짜<Input aria-label="이정표 날짜" type="date" required value={draft.fields.date} onChange={event => update('date', event.target.value)} /></label>
+        <label className={formLabel}>상태<NativeSelect wrapperClassName="w-full" aria-label="이정표 상태" value={draft.fields.status} onChange={event => update('status', event.target.value as Milestone['status'])}><NativeSelectOption value="open">예정</NativeSelectOption><NativeSelectOption value="reached">달성</NativeSelectOption></NativeSelect></label>
+        <label className={formLabel}>책임자<NativeSelect wrapperClassName="w-full" aria-label="이정표 책임자" value={draft.fields.ownerId || ''} onChange={event => update('ownerId', event.target.value || null)}><NativeSelectOption value="">미지정</NativeSelectOption>{data.users.map(user => <NativeSelectOption key={user.id} value={user.id}>{user.name}</NativeSelectOption>)}</NativeSelect></label>
+        <label className={formWide}>설명<Textarea aria-label="이정표 설명" value={draft.fields.description} onChange={event => update('description', event.target.value)} /></label>
         <ScheduleMilestoneIssuePicker key={draft.generation} issues={issues} issueAliases={data.issueAliases}
           selectedIds={draft.fields.issueIds} onChange={ids => update('issueIds', ids)} onOpenIssue={onOpenMilestoneCandidateIssue} />
       </fieldset>
-      <div className="schedule-artifact-actions"><button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>취소</button><button className="btn btn-primary" disabled={busy || !draft.fields.title.trim() || !draft.fields.date || !!draft.id && !dirty}><Save size={14} />이정표 저장</button></div>
+      <div className="mt-3 flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={cancel}>취소</Button><Button disabled={busy || !draft.fields.title.trim() || !draft.fields.date || !!draft.id && !dirty}><Save size={14} />이정표 저장</Button></div>
     </form>}
-    {capture && <form className="schedule-artifact-form" aria-label="일정 기준선 저장" onSubmit={saveBaseline}><div className="schedule-artifact-form-title"><strong>현재 일정을 기준선으로 저장</strong><button type="button" className="btn btn-ghost" aria-label="일정 양식 닫기" disabled={busy} onClick={cancel}><X size={15} /></button></div><p className="muted">프로젝트 전체 업무 {Object.keys(capture.expectedIssueVersions).length}개와 이정표 {Object.keys(capture.expectedMilestoneVersions).length}개, 근무일 기준 v{capture.expectedCalendarVersion}를 변경할 수 없는 기록으로 남깁니다. 화면의 필터와 관계없이 전체 일정을 포함합니다.</p><fieldset disabled={busy}><label className="schedule-form-wide">이름<input className="field" aria-label="기준선 이름" maxLength={300} required value={capture.name} onChange={event => setCapture(previous => previous ? { ...previous, name: event.target.value } : previous)} /></label><label className="schedule-form-wide">설명<textarea className="field" aria-label="기준선 설명" value={capture.description} onChange={event => setCapture(previous => previous ? { ...previous, description: event.target.value } : previous)} /></label></fieldset>{captureStale && <p className="schedule-artifact-warning">양식을 연 뒤 일정이 변경되었습니다. 입력을 유지한 채 최신 자료를 다시 확인해주세요.</p>}<div className="schedule-artifact-actions"><button type="button" className="btn btn-ghost" disabled={busy} onClick={cancel}>취소</button><button type="button" className="btn btn-ghost" disabled={busy || !calendar} onClick={() => { const versions = source(); if (versions) { setCapture(previous => previous ? { ...previous, ...versions } : previous); setError(''); } }}>최신 자료로 다시 확인</button><button className="btn btn-primary" disabled={busy || !capture.name.trim()}><Save size={14} />기준선 확정 저장</button></div></form>}
-    {error && <p className="schedule-artifact-error" role="alert">{error} {draft || capture ? '작성한 입력은 유지됩니다.' : ''}</p>}
+    {capture && <form className="mx-4 mb-4 border-t border-border-subtle pt-3 max-[760px]:mx-2.5 max-[760px]:mb-3" aria-label="일정 기준선 저장" onSubmit={saveBaseline}>{formTitle('현재 일정을 기준선으로 저장')}<p className="mb-3 text-sm leading-relaxed text-fg-tertiary">프로젝트 전체 업무 {Object.keys(capture.expectedIssueVersions).length}개와 이정표 {Object.keys(capture.expectedMilestoneVersions).length}개, 근무일 기준 v{capture.expectedCalendarVersion}를 변경할 수 없는 기록으로 남깁니다. 화면의 필터와 관계없이 전체 일정을 포함합니다.</p><fieldset className={formFieldset} disabled={busy}><label className={formWide}>이름<Input aria-label="기준선 이름" maxLength={300} required value={capture.name} onChange={event => setCapture(previous => previous ? { ...previous, name: event.target.value } : previous)} /></label><label className={formWide}>설명<Textarea aria-label="기준선 설명" value={capture.description} onChange={event => setCapture(previous => previous ? { ...previous, description: event.target.value } : previous)} /></label></fieldset>{captureStale && <p className={formWarning}>양식을 연 뒤 일정이 변경되었습니다. 입력을 유지한 채 최신 자료를 다시 확인해주세요.</p>}<div className="mt-3 flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" disabled={busy} onClick={cancel}>취소</Button><Button type="button" variant="ghost" disabled={busy || !calendar} onClick={() => { const versions = source(); if (versions) { setCapture(previous => previous ? { ...previous, ...versions } : previous); setError(''); } }}>최신 자료로 다시 확인</Button><Button disabled={busy || !capture.name.trim()}><Save size={14} />기준선 확정 저장</Button></div></form>}
+    {error && <p className="mx-4 my-3 rounded-md border border-danger-border bg-danger-subtle px-3 py-2 text-sm leading-relaxed text-danger-fg" role="alert">{error} {draft || capture ? '작성한 입력은 유지됩니다.' : ''}</p>}
   </section>;
 }
