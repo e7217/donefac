@@ -1150,6 +1150,7 @@ function ProjectGantt(props: GanttProps) {
   }, [projectIssues, data, activeTeamBlockers, calendarFor, calendarMath, chartProjectFilter, timelineProjectId, findingsProjectId, allProjects, projectId]);
   const singleChange = preview?.changes.length === 1 ? preview.changes[0] : undefined;
   const hierarchyPreview = manualReview && 'hierarchy' in manualReview.input ? manualReview.input.hierarchy : null;
+  const hasInlineDateReview = Boolean(manualReview?.inline || manualReview?.inlineDates);
   const missingHierarchyAnchor = Boolean(hierarchyPreview && hierarchyTrace?.anchor.id !== hierarchyPreview.id);
   const previewCascade = !hierarchyPreview && !manualReview?.inlineDates && !manualReview?.input.rescheduleSuccessors &&
     singleChange && outgoingIssueIds.has(singleChange.id) ? singleChange : null;
@@ -3189,7 +3190,7 @@ function ProjectGantt(props: GanttProps) {
         )) : <div className="gantt-bottom-empty">선행 업무를 연결해 일정의 흐름을 확인하세요.</div>}
       </Card>
     </div>
-    {/* Escape closes the review unless it is busy (Radix calls onEscapeKeyDown first); outside clicks never close it. */}
+    {/* Escape closes only hierarchy and inline-date reviews, never while busy or composing (Radix calls onEscapeKeyDown first); outside clicks never close it. */}
     {preview && !cascade && !teamFollowUp && !teamFollowUpHandoff && <GanttReviewDialog onDismiss={() => { if (!busy) closePreview(); }}
         ref={previewDialog} className={pd.content} aria-busy={busy} aria-describedby={undefined}
         onOpenAutoFocus={event => {
@@ -3200,7 +3201,7 @@ function ProjectGantt(props: GanttProps) {
           const review = !busy && (manualProblem?.kind === 'stale' || manualProblem?.kind === 'uncertain') ? manualReviewAction.current : null;
           (review ?? dialog).focus({ preventScroll: Boolean(review) });
         }}
-        onEscapeKeyDown={event => { if (busy || event.isComposing) event.preventDefault(); }}>
+        onEscapeKeyDown={event => { if (busy || event.isComposing || (!hierarchyPreview && !hasInlineDateReview)) event.preventDefault(); }}>
       <header className={pd.header}><div><span className={pd.eyebrow}>REVIEW CHANGES</span><DialogTitle className={pd.title}>일정 변경 미리보기</DialogTitle><p className={pd.lead}>{preview.changes.length}개 업무의 변경 내용을 확인하세요.</p></div><Button variant="ghost" size="icon" onClick={closePreview} disabled={busy} aria-label="미리보기 닫기"><X size={20} /></Button></header>
       {canReviewBatchFollowUp && <div className="mx-[clamp(16px,4vw,25px)] my-3.5 rounded-lg border border-border-subtle px-3 py-2.5 text-sm text-fg-primary">
         <label className={batchOptionLabel}><Checkbox ref={batchFollowUpOption} checked={batchFollowUp} disabled={busy || Boolean(manualProblem)}

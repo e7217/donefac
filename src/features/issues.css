@@ -74,10 +74,6 @@
   overscroll-behavior: contain;
 }
 
-.issue-panel-document-layer ~ .toast {
-  z-index: 310;
-}
-
 .issue-board-card-row > .issue-board-card {
   margin-bottom: 0;
 }
