@@ -7,7 +7,6 @@ import { fieldApplies, hasCustomValue, issueTypeMeta, projectIssueSchema } from 
 import { api, ApiError, patch, post } from '../lib/api';
 import { afterAcceptedNavigation, isSettingsSectionNavigation } from '../lib/navigation';
 import { Button } from '@/src/components/ui/button';
-import { Card } from '@/src/components/ui/card';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { cn } from '@/src/lib/utils';
@@ -198,7 +197,7 @@ function ProjectIssueTemplates({ data, projectId, refresh, notify }: FeatureProp
 
   const actions = 'flex flex-wrap items-center gap-2';
   const text = 'm-0 text-sm leading-normal [overflow-wrap:anywhere]';
-  return <Card className="mb-5 block gap-0 p-6" aria-labelledby={sectionId}>
+  return <section className="mb-5 block min-w-0 rounded-xl border border-border-subtle bg-surface-1 p-6 text-fg-primary shadow-xs" aria-labelledby={sectionId}>
     <div className="flex items-center justify-between gap-2.5 pb-4"><h2 className="flex items-center gap-2" id={sectionId}><ListChecks size={19} />업무 템플릿</h2></div>
     <div className={actions}>
       <Button type="button" variant="outline" disabled={busy || !templates} onClick={createDraft}><Plus size={15} />새 템플릿</Button>
@@ -304,5 +303,5 @@ function ProjectIssueTemplates({ data, projectId, refresh, notify }: FeatureProp
       </div>
     </form>}
     {!draft && error && <p className={cn(issueFormError, 'm-0 mt-3')} role="alert">{error}</p>}
-  </Card>;
+  </section>;
 }
