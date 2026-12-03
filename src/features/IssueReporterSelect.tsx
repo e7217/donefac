@@ -1,6 +1,7 @@
 'use client';
 
 import type { Issue, IssueViewReporterFilter, User } from '../../shared/types';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 const memberPrefix = 'member:';
 const reporterKinds = { 'current-user': '현재 사용자', unset: '미지정', unknown: '기록 없음' } as const;
@@ -23,9 +24,9 @@ export function IssueReporterFilterSelect({ filter, users, disabled, onChange }:
 }) {
   const selected = filter?.kind === 'member' ? `${memberPrefix}${filter.memberId}` : filter?.kind ?? '';
   const missingMember = filter?.kind === 'member' && !users.some(user => user.id === filter.memberId);
-  return <label className="issue-filter-select issue-reporter-filter">
-    {filter && <span aria-hidden="true">요청자</span>}
-    <select aria-label="요청자 필터" value={selected} disabled={disabled} onChange={event => {
+  return <label className="issue-reporter-filter flex min-w-0 max-w-full items-center gap-1.5">
+    {filter && <span aria-hidden="true" className="shrink-0 text-xs text-fg-tertiary">요청자</span>}
+    <NativeSelect aria-label="요청자 필터" className="max-w-56 truncate" wrapperClassName="min-w-0" value={selected} disabled={disabled} onChange={event => {
       const next = event.currentTarget.value;
       if (next.startsWith(memberPrefix)) onChange({ kind: 'member', memberId: next.slice(memberPrefix.length) });
       else if (next === 'current-user' || next === 'unset' || next === 'unknown') onChange({ kind: next });
@@ -37,7 +38,7 @@ export function IssueReporterFilterSelect({ filter, users, disabled, onChange }:
       <option value="unknown">{reporterKinds.unknown}</option>
       {missingMember && <option value={selected} disabled>현재 팀원 없음</option>}
       {users.map(user => <option key={user.id} value={`${memberPrefix}${user.id}`}>{reporterMemberLabel(user, users)}</option>)}
-    </select>
+    </NativeSelect>
   </label>;
 }
 
@@ -49,7 +50,7 @@ export function IssueReporterSelect({ value, users, onChange, ariaLabel = '요�
 }) {
   const selected = value === undefined ? 'unknown' : value === null ? '' : `${memberPrefix}${value}`;
   const missingMember = typeof value === 'string' && !users.some(user => user.id === value);
-  return <select className="field" aria-label={ariaLabel} value={selected} onChange={event => {
+  return <NativeSelect wrapperClassName="w-full" aria-label={ariaLabel} value={selected} onChange={event => {
     const next = event.currentTarget.value;
     if (next === '') onChange(null);
     else if (next.startsWith(memberPrefix)) onChange(next.slice(memberPrefix.length));
@@ -58,5 +59,5 @@ export function IssueReporterSelect({ value, users, onChange, ariaLabel = '요�
     <option value="">미지정</option>
     {missingMember && <option value={selected} disabled>현재 팀원 없음</option>}
     {users.map(user => <option key={user.id} value={`${memberPrefix}${user.id}`}>{user.name}</option>)}
-  </select>;
+  </NativeSelect>;
 }

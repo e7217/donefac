@@ -4,7 +4,8 @@ import { useId, useRef, useState } from 'react';
 import { ArrowDown, ArrowDownUp, ArrowUp, Plus, X } from 'lucide-react';
 import { ISSUE_VIEW_SORT_FIELDS, ISSUE_VIEW_SORT_LABELS, ISSUE_VIEW_SORT_LIMIT } from '../../shared/issue-view';
 import type { IssueViewSortRule } from '../../shared/types';
-import './issue-view-sort.css';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 const directionLabels = { asc: '오름차순', desc: '내림차순' } as const;
 
@@ -44,13 +45,13 @@ export function IssueViewSort({ value, disabled, onChange }: {
     focusRule(rules[index].field, direction);
   }
 
-  return <div className="issue-view-sort">
-    <div className="issue-view-sort-bar">
-      <button ref={trigger} className="btn btn-ghost" type="button" aria-expanded={open} aria-controls={id}
-        disabled={disabled} onClick={() => setOpen(!open)}><ArrowDownUp size={15} aria-hidden="true" />업무 정렬</button>
-      {labels.length > 0 && <span aria-label="적용된 업무 정렬">{labels.join(' → ')}</span>}
+  return <div className="min-w-0">
+    <div className="flex flex-wrap items-center gap-1.5">
+      <Button ref={trigger} variant="ghost" type="button" aria-expanded={open} aria-controls={id}
+        disabled={disabled} onClick={() => setOpen(!open)}><ArrowDownUp aria-hidden="true" />업무 정렬</Button>
+      {labels.length > 0 && <span className="text-sm [overflow-wrap:anywhere] text-fg-tertiary" aria-label="적용된 업무 정렬">{labels.join(' → ')}</span>}
     </div>
-    <section ref={panel} id={id} className="issue-view-sort-panel" aria-label="업무 정렬 기준" hidden={!open}
+    <section ref={panel} id={id} className="my-1.5 w-[min(100%,520px)] rounded-md border border-border-subtle p-2" aria-label="업무 정렬 기준" hidden={!open}
       onKeyDown={event => {
         if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
         event.preventDefault();
@@ -58,10 +59,10 @@ export function IssueViewSort({ value, disabled, onChange }: {
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });
       }}>
-      {rules.length > 0 && <ol>
+      {rules.length > 0 && <ol className="m-0 mb-2 grid gap-1.5 ps-5.5">
         {rules.map((rule, index) => <li key={rule.field} data-sort-field={rule.field}>
-          <div className="issue-view-sort-rule">
-            <select className="field" aria-label={`정렬 기준 ${index + 1}`} value={rule.field} disabled={disabled}
+          <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-1 max-[390px]:grid-cols-2">
+            <NativeSelect wrapperClassName="w-full" aria-label={`정렬 기준 ${index + 1}`} value={rule.field} disabled={disabled}
               onChange={event => {
                 const field = event.currentTarget.value as IssueViewSortRule['field'];
                 onChange(rules.map((item, position) => position === index ? { ...item, field } : item));
@@ -69,41 +70,41 @@ export function IssueViewSort({ value, disabled, onChange }: {
               }}>
               {ISSUE_VIEW_SORT_FIELDS.filter(field => field === rule.field || unused.includes(field))
                 .map(field => <option key={field} value={field}>{ISSUE_VIEW_SORT_LABELS[field]}</option>)}
-            </select>
-            <select className="field" aria-label={`정렬 방향 ${index + 1}`} value={rule.direction} disabled={disabled}
+            </NativeSelect>
+            <NativeSelect wrapperClassName="w-full" aria-label={`정렬 방향 ${index + 1}`} value={rule.direction} disabled={disabled}
               onChange={event => {
                 const direction = event.currentTarget.value as IssueViewSortRule['direction'];
                 onChange(rules.map((item, position) => position === index ? { ...item, direction } : item));
               }}>
               {Object.entries(directionLabels).map(([direction, label]) => <option key={direction} value={direction}>{label}</option>)}
-            </select>
-            <div className="issue-view-sort-actions">
-              <button type="button" className="btn btn-ghost" data-sort-move="up" disabled={disabled || index === 0}
-                aria-label={`${index + 1}번째 정렬 기준 위로 이동`} onClick={() => moveRule(index, 'up')}><ArrowUp size={14} aria-hidden="true" /></button>
-              <button type="button" className="btn btn-ghost" data-sort-move="down" disabled={disabled || index === rules.length - 1}
-                aria-label={`${index + 1}번째 정렬 기준 아래로 이동`} onClick={() => moveRule(index, 'down')}><ArrowDown size={14} aria-hidden="true" /></button>
-              <button type="button" className="btn btn-ghost" disabled={disabled} aria-label={`${index + 1}번째 정렬 기준 제거`} onClick={() => {
+            </NativeSelect>
+            <div className="flex flex-wrap items-center gap-0.5 max-[390px]:col-span-full">
+              <Button type="button" variant="ghost" size="icon" data-sort-move="up" disabled={disabled || index === 0}
+                aria-label={`${index + 1}번째 정렬 기준 위로 이동`} onClick={() => moveRule(index, 'up')}><ArrowUp aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon" data-sort-move="down" disabled={disabled || index === rules.length - 1}
+                aria-label={`${index + 1}번째 정렬 기준 아래로 이동`} onClick={() => moveRule(index, 'down')}><ArrowDown aria-hidden="true" /></Button>
+              <Button type="button" variant="ghost" size="icon" disabled={disabled} aria-label={`${index + 1}번째 정렬 기준 제거`} onClick={() => {
                 const next = rules.filter((_, position) => position !== index);
                 onChange(next.length ? next : undefined);
                 const nearby = next[index] ?? next[index - 1];
                 if (nearby) focusRule(nearby.field);
                 else requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
-              }}><X size={14} aria-hidden="true" /></button>
+              }}><X aria-hidden="true" /></Button>
             </div>
           </div>
         </li>)}
       </ol>}
-      <div className="issue-view-sort-actions">
-        <button ref={addButton} type="button" className="btn" disabled={disabled || rules.length === ISSUE_VIEW_SORT_LIMIT} onClick={() => {
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button ref={addButton} type="button" variant="outline" disabled={disabled || rules.length === ISSUE_VIEW_SORT_LIMIT} onClick={() => {
           const field = unused[0];
           if (!field) return;
           onChange([...rules, { field, direction: 'asc' }]);
           focusRule(field);
-        }}><Plus size={14} aria-hidden="true" />정렬 기준 추가</button>
-        {rules.length > 0 && <button type="button" className="btn btn-ghost" disabled={disabled} onClick={() => {
+        }}><Plus aria-hidden="true" />정렬 기준 추가</Button>
+        {rules.length > 0 && <Button type="button" variant="ghost" disabled={disabled} onClick={() => {
           onChange(undefined);
           requestAnimationFrame(() => addButton.current?.focus({ preventScroll: true }));
-        }}>프로젝트 순서 사용</button>}
+        }}>프로젝트 순서 사용</Button>}
       </div>
     </section>
   </div>;

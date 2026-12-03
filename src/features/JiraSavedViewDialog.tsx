@@ -5,7 +5,15 @@ import { ISSUE_VIEW_SORT_LABELS, issueViewUsesCurrentUser } from '../../shared/i
 import { JIRA_SAVED_VIEW_QUERY_LIMIT, type FeatureProps, type JiraSavedViewPreview, type Project, type SavedView, type SavedViewState } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation } from '../lib/navigation';
-import './saved-views.css';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
+import { Textarea } from '@/src/components/ui/textarea';
+
+const errorBox = 'm-0 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-relaxed text-danger-fg';
+const formLabel = 'grid min-w-0 gap-1.5 text-xs font-medium text-fg-tertiary';
 
 type Props = Pick<FeatureProps, 'actorId' | 'notify'> & {
   project: Pick<Project, 'id' | 'key' | 'name'>;
@@ -31,7 +39,7 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
   const queryId = `${titleId}-query`;
   const queryHintId = `${queryId}-hint`;
   const queryErrorId = `${queryId}-error`;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const [opener] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
   const queryInput = useRef<HTMLTextAreaElement>(null);
   const alert = useRef<HTMLParagraphElement>(null);
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -54,19 +62,11 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
   const canSave = Boolean(review && name.trim() && (!requiresProjectOrder || acceptProjectOrder));
   const criteria = review?.criteria.filter(({ field }) => field !== 'project') ?? [];
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    const opener = document.activeElement;
-    element.showModal();
-    queryInput.current?.focus({ preventScroll: true });
-    return () => {
-      request.current?.abort();
-      request.current = null;
-      element.close();
-      if (!saved.current && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, []);
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    if (!saved.current && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   useEffect(() => {
     function guard(event: Event) {
@@ -215,39 +215,44 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
     if (uncertain && review) void run('verify', signal => verifySavedResult(review, signal));
   }
 
-  return <dialog ref={dialog} className="jira-saved-view-dialog" aria-labelledby={titleId}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <form onSubmit={save}>
-      <header>
-        <h2 id={titleId}>Jira 필터 옮기기</h2>
+  /* Focus goes back to the opener in the unmount cleanup above (unless the view was saved). */
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent showCloseButton={false} aria-describedby={undefined}
+      className="block max-h-[calc(100dvh-24px)] w-[min(600px,calc(100%-24px))] max-w-none overflow-hidden p-0 text-base sm:max-w-none [&_p]:m-0 [&_p]:[overflow-wrap:anywhere]"
+      onOpenAutoFocus={event => { event.preventDefault(); queryInput.current?.focus({ preventScroll: true }); }}
+      onCloseAutoFocus={event => event.preventDefault()}
+      onInteractOutside={event => event.preventDefault()}>
+    <form onSubmit={save} className="flex max-h-[calc(100dvh-24px)] flex-col">
+      <header className="flex-none border-b border-border-subtle px-4 py-3">
+        <DialogTitle className="mb-1.5 text-xl">Jira 필터 옮기기</DialogTitle>
         <p>대상 프로젝트 <strong>{project.key} · {project.name}</strong></p>
       </header>
-      <div className="jira-saved-view-content">
-        <label className="form-label" htmlFor={queryId}>Jira 검색식 (JQL)</label>
-        <textarea id={queryId} ref={queryInput} className="field" rows={4} spellCheck={false}
+      <div className="grid min-h-0 gap-2.5 overflow-auto overscroll-contain px-4 py-3">
+        <label className={formLabel} htmlFor={queryId}>Jira 검색식 (JQL)</label>
+        <Textarea id={queryId} ref={queryInput} rows={4} spellCheck={false} className="max-h-[210px] min-h-[92px] font-mono"
           aria-invalid={queryTooLong || undefined} aria-describedby={queryTooLong ? `${queryErrorId} ${queryHintId}` : queryHintId}
           value={query} onChange={event => changeQuery(event.currentTarget.value)} disabled={locked} />
-        <p id={queryHintId} className="muted">기한 초과는 <code>due &lt; startOfDay()</code>로 찾습니다. 이관한 릴리스는 <code>fixVersion</code>에서 원래 이름이나 ID를 사용합니다.</p>
-        {queryTooLong && <p id={queryErrorId} className="issue-form-error" role="alert">
+        <p id={queryHintId} className="text-xs text-fg-tertiary">기한 초과는 <code>due &lt; startOfDay()</code>로 찾습니다. 이관한 릴리스는 <code>fixVersion</code>에서 원래 이름이나 ID를 사용합니다.</p>
+        {queryTooLong && <p id={queryErrorId} className={errorBox} role="alert">
           Jira 검색식은 최대 {JIRA_SAVED_VIEW_QUERY_LIMIT.toLocaleString('ko-KR')}자까지 검토할 수 있습니다. 검색식을 줄여 주세요.
         </p>}
-        <button type="button" className="btn jira-saved-view-preview-button" onClick={preview}
-          disabled={!canPreview}>조건 미리보기</button>
+        <Button type="button" variant="outline" className="justify-self-end" onClick={preview}
+          disabled={!canPreview}>조건 미리보기</Button>
         {pending && <p role="status">{pending === 'preview' ? 'Jira 조건을 확인 중입니다.'
           : pending === 'verify' ? '저장 결과를 확인 중입니다.' : '공유 보기를 저장 중입니다.'}</p>}
-        {error && <p ref={alert} className="issue-form-error" role="alert" tabIndex={-1}>{error}</p>}
-        {review && <section className="jira-saved-view-review" aria-label="Jira 필터 미리보기">
-          <h3 ref={previewHeading} tabIndex={-1}>일치 업무 {review.total.toLocaleString('ko-KR')}개</h3>
+        {error && <p ref={alert} className={errorBox} role="alert" tabIndex={-1}>{error}</p>}
+        {review && <section className="grid gap-2 [overflow-wrap:anywhere] [&_li+li]:mt-1" aria-label="Jira 필터 미리보기">
+          <h3 ref={previewHeading} tabIndex={-1} className="m-0 text-md">일치 업무 {review.total.toLocaleString('ko-KR')}개</h3>
           {issueViewUsesCurrentUser(review.filters) &&
             <p>미리보기는 지금 선택한 작업자를 기준으로 계산합니다. 저장한 보기는 열어 본 작업자의 업무를 표시합니다.</p>}
-          {criteria.length ? <ul className="jira-saved-view-criteria" aria-label="적용할 검색 조건">
+          {criteria.length ? <ul className="m-0 ps-5.5 whitespace-pre-wrap" aria-label="적용할 검색 조건">
             {criteria.map(({ field, label }, index) => <li key={`${field}-${index}`}>{label}</li>)}
           </ul> : <p>이 프로젝트의 모든 업무가 조건에 해당합니다.</p>}
-          {review.issues.length > 0 && <ol aria-label="일치 업무 예시">{review.issues.map(issue => <li key={issue.id}>
+          {review.issues.length > 0 && <ol className="m-0 ps-5.5" aria-label="일치 업무 예시">{review.issues.map(issue => <li key={issue.id}>
             <strong>{issue.key}</strong> {issue.title}
           </li>)}</ol>}
           {review.total > review.issues.length && <p>처음 {review.issues.length.toLocaleString('ko-KR')}개 업무를 표시합니다.</p>}
-          {review.orderBy.length > 0 && <div className="jira-saved-view-sort">
+          {review.orderBy.length > 0 && <div className="grid gap-1.5 rounded-md border border-border-subtle bg-layer-1 px-2.5 py-2">
             <p><code>ORDER BY {review.orderBy.map(({ field, direction }) => [field, direction?.toUpperCase()].filter(Boolean).join(' ')).join(', ')}</code></p>
             {review.sort?.length ? <>
               <p>저장할 정렬 · {review.sort.map(({ field, direction }) => `${ISSUE_VIEW_SORT_LABELS[field]} ${direction === 'asc' ? '오름차순' : '내림차순'}`).join(', ')}</p>
@@ -255,26 +260,27 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
             </> : null}
             {requiresProjectOrder && <>
               <p>공유 보기에서는 대상 프로젝트에 저장된 업무 순서를 사용합니다.</p>
-              <label><input type="checkbox" checked={acceptProjectOrder} disabled={locked}
-                onChange={event => setAcceptProjectOrder(event.currentTarget.checked)} />프로젝트 정렬 사용</label>
+              <label className="flex items-center gap-1.5"><Checkbox checked={acceptProjectOrder} disabled={locked}
+                onCheckedChange={checked => setAcceptProjectOrder(checked === true)} />프로젝트 정렬 사용</label>
             </>}
           </div>}
         </section>}
-        <div className="jira-saved-view-details">
-          <label className="form-label">보기 이름<input className="field" value={name} maxLength={80} required disabled={locked}
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(115px,.35fr)] items-end gap-2 max-[420px]:grid-cols-1">
+          <label className={formLabel}>보기 이름<Input value={name} maxLength={80} required disabled={locked}
             onChange={event => setName(event.currentTarget.value)} /></label>
-          <label className="form-label">보기 형식<select className="field" value={layout} disabled={locked}
+          <label className={formLabel}>보기 형식<NativeSelect wrapperClassName="w-full" value={layout} disabled={locked}
             onChange={event => setLayout(event.currentTarget.value === 'board' ? 'board' : 'list')}>
             <option value="list">목록</option><option value="board">보드</option>
-          </select></label>
+          </NativeSelect></label>
         </div>
       </div>
-      <footer>
-        <button type="button" className="btn" onClick={close} disabled={Boolean(pending)}>취소</button>
-        {uncertain ? <button type="button" ref={verifyButton} className="btn btn-primary" onClick={verify}
-          disabled={Boolean(pending)}>저장 결과 다시 확인</button> : <button type="submit" className="btn btn-primary"
-          disabled={Boolean(pending) || !canSave}>공유 보기 저장</button>}
+      <footer className="flex flex-none flex-wrap justify-end gap-2 border-t border-border-subtle px-4 py-3">
+        <Button type="button" variant="outline" className="max-[420px]:h-10" onClick={close} disabled={Boolean(pending)}>취소</Button>
+        {uncertain ? <Button type="button" ref={verifyButton} className="max-[420px]:h-10" onClick={verify}
+          disabled={Boolean(pending)}>저장 결과 다시 확인</Button> : <Button type="submit" className="max-[420px]:h-10"
+          disabled={Boolean(pending) || !canSave}>공유 보기 저장</Button>}
       </footer>
     </form>
-  </dialog>;
+    </DialogContent>
+  </Dialog>;
 }
