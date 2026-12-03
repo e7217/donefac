@@ -70,7 +70,9 @@ test('워크플로 편집의 작업자 전환과 검색 이동 승인은 남아 
     if(issue.cycle){await search.getByRole('textbox').fill(issue.cycle);await expect(search.getByText(data.issues[0].key,{exact:true})).toBeVisible();}
     await search.getByRole('textbox').fill(issue.title);
     page.once('dialog',dialog=>dialog.dismiss());await search.getByRole('button').filter({hasText:issue.title}).click();
-    await expect(search).toBeVisible();await expect(name).toHaveValue('검색 이동으로 버릴 설정');
+    // The modal search dialog hides the page behind it from the accessibility tree, so read the kept draft through includeHidden.
+    const nameBehindSearch=page.getByRole('region',{name:'프로젝트 워크플로 설정',includeHidden:true}).getByLabel('상태 1 이름',{exact:true});
+    await expect(search).toBeVisible();await expect(nameBehindSearch).toHaveValue('검색 이동으로 버릴 설정');
     page.once('dialog',dialog=>dialog.accept());await search.getByRole('button').filter({hasText:issue.title}).click();
     await expect(page).toHaveURL(new RegExp(`/issues\\?issue=${issue.id}$`));
     await page.getByRole('button',{name:'업무 상세 닫기',exact:true}).click();
