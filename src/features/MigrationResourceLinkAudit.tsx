@@ -8,6 +8,7 @@ import type {
   SourceReconciliationResourceLinkProjection, SourceReconciliationResourceLinkRow, SourceReconciliationResourceLinkStatus,
 } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { Button } from '@/src/components/ui/button';
 
 const PAGE_SIZE = 20;
 const labels: Record<SourceReconciliationResourceLinkStatus, string> = {
@@ -147,15 +148,15 @@ function ResourceLinkFindings({ id, base, importId, receiptVersion, sha256, coun
   return <section id={id} className="migration-audit-findings" aria-labelledby={headingId}>
     <div className="migration-audit-heading">
       <h6 id={headingId} ref={heading} tabIndex={-1}>확인할 업무·문서 연결</h6>
-      <button type="button" className="btn btn-ghost" onClick={onClose}>연결 목록 닫기</button>
+      <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={onClose}>연결 목록 닫기</Button>
     </div>
     <p>{labels[finding]} {format(count)}개</p>
     {!response && <p role="status" className="migration-pending"><Loader2 size={15} className="spin" aria-hidden="true" />업무·문서 연결 목록을 불러오는 중…</p>}
     {failure && <>
       <p role="alert" className="migration-error">{failure.error}</p>
-      <button type="button" className="btn btn-ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
+      <Button type="button" variant="ghost" onClick={() => failure.stale ? onRestart() : load(query.offset)}>
         {failure.stale ? '전체 이관 검증 다시 실행' : '업무·문서 연결 목록 다시 조회'}
-      </button>
+      </Button>
     </>}
     {page && <>
       <ul className="migration-reconciliation-list" aria-label="업무·문서 연결 목록">
@@ -164,27 +165,27 @@ function ResourceLinkFindings({ id, base, importId, receiptVersion, sha256, coun
           <div className="migration-reconciliation-source">
             <strong>{row.issue ? `${row.issue.key} · ${row.issue.title}` : '현재 업무 확인 불가'}</strong>
             <small>업무 ID <code>{row.issueId}</code></small>
-            {row.issue && openIssue && canOpenEndpoint?.('issue', row.issueId) && <button type="button" className="btn btn-ghost"
+            {row.issue && openIssue && canOpenEndpoint?.('issue', row.issueId) && <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost"
               aria-label={`현재 업무 열기 ${row.issue.key} ${row.issue.title}`} onClick={() => openIssue(row.issueId)}>
               <ArrowUpRight size={15} aria-hidden="true" />현재 업무 열기
-            </button>}
+            </Button>}
           </div>
           <div className="migration-reconciliation-target">
             <strong>{row.document?.title ?? '현재 문서 확인 불가'}</strong>
             <small>문서 ID <code>{row.documentId}</code></small>
-            {row.document && openDocument && canOpenEndpoint?.('document', row.documentId) && <button type="button" className="btn btn-ghost"
+            {row.document && openDocument && canOpenEndpoint?.('document', row.documentId) && <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost"
               aria-label={`현재 문서 열기 ${row.document.title}`} onClick={() => openDocument(row.documentId)}>
               <ArrowUpRight size={15} aria-hidden="true" />현재 문서 열기
-            </button>}
+            </Button>}
           </div>
         </li>)}
       </ul>
       {page.total > page.limit && <div className="migration-pagination">
         <span role="status">{page.offset + 1}–{page.offset + page.rows.length} / {format(page.total)}개</span>
-        <button type="button" className="btn btn-ghost" aria-label="업무·문서 연결 이전 페이지" disabled={!page.offset}
-          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</button>
-        <button type="button" className="btn btn-ghost" aria-label="업무·문서 연결 다음 페이지" disabled={page.offset + page.limit >= page.total}
-          onClick={() => load(page.offset + page.limit)}>다음</button>
+        <Button type="button" variant="ghost" aria-label="업무·문서 연결 이전 페이지" disabled={!page.offset}
+          onClick={() => load(Math.max(0, page.offset - page.limit))}>이전</Button>
+        <Button type="button" variant="ghost" aria-label="업무·문서 연결 다음 페이지" disabled={page.offset + page.limit >= page.total}
+          onClick={() => load(page.offset + page.limit)}>다음</Button>
       </div>}
     </>}
   </section>;

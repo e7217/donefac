@@ -5,6 +5,10 @@ import type {
   MigrationConfiguration, MigrationJiraObservedWorkflow, MigrationJiraWorkflow, MigrationJiraWorkflowReview, MigrationJiraWorkflowStatus, MigrationOptions,
 } from '../../shared/types';
 import { STATUS_CATEGORY_LABELS } from '../../shared/workflow-helpers';
+import { Button } from '@/src/components/ui/button';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 type WorkflowStatusOption = Pick<MigrationJiraWorkflowStatus, 'id' | 'label'>;
 type WorkflowMappings = NonNullable<MigrationConfiguration['jiraWorkflows']>;
@@ -80,12 +84,12 @@ export function MigrationJiraWorkflowEditor({ options, configuration, onChange }
       <h4>{key}의 워크플로</h4>
       <p>이 워크플로와 연결된 프로젝트 키를 확인해 주세요. 매핑할 대상을 고르거나 이 설정을 제거할 수 있습니다.</p>
       {available.length > 0 && <label>워크플로를 옮길 프로젝트
-        <select className="field" value="" onChange={event => moveDraft(key, event.target.value)}>
+        <NativeSelect wrapperClassName="mt-1 w-full" value="" onChange={event => moveDraft(key, event.target.value)}>
           <option value="" disabled>프로젝트 선택</option>
           {available.map(group => <option value={group.key} key={group.key}>{group.key} · {group.name}</option>)}
-        </select>
+        </NativeSelect>
       </label>}
-      <button type="button" className="btn btn-ghost" onClick={() => changeDraft(key)}>워크플로 설정 제거</button>
+      <Button type="button" variant="ghost" onClick={() => changeDraft(key)}>워크플로 설정 제거</Button>
     </section>)}
   </>;
 }
@@ -140,7 +144,7 @@ function WorkflowEditor({ group, value, allStatusLabels, onChange }: {
   return <section className="migration-jira-workflow" aria-label={`워크플로 매핑 ${group.key}`}>
     <h4>{group.key}{group.name && ` · ${group.name}`}</h4>
     <label className="migration-jira-workflow-check">
-      <input type="checkbox" checked={Boolean(value)} onChange={event => onChange(event.target.checked ? {
+      <Checkbox className="mt-0.5" checked={Boolean(value)} onCheckedChange={checked => onChange(checked === true ? {
         initialStatusId: states[0].id, transitions: [],
       } : undefined)} />
       <span>허용 전이 직접 지정</span>
@@ -148,23 +152,23 @@ function WorkflowEditor({ group, value, allStatusLabels, onChange }: {
     {value && <>
       <div className="migration-jira-workflow-fields">
         <label>초기 상태
-          <select className="field" value={value.initialStatusId} onChange={event => onChange({ ...value, initialStatusId: event.target.value })}>
+          <NativeSelect wrapperClassName="mt-1 w-full" value={value.initialStatusId} onChange={event => onChange({ ...value, initialStatusId: event.target.value })}>
             {!labels.has(value.initialStatusId) && <option value={value.initialStatusId} disabled>{labelOf(value.initialStatusId)} · 다시 선택 필요</option>}
             {states.map(({ id }) => <option value={id} key={id}>{labelOf(id)}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label>전이 출발 상태
-          <select className="field" value={from} onChange={event => setRequestedFrom(event.target.value)}>
+          <NativeSelect wrapperClassName="mt-1 w-full" value={from} onChange={event => setRequestedFrom(event.target.value)}>
             {states.map(({ id }) => <option value={id} key={id}>{labelOf(id)}</option>)}
-          </select>
+          </NativeSelect>
         </label>
       </div>
       <fieldset className="migration-jira-transitions">
         <legend>허용할 도착 상태</legend>
         {states.length < 2 && <small>다른 상태를 추가하면 전이를 지정할 수 있습니다.</small>}
         {states.filter(({ id }) => id !== from).map(({ id }) => <label className="migration-jira-workflow-check" key={id}>
-          <input type="checkbox" aria-label={`전이 허용 ${labelOf(id)}`} checked={value.transitions.some(edge => edge.from === from && edge.to === id)}
-            onChange={event => toggleEdge(from, id, event.target.checked)} />
+          <Checkbox className="mt-0.5" aria-label={`전이 허용 ${labelOf(id)}`} checked={value.transitions.some(edge => edge.from === from && edge.to === id)}
+            onCheckedChange={checked => toggleEdge(from, id, checked === true)} />
           <span>{labelOf(id)}</span>
         </label>)}
       </fieldset>
@@ -173,27 +177,27 @@ function WorkflowEditor({ group, value, allStatusLabels, onChange }: {
         <p>현재 프로젝트에서 사용할 수 없는 상태가 포함된 전이를 제거해 주세요.</p>
         <ul>{unknownEdges.map(({ from, to }) => <li key={`${from}:${to}`}>
           <span>{labelOf(from)} → {labelOf(to)}</span>{' '}
-          <button type="button" className="btn btn-ghost" onClick={() => toggleEdge(from, to, false)}>전이 제거</button>
+          <Button type="button" variant="ghost" onClick={() => toggleEdge(from, to, false)}>전이 제거</Button>
         </li>)}</ul>
       </div>}
       {additional.length > 0 && <div className="migration-jira-additional">
         <p>추가 상태를 제거하면 연결된 전이도 함께 삭제됩니다. 초기 상태를 제거하면 첫 원본 상태를 초기 상태로 선택합니다.</p>
         {additional.map(status => <div className="migration-jira-workflow-fields" key={status.id}>
           <label>추가 상태 이름
-            <input className="field" value={status.label} maxLength={40}
+            <Input className="mt-1" value={status.label} maxLength={40}
               onChange={event => editStatus(status.id, { label: event.target.value })} />
           </label>
           <label>추가 상태 분류
-            <select className="field" value={status.category}
+            <NativeSelect wrapperClassName="mt-1 w-full" value={status.category}
               onChange={event => editStatus(status.id, { category: event.target.value as MigrationJiraWorkflowStatus['category'] })}>
               {Object.entries(STATUS_CATEGORY_LABELS).map(([category, label]) => <option value={category} key={category}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
-          <button type="button" className="btn btn-ghost" aria-label={`${labelOf(status.id)} 상태 제거`}
-            onClick={() => removeStatus(status.id)}>상태 제거</button>
+          <Button type="button" variant="ghost" className="justify-self-start" aria-label={`${labelOf(status.id)} 상태 제거`}
+            onClick={() => removeStatus(status.id)}>상태 제거</Button>
         </div>)}
       </div>}
-      <button type="button" className="btn" disabled={!nextAdditionalId} onClick={addStatus}>상태 추가</button>
+      <Button type="button" variant="outline" disabled={!nextAdditionalId} onClick={addStatus}>상태 추가</Button>
       <small>미리보기에서 이관 업무의 상태와 추가 상태를 합쳐 40개까지 확인합니다.</small>
     </>}
   </section>;
@@ -240,8 +244,8 @@ export function MigrationJiraObservedWorkflowReview({ workflows, drafts, disable
     {workflows.map(workflow => <ObservedWorkflowGroup key={workflow.projectKey} workflow={workflow}
       configured={drafts?.[workflow.projectKey]?.transitions} disabled={disabled} selected={selected} onChoose={onChoose} />)}
     <div className="migration-review-actions">
-      <button type="button" className="btn" disabled={disabled || !selected.size} onClick={adopt}>선택한 전이를 매핑에 추가</button>
-      {selected.size > 0 && <button type="button" className="btn btn-ghost" onClick={onClear}>전이 선택 취소</button>}
+      <Button type="button" variant="outline" disabled={disabled || !selected.size} onClick={adopt}>선택한 전이를 매핑에 추가</Button>
+      {selected.size > 0 && <Button type="button" variant="ghost" onClick={onClear}>전이 선택 취소</Button>}
       <small role="status">전이 {selected.size.toLocaleString()}개 선택{selected.size > 0 && ' · 매핑에 추가하거나 선택을 취소한 뒤 계속해 주세요.'}</small>
     </div>
   </section>;
@@ -269,17 +273,17 @@ function ObservedWorkflowGroup({ workflow, configured, disabled, selected, onCho
       const detailId = `${description}-${start + index}`;
       const mapped = current.has(transitionKey(edge));
       return <label className="migration-jira-workflow-check" key={id}>
-        <input type="checkbox" aria-label={name} aria-describedby={detailId} disabled={mapped} checked={selected.has(id)}
-          onChange={event => onChoose(id, event.target.checked)} />
+        <Checkbox className="mt-0.5" aria-label={name} aria-describedby={detailId} disabled={mapped} checked={selected.has(id)}
+          onCheckedChange={checked => onChoose(id, checked === true)} />
         <span>{name}<small id={detailId}>업무 {edge.issueCount.toLocaleString()}개에서 확인{mapped && ' · 이미 매핑됨'}</small></span>
       </label>;
     })}
     {transitions.length > observedPageSize && <div className="migration-pagination">
       <span role="status">{start + 1}–{end} / {transitions.length.toLocaleString()}</span>
-      <button type="button" className="btn btn-ghost" aria-label={`${projectKey} 관찰 전이 이전 페이지`} disabled={!page}
-        onClick={() => setPage(page - 1)}>이전</button>
-      <button type="button" className="btn btn-ghost" aria-label={`${projectKey} 관찰 전이 다음 페이지`} disabled={end >= transitions.length}
-        onClick={() => setPage(page + 1)}>다음</button>
+      <Button type="button" variant="ghost" aria-label={`${projectKey} 관찰 전이 이전 페이지`} disabled={!page}
+        onClick={() => setPage(page - 1)}>이전</Button>
+      <Button type="button" variant="ghost" aria-label={`${projectKey} 관찰 전이 다음 페이지`} disabled={end >= transitions.length}
+        onClick={() => setPage(page + 1)}>다음</Button>
     </div>}
   </fieldset>;
 }

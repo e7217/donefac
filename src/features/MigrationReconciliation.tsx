@@ -10,6 +10,9 @@ import { api } from '../lib/api';
 import { MigrationReceiptAudit, primaryFieldFindingLabels, primaryRecordFindingLabels, reconciliationPackageIdentity, type PrimaryRecordDrill } from './MigrationReceiptAudit';
 import { primaryFieldLabel } from './migration-field-labels';
 import { SourceArchiveDetail, sourceRecordKindLabels } from './SourceOrigins';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 const PAGE_SIZE = 30;
 const statusLabels: Record<SourceReconciliationStatus, string> = {
@@ -40,9 +43,9 @@ export function MigrationReconciliation(props: Props) {
   const panelId = useId();
 
   return <div className="migration-reconciliation-entry">
-    <button type="button" className="btn" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
+    <Button type="button" variant="outline" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(value => !value)}>
       <ClipboardCheck size={16} aria-hidden="true" />이관 결과 대조
-    </button>
+    </Button>
     <div id={panelId}>{open && <ReconciliationPanel {...props} />}</div>
   </div>;
 }
@@ -145,9 +148,9 @@ function ReconciliationPanel({ sourceImportId, packages, data, openIssue, openDo
         <h3 id={headingId}>이관 결과 대조</h3>
         <p>보존 원본과 현재 대상을 함께 확인합니다. 첨부는 파일을 읽어 크기와 SHA-256을 확인할 수 있습니다.</p>
       </div>
-      <button type="button" className="btn btn-ghost" aria-label="이관 결과 대조 새로고침" disabled={loading} onClick={() => updateFilters()}>
+      <Button type="button" variant="ghost" aria-label="이관 결과 대조 새로고침" disabled={loading} onClick={() => updateFilters()}>
         <RefreshCw size={16} aria-hidden="true" />새로고침
-      </button>
+      </Button>
     </header>
 
     <MigrationReceiptAudit key={`${base}:${receiptVersion ?? ''}`} base={base} receiptVersion={receiptVersion}
@@ -188,40 +191,40 @@ function ReconciliationPanel({ sourceImportId, packages, data, openIssue, openDo
       <form className="migration-reconciliation-filters" onSubmit={search}>
         {packages.length > 0 && <div className="migration-reconciliation-package-filter">
           <label>대조 원본 패키지
-            <select className="field" aria-label="대조 원본 패키지" value={filters.packageId} onChange={event => changePackage(event.target.value)}>
+            <NativeSelect wrapperClassName="mt-1 w-full" className="text-ellipsis" aria-label="대조 원본 패키지" value={filters.packageId} onChange={event => changePackage(event.target.value)}>
               <option value="">전체 패키지</option>
               {packages.map(pkg => <option key={pkg.stagingId} value={pkg.stagingId}>{pkg.filename} · {reconciliationPackageIdentity(pkg)}</option>)}
-            </select>
+            </NativeSelect>
           </label>
-          {filters.packageId && <button type="button" className="btn btn-ghost" onClick={() => {
+          {filters.packageId && <Button type="button" variant="ghost" onClick={() => {
             changePackage('');
             listHeading.current?.focus();
-          }}>패키지 필터 해제</button>}
+          }}>패키지 필터 해제</Button>}
         </div>}
         <label>대조 상태
-          <select className="field" aria-label="대조 상태" value={filters.status}
+          <NativeSelect wrapperClassName="mt-1 w-full" aria-label="대조 상태" value={filters.status}
             onChange={event => updateFilters({ status: event.target.value as Filters['status'], finding: '', offset: 0 })}>
             <option value="">전체 상태</option>
             {Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label>대조 원본 종류
-          <select className="field" aria-label="대조 원본 종류" value={filters.kind}
+          <NativeSelect wrapperClassName="mt-1 w-full" aria-label="대조 원본 종류" value={filters.kind}
             onChange={event => updateFilters({ kind: event.target.value as Filters['kind'], finding: '', offset: 0 })}>
             <option value="">전체 종류</option>
             {Object.entries(sourceRecordKindLabels).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
-          </select>
+          </NativeSelect>
         </label>
         <label>대조 검색
-          <input type="search" className="field" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} maxLength={300} placeholder="제목·원본 키·ID" />
+          <Input type="search" className="mt-1" value={searchDraft} onChange={event => setSearchDraft(event.target.value)} maxLength={300} placeholder="제목·원본 키·ID" />
         </label>
-        <button type="submit" className="btn" aria-label="대조 검색 실행"><Search size={16} aria-hidden="true" />검색</button>
+        <Button type="submit" variant="outline" aria-label="대조 검색 실행"><Search size={16} aria-hidden="true" />검색</Button>
         {findingLabel && <div className="migration-reconciliation-finding-filter">
           <span className={`migration-audit-status ${reviewFinding ? 'is-unbound' : 'is-mismatch'}`}>{findingLabel}만</span>
-          <button type="button" className="btn btn-ghost" onClick={() => {
+          <Button type="button" variant="ghost" onClick={() => {
             updateFilters({ finding: '', offset: 0 });
             listHeading.current?.focus();
-          }}>{findingLabel} 필터 해제</button>
+          }}>{findingLabel} 필터 해제</Button>
         </div>}
       </form>
 
@@ -237,9 +240,9 @@ function ReconciliationPanel({ sourceImportId, packages, data, openIssue, openDo
                 <small>{sourceRecordKindLabels[row.kind]} · {row.product === 'jira' ? 'Jira' : 'Confluence'} / {row.sourceInstance}</small>
                 <strong>{row.title || '(제목 없음)'}</strong>
                 <small>원본 {row.sourceKey && row.sourceKey !== row.sourceId ? `${row.sourceKey} · ` : ''}{row.sourceId}</small>
-                <button type="button" className="btn btn-ghost" aria-expanded={Boolean(selectedRecord)} onClick={event => {
+                <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost" aria-expanded={Boolean(selectedRecord)} onClick={event => {
                   if (selectedRecord) closeRecord(); else void openRecord(row.sourceRecordId, 'list', event.currentTarget);
-                }}>보존 원본 열기</button>
+                }}>보존 원본 열기</Button>
               </div>
               <div className="migration-reconciliation-target">
                 <span className={`migration-reconciliation-status${linkLookupFailed ? '' : ` is-${row.status}`}`}>
@@ -258,10 +261,10 @@ function ReconciliationPanel({ sourceImportId, packages, data, openIssue, openDo
         </ul>
         <div className="migration-pagination">
           <span role="status">{result.offset + 1}–{Math.min(result.offset + result.limit, result.total)} / {result.total.toLocaleString()}개</span>
-          <button type="button" className="btn btn-ghost" aria-label="이관 결과 대조 이전 페이지" disabled={!result.offset}
-            onClick={() => updateFilters({ offset: Math.max(0, result.offset - result.limit) })}>이전</button>
-          <button type="button" className="btn btn-ghost" aria-label="이관 결과 대조 다음 페이지" disabled={result.offset + result.limit >= result.total}
-            onClick={() => updateFilters({ offset: result.offset + result.limit })}>다음</button>
+          <Button type="button" variant="ghost" aria-label="이관 결과 대조 이전 페이지" disabled={!result.offset}
+            onClick={() => updateFilters({ offset: Math.max(0, result.offset - result.limit) })}>이전</Button>
+          <Button type="button" variant="ghost" aria-label="이관 결과 대조 다음 페이지" disabled={result.offset + result.limit >= result.total}
+            onClick={() => updateFilters({ offset: result.offset + result.limit })}>다음</Button>
         </div>
       </> : <p role="status">조건에 맞는 원본이 없습니다.</p>)}
     </section>
@@ -289,9 +292,9 @@ function Target({ row, data, ...navigation }: Pick<Props, 'data' | 'openIssue' |
     </div>
     {owner && <small>소유 {targetLabels[owner.type]} · {owner.label}</small>}
     {!row.invalidPrimaryTarget && destination && <DestinationAction destination={destination} data={data} {...navigation} />}
-    {!row.invalidPrimaryTarget && row.status === 'linked' && target.type === 'project' && project && <a className="btn btn-ghost" href={`#/${encodeURIComponent(project.id)}/overview`}>
+    {!row.invalidPrimaryTarget && row.status === 'linked' && target.type === 'project' && project && <Button asChild variant="ghost" className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal"><a href={`#/${encodeURIComponent(project.id)}/overview`}>
       <ArrowUpRight size={15} aria-hidden="true" />현재 프로젝트 열기
-    </a>}
+    </a></Button>}
   </>;
 }
 
@@ -319,9 +322,9 @@ function DestinationAction({ destination, data, openIssue, openDocument, refresh
     }
   }
 
-  return <button type="button" className="btn btn-ghost" aria-label={`${label} ${destination.label}`} disabled={loading} onClick={() => void navigate()}>
+  return <Button type="button" variant="ghost" className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" aria-label={`${label} ${destination.label}`} disabled={loading} onClick={() => void navigate()}>
     <ArrowUpRight size={15} aria-hidden="true" />{label}
-  </button>;
+  </Button>;
 }
 
 function FileCheck({ base, row }: { base: string; row: SourceReconciliationRow }) {
@@ -349,9 +352,9 @@ function FileCheck({ base, row }: { base: string; row: SourceReconciliationRow }
   }
 
   return <div className="migration-reconciliation-file">
-    <button type="button" className="btn btn-ghost" aria-label={`첨부 파일 확인 ${row.title || row.sourceId}`} disabled={loading} onClick={() => void check()}>
+    <Button type="button" variant="ghost" className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" aria-label={`첨부 파일 확인 ${row.title || row.sourceId}`} disabled={loading} onClick={() => void check()}>
       <FileCheck2 size={16} aria-hidden="true" />첨부 파일 확인
-    </button>
+    </Button>
     {loading && <p role="status">첨부 파일 확인 중…</p>}
     {error && <p role="alert" className="migration-error">{error}</p>}
     {result && <div className={`migration-reconciliation-file-result is-${result.status}`} role="status">

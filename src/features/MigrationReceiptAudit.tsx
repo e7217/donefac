@@ -16,6 +16,8 @@ import { MigrationResourceLinkAudit } from './MigrationResourceLinkAudit';
 import { primaryFieldLabel } from './migration-field-labels';
 import { downloadDocument } from './document-utils';
 import './migration-receipt-audit.css';
+import { Button } from '@/src/components/ui/button';
+import { NativeSelect } from '@/src/components/ui/native-select';
 
 const PAGE_SIZE = 20;
 const fileLabels: Record<SourceReconciliationAuditStatus, string> = {
@@ -176,20 +178,20 @@ export function MigrationReceiptAudit({ base, receiptVersion, canStart, recordLa
   }
 
   return <div className="migration-audit-entry">
-    <button ref={startButton} type="button" className="btn" aria-controls={state.kind !== 'idle' ? panelId : undefined}
+    <Button ref={startButton} type="button" variant="outline" aria-controls={state.kind !== 'idle' ? panelId : undefined}
       disabled={!canStart || state.kind === 'pending'} onClick={() => void start()}>
       <ClipboardCheck size={16} aria-hidden="true" />전체 이관 검증
-    </button>
+    </Button>
     {state.kind !== 'idle' && <section id={panelId} className="migration-audit" aria-labelledby={headingId}>
       <header className="migration-audit-heading">
         <div>
           <h4 id={headingId}>전체 이관 검증</h4>
           {report && <small>완료 <time dateTime={report.completedAt}>{new Date(report.completedAt).toLocaleString('ko-KR')}</time> · 영수증 버전 {report.receiptVersion}</small>}
         </div>
-        {state.kind === 'pending' && <button type="button" className="btn btn-ghost" onClick={cancel}>검증 취소</button>}
-        {report && <button type="button" className="btn btn-ghost" onClick={() => download(report)}>
+        {state.kind === 'pending' && <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={cancel}>검증 취소</Button>}
+        {report && <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={() => download(report)}>
           <Download size={16} aria-hidden="true" />검증 결과 JSON 내보내기
-        </button>}
+        </Button>}
       </header>
 
       {state.kind === 'pending' && <p className="migration-pending" role="status"><Loader2 className="spin" size={17} aria-hidden="true" />원본 연결과 첨부 파일을 검증하는 중…</p>}
@@ -215,14 +217,14 @@ export function MigrationReceiptAudit({ base, receiptVersion, canStart, recordLa
         <AuditCounts label="첨부 검증 건수" labels={fileLabels} counts={report.attachmentCounts} />
         {report.attachments.length > 0 && <>
           <label className="migration-audit-filter">첨부 검증 상태
-            <select className="field" aria-label="첨부 검증 상태" value={filter} onChange={event => {
+            <NativeSelect wrapperClassName="mt-1 w-full" aria-label="첨부 검증 상태" value={filter} onChange={event => {
               setFilter(event.target.value as Filter);
               changeOffset(0);
             }}>
               <option value="findings">확인 필요</option>
               <option value="all">전체 파일</option>
               {Object.entries(fileLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           {rows.length ? <>
             <ul className="migration-reconciliation-list" aria-label="첨부 검증 목록">
@@ -232,10 +234,10 @@ export function MigrationReceiptAudit({ base, receiptVersion, canStart, recordLa
                   <strong>{row.title || row.sourceId}</strong>
                   <small>원본 {row.sourceId}</small>
                   <small>원본 패키지 SHA-256 <code>{row.packageSha256}</code></small>
-                  <button type="button" className="btn btn-ghost" aria-label={`검증 원본 ${row.sourceId} 열기`}
+                  <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost" aria-label={`검증 원본 ${row.sourceId} 열기`}
                     aria-expanded={detail.openId === row.sourceRecordId} onClick={event => detail.onToggle(row.sourceRecordId, event.currentTarget)}>
                     <FileSearch size={15} aria-hidden="true" />보존 원본 보기
-                  </button>
+                  </Button>
                 </div>
                 <div className="migration-reconciliation-target">
                   <span className={`migration-audit-status is-${row.status}`}>{fileLabels[row.status]}</span>
@@ -249,10 +251,10 @@ export function MigrationReceiptAudit({ base, receiptVersion, canStart, recordLa
             </ul>
             <div className="migration-pagination">
               <span role="status">{offset + 1}–{Math.min(offset + PAGE_SIZE, rows.length)} / {rows.length.toLocaleString('ko-KR')}개</span>
-              <button type="button" className="btn btn-ghost" aria-label="첨부 검증 이전 페이지" disabled={!offset}
-                onClick={() => changeOffset(Math.max(0, offset - PAGE_SIZE))}>이전</button>
-              <button type="button" className="btn btn-ghost" aria-label="첨부 검증 다음 페이지" disabled={offset + PAGE_SIZE >= rows.length}
-                onClick={() => changeOffset(offset + PAGE_SIZE)}>다음</button>
+              <Button type="button" variant="ghost" aria-label="첨부 검증 이전 페이지" disabled={!offset}
+                onClick={() => changeOffset(Math.max(0, offset - PAGE_SIZE))}>이전</Button>
+              <Button type="button" variant="ghost" aria-label="첨부 검증 다음 페이지" disabled={offset + PAGE_SIZE >= rows.length}
+                onClick={() => changeOffset(offset + PAGE_SIZE)}>다음</Button>
             </div>
           </> : <p>선택한 상태의 첨부가 없습니다.</p>}
         </>}
@@ -371,8 +373,8 @@ function JiraStatusHistoryAudit({ history, integrity, base, receiptVersion, deta
         counts={{ sourceChanges, projected: projected.count, duplicate, excluded, restricted, unavailable }} />
       : <p>보존 원본에서 확인한 상태 변경은 0건입니다. Jira 내보내기에 변경 이력이 포함되어 있는지 확인해 주세요.</p>}
     {(unresolvedTime > 0 || unresolvedAuthor > 0) && <p>현재 표시된 변경 중 시각 미확인 {count(unresolvedTime)} · 작성자 미확인 {count(unresolvedAuthor)}</p>}
-    {initialFinding && <button ref={reviewButton} type="button" className="btn btn-ghost" aria-expanded={open}
-      aria-controls={open ? findingsId : undefined} onClick={() => open ? close() : setOpen(true)}>{open ? '확인할 Jira 변경 접기' : '확인할 Jira 변경 열기'}</button>}
+    {initialFinding && <Button ref={reviewButton} type="button" variant="ghost" aria-expanded={open}
+      aria-controls={open ? findingsId : undefined} onClick={() => open ? close() : setOpen(true)}>{open ? '확인할 Jira 변경 접기' : '확인할 Jira 변경 열기'}</Button>}
     {open && initialFinding && <JiraStatusHistoryFindings id={findingsId} base={base} receiptVersion={receiptVersion}
       initialFinding={initialFinding} reviewedCounts={reviewedCounts} detail={detail} onClose={close} />}
   </section>;
@@ -427,20 +429,20 @@ function JiraStatusHistoryFindings({ id, base, receiptVersion, initialFinding, r
   return <section id={id} className="migration-audit-findings" aria-labelledby={headingId}>
     <div className="migration-audit-heading">
       <h6 id={headingId} ref={heading} tabIndex={-1}>확인할 Jira 변경</h6>
-      <button type="button" className="btn btn-ghost" onClick={onClose}>확인 목록 닫기</button>
+      <Button className="h-auto min-h-8 max-w-full whitespace-normal text-left" type="button" variant="ghost" onClick={onClose}>확인 목록 닫기</Button>
     </div>
     <label className="migration-audit-filter">확인할 Jira 변경 유형
-      <select className="field" value={query.finding} onChange={event => load({ finding: event.target.value as SourceReconciliationJiraFinding, offset: 0 })}>
+      <NativeSelect wrapperClassName="mt-1 w-full" value={query.finding} onChange={event => load({ finding: event.target.value as SourceReconciliationJiraFinding, offset: 0 })}>
         {Object.entries(jiraFindingLabels).map(([finding, label]) => <option key={finding} value={finding}>{label}</option>)}
-      </select>
+      </NativeSelect>
     </label>
     {!response && <p role="status" className="migration-pending"><Loader2 size={15} className="spin" aria-hidden="true" />Jira 변경 목록을 불러오는 중…</p>}
     {error && <>
       <p role="alert" className="migration-error">{error.error}</p>
-      <button type="button" className="btn btn-ghost" onClick={() => {
+      <Button type="button" variant="ghost" onClick={() => {
         heading.current?.focus();
         load(error.stale ? { finding: query.finding, offset: 0 } : { ...query });
-      }}>{error.stale ? '처음부터 다시 조회' : 'Jira 변경 다시 조회'}</button>
+      }}>{error.stale ? '처음부터 다시 조회' : 'Jira 변경 다시 조회'}</Button>
     </>}
     {page && <>
       {page.totalChanges !== reviewedCounts[page.finding] && <p>전체 검증 시점과 현재의 변경 건수가 다릅니다. 전체 검증을 다시 실행해 비교할 수 있습니다.</p>}
@@ -452,10 +454,10 @@ function JiraStatusHistoryFindings({ id, base, receiptVersion, initialFinding, r
               <small>Jira · {row.sourceInstance}</small>
               <strong>원본 변경 {row.sourceId}</strong>
               {row.sourceIssueId && <small>원본 업무 {row.sourceIssueId}</small>}
-              <button type="button" className="btn btn-ghost" aria-label={`Jira 변경 원본 ${row.sourceInstance} / ${row.sourceId} 열기`}
+              <Button className="mt-0.5 h-auto min-h-8 max-w-full whitespace-normal" type="button" variant="ghost" aria-label={`Jira 변경 원본 ${row.sourceInstance} / ${row.sourceId} 열기`}
                 aria-expanded={detail.openId === row.sourceRecordId} onClick={event => detail.onToggle(row.sourceRecordId, event.currentTarget)}>
                 <FileSearch size={15} aria-hidden="true" />보존 원본 보기
-              </button>
+              </Button>
             </div>
             <div className="migration-reconciliation-target">
               <small>변경 {row.changeCount.toLocaleString('ko-KR')}건</small>
@@ -466,10 +468,10 @@ function JiraStatusHistoryFindings({ id, base, receiptVersion, initialFinding, r
         </ul>
         {page.total > page.limit && <div className="migration-pagination">
           <span role="status">{page.offset + 1}–{page.offset + page.rows.length} / {count(page.total)}</span>
-          <button type="button" className="btn btn-ghost" aria-label="Jira 변경 이전 페이지" disabled={!page.offset}
-            onClick={() => paginate(Math.max(0, page.offset - page.limit), page.fingerprint)}>이전</button>
-          <button type="button" className="btn btn-ghost" aria-label="Jira 변경 다음 페이지" disabled={page.offset + page.limit >= page.total}
-            onClick={() => paginate(page.offset + page.limit, page.fingerprint)}>다음</button>
+          <Button type="button" variant="ghost" aria-label="Jira 변경 이전 페이지" disabled={!page.offset}
+            onClick={() => paginate(Math.max(0, page.offset - page.limit), page.fingerprint)}>이전</Button>
+          <Button type="button" variant="ghost" aria-label="Jira 변경 다음 페이지" disabled={page.offset + page.limit >= page.total}
+            onClick={() => paginate(page.offset + page.limit, page.fingerprint)}>다음</Button>
         </div>}
       </> : <p>선택한 유형에 해당하는 원본 변경이 없습니다.</p>}
     </>}
