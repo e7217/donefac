@@ -101,7 +101,7 @@ test('360px에서 문서로 이동한 뒤 개인 담당자별 보드를 복원�
     const base = `/#/${project.id}/issues`;
     const groupedBoard = page.getByRole('region', { name: '담당자별 보드', exact: true });
     const list = page.getByRole('region', { name: '업무 목록', exact: true });
-    const emptyGroup = page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true });
+    const emptyGroup = page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true, includeHidden: true });
     const pickBoard = page.getByRole('button', { name: '보드', exact: true });
     const grouping = page.getByLabel('보드 그룹', { exact: true });
     const actorPicker = page.getByLabel('작업자 선택', { exact: true });
@@ -246,13 +246,16 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
     await picker.selectOption('');
     expect(await declined).toContain('적용하지 않은 계획·일정 조건');
     await expectSavedBoard();
+    await openIssueFilters(page);
     await expect(planning).toBeVisible();
     await expect(date).toHaveValue('2027-03-08');
+    await openIssueDisplay(page);
     const approved = page.waitForEvent('dialog', { timeout: 10_000 }).then(dialog => dialog.accept());
     await picker.selectOption('');
     await approved;
     await expect.poll(hash).toBe(basePath);
     await expect(picker).toHaveValue('');
+    await openIssueFilters(page);
     await expect(planning).toBeHidden();
   } finally {
     if (view) await deleteView(request, view);

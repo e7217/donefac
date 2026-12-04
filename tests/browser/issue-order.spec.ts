@@ -187,9 +187,11 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await expect(cell('', 'todo').locator(`[data-issue-id="${unassigned.id}"]`)).toHaveCount(1);
     await expect(lane(emptyAssignee.id)).toHaveCount(0);
     const showEmpty = page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true });
+    await openIssueDisplay(page);
     await showEmpty.check();
     await expect(lane(emptyAssignee.id)).toHaveCount(1);
     await showEmpty.uncheck();
+    await page.keyboard.press('Escape');
     const capacity = page.getByRole('button', { name: '진행 중 한도 초과 업무 보기', exact: true });
     await expect(capacity).toContainText('1개 초과');
     await expect(card(hidden.id)).toHaveCount(0);
@@ -229,6 +231,7 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await page.reload();
     await openIssueDisplay(page);
     await expect(grouping).toHaveValue('assignee');
+    await page.keyboard.press('Escape');
     await expect(cell(nextAssignee.id, 'in_progress').locator(`[data-issue-id="${moving.id}"]`)).toHaveCount(1);
     expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(362);
     await capacity.click();

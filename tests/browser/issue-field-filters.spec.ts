@@ -84,13 +84,16 @@ test('형식별 필터의 0과 false 조건을 공유 보기에 저장하고 스
     ]});
     await expect(dialog).toBeHidden();
 
+    await openIssueFilters(page);
     await edit.click();
     await editor.getByLabel('필드 필터 일치 방식',{exact:true}).selectOption('any');
     await editor.getByLabel('필터 조건 1 값',{exact:true}).fill('5');
     const picker = page.getByLabel('저장된 업무 보기',{exact:true});
     page.once('dialog',popup=>void popup.dismiss());
+    await openIssueDisplay(page);
     await picker.selectOption(all.id);
     await expect(picker).toHaveValue(saved.id);
+    await openIssueFilters(page);
     await expect(editor.getByLabel('필터 조건 1 값',{exact:true})).toHaveValue('5');
     await expect(page.locator('.issue-board-card').getByText(positiveTitle,{exact:true})).toHaveCount(0);
     await apply.click();

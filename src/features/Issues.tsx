@@ -63,6 +63,13 @@ const assigneeMemberPrefix = 'member:';
 const assigneeCollator = new Intl.Collator('ko', { numeric: true });
 /* Larger touch targets on narrow or coarse-pointer screens. */
 const touchTarget = 'max-[700px]:min-h-11 pointer-coarse:min-h-11';
+/* Board status change is a hover shortcut for mouse users; dragging does the same. Touch and narrow screens
+   change status in the issue detail panel instead, so the button is not rendered visible there. */
+const boardStatusAction = [
+  'absolute top-1.5 right-1.5 z-10 border border-border-subtle bg-surface-1 shadow-xs opacity-0',
+  'group-hover/card:opacity-100 group-focus-within/card:opacity-100 focus-visible:opacity-100',
+  'max-[700px]:hidden pointer-coarse:hidden',
+].join(' ');
 const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
 const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
 const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
@@ -124,7 +131,7 @@ function IssueOrderControls({ issue, previous, next, busy, move }: {
   issue: Issue; previous?: Issue; next?: Issue; busy: boolean;
   move: (issue: Issue, placement: IssuePlacement, opener: HTMLButtonElement) => void;
 }) {
-  return <div className="issue-order-controls mt-1.5 flex gap-1 in-[.issue-board-card-row]:mb-2 in-[.issue-board-card-row]:justify-end" role="group" aria-label={`${issue.key} 업무 순서`}>
+  return <div className="issue-order-controls mt-1.5 flex gap-1 in-[.issue-board-card-row]:mt-0 in-[.issue-board-card-row]:mb-2 in-[.issue-board-card-row]:basis-full in-[.issue-board-card-row]:justify-end in-[.issue-board-card-row]:px-2.5" role="group" aria-label={`${issue.key} 업무 순서`}>
     <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
       aria-disabled={busy || !previous} onClick={event => { if (!busy && previous) move(issue, { anchorId: previous.id, position: 'before' }, event.currentTarget); }}><ArrowUp size={15} aria-hidden="true" /></Button>
     <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
@@ -259,8 +266,23 @@ export function Issues(props: FeatureProps & {
       setFiltersOpen(false);
       setDisplayOpen(false);
     };
+    // Esc closes the open panel wherever focus is, unless a layer above it (dialog, menu) handled it first.
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof Element && target.closest('[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return;
+      const trigger = filtersOpen ? filterTrigger.current : displayTrigger.current;
+      const focusInside = target instanceof Node && Boolean(toolbarArea.current?.contains(target));
+      setFiltersOpen(false);
+      setDisplayOpen(false);
+      if (focusInside) trigger?.focus({ preventScroll: true });
+    };
     document.addEventListener('pointerdown', onPointerDown, true);
-    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, [filtersOpen, displayOpen]);
   const [jiraRequest, setJiraRequest] = useState(0);
   const [jiraAvailable, setJiraAvailable] = useState(false);
@@ -671,7 +693,7 @@ export function Issues(props: FeatureProps & {
         const user = data.users.find(user => user.id === issue.assigneeId);
         const destinations = allowedNextStatuses(data, issue).filter(status => status.id !== issue.status);
         const selected = bulk.active && bulk.selectedIds.has(issue.id);
-        return <div key={issue.id} className="issue-board-card-row" data-order-card={fieldSorted ? undefined : issue.id} data-bulk-selected={selected || undefined}>
+        return <div key={issue.id} className="issue-board-card-row group/card" data-order-card={fieldSorted ? undefined : issue.id} data-bulk-selected={selected || undefined}>
           <button className={`issue-board-card ${busy === issue.id ? 'is-saving' : ''}`} data-issue-id={issue.id} data-order-drop={target?.anchorId === issue.id ? target.position : undefined}
             disabled={bulk.locked} draggable={!bulk.active && !busy && !rankRefreshRequired} onDragStart={event => startBoardDrag(event, issue)} onDragEnd={endBoardDrag}
             onClick={event => openVisibleIssue(issue.id, event.currentTarget)}>
@@ -680,16 +702,16 @@ export function Issues(props: FeatureProps & {
             <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />
             <span className="issue-card-footer"><span className="issue-priority"><PriorityIcon value={issue.priority} /><span>{dateLabel(issue.endDate)}</span></span>{user && <span className="issue-avatar" title={user.name} style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>}</span>
           </button>
+          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           {bulk.active ? <label className="ms-auto flex h-11 w-fit cursor-pointer items-center gap-1.5 px-2 text-sm text-fg-primary">
             <Checkbox aria-label={`${issue.key} 선택`} checked={selected}
               disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
             <span>선택</span>
-          </label> : <Button variant="ghost" size="sm" className={`issue-board-card-status ms-auto mb-1 flex ${touchTarget}`} type="button" aria-label={`${issue.key} 상태 변경`}
+          </label> : <Button variant="ghost" size="sm" className={`issue-board-card-status ${boardStatusAction}`} type="button" aria-label={`${issue.key} 상태 변경`}
             aria-haspopup="dialog" data-board-status-for={issue.id} disabled={!destinations.length || Boolean(busy)}
             onClick={event => openStatusEdit(issue, state, destinations, event.currentTarget)}>
             <ArrowRightLeft size={15} aria-hidden="true" />상태 변경
           </Button>}
-          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           {controls(issue, column, index, targetAssigneeId)}
         </div>;
       })}
@@ -851,6 +873,10 @@ export function Issues(props: FeatureProps & {
               changeIssueLayout({ boardGrouping: event.currentTarget.value === 'assignee' ? 'assignee' : undefined });
             }}><option value="">그룹 없음</option><option value="assignee">담당자별</option></NativeSelect>
           </label>}
+          {groupedBoard && <label className={`inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-fg-secondary ${touchTarget}`}>
+            <Checkbox checked={showEmptyAssignees} onCheckedChange={checked => changeIssueLayout({ showEmptyAssignees: checked === true })} />
+            빈 담당자 그룹 표시
+          </label>}
           <IssueViewSort key={`sort:${projectId}:${filterEditorEpoch}`} value={sort} disabled={Boolean(busy || bulk.locked)} onChange={next => {
             if (next?.length) setOrderEditProject(null);
             setSort(next);
@@ -912,10 +938,6 @@ export function Issues(props: FeatureProps & {
         visibleIds={new Set(issues.map(issue => issue.id))} users={data.users} heading={capacityHeading}
         openIssue={onOpenBoardCapacityIssue ?? openIssue} close={closeCapacity} />}
       {groupedBoard ? <>
-        <label className={`inline-flex min-h-9 cursor-pointer items-center gap-2 text-sm text-fg-secondary ${touchTarget}`}>
-          <Checkbox checked={showEmptyAssignees} onCheckedChange={checked => changeIssueLayout({ showEmptyAssignees: checked === true })} />
-          빈 담당자 그룹 표시
-        </label>
         <div className="issue-board issue-board-grouped" ref={boardCanvas} role="region" aria-label="담당자별 보드"
           aria-describedby={bulk.active ? undefined : groupingInstructions} tabIndex={0}>
           <div className="issue-board-lane-columns issue-board-project-columns" role="group" aria-label="프로젝트 상태별 업무 수">

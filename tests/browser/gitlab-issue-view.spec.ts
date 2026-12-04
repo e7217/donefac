@@ -239,6 +239,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     await expect(list).toBeVisible();
     await page.getByRole('button', { name: '보드', exact: true }).click();
     await expect(card).toContainText('실패한 파이프라인 1개');
+    await page.keyboard.press('Escape');
     await card.click();
     const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
     await expectSources(ticket.getByRole('region', { name: 'GitLab', exact: true }));
@@ -258,6 +259,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     await page.getByRole('button', { name: '목록', exact: true }).click();
     await expect(filter).toHaveValue('failed_pipeline');
     await expect(list).toHaveCount(0);
+    await openIssueFilters(page);
     await filter.selectOption('');
     await expect(list).toBeVisible();
     await expect(list).not.toContainText('실패한 파이프라인');
@@ -277,6 +279,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     await expect(page.locator('.issue-table tr[data-issue-id]')).toHaveCount(1);
     await page.getByRole('button', { name: '보드', exact: true }).click();
     await expect(card).toContainText(`${waiting} 1개`);
+    await page.keyboard.press('Escape');
     await card.click();
     const waitingPipeline = ticket.getByRole('region', { name: '파이프라인', exact: true }).getByRole('listitem').filter({ hasText: '#910' });
     await expect(waitingPipeline.getByText('수동 실행', { exact: true })).toBeVisible();

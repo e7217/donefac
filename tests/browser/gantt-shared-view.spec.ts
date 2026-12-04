@@ -313,12 +313,15 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await page.getByRole('button', {name: '계획·일정 필터', exact: true}).click();
     await lastDay.fill('2020-03-20');
     const declined = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
+    await openIssueDisplay(page);
     await viewPicker.selectOption(incompleteView.id);
     await declined;
     await expect(viewPicker).toHaveValue(saved.id);
+    await openIssueFilters(page);
     await expect(lastDay).toHaveValue('2020-03-20');
     await filter.getByRole('button', {name: '조건 지우기', exact: true}).click();
     await expect(cards).toHaveCount(issues.length);
+    await openIssueDisplay(page);
     await page.getByRole('button', {name: '보기 수정', exact: true}).click();
     const updated = page.waitForResponse(response => response.url().endsWith(`/api/views/${saved.id}`) && response.request().method() === 'PATCH');
     await page.getByRole('dialog', {name: '저장된 보기 수정', exact: true}).getByRole('button', {name: '저장', exact: true}).click();
@@ -431,6 +434,7 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     await expect(listRow(unassigned)).toHaveCount(0);
 
     const savePath = `/api/views/${view.id}`;
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '보기 수정', exact: true }).click();
     const saved = page.waitForResponse(response => new URL(response.url()).pathname === savePath && response.request().method() === 'PATCH');
     await page.getByRole('dialog', { name: '저장된 보기 수정', exact: true }).getByRole('button', { name: '저장', exact: true }).click();
@@ -440,6 +444,7 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     expect(view.filters.planning?.releaseFilter).toEqual({ kind: 'any', ids: [beta.id, gamma.id].sort() });
     expect(view.filters.planning?.releaseId).toBeUndefined();
 
+    await openIssueFilters(page);
     await toggle.click();
     await selector.selectOption({ label: '지정됨' });
     await apply.click();

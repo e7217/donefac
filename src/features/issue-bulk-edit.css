@@ -1,7 +1,7 @@
 /* Frozen until the cleanup step: CycleBoard (planning-reports) still renders these classes. */
 
 /* Selected kanban card while bulk editing (Issues board). */
-.issue-board-card-row[data-bulk-selected='true'] > .issue-board-card {
+.issue-board-card-row[data-bulk-selected='true'] {
   border-color: var(--brand);
   background: var(--bg-selected);
 }
