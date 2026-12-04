@@ -34,21 +34,11 @@
 
 .issue-table td > .issue-hierarchy-context { margin-top: 5px; }
 
-.issue-board-card-row:has(> .issue-hierarchy-context) > .issue-board-card {
-  margin-bottom: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-}
-
 .issue-board-card-row > .issue-hierarchy-context {
-  margin-bottom: 8px;
-  padding: 5px 12px;
-  border: 1px solid var(--border-subtle);
-  border-top: 0;
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
-  background: var(--bg-surface-1);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 13px 11px;
 }
-
-.issue-board-card-row:has(> .issue-order-controls) > .issue-hierarchy-context { margin-bottom: 0; }
 
 .gantt-issue-cell {
   display: flex;

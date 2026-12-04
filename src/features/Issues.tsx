@@ -63,6 +63,14 @@ const assigneeMemberPrefix = 'member:';
 const assigneeCollator = new Intl.Collator('ko', { numeric: true });
 /* Larger touch targets on narrow or coarse-pointer screens. */
 const touchTarget = 'max-[700px]:min-h-11 pointer-coarse:min-h-11';
+/* Board status change: dragging covers mouse users, so on fine pointers it appears only on card hover or keyboard
+   focus. Touch and narrow screens cannot drag, so there it stays visible beside the hierarchy chips. */
+const boardStatusAction = [
+  'absolute top-1.5 right-1.5 z-10 border border-border-subtle bg-surface-1 shadow-xs opacity-0',
+  'group-hover/card:opacity-100 group-focus-within/card:opacity-100 focus-visible:opacity-100',
+  'max-[700px]:static max-[700px]:ms-auto max-[700px]:me-1.5 max-[700px]:mb-1.5 max-[700px]:border-0 max-[700px]:bg-transparent max-[700px]:shadow-none max-[700px]:opacity-100',
+  'pointer-coarse:static pointer-coarse:ms-auto pointer-coarse:me-1.5 pointer-coarse:mb-1.5 pointer-coarse:border-0 pointer-coarse:bg-transparent pointer-coarse:shadow-none pointer-coarse:opacity-100',
+].join(' ');
 const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
 const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
 const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
@@ -124,7 +132,7 @@ function IssueOrderControls({ issue, previous, next, busy, move }: {
   issue: Issue; previous?: Issue; next?: Issue; busy: boolean;
   move: (issue: Issue, placement: IssuePlacement, opener: HTMLButtonElement) => void;
 }) {
-  return <div className="issue-order-controls mt-1.5 flex gap-1 in-[.issue-board-card-row]:mb-2 in-[.issue-board-card-row]:justify-end" role="group" aria-label={`${issue.key} 업무 순서`}>
+  return <div className="issue-order-controls mt-1.5 flex gap-1 in-[.issue-board-card-row]:mt-0 in-[.issue-board-card-row]:mb-2 in-[.issue-board-card-row]:basis-full in-[.issue-board-card-row]:justify-end in-[.issue-board-card-row]:px-2.5" role="group" aria-label={`${issue.key} 업무 순서`}>
     <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
       aria-disabled={busy || !previous} onClick={event => { if (!busy && previous) move(issue, { anchorId: previous.id, position: 'before' }, event.currentTarget); }}><ArrowUp size={15} aria-hidden="true" /></Button>
     <Button variant="outline" size="icon" className={orderButton} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
@@ -671,7 +679,7 @@ export function Issues(props: FeatureProps & {
         const user = data.users.find(user => user.id === issue.assigneeId);
         const destinations = allowedNextStatuses(data, issue).filter(status => status.id !== issue.status);
         const selected = bulk.active && bulk.selectedIds.has(issue.id);
-        return <div key={issue.id} className="issue-board-card-row" data-order-card={fieldSorted ? undefined : issue.id} data-bulk-selected={selected || undefined}>
+        return <div key={issue.id} className="issue-board-card-row group/card" data-order-card={fieldSorted ? undefined : issue.id} data-bulk-selected={selected || undefined}>
           <button className={`issue-board-card ${busy === issue.id ? 'is-saving' : ''}`} data-issue-id={issue.id} data-order-drop={target?.anchorId === issue.id ? target.position : undefined}
             disabled={bulk.locked} draggable={!bulk.active && !busy && !rankRefreshRequired} onDragStart={event => startBoardDrag(event, issue)} onDragEnd={endBoardDrag}
             onClick={event => openVisibleIssue(issue.id, event.currentTarget)}>
@@ -680,16 +688,16 @@ export function Issues(props: FeatureProps & {
             <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />
             <span className="issue-card-footer"><span className="issue-priority"><PriorityIcon value={issue.priority} /><span>{dateLabel(issue.endDate)}</span></span>{user && <span className="issue-avatar" title={user.name} style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>}</span>
           </button>
+          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           {bulk.active ? <label className="ms-auto flex h-11 w-fit cursor-pointer items-center gap-1.5 px-2 text-sm text-fg-primary">
             <Checkbox aria-label={`${issue.key} 선택`} checked={selected}
               disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
             <span>선택</span>
-          </label> : <Button variant="ghost" size="sm" className={`issue-board-card-status ms-auto mb-1 flex ${touchTarget}`} type="button" aria-label={`${issue.key} 상태 변경`}
+          </label> : <Button variant="ghost" size="sm" className={`issue-board-card-status ${boardStatusAction} ${touchTarget}`} type="button" aria-label={`${issue.key} 상태 변경`}
             aria-haspopup="dialog" data-board-status-for={issue.id} disabled={!destinations.length || Boolean(busy)}
             onClick={event => openStatusEdit(issue, state, destinations, event.currentTarget)}>
             <ArrowRightLeft size={15} aria-hidden="true" />상태 변경
           </Button>}
-          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
           {controls(issue, column, index, targetAssigneeId)}
         </div>;
       })}
