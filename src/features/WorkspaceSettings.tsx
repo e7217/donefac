@@ -73,7 +73,7 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
     } catch (error) { props.notify((error as Error).message, 'error'); }
     finally { setBusy(false); }
   }
-  return <div className="page settings-page"><div className="page-heading"><div><div className="eyebrow">WORKSPACE</div><h1>팀의 작업 공간</h1><p>간단한 팀원 관리와 데이터 이동 기능을 제공합니다.</p></div></div>
+  return <div className="page settings-page"><h1 className="sr-only">워크스페이스 설정</h1>
     <div className="grid gap-6 min-[901px]:grid-cols-[176px_minmax(0,1fr)]">
       <nav ref={sectionNavRef} aria-label="설정 섹션" className={cn("-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1 pb-1 min-[901px]:sticky min-[901px]:top-6 min-[901px]:mx-0 min-[901px]:flex-col min-[901px]:self-start min-[901px]:overflow-visible min-[901px]:px-0", scrollEdgeMask(sectionNavEdges))}>
         {SETTINGS_SECTIONS.map(item => <button key={item.id} type="button" aria-current={item.id === section ? 'page' : undefined}

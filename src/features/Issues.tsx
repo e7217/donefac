@@ -684,10 +684,8 @@ export function Issues(props: FeatureProps & {
       focusedCard.current = null;
     }
   }}>
-    <div className="mb-[29px] flex items-center justify-between gap-6 max-[700px]:mb-[21px] max-[700px]:gap-3">
-      <div><div className="text-xs font-bold tracking-[1.9px] text-fg-tertiary max-[700px]:tracking-[1.3px]">WORK MANAGEMENT</div>
-        <h1 ref={reviewHeading} tabIndex={-1} className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[700px]:text-2xl">업무</h1>
-        <p className="m-0 text-base leading-[1.7] text-fg-tertiary max-[700px]:max-w-[240px] max-[700px]:text-xs">해야 할 일을 명확하게, 진행 상황을 한눈에.</p></div>
+    <div className="mb-4 flex items-center justify-end">
+      <h1 ref={reviewHeading} tabIndex={-1} className="sr-only">업무</h1>
       <div className="issue-heading-actions">
         <Button variant="outline" type="button" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
           className="aria-disabled:opacity-55" onClick={manualRefresh}><RefreshCw size={15} aria-hidden="true" className={requestMode === 'manual' ? 'animate-spin' : undefined} />업무 새로고침</Button>

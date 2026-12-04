@@ -149,8 +149,8 @@ export function MyWork({ data, actorId, openIssue, notify, refresh, onOpenIssueF
 
   return (
     <div className="page my-work-page">
-      <header className="page-heading my-work-heading">
-        <h1 ref={heading} tabIndex={-1} className="m-0">내 업무</h1>
+      <header className="my-work-heading mb-4 flex justify-end">
+        <h1 ref={heading} tabIndex={-1} className="sr-only">내 업무</h1>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className={muted}>기준일 <time dateTime={today}>{today}</time></span>
           <Toggle ref={bulkToggle} type="button" variant="outline" pressed={bulk.active}

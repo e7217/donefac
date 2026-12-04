@@ -389,8 +389,8 @@ export function Development(props: FeatureProps & DevelopmentActivityProps & {
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: 'start' });
   }
-  return <div className="page development-page"><div className="page-heading max-sm:flex-col"><div><div className="eyebrow">DEVELOPMENT</div><h1>코드와 업무를 연결하세요</h1><p>GitLab 활동과 자동화, 외부 도구로 보내는 알림을 관리합니다.</p></div>
-    <div className="flex flex-wrap justify-end gap-2 max-sm:justify-start">
+  return <div className="page development-page"><div className="mb-4 flex justify-end"><h1 className="sr-only">개발</h1>
+    <div className="flex flex-wrap justify-end gap-2">
       <Button variant="outline" type="button" onClick={focusConnectionSettings}>연결 설정으로 이동</Button>
       <Button type="button" disabled={busy||!settings?.baseUrl||!settings.projectIds.length} onClick={() => void sync()}><GitBranch size={16}/>{busy?'처리 중…':'지금 동기화'}</Button>
     </div></div>

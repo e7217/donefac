@@ -157,8 +157,8 @@ function TrashList({ data, projectId, actorId, refresh, openIssue, openDocument 
 
   return (
     <section className="page trash-page" aria-labelledby="trash-heading">
-      <header className="page-heading trash-heading">
-        <h1 id="trash-heading">휴지통</h1>
+      <header className="trash-heading flex justify-end">
+        <h1 id="trash-heading" className="sr-only">휴지통</h1>
         <Button variant="ghost" type="button" disabled={pending || loading} onClick={() => void load()} aria-label="휴지통 새로고침">
           <RefreshCw aria-hidden="true" /> 새로고침
         </Button>

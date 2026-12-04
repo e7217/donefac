@@ -107,12 +107,8 @@ function ProjectPlanning(props: PlanningProps) {
   </div>;
   const Icon = KIND_ICONS[kind];
   return <div className="mx-auto max-w-[1600px] min-w-0 px-9 pt-8 pb-12 text-fg-primary max-[680px]:px-[17px] max-[680px]:pt-[25px] max-[680px]:pb-10">
-    <div className="mb-[29px] flex items-center justify-between gap-6 max-[680px]:items-start">
-      <div>
-        <div className="text-xs font-bold tracking-[1.9px] text-fg-tertiary">TURN PLANS INTO PROGRESS</div>
-        <h1 className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[800px]:text-2xl">사이클 · 모듈 · 릴리스</h1>
-        <p className="m-0 text-base leading-[1.7] text-fg-tertiary">기간, 기능, 출시 목표에 맞춰 같은 업무를 함께 계획하세요.</p>
-      </div>
+    <div className="mb-4 flex items-center justify-end">
+      <h1 className="sr-only">사이클 · 모듈 · 릴리스</h1>
       <div className="flex flex-wrap justify-end gap-2 max-[680px]:justify-start">
         {onOpenCycleBoard && <Button variant="outline" type="button" onClick={() => onOpenCycleBoard(current?.kind === 'cycle' ? current.id : undefined)}>
           <CalendarRange aria-hidden="true" />백로그 · 사이클

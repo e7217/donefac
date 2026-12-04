@@ -91,7 +91,7 @@ export function FavoritesView({ data, favorites, loading, error, isPending, open
   }, [favorites, data.issues, data.documents]);
 
   return <div className="page max-w-[1120px]!" ref={listContainer}>
-    <header className="page-heading"><h1 ref={heading} tabIndex={-1} className="rounded-xs outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">즐겨찾기</h1></header>
+    <h1 ref={heading} tabIndex={-1} className="sr-only">즐겨찾기</h1>
     {error && <div className={message}>
       <p role="alert" className="m-0">{error}</p>
       {retry && <Button type="button" variant="outline" disabled={loading} onClick={retry}>즐겨찾기 다시 불러오기</Button>}

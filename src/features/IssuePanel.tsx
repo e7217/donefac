@@ -1,6 +1,6 @@
 'use client';
 
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { ArrowRight, CalendarRange, Check, ChevronLeft, ChevronRight, Copy, Ellipsis, Eye, FileText, Flag, FolderInput, GitMerge, Link2, ListTree, MessageSquare, PanelRightClose, PanelRightOpen, Pencil, Plus, RotateCcw, SquareChartGantt, Trash2, Undo2, X } from 'lucide-react';
 import { type AttachmentHead, type AutomationRun, type Comment, type CustomFieldValue, type Dependency, type DocPage, type FeatureProps, type GitlabStatusSuggestion, type Issue, type IssueCommentView, type IssueDescriptionFormat, type IssueRelation, type LinkedDocumentCreationResult, type ResourceLink, type ScheduleBulkDateChanges, type SchedulePasteApplyResult, type SchedulePreview, type ScheduleUndoScope, type WorkspaceSnapshot } from '../../shared/types';
 import { api, ApiError, patch, post, relativeTime, remove } from '../lib/api';
@@ -52,6 +52,10 @@ import type { ScheduleApplyResult } from './AutomaticScheduleDialog';
 import { createIssueSaveQueue, IssueSaveConflictError, type IssueFieldChange, type IssueFieldGroup, type IssueSaveQueue } from './issue-autosave';
 import { IssuePropertiesPanel, IssueSummaryChips, statusChangeRequirements, type IssueStatusRequest } from './IssuePropertiesPanel';
 import { readPropertiesCollapsed, writePropertiesCollapsed } from './issue-properties-preference';
+import { clampIssuePanelWidth, dragIssuePanelWidth, dragIssuePropertiesWidth, issuePanelMaxWidth, ISSUE_PANEL_MIN_WIDTH,
+  ISSUE_PROPERTIES_DEFAULT_WIDTH, ISSUE_PROPERTIES_MAX_WIDTH, ISSUE_PROPERTIES_MIN_WIDTH, keyboardLayoutWidth, readIssuePanelLayout,
+  writeIssuePanelLayout, type IssuePanelLayout } from './issue-panel-layout-preference';
+import { ResizeHandle } from '../components/ui/resize-handle';
 import { IssueActionBar, type IssueAction } from './IssueActionBar';
 import { IssueActivityTabs, type IssueActivityTab } from './IssueActivityTabs';
 import { Button } from '@/src/components/ui/button';
@@ -300,6 +304,24 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [collapsedPreference, setCollapsedPreference] = useState(() => readPropertiesCollapsed(browserStorage()));
   const [compact, setCompact] = useState(() => typeof window !== 'undefined' && Math.min(1200, window.innerWidth) < PROPERTIES_COLUMN_MIN_WIDTH);
   const [compactExpanded, setCompactExpanded] = useState(false);
+  const [layout, setLayout] = useState<IssuePanelLayout>(() => readIssuePanelLayout(browserStorage()));
+  const [panelMeasuredWidth, setPanelMeasuredWidth] = useState(0);
+  const [viewportWidth, setViewportWidth] = useState(() => typeof window === 'undefined' ? 1440 : window.innerWidth);
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const updateLayout = useCallback((change: Partial<IssuePanelLayout>, persist: boolean) => {
+    setLayout(previous => {
+      const next = { ...previous, ...change };
+      if (persist) writeIssuePanelLayout(browserStorage(), next);
+      return next;
+    });
+  }, []);
+  const panelMaxWidth = issuePanelMaxWidth(viewportWidth);
+  const panelWidth = layout.panelWidth === null ? panelMeasuredWidth : clampIssuePanelWidth(layout.panelWidth, viewportWidth);
+  const propertiesWidth = layout.propertiesWidth ?? ISSUE_PROPERTIES_DEFAULT_WIDTH;
   const propertiesVisible = compact ? compactExpanded : !collapsedPreference;
   useEffect(() => () => { clearTimeout(textTimer.current); saveQueue.current?.dispose(); }, []);
   useLayoutEffect(() => {
@@ -873,7 +895,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   useLayoutEffect(() => {
     const element = issuePanel.current;
     if (!element || typeof ResizeObserver === 'undefined') return;
-    const measure = () => setCompact(element.clientWidth < PROPERTIES_COLUMN_MIN_WIDTH);
+    const measure = () => { setCompact(element.clientWidth < PROPERTIES_COLUMN_MIN_WIDTH); setPanelMeasuredWidth(element.clientWidth); };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
@@ -1688,8 +1710,14 @@ function IssuePanelContent(props: IssuePanelProps) {
   return <>
     <div className="issue-panel-backdrop" inert={nestedModalOpen || Boolean(previewDocument)} onMouseDown={event => {
       if (event.target === event.currentTarget && !saving && !nestedModalOpen && !dependencyBusyRef.current && !jiraDeadlinePendingRef.current) closePanel();
-    }}><aside ref={issuePanel} className="issue-detail-panel" role="dialog" aria-modal="true" aria-labelledby="issue-panel-heading"
+    }}><aside ref={issuePanel} className="issue-detail-panel relative" role="dialog" aria-modal="true" aria-labelledby="issue-panel-heading"
+      style={layout.panelWidth === null ? undefined : { '--issue-panel-width': `${layout.panelWidth}px` } as CSSProperties}
       tabIndex={manageFocus ? -1 : undefined} onKeyDown={manageFocus ? keepIssuePanelFocus : undefined}>
+    <ResizeHandle label="업무 상세 너비 조절" className="max-[700px]:hidden" value={panelWidth} min={ISSUE_PANEL_MIN_WIDTH} max={panelMaxWidth}
+      dragWidth={(start, startX, clientX) => dragIssuePanelWidth(start, startX, clientX, viewportWidth)}
+      keyboardWidth={(width, key) => keyboardLayoutWidth(width, key, ISSUE_PANEL_MIN_WIDTH, panelMaxWidth)}
+      onWidthChange={(width, persist) => updateLayout({ panelWidth: width }, persist)}
+      onReset={() => updateLayout({ panelWidth: null }, true)} />
     <header className="issue-panel-header">
       <div className="issue-panel-breadcrumb"><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span>{data.projects.find(p => p.id === issue.projectId)?.name}</span><ChevronRight size={13} /><strong>{issue.key}</strong></div>
       <div className="flex shrink-0 items-center gap-1.5">
@@ -2006,7 +2034,15 @@ function IssuePanelContent(props: IssuePanelProps) {
       </>,
     }} /></div>
     </div>
-    {!compact && propertiesVisible && <div className="w-65 shrink-0 overflow-y-auto border-l border-border-subtle">{propertiesPanel}</div>}
+    {!compact && propertiesVisible && <div className="relative w-(--issue-properties-width) shrink-0 border-l border-border-subtle"
+      style={{ '--issue-properties-width': `${propertiesWidth}px` } as CSSProperties}>
+      <ResizeHandle label="속성 열 너비 조절" value={propertiesWidth} min={ISSUE_PROPERTIES_MIN_WIDTH} max={ISSUE_PROPERTIES_MAX_WIDTH}
+        dragWidth={dragIssuePropertiesWidth}
+        keyboardWidth={(width, key) => keyboardLayoutWidth(width, key, ISSUE_PROPERTIES_MIN_WIDTH, ISSUE_PROPERTIES_MAX_WIDTH)}
+        onWidthChange={(width, persist) => updateLayout({ propertiesWidth: width }, persist)}
+        onReset={() => updateLayout({ propertiesWidth: null }, true)} />
+      <div className="h-full overflow-y-auto">{propertiesPanel}</div>
+    </div>}
     </div>
     </aside></div>
     {previewDocument && <IssueDocumentPreview key={previewDocument.id} data={data} actorId={props.actorId} projectId={props.projectId} document={previewDocument}
