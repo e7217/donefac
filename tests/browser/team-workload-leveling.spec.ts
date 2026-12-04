@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { calendarDate, calendarDay } from '../../shared/calendar';
 import type { Issue, Project, TeamWorkloadCapacity, TeamWorkloadLevelPreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { ganttAction } from './gantt-menus';
 
 const capacityPath = '/api/workload-capacity';
 
@@ -77,7 +78,7 @@ test('360px에서 여러 프로젝트의 과부하를 계산하고 선택한 프
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${movingProject.id}/gantt`);
-    await page.getByRole('button', { name: '프로젝트 간 작업량', exact: true }).click();
+    await (await ganttAction(page, '프로젝트 간 작업량')).click();
     const team = page.getByRole('region', { name: '프로젝트 간 작업량', exact: true });
     await team.getByLabel('프로젝트 간 작업량 시작일', { exact: true }).fill(monday);
     await team.getByRole('combobox', { name: '담당자 필터', exact: true }).selectOption(assignee.id);

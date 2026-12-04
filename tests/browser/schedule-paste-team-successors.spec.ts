@@ -3,6 +3,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import type {
   Dependency, Issue, IssueRelation, Project, SchedulePasteApplyResult, SchedulePastePreview, ScheduleUndoResult, WorkCalendar, WorkspaceSnapshot,
 } from '../../shared/types';
+import { ganttAction } from './gantt-menus';
 
 const previewPath = '/api/schedule/paste-preview';
 const applyPath = '/api/schedule/paste-apply';
@@ -77,8 +78,7 @@ test('360px 붙여넣은 선후행 변경을 프로젝트 간 후행에 반영�
     await expect(chart.getByLabel(`${source.key} 종료일`, { exact: true })).toBeVisible();
     await expect(chart.locator(`[data-issue-id="${sender.id}"]`)).toHaveCount(0);
     await expect(chart.locator(`[data-issue-id="${receiver.id}"]`)).toHaveCount(0);
-    const opener = page.getByRole('button', { name: '일정 붙여넣기', exact: true });
-    await opener.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표', exact: true });
     const successors = dialog.getByRole('checkbox', { name: '후행 일정 함께 검토', exact: true });

@@ -25,8 +25,7 @@ export function IssueReporterFilterSelect({ filter, users, disabled, onChange }:
   const selected = filter?.kind === 'member' ? `${memberPrefix}${filter.memberId}` : filter?.kind ?? '';
   const missingMember = filter?.kind === 'member' && !users.some(user => user.id === filter.memberId);
   return <label className="issue-reporter-filter flex min-w-0 max-w-full items-center gap-1.5">
-    {filter && <span aria-hidden="true" className="shrink-0 text-xs text-fg-tertiary">요청자</span>}
-    <NativeSelect aria-label="요청자 필터" className="max-w-56 truncate" wrapperClassName="min-w-0" value={selected} disabled={disabled} onChange={event => {
+    <NativeSelect aria-label="요청자 필터" className="max-w-56 truncate" wrapperClassName="min-w-32" value={selected} disabled={disabled} onChange={event => {
       const next = event.currentTarget.value;
       if (next.startsWith(memberPrefix)) onChange({ kind: 'member', memberId: next.slice(memberPrefix.length) });
       else if (next === 'current-user' || next === 'unset' || next === 'unknown') onChange({ kind: next });

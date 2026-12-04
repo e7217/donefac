@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Flag, History, LoaderCircle, Plus, Save, Trash2, X } from 'lucide-react';
+import { ChevronRight, Flag, History, LoaderCircle, Plus, Save, Trash2, X } from 'lucide-react';
 import type { FeatureProps, Milestone, ScheduleBaseline } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { afterAcceptedNavigation, areGanttDateDraftsPreservedByNavigation, dispatchWorkspaceNavigation, isGanttIssueOverlayNavigation, isGanttPreservedByNavigation } from '../lib/navigation';
@@ -131,19 +131,25 @@ function ProjectSchedulePlanning({ data, projectId, actorId, refresh, notify, se
   const captureStale = capture && calendar && (JSON.stringify(capture.expectedIssueVersions) !== JSON.stringify(Object.fromEntries(issues.map(item => [item.id, item.version]))) || JSON.stringify(capture.expectedMilestoneVersions) !== JSON.stringify(Object.fromEntries(milestones.map(item => [item.id, item.version]))) || capture.expectedCalendarVersion !== calendar.version);
 
   const formTitle = (title: string) => <div className="mb-2 flex items-center justify-between text-base"><strong>{title}</strong><Button type="button" variant="ghost" size="icon" aria-label="일정 양식 닫기" disabled={busy} onClick={cancel}><X size={15} /></Button></div>;
-  return <section className="schedule-planning mb-4.5 overflow-hidden rounded-2xl border border-border-subtle bg-surface-1" aria-label="이정표와 일정 기준선">
-    <div className="flex flex-wrap items-center gap-2 px-4 py-3 max-[760px]:p-2.5">
-      <span className="mr-auto flex items-center gap-1.5 text-base font-semibold"><Flag size={16} />이정표 · 기준선</span>
-      <label className="flex items-center gap-1.5 text-sm text-fg-tertiary max-[760px]:w-full"><History size={14} /><NativeSelect wrapperClassName="max-w-[230px] max-[760px]:max-w-full max-[760px]:flex-1" className="truncate" aria-label="비교 기준선" value={selected?.id || ''} disabled={busy} onChange={event => selectBaseline(event.currentTarget.value || null)}><NativeSelectOption value="">기준선 비교 안 함</NativeSelectOption>{baselines.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}</NativeSelect></label>
-      <Button variant="ghost" disabled={busy || !calendar} title={!calendar ? '근무일 기준을 불러오는 중입니다.' : undefined} onClick={openCapture}><History size={14} />기준선 저장</Button>
-      <Button variant="ghost" disabled={busy} onClick={() => openMilestone()}><Plus size={14} />이정표 만들기</Button>
-      {busy && <LoaderCircle size={15} className="spin" aria-label="일정 정보 저장 중" />}
-    </div>
-    {selected && <div className="flex items-center justify-between gap-3 bg-layer-1 px-4 py-2.5 text-sm text-fg-tertiary max-[760px]:items-start"><span><strong className="text-fg-primary">{selected.name}</strong> · {new Date(selected.createdAt).toLocaleString('ko-KR')} · 업무 {selected.issues.length}개 · 이정표 {selected.milestones.length}개 · {selected.calendar.name} v{selected.calendar.version}{selected.description && <small className="mt-1 block whitespace-pre-wrap">{selected.description}</small>}</span><Button variant="ghost" aria-label="선택한 기준선 삭제" disabled={busy} onClick={deleteBaseline}><Trash2 size={13} />삭제</Button></div>}
-    <details className="schedule-milestone-list border-t border-border-subtle px-4">
-      <summary className="cursor-pointer py-2.5 text-sm font-semibold">이정표 {milestones.length}개</summary>
-      {milestones.length === 0 && <p className="pb-2.5 text-sm text-fg-tertiary">출시와 검토 등 중요한 날짜를 이정표로 표시하세요.</p>}
-      {milestones.map(item => <div className="schedule-milestone-row flex items-center gap-2.5 border-t border-border-subtle py-2 max-[560px]:grid max-[560px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[560px]:gap-y-0" key={item.id}>
+  return <section className="schedule-planning mb-4.5 overflow-hidden rounded-lg border border-border-subtle bg-surface-1" aria-label="이정표와 일정 기준선">
+    {/* Collapsed by default: the chart shows milestones and the selected baseline; the tools open on demand. */}
+    <details className="schedule-milestone-list group">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm text-fg-tertiary hover:bg-layer-1-hover max-[560px]:min-h-11 [&::-webkit-details-marker]:hidden">
+        <ChevronRight size={14} className="shrink-0 transition-transform group-open:rotate-90" aria-hidden="true" />
+        <Flag size={14} className="shrink-0 text-fg-secondary" aria-hidden="true" />
+        <span className="font-semibold text-fg-primary">이정표 · 기준선</span>
+        <span className="min-w-0 truncate">이정표 {milestones.length}개 · 기준선 {baselines.length}개{selected ? ` · 비교 중 ${selected.name}` : ''}</span>
+        {busy && <LoaderCircle size={14} className="spin ml-auto shrink-0" aria-label="일정 정보 저장 중" />}
+      </summary>
+      <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle px-4 py-2.5 max-[760px]:p-2.5">
+        <label className="mr-auto flex items-center gap-1.5 text-sm text-fg-tertiary max-[760px]:w-full"><History size={14} aria-hidden="true" /><NativeSelect wrapperClassName="max-w-[230px] max-[760px]:max-w-full max-[760px]:flex-1" className="truncate" aria-label="비교 기준선" value={selected?.id || ''} disabled={busy} onChange={event => selectBaseline(event.currentTarget.value || null)}><NativeSelectOption value="">기준선 비교 안 함</NativeSelectOption>{baselines.map(item => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}</NativeSelect></label>
+        <Button variant="ghost" disabled={busy || !calendar} title={!calendar ? '근무일 기준을 불러오는 중입니다.' : undefined} onClick={openCapture}><History size={14} />기준선 저장</Button>
+        <Button variant="ghost" disabled={busy} onClick={() => openMilestone()}><Plus size={14} />이정표 만들기</Button>
+      </div>
+      {selected && <div className="flex items-center justify-between gap-3 bg-layer-1 px-4 py-2.5 text-sm text-fg-tertiary max-[760px]:items-start"><span><strong className="text-fg-primary">{selected.name}</strong> · {new Date(selected.createdAt).toLocaleString('ko-KR')} · 업무 {selected.issues.length}개 · 이정표 {selected.milestones.length}개 · {selected.calendar.name} v{selected.calendar.version}{selected.description && <small className="mt-1 block whitespace-pre-wrap">{selected.description}</small>}</span><Button variant="ghost" aria-label="선택한 기준선 삭제" disabled={busy} onClick={deleteBaseline}><Trash2 size={13} />삭제</Button></div>}
+      <div className="border-t border-border-subtle px-4">
+      {milestones.length === 0 && <p className="py-2.5 text-sm text-fg-tertiary">출시와 검토 등 중요한 날짜를 이정표로 표시하세요.</p>}
+      {milestones.map(item => <div className="schedule-milestone-row flex items-center gap-2.5 border-t border-border-subtle py-2 first:border-t-0 max-[560px]:grid max-[560px]:grid-cols-[auto_minmax(0,1fr)_auto] max-[560px]:gap-y-0" key={item.id}>
         <span className={`size-2.25 shrink-0 rotate-45 ${item.status === 'reached' ? 'bg-success' : 'bg-warning'}`} />
         <Button variant="ghost" className="schedule-milestone-name h-auto min-w-0 flex-1 flex-col items-start gap-1 px-1.5 py-1 text-left font-normal whitespace-normal text-fg-primary" onClick={() => openMilestone(item)} disabled={busy}>
           <strong className="block text-sm font-semibold [overflow-wrap:anywhere]">{item.title}</strong>
@@ -157,6 +163,7 @@ function ProjectSchedulePlanning({ data, projectId, actorId, refresh, notify, se
         </Button>
         <Button variant="ghost" size="icon" disabled={busy} onClick={() => deleteMilestone(item)} aria-label={`${item.title} 이정표 삭제`}><Trash2 size={14} /></Button>
       </div>)}
+      </div>
     </details>
     {milestoneReviewId && <ScheduleMilestoneReview key={milestoneReviewId} milestone={reviewedMilestone} issues={issues}
       workflows={data.workflows} busy={busy} onClose={onCloseMilestoneReview} onLocateIssue={onLocateMilestoneIssue} onOpenIssue={onOpenMilestoneIssue} />}

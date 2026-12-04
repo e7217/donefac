@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { BarChart3, Bookmark, Check, ClipboardPaste, Link2, LoaderCircle, Pencil, Plus, Save, SquareChartGantt, Trash2, X } from 'lucide-react';
+import { BarChart3, Bookmark, Check, Link2, LoaderCircle, Pencil, Plus, Save, SquareChartGantt, Trash2, X } from 'lucide-react';
 import type { PlanningItem, Project, SavedView, SavedViewState, User, WorkflowStatus } from '../../shared/types';
 import { issuePriorityLabelFilterLabels, issueViewStatusCriteria, issueViewStatusIds } from '../../shared/issue-view';
 import { api, patch, post, remove } from '../lib/api';
@@ -38,6 +38,9 @@ type Props = {
   onViewsLoaded: (views: SavedView[]) => void;
   onViewsChanged: () => Promise<void>;
   notify: (message: string, kind?: 'success' | 'error') => void;
+  /* Incremented by the issue toolbar's overflow menu to open the Jira filter import. */
+  jiraRequest?: number;
+  onJiraAvailableChange?: (available: boolean) => void;
 };
 type ViewEditor = { mode: 'create'; state: SavedViewState } | { mode: 'update'; state: SavedViewState; target: SavedView };
 
@@ -60,7 +63,7 @@ export function SavedViews(props: Props) {
   return <ProjectSavedViews key={props.projectId} {...props}/>;
 }
 
-function ProjectSavedViews({projectId, project, actorId, planningItems, statuses, users, views, selectedId, current, latestConditionsPending, onSelect, onApply, onOpenGantt, onOpenFieldBreakdown, onViewsLoaded, onViewsChanged, notify}: Props) {
+function ProjectSavedViews({projectId, project, actorId, planningItems, statuses, users, views, selectedId, current, latestConditionsPending, onSelect, onApply, onOpenGantt, onOpenFieldBreakdown, onViewsLoaded, onViewsChanged, notify, jiraRequest = 0, onJiraAvailableChange}: Props) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -142,6 +145,14 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
       window.removeEventListener('beforeunload', onUnload);
     };
   }, [projectId]);
+  const jiraAvailable = Boolean(project && !loading && !busy && !editing);
+  const handledJiraRequest = useRef(jiraRequest);
+  useEffect(() => {
+    if (jiraRequest === handledJiraRequest.current) return;
+    handledJiraRequest.current = jiraRequest;
+    if (jiraAvailable) setJiraOpen(true);
+  }, [jiraRequest, jiraAvailable]);
+  useEffect(() => { onJiraAvailableChange?.(jiraAvailable); }, [jiraAvailable, onJiraAvailableChange]);
   useEffect(() => {
     if (!copyFallback || copyFallback.id !== selectedId) return;
     copyInput.current?.focus();
@@ -304,7 +315,7 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
   const changed = selected && savedViewDefinitionKey(selected) !== savedViewDefinitionKey(current);
   const editorState = editing?.state;
   if (!projectId || projectId === 'all') return null;
-  return <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-border-subtle pt-3 pb-3.5 text-xs text-fg-tertiary max-[680px]:gap-1.5">
+  return <div className="flex flex-wrap items-center gap-2 text-xs text-fg-tertiary max-[680px]:gap-1.5">
     <div className="flex items-center gap-1.5 text-fg-tertiary"><Bookmark size={15} aria-hidden="true"/><NativeSelect aria-label="저장된 업무 보기"
       className="max-w-[250px] min-w-40 max-[680px]:max-w-[190px] max-[680px]:min-w-[140px]" disabled={loading || busy} value={selectedId ?? ''} onChange={event => {
       const id = event.target.value || null;
@@ -334,8 +345,6 @@ function ProjectSavedViews({projectId, project, actorId, planningItems, statuses
       보기 링크 주소<Input ref={copyInput} readOnly value={copyFallback.href} onFocus={event => event.currentTarget.select()} />
     </label>}
     <Button variant="ghost" type="button" className="ml-auto max-[680px]:ml-0" disabled={loading || busy} onClick={() => openEditor('create')}><Plus aria-hidden="true"/> 현재 보기 저장</Button>
-    {project && <Button type="button" variant="ghost" aria-haspopup="dialog" disabled={loading || busy || Boolean(editing)}
-      onClick={() => setJiraOpen(true)}><ClipboardPaste aria-hidden="true" /> Jira 필터 옮기기</Button>}
     {error && <span className={savedViewError} role="alert">{error}<Button variant="link" size="xs" type="button" className="h-auto px-0 text-fg-tertiary"
       onClick={() => reload().catch(e => notify(e.message,'error'))}>다시 불러오기</Button></span>}
     {workspaceRefreshFailed && <div className={savedViewError} role="status"><span>작업 공간의 보기 목록을 갱신하지 못했습니다.</span>

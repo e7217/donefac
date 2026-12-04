@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { calendarDate, calendarDay, createCalendarMath, defaultWorkCalendar } from '../../shared/calendar';
 import type { Issue, ProjectWorkloadCapacity, ProjectWorkloadResult, TeamWorkloadCapacity, WorkspaceSnapshot } from '../../shared/types';
 import { revealIssueProperty } from './issue-detail-helpers';
+import { ganttAction } from './gantt-menus';
 
 const capacityDraft = ({ defaultDailyMinutes, members, exceptions }: ProjectWorkloadCapacity) => ({ defaultDailyMinutes, members, exceptions });
 
@@ -32,7 +33,7 @@ test('간트에서 계획 시간을 편집하고 가용 시간을 저장한 뒤 
     issue = await response.json() as Issue;
     const issueId = issue.id;
     await page.goto(`/#/${projectId}/gantt`);
-    await page.getByRole('button', { name:'담당자 작업량', exact:true }).click();
+    await (await ganttAction(page, '담당자 작업량')).click();
     const workload = page.getByRole('region', { name:'담당자별 업무량', exact:true });
     await expect(workload).toBeVisible();
     await workload.getByLabel('업무량 시작일', {exact:true}).fill(start);
@@ -150,8 +151,7 @@ test('프로젝트 간 작업량에서 겹친 업무를 확인하고 다른 프�
     }
     await page.setViewportSize({width:360,height:820});
     await page.goto(`/#/${first.id}/gantt`);
-    const toggle = page.getByRole('button', {name:'프로젝트 간 작업량',exact:true});
-    await toggle.click();
+    await (await ganttAction(page, '프로젝트 간 작업량')).click();
     const team = page.getByRole('region', {name:'프로젝트 간 작업량',exact:true});
     await expect(team).toBeVisible();
     await team.getByLabel('프로젝트 간 작업량 시작일', {exact:true}).fill(date!);

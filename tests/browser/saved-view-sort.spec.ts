@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Issue, IssueViewSortRule, ProjectIssueOrder, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
+import { chooseIssueListAction, openIssueDisplay } from './issue-toolbar-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -13,7 +15,9 @@ const button = (page: Page | Locator, name: string) => page.getByRole('button', 
 
 async function exportedKeys(page: Page, name: string, separator: ',' | '\t') {
   const requested = page.waitForEvent('download');
-  await button(page, name).click();
+  if (name === '일정 편집용 TSV 내려받기') await (await ganttExport(page, name)).click();
+  else if (name === '현재 목록 CSV') await chooseIssueListAction(page, name);
+  else await button(page, name).click();
   const path = await (await requested).path();
   expect(path).toBeTruthy();
   return (await readFile(path!, 'utf8')).trimEnd().split(/\r?\n/).slice(1)
@@ -58,6 +62,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     const list = page.getByRole('region', { name: '업무 목록', exact: true });
     const rows = list.locator('tbody tr[data-issue-id]');
     await expect.poll(() => ids(rows)).toEqual(manualRows);
+    await openIssueDisplay(page);
     await button(page, '업무 정렬').click();
     const sortPanel = page.getByRole('region', { name: '업무 정렬 기준', exact: true });
     await button(sortPanel, '정렬 기준 추가').click();
@@ -93,6 +98,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     const detail = page.getByRole('dialog', { name: urgent.title, exact: true });
     await expect(button(detail, '다음 업무')).toHaveAttribute('title', early.key);
     await button(detail, '업무 상세 닫기').click();
+    await openIssueDisplay(page);
     await button(page, '간트에서 열기').click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     await expect.poll(() => ids(chart.locator('.gantt-row[data-issue-id]'))).toEqual(sortedRows);
@@ -104,6 +110,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     await expect.poll(() => ids(rows)).toEqual(sortedRows);
     await page.setViewportSize({ width: 1440, height: 1450 });
     await button(page, '보드').click();
+    await openIssueDisplay(page);
     await page.getByLabel('보드 그룹', { exact: true }).selectOption('assignee');
     const board = page.getByRole('region', { name: '담당자별 보드', exact: true });
     const cell = (assigneeId: string, status: string) => board.locator(
@@ -142,6 +149,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     expect((await json<ProjectIssueOrder>(await request.get(orderPath))).issueIds).toEqual(manual.order.issueIds);
 
     await button(page, '목록').click();
+    await openIssueDisplay(page);
     await button(page, '업무 정렬').click();
     await button(sortPanel, '프로젝트 순서 사용').click();
     await expect.poll(() => ids(rows)).toEqual(manualRows);

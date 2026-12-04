@@ -5,12 +5,14 @@ import './lib/legacy-storage';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { ArrowUpRight, Bell, BookOpen, Check, ChevronRight, CircleDot, Command, FolderPlus, Inbox, ListTodo, LoaderCircle, Plus, Search, SquareChartGantt, X } from 'lucide-react';
 import type { DeliveryBlockerDraftScope, DocumentPublicationListTab, DocumentPublicationTarget, FeatureProps, IssueIntakeRequest, TeamBoardFilters, TeamGanttScheduleFilters, TeamNotification, TeamOverviewFilters, WorkspaceSnapshot } from '../shared/types';
+import { LAYER_1_HEX, readableFill, readableTint } from '../shared/readable-color';
 import { DELIVERY_BLOCKER_REASONS, INTAKE_NOTIFICATION_KIND_BY_STATUS, RELEASE_BLOCKER_REASONS, isIntakeNotificationKind, isIssueViewGitlabFilter, isTeamOverviewIssueMetric } from '../shared/types';
-import { reservationDayRange } from '../shared/time-reservations';
+import { reservationDayRange, reservationLocalDateTime } from '../shared/time-reservations';
+import { formatScheduleRange, scheduleTimingLabel, summarizeProjectOverview } from '../shared/project-overview';
 import { isCalendarDate } from '../shared/calendar';
 import { planningFields } from '../shared/planning-helpers';
 import { appendGitlabActivityFilters, DEFAULT_GITLAB_ACTIVITY_FILTERS, readGitlabActivityFilters, type GitlabActivityFilters } from '../shared/gitlab-activity-filter';
-import { projectStatuses, statusMeta, isTerminalStatus } from '../shared/workflow-helpers';
+import { projectStatuses, statusMeta } from '../shared/workflow-helpers';
 import { countActiveMyWork } from '../shared/my-work';
 import { isDocumentReading, isDocumentSectionId } from '../shared/document-sections';
 import { countIssueDocumentReferences } from '../shared/document-references';
@@ -1570,7 +1572,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         <PublicationInboxButton actorId={actorId} onClick={() => navigate('publication')}/>
         {actorId && <TeamNotifications actorId={actorId} users={data.users} onOpen={openNotification}/>}
         <Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></Button>
-        <div className="flex items-center gap-1.5 border-l border-border-subtle pl-4.5 max-[680px]:gap-1 max-[680px]:border-l-0 max-[680px]:pl-1"><span className="avatar" style={{background: actor?.color}}>{actor?.name.slice(0,1)}</span><label className="sr-only" htmlFor="actor-select">작업자 선택</label><NativeSelect id="actor-select" size="sm" className="max-w-[110px] border-transparent bg-transparent hover:border-input max-[680px]:max-w-[84px]" value={actorId} onChange={e => {
+        <div className="flex items-center gap-1.5 border-l border-border-subtle pl-4.5 max-[680px]:gap-1 max-[680px]:border-l-0 max-[680px]:pl-1"><span className="avatar" style={{background: readableFill(actor?.color)}}>{actor?.name.slice(0,1)}</span><label className="sr-only" htmlFor="actor-select">작업자 선택</label><NativeSelect id="actor-select" size="sm" className="max-w-[110px] border-transparent bg-transparent hover:border-input max-[680px]:max-w-[84px]" value={actorId} onChange={e => {
           if(!dispatchWorkspaceNavigation())return;
           publicationOpenRequest.current++;notificationOpenRequest.current++;
           setPublicationReturnFocus(null);
@@ -1586,7 +1588,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
       <main className={`main-content view-${view}`} ref={workspaceMain}
         tabIndex={teamBoard || view === 'teamoverview' || view === 'issues' || view === 'gantt' || view === 'search' || view === 'favorites' || view === 'mywork' ? -1 : undefined}>
         <IssueStatusRecovery key={JSON.stringify([actorId, data.restoreGeneration])} {...props} />
-        {view === 'overview' && <Overview {...props} navigate={navigate}/>}
+        {view === 'overview' && <Overview {...props} navigate={navigate} openRoute={route => { requestRoute(route); }}/>}
         {view === 'teamoverview' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>팀 개요를 불러오는 중입니다.</p></div>}>
           <TeamOverview {...props} filters={teamOverviewFilters} openPublication={openPublication}
             onFiltersChange={filters => requestRoute({projectId,view,documentId:null,issueId,teamOverviewFilters:filters})}
@@ -1755,29 +1757,52 @@ function PublicationInboxButton({actorId,onClick}:{actorId:string;onClick:()=>vo
   </Button>;
 }
 
-function Overview(props: FeatureProps & {navigate: (view: View) => void}) {
-  const { data, projectId, openIssue, openDocument, navigate } = props;
+function Overview(props: FeatureProps & {navigate: (view: View) => void; openRoute: (route: WorkspaceRoute) => void}) {
+  const { data, projectId, openIssue, openDocument, navigate, openRoute } = props;
   const project = data.projects.find(p => p.id === projectId);
   if (!project) return null;
   const issues = data.issues.filter(i => i.projectId === projectId);
   const documents = data.documents.filter(d => d.projectId === projectId);
   const tracked = issues.filter(i => statusMeta(data,i.projectId,i.status).category !== 'cancelled');
   const statuses = projectStatuses(data,projectId);
-  const completed = issues.filter(i => statusMeta(data,i.projectId,i.status).category === 'done').length;
   const active = issues.filter(i => ['in_progress','review'].includes(statusMeta(data,i.projectId,i.status).category));
-  const today = new Date().toLocaleDateString('sv-SE');
-  const overdue = issues.filter(i => i.endDate && i.endDate < today && !isTerminalStatus(data, i.projectId, i.status));
+  // Same calendar day and deadline rules as the team overview queues the metrics link to.
+  const summary = summarizeProjectOverview(data, projectId, reservationLocalDateTime(new Date().toISOString()).slice(0, 10));
+  const { completed } = summary;
   const percent = tracked.length ? Math.round(completed / tracked.length * 100) : 0;
   const recentIds = new Set([...issues.map(i => i.id), ...documents.map(d => d.id), projectId]);
   const activities = data.activities.filter(a => recentIds.has(a.resourceId)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,8);
+  const latestDocument = [...documents].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const base = { projectId, documentId: null, issueId: null } as const;
+  const teamQueue = (issueMetric: 'open' | 'overdue'): WorkspaceRoute => ({ ...base, view: 'teamoverview',
+    teamOverviewFilters: { projectId, memberId: '', date: '', issueMetric } });
+  const upcoming = summary.schedule.slice(0, 5);
   return <div className="page overview-page"><div className="mb-4"><h1 tabIndex={-1} className="m-0 text-xl leading-[1.4] font-semibold text-fg-primary">{project.name}</h1>{project.description && <p className="m-0 mt-1 text-sm text-fg-tertiary">{project.description}</p>}</div>
-    <div className="project-summary-strip"><span className="project-key">{project.key}</span><span>{data.users.length}명의 팀원</span><span className="summary-separator"/><span>{documents.length}개의 문서</span><div className="team-avatars">{data.users.slice(0,5).map(u => <span key={u.id} className="avatar" style={{background:u.color}} title={u.name}>{u.name.slice(0,1)}</span>)}</div></div>
-    <div className="mb-5.5 grid grid-cols-4 gap-4 max-[1150px]:gap-2.5 max-[900px]:grid-cols-2"><Metric label="전체 업무" value={issues.length} icon={<ListTodo/>} caption={`${completed}개 완료`}/><Metric label="진행 중" value={active.length} icon={<CircleDot/>} caption="개발 · 검토 중인 업무"/><Metric label="일정 초과" value={overdue.length} icon={<SquareChartGantt/>} caption={overdue.length ? '일정을 확인해주세요' : '차근차근 진행하고 있어요'} warning={overdue.length > 0}/><Metric label="프로젝트 문서" value={documents.length} icon={<BookOpen/>} caption="팀의 지식이 쌓이고 있어요"/></div>
+    <div className="project-summary-strip"><span className="project-key">{project.key}</span><span>{data.users.length}명의 팀원</span><span className="summary-separator"/><span>{documents.length}개의 문서</span><div className="team-avatars">{data.users.slice(0,5).map(u => <span key={u.id} className="avatar" style={{background:readableFill(u.color)}} title={u.name}>{u.name.slice(0,1)}</span>)}</div></div>
+    <nav aria-label="업무 현황" className="mb-5.5 grid grid-cols-4 gap-3 max-[1150px]:gap-2.5 max-[900px]:grid-cols-2">
+      <Metric label="전체 업무" value={summary.total} icon={<ListTodo/>} caption={`${completed}개 완료`} destination="업무 목록" route={{ ...base, view: 'issues' }} openRoute={openRoute}/>
+      <Metric label="열린 업무" value={summary.open} icon={<CircleDot/>} caption="완료·취소 제외" destination="팀 개요의 열린 업무 목록" route={teamQueue('open')} openRoute={openRoute}/>
+      <Metric label="마감 초과" value={summary.overdue} icon={<SquareChartGantt/>} caption={summary.overdue ? '마감이 지난 열린 업무' : '마감이 지난 업무 없음'} warning={summary.overdue > 0} destination="팀 개요의 마감 초과 목록" route={teamQueue('overdue')} openRoute={openRoute}/>
+      <Metric label="프로젝트 문서" value={documents.length} icon={<BookOpen/>} caption={latestDocument ? `${relativeTime(latestDocument.updatedAt)} 수정` : '아직 문서 없음'} destination="문서 공간" route={{ ...base, view: 'documents' }} openRoute={openRoute}/>
+    </nav>
     <div className="overview-grid"><OverviewCard className="progress-card"><OverviewCardHeading><h2 className={overviewCardTitle}>프로젝트 진행 현황</h2><Button variant="link" className={overviewLink} onClick={() => navigate('issues')}>전체 업무 <ArrowUpRight size={15}/></Button></OverviewCardHeading><div className="progress-headline"><strong>{percent}<small>%</small></strong><span>{tracked.length}개 업무 중 {completed}개 완료 · 취소 제외</span></div><div className="segmented-progress">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => {const count = tracked.filter(i => i.status === meta.id).length;return count ? <span key={meta.id} title={`${meta.label} ${count}개`} style={{width:`${count / tracked.length * 100}%`,background:meta.color}}/> : null;})}</div><div className="status-breakdown">{statuses.filter(meta => meta.category !== 'cancelled').map(meta => <div key={meta.id}><span className="status-dot" style={{background:meta.color}}/><span>{meta.label}</span><strong>{issues.filter(i => i.status === meta.id).length}</strong></div>)}</div></OverviewCard>
-      <OverviewCard className="schedule-card"><OverviewCardHeading><h2 className={overviewCardTitle}>함께 보는 일정</h2><SquareChartGantt size={18} className="text-fg-placeholder"/></OverviewCardHeading><div className="schedule-illustration"><div><span>계획</span><i/><i/><i/></div><div><span>개발</span><i/><i/><i/></div><div><span>검증</span><i/><i/><i/></div></div><h3>업무를 일정에 연결해보세요</h3><p>날짜를 직접 입력하고, 업무 간 선후행 관계를 한눈에 확인하세요.</p><Button variant="secondary" className="ml-5.5 self-start" onClick={() => navigate('gantt')}>간트에서 일정 보기 <ArrowUpRight size={15}/></Button></OverviewCard>
-      <OverviewCard className="overview-work"><OverviewCardHeading><h2 className={overviewCardTitle}>지금 진행하는 업무 <Badge>{active.length}</Badge></h2><Button variant="link" className={overviewLink} onClick={() => navigate('issues')}>전체 보기 <ArrowUpRight size={15}/></Button></OverviewCardHeading>{active.length ? active.slice(0,6).map(issue => <button key={issue.id} className="overview-issue" onClick={() => openIssue(issue.id)}><span className="status-ring" style={{color:statusMeta(data,issue.projectId,issue.status).color}}/><span className="issue-key">{issue.key}</span><span className="overview-issue-title">{issue.title}</span><Badge className="max-[680px]:hidden" style={{color:statusMeta(data,issue.projectId,issue.status).color}}>{statusMeta(data,issue.projectId,issue.status).label}</Badge></button>) : <div className="compact-empty">진행 중인 업무가 없습니다. 새 업무를 시작해보세요.</div>}</OverviewCard>
+      <OverviewCard className="schedule-card"><OverviewCardHeading><h2 className={overviewCardTitle}>함께 보는 일정</h2><Button variant="link" className={overviewLink} onClick={() => navigate('gantt')}>간트에서 일정 보기 <ArrowUpRight size={15}/></Button></OverviewCardHeading>
+        {summary.hasDates ? <>
+          <p className="m-0 px-5.5 pb-3 text-xs text-fg-tertiary max-[680px]:px-4.25">일정 있는 열린 업무 {summary.schedule.length}개 · 마감 초과 {summary.overdue}개 · 일정 미정 {summary.unscheduled}개</p>
+          {upcoming.length ? <ul aria-label="다가오는 일정" className="m-0 list-none p-0">{upcoming.map(item => {
+            const overdue = item.daysLeft !== null && item.daysLeft < 0;
+            return <li key={item.issue.id}><button type="button" className="overview-issue" onClick={() => openIssue(item.issue.id)}>
+              <span className="issue-key">{item.issue.key}</span><span className="overview-issue-title">{item.issue.title}</span>
+              <span className="shrink-0 text-2xs text-fg-tertiary tabular-nums max-[680px]:hidden">{formatScheduleRange(item)}</span>
+              <span className={cn('w-16 shrink-0 text-right text-2xs tabular-nums', overdue ? 'font-semibold text-danger-fg' : item.daysLeft === 0 ? 'font-semibold text-warning-fg' : 'text-fg-secondary')}>{scheduleTimingLabel(item.daysLeft)}</span>
+            </button></li>;
+          })}</ul> : <div className="compact-empty">남은 일정이 없습니다. 일정이 있는 업무는 모두 끝났습니다.</div>}
+          {summary.schedule.length > upcoming.length && <p className="m-0 border-t border-border-subtle px-5.5 pt-3 text-xs text-fg-tertiary max-[680px]:px-4.25">외 {summary.schedule.length - upcoming.length}개는 간트에서 확인하세요.</p>}
+        </> : <div className="px-5.5 max-[680px]:px-4.25"><p className="m-0 text-sm text-fg-secondary">아직 날짜가 있는 업무가 없습니다.</p><p className="mt-1 mb-0 text-xs text-fg-tertiary">간트에서 업무에 시작일과 종료일을 넣으면 여기에 다가오는 일정이 표시됩니다.</p></div>}
+      </OverviewCard>
+      <OverviewCard className="overview-work"><OverviewCardHeading><h2 className={overviewCardTitle}>지금 진행하는 업무 <Badge>{active.length}</Badge></h2><Button variant="link" className={overviewLink} onClick={() => navigate('issues')}>전체 보기 <ArrowUpRight size={15}/></Button></OverviewCardHeading>{active.length ? active.slice(0,6).map(issue => <button key={issue.id} className="overview-issue" onClick={() => openIssue(issue.id)}><span className="status-ring" style={{color:statusMeta(data,issue.projectId,issue.status).color}}/><span className="issue-key">{issue.key}</span><span className="overview-issue-title">{issue.title}</span><Badge className="max-[680px]:hidden" style={{color:readableTint(statusMeta(data,issue.projectId,issue.status).color, LAYER_1_HEX)}}>{statusMeta(data,issue.projectId,issue.status).label}</Badge></button>) : <div className="compact-empty">진행 중인 업무가 없습니다. 새 업무를 시작해보세요.</div>}</OverviewCard>
       <OverviewCard className="overview-docs"><OverviewCardHeading><h2 className={overviewCardTitle}>최근 문서</h2><Button variant="link" className={overviewLink} onClick={() => navigate('documents')}>문서 공간 <ArrowUpRight size={15}/></Button></OverviewCardHeading>{[...documents].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0,4).map(doc => <button key={doc.id} className="document-summary" onClick={() => openDocument(doc.id)}><span className="document-summary-icon">{doc.icon || '📄'}</span><div><strong>{doc.title || '제목 없는 문서'}</strong><span>{relativeTime(doc.updatedAt)} · v{doc.version}</span></div><ChevronRight size={15}/></button>)}{!documents.length && <div className="compact-empty">첫 번째 프로젝트 문서를 만들어보세요.</div>}</OverviewCard>
-      <OverviewCard className="activity-card"><OverviewCardHeading><h2 className={overviewCardTitle}>팀의 최근 활동</h2><span className="text-xs text-fg-tertiary">업무와 문서의 변경 이력</span></OverviewCardHeading>{activities.map(activity => {const user = data.users.find(u => u.id === activity.actorId); return <div className="activity-row" key={activity.id}><span className="avatar" style={{background:user?.color}}>{user?.name.slice(0,1) || '팀'}</span><div><strong>{user?.name || '팀원'}</strong> <span>{activity.detail || activity.action}</span></div><time>{relativeTime(activity.createdAt)}</time></div>;})}{!activities.length && <div className="compact-empty">새로운 활동이 여기에 표시됩니다.</div>}</OverviewCard>
+      <OverviewCard className="activity-card"><OverviewCardHeading><h2 className={overviewCardTitle}>팀의 최근 활동</h2><span className="text-xs text-fg-tertiary">업무와 문서의 변경 이력</span></OverviewCardHeading>{activities.map(activity => {const user = data.users.find(u => u.id === activity.actorId); return <div className="activity-row" key={activity.id}><span className="avatar" style={{background:readableFill(user?.color)}}>{user?.name.slice(0,1) || '팀'}</span><div><strong>{user?.name || '팀원'}</strong> <span>{activity.detail || activity.action}</span></div><time>{relativeTime(activity.createdAt)}</time></div>;})}{!activities.length && <div className="compact-empty">새로운 활동이 여기에 표시됩니다.</div>}</OverviewCard>
     </div></div>;
 }
 
@@ -1791,13 +1816,25 @@ function OverviewCardHeading({ children }: { children: React.ReactNode }) {
   return <div className="flex items-center justify-between gap-2.5 px-5.5 py-5 max-[1150px]:p-4.5">{children}</div>;
 }
 
-function Metric({label,value,icon,caption,warning=false}:{label:string;value:number;icon:React.ReactNode;caption:string;warning?:boolean}) {
-  return <Card className="gap-0 rounded-lg px-5 py-4.5 shadow-none max-[1150px]:p-4 max-[680px]:p-3.5">
-    <div className="flex items-center justify-between text-xs text-fg-tertiary"><span>{label}</span>
-      <span className={cn('flex size-7 items-center justify-center rounded-md [&_svg]:size-[15px]', warning ? 'bg-warning-subtle text-warning' : 'bg-layer-1 text-fg-placeholder')}>{icon}</span></div>
-    <strong className={cn('mt-2 block text-3xl leading-[1.4] font-semibold tracking-[-1px]', warning ? 'text-warning-fg' : 'text-fg-primary')}>{value}<small className="ml-1.5 text-xs font-normal tracking-normal text-fg-tertiary">개</small></strong>
-    <p className="mt-2 mb-0 text-xs text-fg-tertiary">{caption}</p>
-  </Card>;
+/* A metric is a real link to the list holding exactly the counted issues; modified clicks keep the browser's new-tab behaviour. */
+function Metric({label,value,icon,caption,warning=false,destination,route,openRoute}:{label:string;value:number;icon:React.ReactNode;caption:string;warning?:boolean;destination:string;route:WorkspaceRoute;openRoute:(route: WorkspaceRoute) => void}) {
+  return <a href={routeHash(route)} aria-label={`${label} ${value}개, ${caption}. ${destination} 열기`}
+    onClick={event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openRoute(route);
+    }}
+    className="group grid min-w-0 gap-1 rounded-lg border border-border-subtle bg-surface-1 px-4 py-3 text-fg-primary no-underline hover:border-border-strong hover:bg-layer-1-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand max-[680px]:px-3.5">
+    <span className="flex min-w-0 items-center gap-2 text-xs text-fg-tertiary">
+      <span className={cn('flex shrink-0 [&_svg]:size-3.5', warning ? 'text-warning-fg' : 'text-fg-placeholder')}>{icon}</span>
+      <span className="truncate">{label}</span>
+      <ChevronRight aria-hidden="true" className="ms-auto size-3.5 shrink-0 text-fg-placeholder group-hover:text-fg-secondary"/>
+    </span>
+    <span className="flex min-w-0 items-baseline gap-2">
+      <strong className={cn('text-lg leading-[1.4] font-semibold tabular-nums', warning ? 'text-warning-fg' : 'text-fg-primary')}>{value}</strong>
+      <span className="truncate text-xs text-fg-tertiary">{caption}</span>
+    </span>
+  </a>;
 }
 
 function SearchDialog({ data, refresh, openIssue, openDocument, onClose, onShowAll }: Pick<FeatureProps, 'data' | 'refresh'> & {

@@ -116,7 +116,7 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
         >
           <header className="gantt-planning-heading">
             <div>
-              <h3>계획 기간과 목표일</h3>
+              <h2>계획 기간과 목표일</h2>
               <p>시작일과 종료일을 포함한 기간입니다. 업무 일정은 각 업무에서 수정하세요.</p>
             </div>
             <Button
@@ -402,7 +402,7 @@ function PlanningDatesEditor({
           <span>
             {item ? PLANNING_META[item.kind].label : '계획'} · 버전 {version || '미확인'}
           </span>
-          <h4>{item?.name ?? '현재 목록에 없는 계획'}</h4>
+          <h3>{item?.name ?? '현재 목록에 없는 계획'}</h3>
         </div>
         <Button
           type="button"

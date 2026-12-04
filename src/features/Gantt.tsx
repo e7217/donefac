@@ -1,8 +1,9 @@
 'use client';
 
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
-import { AlertCircle, ArrowDownToLine, ArrowRight, BarChart3, CalendarClock, CalendarDays, CalendarRange, ChartNoAxesCombined, Check, ChevronLeft, ChevronRight, ClipboardPaste, Diamond, Layers3, Link2, ListTree, MoveHorizontal, Network, Pencil, Plus, RefreshCw, Search, Sparkles, Undo2, X } from 'lucide-react';
+import { AlertCircle, ArrowDownToLine, ArrowRight, BarChart3, CalendarClock, CalendarDays, CalendarRange, ChartNoAxesCombined, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste, Diamond, Ellipsis, Layers3, Link2, ListTree, MoveHorizontal, Network, Pencil, Plus, RefreshCw, Search, Sparkles, Undo2, X } from 'lucide-react';
 import { isIssueViewGitlabFilter, MAX_SCHEDULE_BULK_DATE_ISSUES, MAX_SCHEDULE_BULK_LINK_ISSUES, MAX_SCHEDULE_MANUAL_ISSUES, type CustomFieldValue, type Dependency, type FeatureProps, type Issue, type PlanningItem, type PlanningKind, type Project, type ScheduleAnchorChange, type ScheduleBulkDateChanges, type ScheduleBulkLinkDateEdit, type ScheduleManualPreviewInput, type SchedulePasteApplyResult, type SchedulePastePreview, type SchedulePreview, type ScheduleRowDependencyEdit, type ScheduleRowEditInput, type ScheduleTeamBlockerApplyResult, type ScheduleUndoScope, type TeamGanttScheduleFilters, type User } from '../../shared/types';
+import { mixHex, readableFill, readableTint, SURFACE_HEX } from '../../shared/readable-color';
 import { isTerminalStatus, projectStatuses, projectWorkflow, requiredFieldsFor, REQUIRED_FIELD_LABELS, statusMeta } from '../../shared/workflow-helpers';
 import { createCalendarMath, defaultWorkCalendar, isCalendarDate } from '../../shared/calendar';
 import { analyzeProjectSchedule } from '../../shared/schedule-analysis';
@@ -42,10 +43,12 @@ import { isUncertainScheduleResponse, scheduleUndoHeaders, useScheduleUndo } fro
 import { AutomaticScheduleDialog } from './AutomaticScheduleDialog';
 import { GanttCascadeDialog, type CascadeAnchorChange, type TeamFollowUpSelection } from './GanttCascadeDialog';
 import { SchedulePlanningPanel } from './SchedulePlanningPanel';
+import { GANTT_BAR_HELP, GANTT_DATE_PASTE_HELP, GanttHelp } from './GanttHelp';
 import { Button } from '@/src/components/ui/button';
 import { Card } from '@/src/components/ui/card';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { DialogTitle } from '@/src/components/ui/dialog';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
@@ -458,7 +461,8 @@ function ProjectGantt(props: GanttProps) {
   const bulkDatesTrigger = useRef<HTMLButtonElement>(null);
   const bulkLinksTrigger = useRef<HTMLButtonElement>(null);
   const blockerLinksTrigger = useRef<HTMLButtonElement>(null);
-  const pasteTrigger = useRef<HTMLButtonElement>(null);
+  const moreActionsTrigger = useRef<HTMLButtonElement>(null);
+  const menuActionChosen = useRef(false);
   const linkEditorFocusTarget = useRef<HTMLButtonElement | null>(null);
   const previewDialog = useRef<HTMLDivElement>(null);
   const manualReviewAction = useRef<HTMLButtonElement>(null);
@@ -1702,21 +1706,23 @@ function ProjectGantt(props: GanttProps) {
     }
   }
   function openSchedulePaste() {
-    if (busyRef.current || !sheetScope || (!canKeepInlineDateDrafts() && !canLeave())) return;
+    if (busyRef.current || !sheetScope || (!canKeepInlineDateDrafts() && !canLeave())) return false;
     queueMicrotask(() => {
       setLinkPicker(null);
       setDatePicker(null);
       setPasteScope(sheetScope);
     });
+    return true;
   }
   function closeSchedulePaste(updated?: readonly Issue[]) {
     setPasteScope(null);
     if (updated && focusAfterCompletingMissingRows(updated)) return;
-    requestAnimationFrame(() => pasteTrigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => moreActionsTrigger.current?.focus({ preventScroll: true }));
   }
   function openNewIssuePaste() {
-    if (!newIssuePasteTarget || (!canKeepInlineDateDrafts() && !canLeave())) return;
+    if (!newIssuePasteTarget || (!canKeepInlineDateDrafts() && !canLeave())) return false;
     queueMicrotask(() => setNewIssuePasteProject(newIssuePasteTarget));
+    return true;
   }
   function showPastedIssues(created: readonly Issue[]) {
     const first = !scheduleFocus && sharedViewRows(locallyVisibleIssues(query, hideDone, planningScope, [...created]))[0];
@@ -2139,14 +2145,15 @@ function ProjectGantt(props: GanttProps) {
   }
   function showLinkEditor(opener: HTMLButtonElement, options: Omit<DependencyEditor, 'opener'> = {}, fromLinkPicker = false) {
     const keepDates = canKeepLinkDateDrafts(fromLinkPicker);
-    if (!keepDates && !canLeave()) return;
-    if (keepDates && !options.removal && openLinkWithDateDrafts(opener, options, fromLinkPicker)) return;
+    if (!keepDates && !canLeave()) return false;
+    if (keepDates && !options.removal && openLinkWithDateDrafts(opener, options, fromLinkPicker)) return true;
     // An accepted draft discard is queued by the navigation guard first.
     queueMicrotask(() => {
       setLinkPicker(null);
       setDatePicker(null);
       setLinkEditor({ ...options, opener });
     });
+    return true;
   }
   function openLinkWithDateDrafts(opener: HTMLButtonElement, { dependency, prefill, anchor }: Omit<DependencyEditor, 'opener'>,
     fromLinkPicker: boolean) {
@@ -2548,28 +2555,54 @@ function ProjectGantt(props: GanttProps) {
     event.stopPropagation();
   }}>
     <div className="mb-4 flex justify-end"><h1 className="sr-only">{allProjects ? '전체 프로젝트 간트' : '일정 · 간트'}</h1><div className="gantt-heading-actions">
-      <Button type="button" variant="outline" className="gantt-refresh-button aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
+      <Button type="button" variant="ghost" size="icon" className="gantt-refresh-button aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-label="간트 새로고침" title="간트 새로고침"
+        aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
         data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} onClick={manualRefresh}>
-        <RefreshCw size={16} className={requestMode === 'manual' ? 'spin' : undefined} aria-hidden="true" />간트 새로고침
+        <RefreshCw size={16} className={requestMode === 'manual' ? 'spin' : undefined} aria-hidden="true" />
       </Button>
-      {hasProject && <Button variant="outline" type="button" aria-expanded={workloadView === 'project'} onClick={() => toggleWorkload('project')}><BarChart3 size={15} />담당자 작업량</Button>}
-      <Button variant="outline" type="button" aria-expanded={workloadView === 'team'} disabled={!data.projects.length} onClick={() => toggleWorkload('team')}><Layers3 size={15} />프로젝트 간 작업량</Button>
-      {hasProject && <Button variant="outline" type="button" aria-expanded={reservationsOpen} disabled={busy} onClick={() => {
-        if (reservationsOpen && draftsRef.current.has(TIME_RESERVATIONS_DRAFT) && !canLeave()) return;
-        setReservationsOpen(!reservationsOpen);
-      }}><CalendarClock size={15} aria-hidden="true" />시간 배정</Button>}
-      {sheetScope && <Button ref={pasteTrigger} type="button" variant="outline" disabled={busy || Boolean(pasteScope)}
-        data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} onClick={openSchedulePaste}>
-        <ClipboardPaste size={15} aria-hidden="true" />일정 붙여넣기
-      </Button>}
-      {newIssuePasteTarget && <Button type="button" variant="outline" data-gantt-focus-control=""
-        disabled={busy || scheduleEditorOpen || issueOverlayOpen} onPointerDown={keepInlineDateFocus} onClick={openNewIssuePaste}>
-        <ClipboardPaste size={15} aria-hidden="true" />새 업무 붙여넣기
-      </Button>}
-      {automaticProjectId && <Button variant="outline" className="disabled:pointer-events-auto" disabled={busy || sharedViewUnavailable || automaticNeedsSelection || Boolean((planningScope || scheduleFocus) && !automaticScheduleIssues.length)}
-        title={automaticNeedsSelection ? '현재 보기에서 자동 일정을 검토할 업무를 선택하세요.' : undefined}
-        onClick={event => { if (canLeave()) setAutoReview({ opener: event.currentTarget }); }}><Sparkles size={15} />자동 일정</Button>}
-      <Button variant="outline" type="button" disabled={busy} onClick={event => showLinkEditor(event.currentTarget)}><Link2 size={16} /> 업무 연결</Button>
+      <GanttHelp maxDays={MAX_TIMELINE_DAYS} />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button ref={moreActionsTrigger} type="button" variant="outline" size="icon" aria-label="간트 동작 더 보기" title="간트 동작 더 보기"><Ellipsis size={17} aria-hidden="true" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-52" collisionPadding={16} onCloseAutoFocus={event => {
+          // A chosen action opens its own dialog, which takes focus and returns it to this trigger.
+          if (!menuActionChosen.current) return;
+          menuActionChosen.current = false;
+          event.preventDefault();
+          if (!document.activeElement || document.activeElement === document.body) moreActionsTrigger.current?.focus({ preventScroll: true });
+        }}>
+          {hasProject && <DropdownMenuCheckboxItem checked={workloadView === 'project'} onCheckedChange={() => toggleWorkload('project')}>
+            <BarChart3 aria-hidden="true" />담당자 작업량</DropdownMenuCheckboxItem>}
+          <DropdownMenuCheckboxItem checked={workloadView === 'team'} disabled={!data.projects.length} onCheckedChange={() => toggleWorkload('team')}>
+            <Layers3 aria-hidden="true" />프로젝트 간 작업량</DropdownMenuCheckboxItem>
+          {hasProject && <DropdownMenuCheckboxItem checked={reservationsOpen} disabled={busy} onCheckedChange={() => {
+            if (reservationsOpen && draftsRef.current.has(TIME_RESERVATIONS_DRAFT) && !canLeave()) return;
+            setReservationsOpen(!reservationsOpen);
+          }}><CalendarClock aria-hidden="true" />시간 배정</DropdownMenuCheckboxItem>}
+          <DropdownMenuSeparator />
+          {sheetScope && <DropdownMenuItem disabled={busy || Boolean(pasteScope)} onSelect={() => { menuActionChosen.current = openSchedulePaste(); }}>
+            <ClipboardPaste aria-hidden="true" />일정 붙여넣기
+          </DropdownMenuItem>}
+          {newIssuePasteTarget && <DropdownMenuItem disabled={busy || scheduleEditorOpen || issueOverlayOpen}
+            onSelect={() => { menuActionChosen.current = openNewIssuePaste(); }}>
+            <ClipboardPaste aria-hidden="true" />새 업무 붙여넣기
+          </DropdownMenuItem>}
+          {automaticProjectId && <DropdownMenuItem className="data-[disabled]:pointer-events-auto"
+            disabled={busy || sharedViewUnavailable || automaticNeedsSelection || Boolean((planningScope || scheduleFocus) && !automaticScheduleIssues.length)}
+            title={automaticNeedsSelection ? '현재 보기에서 자동 일정을 검토할 업무를 선택하세요.' : undefined}
+            onSelect={() => {
+              const opener = moreActionsTrigger.current;
+              if (!opener || !canLeave()) return;
+              menuActionChosen.current = true;
+              setAutoReview({ opener });
+            }}><Sparkles aria-hidden="true" />자동 일정</DropdownMenuItem>}
+          <DropdownMenuItem disabled={busy} onSelect={() => {
+            const opener = moreActionsTrigger.current;
+            if (opener) menuActionChosen.current = showLinkEditor(opener);
+          }}><Link2 aria-hidden="true" />업무 연결</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       <Button ref={createTrigger} disabled={Boolean(createOpen)}
         onClick={event => { if (canLeave()) setCreateOpen({ opener: event.currentTarget }); }}><Plus size={16} /> 업무 추가</Button>
     </div></div>
@@ -2907,7 +2940,8 @@ function ProjectGantt(props: GanttProps) {
       onLocateMilestoneIssue={id => onLocateIssueDate(id, 'endDate')} onOpenMilestoneIssue={openMilestoneIssue}
       onOpenMilestoneCandidateIssue={openChartIssue} />
     {baseline && <div className="gantt-baseline-caption"><span className="gantt-baseline-key" />비교 기준선 <strong>{baseline.name}</strong><span>회색은 캡처된 계획 · 종료 차이는 달력일 · 삭제된 업무와 마일스톤 기록도 보존됩니다.</span></div>}</div>}
-    <div className="gantt-hint" id="gantt-editing-help" hidden={Boolean(linkPicker || activeDatePicker)}><span><span className="gantt-mini-bar" />막대 가운데는 이동, 양 끝은 기간 조정 · 핸들은 ← → 키로도 조정</span><span>날짜 칸에 YYYY-MM-DD를 붙여넣으세요. 시작일 칸은 시작일·종료일 두 열을 받을 수 있습니다. 한 행은 초안으로 입력하고, 여러 행은 화면 순서대로 검토합니다. 초안은 새로고침해도 남으며 Enter로 저장하고 Esc로 취소합니다.</span></div>
+    {/* Read by assistive tech through aria-describedby; the same notes are shown in the 간트 도움말 popover. */}
+    <div className="sr-only" id="gantt-editing-help" hidden={Boolean(linkPicker || activeDatePicker)}><span>{GANTT_BAR_HELP}.</span> <span>{GANTT_DATE_PASTE_HELP}</span></div>
     {dateStorageError && <p className="gantt-hint" role="status">브라우저의 날짜 초안을 읽거나 보관하지 못했습니다. 화면을 닫기 전에 입력을 저장해 주세요.</p>}
     {unavailableDateIds.length > 0 && <div className="gantt-hint">
       <span role="status">원래 업무와 연결할 수 없는 날짜 초안이 {unavailableDateIds.length}건 있습니다.</span>
@@ -2934,16 +2968,23 @@ function ProjectGantt(props: GanttProps) {
         setWindowStart(null);
         scrollToDate(dayNumber(overlapAnchor), defaultRangeStart);
       }}>보기 기간으로 이동</Button>}
-      {onCopyTimelineLink && <Button type="button" variant="outline" disabled={Boolean(scheduleFocus || activeDatePicker)}
-        onPointerDown={keepInlineDateFocus} onClick={() => copyTimelinePosition()}><Link2 size={15} aria-hidden="true" />간트 위치 링크 복사</Button>}
-      <Button type="button" variant="outline" className="disabled:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled} title="저장된 일정으로 내려받기"
-        onPointerDown={keepInlineDateFocus} onClick={downloadGantt}><ArrowDownToLine size={15} aria-hidden="true" />간트 HTML 내려받기</Button>
-      {sheetScope && <Button type="button" variant="outline" className="disabled:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled || !sheetIssues.length}
-        title={`${selectedIssues.length ? '선택한' : '표시된'} 업무의 저장된 일정, 목표 마감일, 선행 연결`}
-        onPointerDown={keepInlineDateFocus} onClick={downloadScheduleSheet}>
-        <ArrowDownToLine size={15} aria-hidden="true" />일정 편집용 TSV 내려받기
-      </Button>}
-      <small>최대 {MAX_TIMELINE_DAYS}일 표시 · 범위 밖 기록은 행의 날짜로 이동하세요.</small>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" className="ml-auto max-[700px]:ml-0">
+            <ArrowDownToLine size={15} aria-hidden="true" />내보내기<ChevronDown size={14} aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="min-w-56" collisionPadding={16}>
+          {onCopyTimelineLink && <DropdownMenuItem disabled={Boolean(scheduleFocus || activeDatePicker)} onSelect={() => copyTimelinePosition()}>
+            <Link2 aria-hidden="true" />간트 위치 링크 복사</DropdownMenuItem>}
+          <DropdownMenuItem className="data-[disabled]:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled} title="저장된 일정으로 내려받기"
+            onSelect={downloadGantt}><ArrowDownToLine aria-hidden="true" />간트 HTML 내려받기</DropdownMenuItem>
+          {sheetScope && <DropdownMenuItem className="data-[disabled]:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled || !sheetIssues.length}
+            title={`${selectedIssues.length ? '선택한' : '표시된'} 업무의 저장된 일정, 목표 마감일, 선행 연결`} onSelect={downloadScheduleSheet}>
+            <ArrowDownToLine aria-hidden="true" />일정 편집용 TSV 내려받기
+          </DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     {workloadView === 'project' && <ProjectWorkload key={draftEpoch} {...props} undoScope={undoScope} startDate={isoDay(range.start)} endDate={isoDay(range.end)}
       onDraftChange={trackDraft} onBeforeLevel={canOpenWorkloadLevel} scheduleBusy={busy} onScheduleApplied={onWorkloadLevelApplied}
@@ -3055,13 +3096,14 @@ function ProjectGantt(props: GanttProps) {
                 aria-label={linkPicker ? `${issue.key} ${linkStep} 업무 선택` : undefined}
                 onClick={event => linkPicker ? pickLink(issue.id, rowLinkEndpoint, false) : openIssueRow(issue.id, event.currentTarget)}>
                 <IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} />
-                <span><small>{rowProject && <><span className="gantt-row-project" title={rowProject.name}>{rowProject.key}</span> · </>}{issue.key} · <IssueTypeName data={data} issue={issue} />
-                  {hierarchyTrace && <GanttHierarchyFocusLabel trace={hierarchyTrace} issueId={issue.id} />}</small><strong title={issue.title}>{issue.title}</strong>
+                <span><small className="gantt-issue-meta">{rowProject && <><span className="gantt-row-project" title={rowProject.name}>{rowProject.key}</span> · </>}{issue.key} · <IssueTypeName data={data} issue={issue} />
+                  {hierarchyTrace && <GanttHierarchyFocusLabel trace={hierarchyTrace} issueId={issue.id} />}</small><span className="sr-only"> · </span><strong title={issue.title}>{issue.title}</strong>
                   {matchedAliasLabel && <small className="gantt-issue-search-alias" title={matchedAliasLabel}>{matchedAliasLabel}</small>}
                   {visibleIds && !visibleIds.has(issue.id) && <small>현재 보기 조건 밖 · 날짜 입력 유지</small>}
                   {dependencyTrace && <GanttDependencyFocusLabel trace={dependencyTrace} issueId={issue.id} />}
-                  {endDelta !== null && <small className="gantt-baseline-delta" title="현재 계획 종료일 − 기준선 종료일 (달력일)">종료 {endDelta > 0 ? '+' : ''}{endDelta}일 · 달력일</small>}</span>
-                {user && <span className="issue-avatar" style={{ background: user.color }} title={user.name}>{user.name.slice(0, 1)}</span>}
+                  {endDelta !== null && <small className="gantt-baseline-delta" title="현재 계획 종료일 − 기준선 종료일 (달력일)">종료 {endDelta > 0 ? '+' : ''}{endDelta}일 · 달력일</small>}
+                  {user && <span className="sr-only"> · 담당 {user.name}</span>}</span>
+                {user && <span className="issue-avatar" style={{ background: readableFill(user.color) }} title={user.name} aria-hidden="true">{user.name.slice(0, 1)}</span>}
               </button>
               {deadline && !linkPicker && <button type="button" className="gantt-row-deadline" data-gantt-deadline={deadline.kind}
                 aria-label={`${issue.key} 목표 마감일 수정`} title={`${deadlineLabel} · ${GANTT_DEADLINE_LABELS[deadline.kind]}`}
@@ -3090,7 +3132,7 @@ function ProjectGantt(props: GanttProps) {
             maxDay={rowDatePicker.fixedEdge?.kind === 'end' ? dayNumber(rowDatePicker.fixedEdge.date) : range.end}
             initialDay={rowDatePicker.initialDay} selectedDay={fixedOrFirst ? dayNumber(fixedOrFirst) : null}
             onPick={chooseIssueDate} onFocusDay={focusPickedDay} />
-          : visibleSchedule ? <div className={`gantt-task-range ${dragging ? 'is-dragging' : ''}`} style={{ left: (visibleStart - range.start) * dayWidth + BAR_EDGE_INSET, width: (visibleEnd - visibleStart + 1) * dayWidth - 2 * BAR_EDGE_INSET, '--bar-color': status.color } as CSSProperties}>
+          : visibleSchedule ? <div className={`gantt-task-range ${dragging ? 'is-dragging' : ''}`} style={{ left: (visibleStart - range.start) * dayWidth + BAR_EDGE_INSET, width: (visibleEnd - visibleStart + 1) * dayWidth - 2 * BAR_EDGE_INSET, '--bar-color': status.color, '--bar-text': readableTint(status.color, mixHex(status.color, SURFACE_HEX, 0.13)) } as CSSProperties}>
             {linkPicker ? <span className={`${barClass} gantt-link-bar`} data-analysis-critical={critical || undefined} aria-hidden="true"><span>{chartZoom !== 'month' && issue.title}</span></span>
               : <button className={barClass} disabled={busy || Boolean(activeDatePicker)} data-analysis-critical={critical || undefined} aria-label={`${issue.key} 일정 이동`} aria-describedby={critical ? 'gantt-editing-help gantt-analysis-critical-help' : 'gantt-editing-help'} title={`${issue.key}: ${issue.startDate} ~ ${issue.endDate} · 끌어서 이동, 선택해서 상세 보기`} onPointerDown={event => beginDrag(event, issue, 'move')} onPointerMove={moveDrag} onPointerUp={finishDrag} onPointerCancel={() => setDrag(null)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openIssueRow(issue.id, event.currentTarget); } }}><span>{chartZoom !== 'month' && issue.title}</span></button>}
             {!linkPicker && (['start', 'end'] as const).filter(edge => edge === 'start' ? !outside(isoDay(start! + startOffset)) : !outside(isoDay(end! + endOffset))).map(edge =>
@@ -3148,8 +3190,8 @@ function ProjectGantt(props: GanttProps) {
     </div></div>
     {baseline && <details className="gantt-baseline-records"><summary>기준선 업무 기록 {baseline.issues.length}개 · 캡처된 이름과 날짜 확인</summary><div><Table className="text-xs" containerClassName="overflow-visible"><TableHeader><TableRow className="hover:bg-transparent"><TableHead className={baselineHead}>기준선 업무</TableHead><TableHead className={baselineHead}>시작일</TableHead><TableHead className={baselineHead}>종료일</TableHead><TableHead className={baselineHead}>현재 상태</TableHead></TableRow></TableHeader><TableBody>{baseline.issues.map(captured => <TableRow key={captured.issueId} className="hover:bg-transparent [&>td]:p-2"><TableCell><small className="block text-2xs text-fg-tertiary">{captured.key}</small><strong className="text-xs font-medium">{captured.title}</strong></TableCell><TableCell><Button variant="link" className={baselineDate} disabled={!captured.startDate} onClick={() => captured.startDate && showDate(captured.startDate)}>{captured.startDate || '미정'}</Button></TableCell><TableCell><Button variant="link" className={baselineDate} disabled={!captured.endDate} onClick={() => captured.endDate && showDate(captured.endDate)}>{captured.endDate || '미정'}</Button></TableCell><TableCell>{projectIssues.some(issue => issue.id === captured.issueId) ? '현재 업무 있음' : '삭제된 업무 기록'}</TableCell></TableRow>)}</TableBody></Table></div></details>}
     {scheduleWarnings.length > 0 && <div className="gantt-current-warnings" role="status"><AlertCircle size={16} /><div><strong>일정 의존성 확인</strong>{scheduleWarnings.map((warning, index) => <p key={index}>{warning}</p>)}</div><Button variant="ghost" size="icon-sm" onClick={() => setScheduleWarnings([])} aria-label="경고 닫기"><X size={14} /></Button></div>}
-    <div className="gantt-legend"><span><span className="gantt-mini-bar" />계획 일정</span>{hierarchyTrace?.span && <span><span className="gantt-hierarchy-span-key" />하위 업무 범위</span>}<span><span className="gantt-legend-line" />선행 → 후행</span>{hasVisibleDependencyConflict && <span><span className="gantt-legend-conflict" />저장 일정 충돌</span>}<span><span className="gantt-legend-today" />오늘</span>{hasProject && <span><Diamond size={12} />마일스톤</span>}{calendarMath && <span><span className="gantt-nonworking-key" />비근무일</span>}{baseline && <span><span className="gantt-baseline-key" />기준선</span>}{analysisResult?.analysis && <span className="gantt-analysis-legend" id="gantt-analysis-critical-help"><span className="gantt-analysis-key" />여유 0근무일</span>}<span className="muted">수기 계획에서는 의존성을 연결해도 날짜가 자동으로 바뀌지 않습니다.</span></div>
-    <div className="gantt-bottom-grid"><Card className="gap-0 self-start overflow-hidden rounded-lg py-0"><div className="gantt-bottom-heading"><h3><CalendarDays size={16} />일정 미정 <span>{unscheduled.length}</span></h3><span className="muted">시작일과 종료일을 정해주세요</span></div>{unscheduled.length ? unscheduled.map(issue => {
+    <div className="gantt-legend"><span><span className="gantt-mini-bar" />계획 일정</span>{hierarchyTrace?.span && <span><span className="gantt-hierarchy-span-key" />하위 업무 범위</span>}<span><span className="gantt-legend-line" />선행 → 후행</span>{hasVisibleDependencyConflict && <span><span className="gantt-legend-conflict" />저장 일정 충돌</span>}<span><span className="gantt-legend-today" />오늘</span>{hasProject && <span><Diamond size={12} />마일스톤</span>}{calendarMath && <span><span className="gantt-nonworking-key" />비근무일</span>}{baseline && <span><span className="gantt-baseline-key" />기준선</span>}{analysisResult?.analysis && <span className="gantt-analysis-legend" id="gantt-analysis-critical-help"><span className="gantt-analysis-key" />여유 0근무일</span>}</div>
+    <div className="gantt-bottom-grid"><Card className="gap-0 self-start overflow-hidden rounded-lg py-0"><div className="gantt-bottom-heading"><h2><CalendarDays size={16} aria-hidden="true" />일정 미정 <span>{unscheduled.length}</span></h2><span className="muted">시작일과 종료일을 정해주세요</span></div>{unscheduled.length ? unscheduled.map(issue => {
       const stored = recoverableDates(issue, inlineDateRecords.get(issue.id));
       const draft = stored && !draftDatesAreSaved(issue, stored) ? stored : undefined;
       const clearedDate = draft && ((draft.startDate && draft.draftStart === null) || (draft.endDate && draft.draftEnd === null));
@@ -3169,7 +3211,7 @@ function ProjectGantt(props: GanttProps) {
     }) : <div className="gantt-bottom-empty">{issues.length ? <><Check size={17} />표시된 업무의 일정이 모두 잡혀 있습니다.</> : '현재 보기에 표시할 업무가 없습니다.'}</div>}</Card>
       <Card role="region" className="gap-0 self-start overflow-hidden rounded-lg py-0" aria-label="업무 연결 목록">
         <div className="gantt-bottom-heading">
-          <h3><Link2 size={16} />업무 연결 <span>{dependencies.length}</span></h3>
+          <h2><Link2 size={16} aria-hidden="true" />업무 연결 <span>{dependencies.length}</span></h2>
           <Button variant="ghost" size="sm" type="button" disabled={busy} onClick={event => showLinkEditor(event.currentTarget)}><Plus size={13} /> 연결 추가</Button>
         </div>
         {dependencies.length ? dependencies.map(({ dependency, predecessor: { issue: predecessor }, successor: { issue: successor } }) => (
@@ -3336,7 +3378,7 @@ function ProjectGantt(props: GanttProps) {
         notify(result.updated.length ? `계획과 ${result.updated.length}개 업무의 일정을 이동했습니다.` : '계획 일정을 이동했습니다.');
       }} />}
   </div>
-    {newIssuePasteProject && <IssuePasteDialog project={newIssuePasteProject} actorId={props.actorId}
+    {newIssuePasteProject && <IssuePasteDialog project={newIssuePasteProject} actorId={props.actorId} opener={moreActionsTrigger.current}
       refresh={refresh} notify={notify} onClose={() => setNewIssuePasteProject(null)} onCreated={result => showPastedIssues(result.issues)} />}
     {rowScheduleEdit && <GanttRowScheduleEdit key={rowScheduleEdit.issue.id}
       issue={rowScheduleEdit.issue} issues={rowEditIssues} workspaceProjects={data.projects} issueAliases={data.issueAliases}

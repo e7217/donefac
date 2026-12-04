@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { test as base, expect, type APIRequestContext, type Dialog } from '@playwright/test';
 import type { IssueProjectMoveInput, IssueProjectMovePreview, IssueProjectMoveResult } from '../../shared/issue-project-move';
 import type { Issue, Milestone, ScheduleBaseline, WorkspaceSnapshot } from '../../shared/types';
+import { openSchedulePlanning } from './gantt-menus';
 
 interface ArtifactFixture { request: APIRequestContext; workspace: WorkspaceSnapshot; prefix: string }
 const test = base.extend<{ artifacts: ArtifactFixture }>({
@@ -221,6 +222,7 @@ test('이정표를 만들고 불변 기준선을 저장해 현재 일정 차이�
   const project = f.workspace.projects[0], issue = await createIssue(f, '출시 작업');
   await page.goto(`/#/${project.id}/gantt`);
   const panel = page.getByRole('region', { name: '이정표와 일정 기준선', exact: true });
+  await openSchedulePlanning(page);
   await panel.getByRole('button', { name: '이정표 만들기', exact: true }).click();
   const editor = panel.getByRole('form', { name: '이정표 편집', exact: true });
   await editor.getByLabel('이정표 제목', { exact: true }).fill(`${f.prefix} 출시 승인`);
@@ -245,7 +247,7 @@ test('이정표를 만들고 불변 기준선을 저장해 현재 일정 차이�
   expect(baseline.issues.find(value => value.issueId === issue.id)?.endDate).toBe(issue.endDate);
   expect((await f.request.patch(`/api/issues/${issue.id}`, { data: { expectedVersion: issue.version, endDate: day(7) } })).status()).toBe(200);
   expect((await f.request.patch(`/api/milestones/${milestone.id}`, { data: { expectedVersion: milestone.version, date: day(8), status: 'reached' } })).status()).toBe(200);
-  await page.reload(); await panel.getByLabel('비교 기준선', { exact: true }).selectOption(baseline.id);
+  await page.reload(); await openSchedulePlanning(page); await panel.getByLabel('비교 기준선', { exact: true }).selectOption(baseline.id);
   const row = page.locator(`.gantt-row[data-issue-id="${issue.id}"]`);
   await expect(row).toContainText('종료 +3일');
   await expect(row.getByRole('img', { name: `${issue.key} 기준선 ${issue.startDate} ~ ${issue.endDate}`, exact: true })).toBeAttached();
@@ -257,7 +259,7 @@ test('이정표를 만들고 불변 기준선을 저장해 현재 일정 차이�
   latest = await snapshot(f); const liveMilestone = latest.milestones!.find(value => value.id === milestone.id)!;
   expect(liveMilestone.issueIds).toEqual([]);
   expect((await f.request.delete(`/api/milestones/${milestone.id}?expectedVersion=${liveMilestone.version}`)).status()).toBe(200);
-  await page.reload(); await panel.getByLabel('비교 기준선', { exact: true }).selectOption(baseline.id);
+  await page.reload(); await openSchedulePlanning(page); await panel.getByLabel('비교 기준선', { exact: true }).selectOption(baseline.id);
   await expect(page.locator(`[data-baseline-issue-id="${issue.id}"]`)).toContainText('삭제된 업무 기록');
   expect(await (await f.request.get(`/api/baselines/${baseline.id}`)).json()).toEqual(baseline);
   page.once('dialog', dialog => dialog.accept()); await panel.getByRole('button', { name: '선택한 기준선 삭제', exact: true }).click();
@@ -268,6 +270,7 @@ test('기준선 충돌은 입력을 보존하고 명시적 최신 확인 후 저
   const project = f.workspace.projects[0], issue = await createIssue(f, '충돌 업무');
   await page.goto(`/#/${project.id}/gantt`);
   const panel = page.getByRole('region', { name: '이정표와 일정 기준선', exact: true });
+  await openSchedulePlanning(page);
   await panel.getByRole('button', { name: '기준선 저장', exact: true }).click();
   const form = panel.getByRole('form', { name: '일정 기준선 저장', exact: true }), name = `${f.prefix} 충돌 보존`;
   await form.getByLabel('기준선 이름', { exact: true }).fill(name);

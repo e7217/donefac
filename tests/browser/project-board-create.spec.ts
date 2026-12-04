@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay } from './issue-toolbar-helpers';
 
 test.use({ hasTouch: true, viewport: { width: 360, height: 820 } });
 
@@ -35,6 +36,7 @@ test('보드 칸에서 해당 상태와 담당자를 기본값으로 새 업무�
     await expect(form).toHaveCount(0);
     await expect(standardCreate).toBeFocused();
 
+    await openIssueDisplay(page);
     await page.getByRole('combobox', { name: '보드 그룹', exact: true }).selectOption('assignee');
     await page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true }).check();
     const lane = page.locator(`[data-board-assignee-id="${assignee.id}"]`);

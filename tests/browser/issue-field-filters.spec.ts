@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { CustomFieldDefinition, Issue, Project, ProjectIssueSchema, SavedView } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 test('형식별 필터의 0과 false 조건을 공유 보기에 저장하고 스키마 이름 변경 뒤에도 다시 연다', async ({page,request}) => {
   const key = `FT${randomUUID().replaceAll('-', '').slice(0,8).toUpperCase()}`;
@@ -47,6 +48,7 @@ test('형식별 필터의 0과 false 조건을 공유 보기에 저장하고 스
     const editor = filter.getByRole('form',{name:'사용자 정의 필드 필터 편집기',exact:true});
     const add = editor.getByRole('button',{name:'필드 필터 조건 추가',exact:true});
     const apply = editor.getByRole('button',{name:'필드 필터 적용',exact:true});
+    await openIssueFilters(page);
     await edit.click();
     await add.click();
     const bounds = await editor.boundingBox();
@@ -68,6 +70,7 @@ test('형식별 필터의 0과 false 조건을 공유 보기에 저장하고 스
 
     await page.setViewportSize({width:1440,height:1000});
     await page.getByRole('button',{name:'보드',exact:true}).click();
+    await openIssueDisplay(page);
     await page.getByRole('button',{name:'현재 보기 저장',exact:true}).click();
     const dialog = page.getByRole('dialog',{name:'업무 보기 저장',exact:true});
     await dialog.getByLabel('보기 이름',{exact:true}).fill('영점 미완료');
@@ -100,7 +103,9 @@ test('형식별 필터의 0과 false 조건을 공유 보기에 저장하고 스
     });
     expect(renamed.ok(),await renamed.text()).toBeTruthy();
     await page.reload();
+    await openIssueDisplay(page);
     await picker.selectOption(saved.id);
+    await openIssueFilters(page);
     await expect(page.locator('.issue-board-card').getByText(zeroTitle,{exact:true})).toBeVisible();
     await expect(page.locator('.issue-board-card').getByText(positiveTitle,{exact:true})).toHaveCount(0);
     await edit.click();

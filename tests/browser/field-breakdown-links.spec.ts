@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { Issue, IssueFieldBreakdown, IssueFieldBreakdownPage, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay } from './issue-toolbar-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   const body = await response.text();
@@ -95,6 +96,7 @@ test('360px 저장 보드에서 집계한 조건을 공유하고 업무 상세�
     const card = (issue: Issue) => page.locator('.issue-board-card').filter({ hasText: issue.title });
     const expectBoard = async () => {
       await expect.poll(() => route(page)).toEqual({ path: boardPath, query: boardQuery });
+      await openIssueDisplay(page);
       await expect(picker).toHaveValue(view.id);
       await expect(search).toHaveValue(f.prefix);
       await expect(card(target)).toBeVisible();

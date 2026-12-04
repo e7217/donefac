@@ -13,6 +13,8 @@ import './notification-subscription.css';
 type Props = Pick<FeatureProps, 'actorId' | 'notify'> & {
   targetType: NotificationSubscriptionTarget;
   targetId: string;
+  /* Icon-only button for dense toolbars; the label stays as the accessible name and tooltip. */
+  compact?: boolean;
 };
 
 export function NotificationSubscriptionButton(props: Props) {
@@ -20,7 +22,7 @@ export function NotificationSubscriptionButton(props: Props) {
   return <SubscriptionButton key={JSON.stringify([props.actorId, props.targetType, props.targetId])} {...props} />;
 }
 
-function SubscriptionButton({ actorId, targetType, targetId, notify }: Props) {
+function SubscriptionButton({ actorId, targetType, targetId, notify, compact }: Props) {
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -122,8 +124,9 @@ function SubscriptionButton({ actorId, targetType, targetId, notify }: Props) {
   const Icon = loadFailed ? RefreshCw : subscribed ? BellRing : Bell;
   const busy = writing || (subscribed === null && !loadFailed);
   /* `notification-subscription-button` stays as a marker for the document tree's compact rules. */
-  return <Button type="button" variant="ghost" className={cn('notification-subscription-button px-2 text-xs', subscribed && 'bg-brand-subtle text-brand-fg hover:bg-brand-subtle-hover hover:text-brand-fg')}
-    disabled={busy} aria-label={label} aria-busy={busy} title={targetType === 'space' ? label : undefined} onClick={() => void toggle()}>
-    <Icon size={14} aria-hidden="true" /> <span>{label}</span>
+  return <Button type="button" variant="ghost" size={compact ? 'icon' : 'default'}
+    className={cn('notification-subscription-button', !compact && 'px-2 text-xs', subscribed && 'bg-brand-subtle text-brand-fg hover:bg-brand-subtle-hover hover:text-brand-fg')}
+    disabled={busy} aria-label={label} aria-busy={busy} title={targetType === 'space' || compact ? label : undefined} onClick={() => void toggle()}>
+    <Icon size={compact ? 16 : 14} aria-hidden="true" />{compact ? null : <> <span>{label}</span></>}
   </Button>;
 }

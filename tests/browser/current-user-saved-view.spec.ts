@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { DocPage, Issue, JiraSavedViewPreview, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
+import { openIssueDisplay, openIssueFilters, chooseIssueListAction } from './issue-toolbar-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'text' | 'status'>, status = 200): Promise<T> {
   const body = await response.text();
@@ -65,12 +67,14 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
     await page.goto(path);
     const assignee = page.getByRole('combobox', { name: '담당자 필터', exact: true });
     await page.getByRole('textbox', { name: '업무 검색', exact: true }).fill(f.label);
+    await openIssueFilters(page);
     await page.getByRole('combobox', { name: '상태 필터', exact: true }).selectOption('todo');
     await assignee.selectOption({ label: '현재 사용자' });
     const list = page.locator('.issue-table tbody tr[data-issue-id]');
     await expect(list).toHaveCount(1);
     await expect(list.first()).toHaveAttribute('data-issue-id', firstIssue.id);
     await page.getByRole('button', { name: '보드', exact: true }).click();
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await expect(dialog.getByText('담당자 · 현재 사용자', { exact: true })).toBeVisible();
@@ -105,7 +109,7 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
       await expect(rows.first()).toHaveAttribute('data-issue-id', issue.id);
     }
     const [exported] = await Promise.all([
-      other.waitForEvent('download'), other.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      other.waitForEvent('download'), (await ganttExport(other, '간트 HTML 내려받기')).click(),
     ]);
     const html = await readFile(await exported.path(), 'utf8');
     expect(html).toContain('담당자 · 현재 사용자');
@@ -133,7 +137,9 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
     }
 
     await other.goto(sharedPath);
+    await openIssueFilters(other);
     await other.getByRole('combobox', { name: '담당자 필터', exact: true }).selectOption({ label: f.first.name });
+    await openIssueDisplay(other);
     await other.getByRole('button', { name: '보기 수정', exact: true }).click();
     const editing = other.getByRole('dialog', { name: '저장된 보기 수정', exact: true });
     const pendingUpdate = other.waitForResponse(response => new URL(response.url()).pathname === `/api/views/${view.id}` && response.request().method() === 'PATCH');
@@ -160,7 +166,7 @@ test('Jira 요청자의 현재 사용자 조건을 저장하고 같은 보기에
     await selectActorOnLoad(page, f.first.id);
     const path = `/#/${f.project.id}/issues`;
     await page.goto(path);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     await dialog.getByLabel('Jira 검색식 (JQL)', { exact: true }).fill(`project = ${f.project.key} AND reporter = currentUser() AND labels = "${f.label}"`);
     const pendingPreview = postTo(page, '/api/views/jira/preview');
@@ -180,7 +186,7 @@ test('Jira 요청자의 현재 사용자 조건을 저장하고 같은 보기에
     expect(view.filters.reporter).toEqual({ kind: 'current-user' });
 
     await page.goto(`${path}?savedView=${view.id}`);
-    const reporter = page.getByRole('combobox', { name: '요청자 필터', exact: true });
+    const reporter = page.getByRole('combobox', { name: '요청자 필터', exact: true, includeHidden: true });
     await expect(reporter.locator('option:checked')).toHaveText('현재 사용자');
     const rows = page.locator('.issue-table tbody tr[data-issue-id]');
     await expect(rows).toHaveCount(1);
@@ -188,7 +194,7 @@ test('Jira 요청자의 현재 사용자 조건을 저장하고 같은 보기에
     await page.getByRole('combobox', { name: '작업자 선택', exact: true }).selectOption(f.second.id);
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute('data-issue-id', secondRequest.id);
-    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true })).toHaveValue(view.id);
+    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true })).toHaveValue(view.id);
   } finally {
     await f.close();
   }

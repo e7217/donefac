@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { DocPage, Issue, Project, ProjectWorkflow, SavedView } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -35,6 +37,7 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/${issuePath}`);
     const chooser = page.getByRole('button', { name: '여러 상태 선택', exact: true });
+    await openIssueFilters(page);
     await chooser.click();
     const options = page.getByRole('group', { name: '선택할 상태', exact: true });
     for (const label of labels) await options.getByRole('checkbox', { name: label, exact: true }).check();
@@ -49,6 +52,7 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     await expect(cards).toHaveCount(2);
     for (const issue of included) await expect(cards.filter({ hasText: issue.title })).toBeVisible();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     for (const label of labels) await expect(dialog).toContainText(label);
@@ -58,11 +62,12 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     view = await json<SavedView>(await saved, 201);
     expect(view).toMatchObject({ layout: 'board', filters: { status: 'all', statusIds: chosen } });
     const viewId = view.id;
-    const picker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true });
+    const picker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true });
     await expect(picker).toHaveValue(viewId);
     await page.reload();
     await expect(picker).toHaveValue(viewId);
     await expect(cards).toHaveCount(2);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
 
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -72,7 +77,7 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     const summary = page.getByLabel('간트에 적용된 상태 조건', { exact: true });
     for (const label of labels) await expect(summary).toContainText(label);
     const [download] = await Promise.all([
-      page.waitForEvent('download'), page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      page.waitForEvent('download'), (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const html = await readFile((await download.path())!, 'utf8');
     for (const label of labels) expect(html).toContain(label);
@@ -95,8 +100,10 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
 
     await page.goto(`/${issuePath}?savedView=${viewId}`);
     await expect(cards).toHaveCount(3);
+    await openIssueFilters(page);
     await page.getByRole('combobox', { name: '상태 필터', exact: true }).selectOption('all');
     await expect(cards).toHaveCount(4);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '보기 수정', exact: true }).click();
     const update = page.getByRole('dialog', { name: '저장된 보기 수정', exact: true });
     const patched = page.waitForResponse(response => new URL(response.url()).pathname === `/api/views/${viewId}` && response.request().method() === 'PATCH');

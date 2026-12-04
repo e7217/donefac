@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, IssueTimeReservationEntry, WorkspaceSnapshot } from '../../shared/types';
 import { openActivityTab } from './issue-detail-helpers';
+import { ganttAction } from './gantt-menus';
 
 test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 360, height: 820 } });
 
@@ -53,8 +54,8 @@ test('360px 간트에서 프로젝트 간 시간 겹침을 확인하고 이중 �
     await addBooking(request, blocker, member.id, '00:00', '01:00');
 
     await page.goto(`/#/${project.id}/gantt`);
-    const toggle = page.getByRole('button', { name: '시간 배정', exact: true });
-    await toggle.click();
+    const toggle = async () => (await ganttAction(page, '시간 배정')).click();
+    await toggle();
     const planner = page.getByRole('region', { name: '팀원 시간 배정', exact: true });
     await expect(planner).toContainText('Asia/Seoul');
     await planner.getByLabel('배정 조회 날짜', { exact: true }).fill(date);
@@ -73,7 +74,7 @@ test('360px 간트에서 프로젝트 간 시간 겹침을 확인하고 이중 �
     await end.fill(seoul('10:30'));
 
     page.once('dialog', dialog => void dialog.dismiss());
-    await toggle.click();
+    await toggle();
     await expect(form).toBeVisible();
     await expect(start).toHaveValue(seoul('09:30'));
 

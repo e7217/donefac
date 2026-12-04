@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import { STATUS, type Issue, type SavedView, type WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issuePropertyButton } from './issue-detail-helpers';
+import { chooseIssueListAction } from './issue-toolbar-helpers';
 
 const workspaceUrl = (url: URL) => url.pathname === '/api/workspace';
 const conditionalUrl = (url: URL) => workspaceUrl(url) && url.searchParams.has('ganttSince');
 const conditionalResponse = (response: Response, status: number) => conditionalUrl(new URL(response.url())) && response.status() === status;
-const refresh = (page: Page) => page.getByRole('button', { name: '업무 새로고침', exact: true });
 const card = (board: Locator, issue: Issue, status: string) => board.locator(`[data-status-id="${status}"] .issue-board-card[data-issue-id="${issue.id}"]`);
 const listRow = (page: Page, issue: Issue) => page.getByRole('region', { name: '업무 목록', exact: true }).locator(`tr[data-issue-id="${issue.id}"]`);
 const statusCell = (row: Locator) => row.getByRole('cell').nth(1);
@@ -99,8 +99,8 @@ test('360px 공유 프로젝트 보드에서 동료가 바꾼 상태를 자동 �
     await expect(state).toHaveText(STATUS.review.label);
     await data.update(remote, { status: 'done' });
     await expect(state).toHaveText(STATUS.review.label);
-    const button = refresh(page);
-    await button.click();
+    await chooseIssueListAction(page, '업무 새로고침');
+    const button = page.getByRole('button', { name: '업무 목록 동작 더 보기', exact: true });
     await expect(state).toHaveText(STATUS.done.label);
     await expect(page.getByText('업무를 새로고침했습니다.', { exact: true })).toBeVisible();
     await expect(button).toBeFocused();

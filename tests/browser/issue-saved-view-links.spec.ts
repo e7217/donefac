@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function workspace(request: APIRequestContext) {
   const response = await request.get('/api/workspace');
@@ -56,14 +57,13 @@ test('공유 보기의 최신 조건은 그대로 보던 화면에 적용하고 
     await page.goto(`/${path}`);
     const search = page.getByLabel('업무 검색', { exact: true });
     const savedViews = page.getByLabel('저장된 업무 보기', { exact: true });
-    const refresh = page.getByRole('button', { name: '업무 새로고침', exact: true });
     const list = page.getByRole('region', { name: '업무 목록', exact: true });
     await expect(savedViews).toBeEnabled();
     await expect(search).toHaveValue(original.title);
     await expect(page.locator('.issue-board-card').filter({ hasText: original.title })).toBeVisible();
 
     saved = await updateView(saved, peerIssue.title, 'list');
-    await refresh.click();
+    await chooseIssueListAction(page, '업무 새로고침');
     await expect(search).toHaveValue(peerIssue.title);
     await expect(list.getByText(peerIssue.title, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '저장된 조건 다시 적용', exact: true })).toHaveCount(0);
@@ -74,7 +74,8 @@ test('공유 보기의 최신 조건은 그대로 보던 화면에 적용하고 
     const localCard = page.locator('.issue-board-card').filter({ hasText: local.title });
     await expect(localCard).toBeVisible();
     saved = await updateView(saved, original.title, 'list');
-    await refresh.click();
+    await chooseIssueListAction(page, '업무 새로고침');
+    await openIssueDisplay(page);
     const latest = page.getByRole('button', { name: '최신 보기 조건 적용', exact: true });
     await expect(latest).toBeVisible();
     await expect(search).toHaveValue(local.title);
@@ -111,6 +112,7 @@ test('360px에서 문서로 이동한 뒤 개인 담당자별 보드를 복원�
     await page.goto(base);
     await expect(list).toBeVisible();
     await pickBoard.click();
+    await openIssueDisplay(page);
     await grouping.selectOption('assignee');
     await emptyGroup.check();
     await expect(groupedBoard).toBeVisible();
@@ -132,11 +134,13 @@ test('360px에서 문서로 이동한 뒤 개인 담당자별 보드를 복원�
     await page.goto(base);
     await expect(groupedBoard).toBeVisible();
 
+    await openIssueDisplay(page);
     await savedPicker.selectOption(saved.id);
     await expect(list).toBeVisible();
     await expect(savedPicker).toHaveValue(saved.id);
     await pickBoard.click();
     await expect(grouping).toHaveValue('');
+    await openIssueDisplay(page);
     await savedPicker.selectOption('');
     await expect(savedPicker).toHaveValue('');
     await expect(groupedBoard).toBeVisible();
@@ -190,6 +194,7 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
     await page.getByRole('button', { name: '목록', exact: true }).click();
     await expect(list).toBeVisible();
     await expect(list.getByText(target.title, { exact: true })).toHaveCount(0);
+    await openIssueDisplay(page);
     const copyButton = page.getByRole('button', { name: '보기 링크 복사', exact: true });
     await copyButton.click();
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
@@ -217,6 +222,7 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
     await expect(drawer).toHaveCount(0);
     await expectSavedBoard();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect.poll(hash).toBe(ganttPath);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -225,6 +231,7 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
     await page.getByRole('button', { name: '업무 보기에서 열기', exact: true }).click();
     await expectSavedBoard();
 
+    await openIssueFilters(page);
     await page.getByRole('button', { name: '계획·일정 필터', exact: true }).click();
     const planning = page.getByRole('region', { name: '계획·일정 필터', exact: true });
     const date = planning.getByLabel('조회 시작일', { exact: true });
@@ -235,6 +242,7 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
       await dialog.dismiss();
       return message;
     });
+    await openIssueDisplay(page);
     await picker.selectOption('');
     expect(await declined).toContain('적용하지 않은 계획·일정 조건');
     await expectSavedBoard();
@@ -311,6 +319,7 @@ test('보기 이름을 편집 중 뒤로 가기를 거절하면 원래 보기와
     const path = (view: SavedView) => `#/${project.id}/issues?savedView=${view.id}`;
     await page.goto(`/${path(first)}`);
     const picker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true });
+    await openIssueDisplay(page);
     await expect(picker).toHaveValue(first.id);
     await picker.selectOption(second.id);
     const hash = () => new URL(page.url()).hash;

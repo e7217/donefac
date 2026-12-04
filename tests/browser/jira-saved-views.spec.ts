@@ -7,6 +7,7 @@ import type {
   Issue, JiraSavedViewPreview, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview,
   ProjectIssueSchema, ProjectWorkflow, SavedView, WorkspaceSnapshot,
 } from '../../shared/types';
+import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'text' | 'status'>, status = 200): Promise<T> {
   const body = await response.text();
@@ -96,7 +97,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/issues`);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     const jqlInput = dialog.getByLabel('Jira 검색식 (JQL)', { exact: true });
     const previewButton = dialog.getByRole('button', { name: '조건 미리보기', exact: true });
@@ -186,6 +187,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
     await expect(page.getByText(held.title, { exact: true })).toBeVisible();
     await expect(page.getByText(unlabeled.title, { exact: true })).toHaveCount(0);
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     for (const value of [included, held]) await expect(chart.locator(`[data-issue-id="${value.id}"]`)).toBeVisible();
@@ -222,7 +224,7 @@ test('Jira 마감일 미입력 보기를 공유하고 계획 날짜와 마감일
     const open = await makeIssue(`마감일 미입력 ${token}`, null);
     const dated = await makeIssue(`마감일 입력 ${token}`, '2026-12-01');
     await page.goto(`/#/${project.id}/issues`);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     const jql = `project = ${project.key} AND labels = "${token}" AND due IS EMPTY`;
     await dialog.getByLabel('Jira 검색식 (JQL)', { exact: true }).fill(jql);
@@ -237,6 +239,7 @@ test('Jira 마감일 미입력 보기를 공유하고 계획 날짜와 마감일
     view = await json<SavedView>(await saved, 201);
     expect(view.filters.planning?.dates).toEqual({ mode: 'due_missing' });
     await expect(dialog).toHaveCount(0);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     await expect(chart.locator(`[data-issue-id="${open.id}"]`)).toBeVisible();
@@ -286,7 +289,7 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
     const noDue = await makeIssue('마감일 미입력', null);
     await page.clock.install({ time: new Date(`${date(-1)}T15:01:00Z`) });
     await page.goto(list);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     const input = dialog.getByLabel('Jira 검색식 (JQL)', { exact: true });
     async function preview(condition: string) {
@@ -315,6 +318,7 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
     await expect(listRow(twoDays)).toBeVisible();
     await expect(listRow(threeDays)).toHaveCount(0);
     await expect(listRow(noDue)).toHaveCount(0);
+    await openIssueFilters(page);
     await page.getByRole('button', { name: '계획·일정 필터', exact: true }).click();
     const editor = page.getByRole('region', { name: '계획·일정 필터', exact: true });
     await expect(editor.getByLabel('일정 조건', { exact: true })).toHaveValue('due_relative');
@@ -343,6 +347,7 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
     await expect(listRow(twoDays)).toBeVisible();
     await expect(listRow(threeDays)).toBeVisible();
     await expect(listRow(today)).toHaveCount(0);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(ganttRow(twoDays)).toBeVisible();
     await expect(ganttRow(threeDays)).toBeVisible();
@@ -411,7 +416,7 @@ test('360px에서 Jira 우선순위 일부만 합쳐지는 조건을 막고 전�
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/issues`);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     const jqlInput = dialog.getByLabel('Jira 검색식 (JQL)', { exact: true });
     const previewButton = dialog.getByRole('button', { name: '조건 미리보기', exact: true });
@@ -457,6 +462,7 @@ test('360px에서 Jira 우선순위 일부만 합쳐지는 조건을 막고 전�
     await expect(listRows).toHaveCount(matched.length);
     for (const issue of matched) await expect(listRows.filter({ hasText: issue.title })).toBeVisible();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const row = (issue: Issue) => chart.locator(`[data-issue-id="${issue.id}"]`);
@@ -494,7 +500,7 @@ test('360px에서 Jira 날짜순을 저장하고 응답이 끊겨도 정렬한 �
     const expectedIds = [issues[2].id, issues[1].id, issues[0].id];
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/issues`);
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     await dialog.getByLabel('Jira 검색식 (JQL)', { exact: true }).fill(`project = NEO AND labels = "${label}" ORDER BY dueDate DESC`);
     await dialog.getByLabel('보기 이름', { exact: true }).fill(`Jira 날짜순 ${label}`);

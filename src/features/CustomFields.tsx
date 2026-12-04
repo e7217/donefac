@@ -7,6 +7,7 @@ import { Checkbox } from '@/src/components/ui/checkbox';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { cn } from '@/src/lib/utils';
+import { LAYER_1_HEX, readableTint, SURFACE_HEX } from '../../shared/readable-color';
 import './custom-fields.css';
 
 type FieldValues = Record<string, CustomFieldValue>;
@@ -24,7 +25,7 @@ export function IssueTypeSelect({ data, projectId, value, existingType, onChange
   const types = projectIssueTypes(data, projectId, { includeArchived: true }).filter(type => !type.archived || type.id === existingType || type.id === value);
   return <NativeSelect wrapperClassName="w-full" aria-label={ariaLabel} name={name} value={value} disabled={disabled} required onChange={event => onChange(event.target.value)}>{!types.some(type => type.id === value) && <option value={value} disabled>{value ? `${value} (현재 사용 불가)` : '유형 선택'}</option>}{types.map(type => <option key={type.id} value={type.id} disabled={type.archived && type.id !== existingType}>{type.name}{type.archived ? ' (보관됨)' : ''}</option>)}</NativeSelect>;
 }
-export function IssueTypeName({ data, issue }: { data: SchemaData; issue: Pick<Issue, 'projectId' | 'type'> }) { const meta = issueTypeMeta(data, issue.projectId, issue.type); return <span className="custom-type-name" style={{ color: meta.color }}>{meta.name}{meta.archived ? ' · 보관됨' : ''}</span>; }
+export function IssueTypeName({ data, issue }: { data: SchemaData; issue: Pick<Issue, 'projectId' | 'type'> }) { const meta = issueTypeMeta(data, issue.projectId, issue.type); return <span className="custom-type-name" style={{ color: readableTint(meta.color, [SURFACE_HEX, LAYER_1_HEX]) }}>{meta.name}{meta.archived ? ' · 보관됨' : ''}</span>; }
 
 export function CustomFields({ data, projectId, issueType, status, values, existingValues = {}, onChange, disabled = false, requiredFields = [], labelPrefix = '' }: { data: SchemaData; projectId: string; issueType: string; status: string; values: FieldValues; existingValues?: FieldValues; onChange: (values: FieldValues) => void; disabled?: boolean; requiredFields?: IssueRequiredField[]; labelPrefix?: string }) {
   const schema = projectIssueSchema(data, projectId);

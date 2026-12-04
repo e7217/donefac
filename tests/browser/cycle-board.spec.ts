@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Comment, CycleBoardMoveInput, CycleBoardMoveResult, Issue, IssueBulkEditPreview, IssueBulkEditResult, IssueStatusChangeRequest, IssueStatusChangeResult, PlanningItem, ProjectIssueOrder, WorkspaceSnapshot } from '../../shared/types';
 import { setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { chooseIssueListAction } from './issue-toolbar-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -61,7 +62,7 @@ const rowSelector = (issue: Issue) => `[data-issue-id="${issue.id}"]`;
 async function openBoard(page: Page, f: Fixture, from: 'issues' | 'backlog', cycle?: PlanningItem) {
   await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
   await page.goto(`/#/${f.project.id}/${from}${cycle ? `/${cycle.id}` : ''}`);
-  if (from === 'issues') await page.locator('.issues-feature').getByRole('button', { name: '백로그 · 사이클', exact: true }).click();
+  if (from === 'issues') await chooseIssueListAction(page, '백로그 · 사이클');
   await expect(page.getByRole('heading', { name: '백로그 · 사이클', exact: true })).toBeVisible({ timeout: 30_000 });
   return {
     backlog: page.getByRole('region', { name: '백로그', exact: true }),

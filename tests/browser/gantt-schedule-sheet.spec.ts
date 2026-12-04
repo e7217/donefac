@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { Dependency, Issue, SchedulePastePreview, WorkspaceSnapshot } from '../../shared/types';
+import { ganttAction, ganttExport } from './gantt-menus';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -9,13 +10,13 @@ async function json<T>(response: APIResponse | Response, status = 200): Promise<
 }
 
 function scheduleDownload(page: Page) {
-  return page.getByRole('button', { name: '일정 편집용 TSV 내려받기', exact: true });
+  return ganttExport(page, '일정 편집용 TSV 내려받기');
 }
 
 async function downloadSheet(page: Page, projectKey: string) {
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    scheduleDownload(page).click(),
+    (await scheduleDownload(page)).click(),
   ]);
   expect(download.suggestedFilename()).toBe(`donefac-schedule-${projectKey}.tsv`);
   const bytes = await readFile(await download.path());
@@ -74,7 +75,8 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const row = (issue: Issue) => chart.locator(`[data-issue-id="${issue.id}"]`);
     await expect(row(other)).toBeVisible();
-    await expect(page.getByRole('button', { name: '일정 붙여넣기', exact: true })).toBeEnabled();
+    await expect(await ganttAction(page, '일정 붙여넣기')).toBeEnabled();
+    await page.keyboard.press('Escape');
     const team = await downloadSheet(page, 'all');
     expect([...new Set(team.rows.map(([key]) => key))].sort()).toEqual([visible.key, successor.key, partial.key, other.key].sort());
     const projectFilter = page.getByRole('combobox', { name: '프로젝트 필터', exact: true });
@@ -101,7 +103,7 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
       dueDate ? (key === partial.key ? '-' : editedDue) : '', predecessor, type, predecessor === hidden.key ? '3' : lag, baseline,
     ].join('\t'));
     const text = `\uFEFF${[selected.header, ...edited].join('\n')}`;
-    await page.getByRole('button', { name: '일정 붙여넣기', exact: true }).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     await expect(dialog).toContainText(`대상 프로젝트 ${targetProject.key} · ${targetProject.name}`);
     await expect(projectFilter).toBeDisabled();
@@ -242,8 +244,7 @@ test('360px 전체 프로젝트 일정표의 여러 날짜와 프로젝트별 �
       headers: { 'X-Actor-Id': 'user-seo' }, data: { expectedVersion: oldFirstLink.version, type: 'SF' },
     }));
 
-    const opener = page.getByRole('button', { name: '일정 붙여넣기', exact: true });
-    await opener.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     await expect(dialog).toContainText('전체 프로젝트');
     await expect(projectFilter).toBeDisabled();

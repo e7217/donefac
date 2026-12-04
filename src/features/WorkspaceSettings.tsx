@@ -15,6 +15,7 @@ import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/src/components/ui/dialog';
 import { Input } from '@/src/components/ui/input';
+import { readableFill } from '../../shared/readable-color';
 const WorkflowSettings = lazy(() => import('./WorkflowSettings').then(module => ({default: module.WorkflowSettings})));
 const IssueAssignmentRules = lazy(() => import('./IssueAssignmentRules').then(module => ({default: module.IssueAssignmentRules})));
 const IssueSchemaSettings = lazy(() => import('./IssueSchemaSettings').then(module => ({default: module.IssueSchemaSettings})));
@@ -85,7 +86,7 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
     <SettingsSection id="general" active={section}>
     <SettingsCard><SettingsCardHeading><SettingsCardTitle><Users size={19}/>팀원</SettingsCardTitle><Badge>{props.data.users.length}명</Badge></SettingsCardHeading><p className="m-0 text-xs text-fg-tertiary">상단의 작업자를 선택하면 변경 이력에 해당 팀원이 기록됩니다. 현재는 별도의 로그인 기능을 사용하지 않습니다.</p>
     <div className="my-5">{props.data.users.map(user => <div className="team-row" key={user.id}>
-      <span className="avatar" style={{ background: user.color }}>{user.name.slice(0, 1)}</span><strong>{user.name}</strong><span>{user.email}</span>
+      <span className="avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span><strong>{user.name}</strong><span>{user.email}</span>
       <Button type="button" variant="ghost" className="text-xs max-[680px]:ml-auto" onClick={event =>
         setEmailEdit({ user, restoreGeneration: props.data.restoreGeneration, opener: event.currentTarget })}>이메일 변경</Button>
     </div>)}</div><form className="mt-5.5 flex items-center gap-2.5 max-[900px]:flex-wrap" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await post('/users',{name,email,color:'#6785b5'});setName('');setEmail('');await props.refresh();props.notify('팀원을 추가했습니다.');}catch(e){props.notify((e as Error).message,'error');}finally{setBusy(false);}}}><Input className="min-[901px]:max-w-[150px]" aria-label="새 팀원 이름" placeholder="이름" value={name} onChange={e=>setName(e.target.value)} required/><Input type="email" aria-label="새 팀원 이메일" placeholder="이메일" value={email} onChange={e=>setEmail(e.target.value)} required/><Button disabled={busy} className="max-[900px]:ml-auto"><Plus size={16}/>팀원 추가</Button></form></SettingsCard>

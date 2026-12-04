@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Dependency, Issue, IssueRelation, SavedView, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { applyGanttLink, linkApplyPath, reviewGanttLink } from './gantt-link-review';
+import { ganttExport } from './gantt-menus';
 
 async function payload<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -169,7 +170,7 @@ test('360px 간트에서 가려진 선후행 업무를 단계별로 보고 일�
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const reportPath = testInfo.outputPath('선후행-흐름.html');
     await download.saveAs(reportPath);
@@ -296,7 +297,7 @@ test('360px 팀 간트에서 프로젝트 간 차단 경로를 보고 검색·�
     await findings.getByRole('button', { name: '일정 충돌 닫기', exact: true }).click();
 
     const downloading = page.waitForEvent('download');
-    await page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click();
+    await (await ganttExport(page, '간트 HTML 내려받기')).click();
     const reportPath = testInfo.outputPath('프로젝트-간-선후행-흐름.html');
     await (await downloading).saveAs(reportPath);
     const report = await readFile(reportPath, 'utf8');
