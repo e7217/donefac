@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowDownUp, ArrowRightLeft, ArrowUp, ArrowUpRight, Bug, CalendarRange, Circle, CircleDot, ClipboardPaste, Columns3, Ellipsis, FileInput, Layers3, List, ListChecks, ListFilter, Plus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ISSUE_BULK_EDIT_LIMIT, PRIORITY, type FeatureProps, type Issue, type IssueOrderMove, type IssueStatus, type IssueViewAssigneeFilter, type IssueViewGitlabFilter, type SavedView, type SavedViewState, type User, type WorkflowStatus } from '../../shared/types';
 import { readableFill } from '../../shared/readable-color';
@@ -66,7 +66,8 @@ const touchTarget = 'max-[700px]:min-h-11 pointer-coarse:min-h-11';
 const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
 const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
 const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
-const toolbarPanel = 'mt-2 min-w-0 rounded-lg border border-border-subtle bg-surface-1 p-3 max-[520px]:p-2.5';
+/* Toolbar panels float over the list below their buttons. */
+const toolbarPanel = 'absolute top-full left-0 z-30 mt-1.5 max-h-[min(70vh,36rem)] w-[min(100%,52rem)] min-w-0 overflow-y-auto rounded-lg border border-border-subtle bg-surface-1 p-3 shadow-lg max-[520px]:p-2.5';
 const filterGroup = 'grid gap-1';
 const filterCaption = 'text-xs text-fg-tertiary';
 
@@ -244,6 +245,23 @@ export function Issues(props: FeatureProps & {
   const menuAction = useRef<(() => void) | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const toolbarArea = useRef<HTMLDivElement>(null);
+  /* Left edge of the open panel: under its button, kept inside the toolbar. */
+  const [panelLeft, setPanelLeft] = useState(0);
+  useEffect(() => {
+    if (!filtersOpen && !displayOpen) return;
+    // A press outside the toolbar and its panels closes them; the panels stay mounted, so drafts survive.
+    // Layers opened from a panel (menus, popovers, dialogs) render in portals and must not close it.
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element) || toolbarArea.current?.contains(target)) return;
+      if (target.closest('[data-radix-popper-content-wrapper],[role=dialog],[role=alertdialog],[role=menu],[role=listbox]')) return;
+      setFiltersOpen(false);
+      setDisplayOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [filtersOpen, displayOpen]);
   const [jiraRequest, setJiraRequest] = useState(0);
   const [jiraAvailable, setJiraAvailable] = useState(false);
   const filterPanelId = useId();
@@ -681,6 +699,7 @@ export function Issues(props: FeatureProps & {
 
   /* An unavailable shared view explains itself in the saved-view controls, so keep them visible. */
   const displayPanelOpen = displayOpen || unavailableView;
+  const panelPosition: CSSProperties = { left: `min(${panelLeft}px, calc(100% - min(100%, 52rem)))` };
   const lanes = groupedBoard ? groupBoardIssues(issues, data.users, showEmptyAssignees) : [];
   const csvDisabled = Boolean(busy || bulk.locked || unavailableView || !issues.length);
 
@@ -714,6 +733,7 @@ export function Issues(props: FeatureProps & {
     }
   }}>
     <h1 ref={reviewHeading} tabIndex={-1} className="sr-only">업무</h1>
+    <div ref={toolbarArea} className="relative">
     <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle pb-3 max-[700px]:gap-1.5">
       <div className="flex shrink-0 gap-0.5 rounded-md border border-border-subtle bg-layer-1 p-px" aria-label="업무 보기">
         <Toggle size="sm" className={viewToggle} pressed={view === 'list'} disabled={bulk.busy} onClick={() => switchView('list')}><List aria-hidden="true" /> 목록</Toggle>
@@ -725,7 +745,7 @@ export function Issues(props: FeatureProps & {
       </div>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-[700px]:basis-full">
         <Button ref={filterTrigger} variant={filterCount ? 'secondary' : 'ghost'} type="button" aria-expanded={filtersOpen} aria-controls={filterPanelId}
-          aria-describedby={filterCount ? filterCountId : undefined} className={touchTarget} onClick={() => setFiltersOpen(open => !open)}>
+          aria-describedby={filterCount ? filterCountId : undefined} className={touchTarget} onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setDisplayOpen(false); setFiltersOpen(open => !open); }}>
           <ListFilter aria-hidden="true" />필터
           {filterCount > 0 && <Badge variant="brand" aria-hidden="true" className="min-w-4.5 bg-surface-1">{filterCount}</Badge>}
         </Button>
@@ -733,7 +753,7 @@ export function Issues(props: FeatureProps & {
         {activeFilters && <Button variant="ghost" type="button" className={`text-xs ${touchTarget}`} disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
         {projectSelected && <Button ref={displayTrigger} variant={sort?.length || ordering || selectedView ? 'secondary' : 'ghost'} type="button" aria-expanded={displayPanelOpen}
           aria-controls={displayPanelId} className={touchTarget} title={selectedView ? `저장된 보기 · ${selectedView.name}` : undefined}
-          onClick={() => setDisplayOpen(!displayPanelOpen)}><SlidersHorizontal aria-hidden="true" />보기</Button>}
+          onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setFiltersOpen(false); setDisplayOpen(!displayPanelOpen); }}><SlidersHorizontal aria-hidden="true" />보기</Button>}
         {selectedView && <span className="max-w-40 truncate text-xs text-fg-tertiary max-[700px]:hidden">{selectedView.name}</span>}
         {/* `issue-heading-actions` marks the page actions for browser checks. */}
         <div className="issue-heading-actions ms-auto flex items-center gap-1.5">
@@ -781,10 +801,8 @@ export function Issues(props: FeatureProps & {
         </div>
       </div>
     </div>
-    {feedback && <p className={`mt-2 mb-0 text-sm ${feedback === 'failed' ? 'text-danger-fg' : 'text-fg-tertiary'}`}
-      role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
     {/* Panels stay mounted while hidden so unapplied filter drafts and saved-view editors are kept. */}
-    <section id={filterPanelId} aria-label="업무 필터" hidden={!filtersOpen} className={toolbarPanel} onKeyDown={event => closePanelOnEscape(event, setFiltersOpen, filterTrigger)}>
+    <section id={filterPanelId} aria-label="업무 필터" hidden={!filtersOpen} className={toolbarPanel} style={panelPosition} onKeyDown={event => closePanelOnEscape(event, setFiltersOpen, filterTrigger)}>
       <fieldset ref={filterEditors} className="m-0 grid min-w-0 gap-2.5 border-0 p-0" disabled={bulk.locked}>
         <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
           <div className={filterGroup}><span className={filterCaption} aria-hidden="true">상태</span>
@@ -823,7 +841,7 @@ export function Issues(props: FeatureProps & {
         </div>}
       </fieldset>
     </section>
-    {projectSelected && <section id={displayPanelId} aria-label="업무 보기 설정" hidden={!displayPanelOpen} className={toolbarPanel}
+    {projectSelected && <section id={displayPanelId} aria-label="업무 보기 설정" hidden={!displayPanelOpen} className={toolbarPanel} style={panelPosition}
       onKeyDown={event => closePanelOnEscape(event, setDisplayOpen, displayTrigger)}>
       <div className="grid min-w-0 gap-2.5">
         <div className="flex min-w-0 flex-wrap items-start gap-2">
@@ -847,6 +865,9 @@ export function Issues(props: FeatureProps & {
         </div>
       </div>
     </section>}
+    </div>
+    {feedback && <p className={`mt-2 mb-0 text-sm ${feedback === 'failed' ? 'text-danger-fg' : 'text-fg-tertiary'}`}
+      role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-px pt-3 pb-2.5 text-xs text-fg-tertiary">
       <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong className="font-semibold text-fg-secondary">{issues.length}</strong>개의 업무</span>
       {view === 'board' && !bulk.active && <span className="max-[1100px]:hidden" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
