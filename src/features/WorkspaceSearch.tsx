@@ -86,7 +86,7 @@ export function WorkspaceSearch({ data, filters, onChange, openIssue, openDocume
   }
 
   return <div className="page max-w-[1120px]!">
-    <div className="page-heading"><h1>업무·문서 검색</h1></div>
+    <h1 className="sr-only">업무·문서 검색</h1>
     <form data-slot="card" className="grid grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))_auto] items-end gap-2.5 rounded-xl border border-border-subtle bg-surface-1 px-4 py-3.5 shadow-xs max-[900px]:grid-cols-[repeat(3,minmax(0,1fr))_auto] max-[520px]:grid-cols-2 max-[520px]:p-3" aria-label="업무·문서 검색 조건" onSubmit={submit}>
       <label className={`${filterLabel} max-[900px]:col-span-full`}>검색어
         <Input className={filterControl} type="search" value={draft.query} maxLength={WORKSPACE_SEARCH_INPUT_LIMIT}

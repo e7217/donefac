@@ -2547,7 +2547,7 @@ function ProjectGantt(props: GanttProps) {
     event.preventDefault();
     event.stopPropagation();
   }}>
-    <div className="feature-heading"><div><div className="feature-eyebrow">PLAN WITH CLARITY</div><h1>{allProjects ? '전체 프로젝트 간트' : '일정 · 간트'}</h1><p>{allProjects ? '프로젝트별 업무의 일정과 선후행 연결을 한 화면에서 확인하고 조정합니다.' : '업무와 일정이 하나로. 직접 입력하고, 연결하고, 함께 조정하세요.'}</p></div><div className="gantt-heading-actions">
+    <div className="mb-4 flex justify-end"><h1 className="sr-only">{allProjects ? '전체 프로젝트 간트' : '일정 · 간트'}</h1><div className="gantt-heading-actions">
       <Button type="button" variant="outline" className="gantt-refresh-button aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
         data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} onClick={manualRefresh}>
         <RefreshCw size={16} className={requestMode === 'manual' ? 'spin' : undefined} aria-hidden="true" />간트 새로고침
