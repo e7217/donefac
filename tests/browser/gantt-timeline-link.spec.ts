@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, PlanningItem, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 const start = '2027-04-01';
 const scheduledStart = '2027-04-08';
@@ -11,7 +12,7 @@ const row = (page: Page, issue: Issue) => rows(page).filter({ has: page.getByTex
 const dateField = (page: Page) => page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
 const startField = (page: Page) => page.getByLabel('간트 표시 시작일', { exact: true });
 const hideDone = (page: Page) => page.getByRole('checkbox', { name: '완료 업무 숨기기', exact: true });
-const copy = (page: Page) => page.getByRole('button', { name: '간트 위치 링크 복사', exact: true });
+const copy = (page: Page) => ganttExport(page, '간트 위치 링크 복사');
 const pastedUrl = async (page: Page) => new URL(await page.evaluate(() => navigator.clipboard.readText()));
 const urlParams = (hash: string) => new URLSearchParams(hash.split('?')[1]);
 
@@ -58,7 +59,7 @@ test('a project Gantt link restores the scrolled date, zoom, current plan and se
     await draftEnd.fill('2027-04-12');
     await chart(page).evaluate(element => { element.scrollLeft = 90; });
     const originalHash = new URL(page.url()).hash;
-    await copy(page).click();
+    await (await copy(page)).click();
     await expect(page.getByText('2027-04-07 간트 위치 링크를 복사했습니다.', { exact: true })).toBeVisible();
     const url = await pastedUrl(page);
     const params = urlParams(url.hash);
@@ -116,7 +117,7 @@ test('a team Gantt link keeps its project and triage conditions and ignores an i
     await startField(page).fill('2027-06-01');
     await page.locator('.gantt-zoom').getByRole('button', { name: '월', exact: true }).click();
     await hideDone(page).check();
-    await copy(page).click();
+    await (await copy(page)).click();
     await expect(page.getByText('2027-06-01 간트 위치 링크를 복사했습니다.', { exact: true })).toBeVisible();
     const url = await pastedUrl(page);
     const params = urlParams(url.hash);

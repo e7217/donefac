@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, IssueFieldBreakdown, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드·간트와 문서에서 적용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -119,7 +120,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     await expect(page.getByRole('list', { name: '간트에 적용된 요청자 조건', exact: true })).toContainText(reporterLabel);
     const [html] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const ganttReport = await readFile(await html.path(), 'utf8');
     expect(ganttReport).toContain(reporterLabel);

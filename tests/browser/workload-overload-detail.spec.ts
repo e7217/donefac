@@ -5,6 +5,7 @@ import type {
   Issue, Project, ProjectWorkloadCapacity, TeamWorkloadCapacity, TeamWorkloadLevelPreview, WorkloadLevelPreview, WorkspaceSnapshot,
 } from '../../shared/types';
 import { formatWorklogMinutes } from '../../src/lib/worklogs';
+import { ganttAction } from './gantt-menus';
 
 test.use({ viewport: { width: 360, height: 820 } });
 
@@ -70,7 +71,7 @@ test('360px 프로젝트 초과 일정에서 다음 날짜 페이지를 열고 �
     });
 
     await page.goto(`/#/${project.id}/gantt`);
-    await page.getByRole('button', { name: '담당자 작업량', exact: true }).click();
+    await (await ganttAction(page, '담당자 작업량')).click();
     const workload = page.getByRole('region', { name: '담당자별 업무량', exact: true });
     const overloads = workload.getByRole('region', { name: '초과 일정', exact: true });
     const openOverload = overloads.getByRole('button', { name: overloadLabel(overloadedDate, assignee.name, 35), exact: true });
@@ -157,7 +158,7 @@ test('360px 프로젝트 간 초과 일정에서 조정할 담당자와 기간·
     });
 
     await page.goto(`/#/${movingProject.id}/gantt`);
-    await page.getByRole('button', { name: '프로젝트 간 작업량', exact: true }).click();
+    await (await ganttAction(page, '프로젝트 간 작업량')).click();
     const workload = page.getByRole('region', { name: '프로젝트 간 작업량', exact: true });
     await workload.getByLabel('프로젝트 간 작업량 시작일', { exact: true }).fill(periodStart);
     await workload.getByText('프로젝트 선택', { exact: true }).click();

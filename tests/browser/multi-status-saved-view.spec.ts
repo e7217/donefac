@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { DocPage, Issue, Project, ProjectWorkflow, SavedView } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -72,7 +73,7 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     const summary = page.getByLabel('간트에 적용된 상태 조건', { exact: true });
     for (const label of labels) await expect(summary).toContainText(label);
     const [download] = await Promise.all([
-      page.waitForEvent('download'), page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      page.waitForEvent('download'), (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const html = await readFile((await download.path())!, 'utf8');
     for (const label of labels) expect(html).toContain(label);

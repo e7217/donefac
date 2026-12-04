@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Page } from '@playwright/test';
 import type { Issue, Project, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -86,7 +87,7 @@ test('360px 전체 프로젝트 간트에서 담당자의 미정 일정을 찾�
     }
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const html = await readFile(await download.path(), 'utf8');
     expect(html).toContain(`담당자 · ${owner.name}`);

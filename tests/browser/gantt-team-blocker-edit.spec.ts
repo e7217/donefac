@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import type { AutomaticSchedulePreview, Issue, IssueRelation, SchedulePasteApplyResult, ScheduleTeamBlockerApplyResult, ScheduleTeamBlockerPreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 const previewPath = '/api/schedule/team-blocker-edit/preview';
 const applyPath = '/api/schedule/team-blocker-edit/apply';
@@ -189,7 +190,7 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
     await expect(chart.locator(`path[data-team-blocker-id="${knownRelation.id}"]`)).toHaveCount(0);
     async function exportedBlockers(label: string) {
       const pending = page.waitForEvent('download');
-      await page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click();
+      await (await ganttExport(page, '간트 HTML 내려받기')).click();
       const path = testInfo.outputPath(`team-blockers-${label}.html`);
       await (await pending).saveAs(path);
       const html = await readFile(path, 'utf8');

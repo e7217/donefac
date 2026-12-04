@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot } from '../../shared/types';
 import { expectScheduleDialogTabContained } from './schedule-dialog-keyboard';
+import { ganttAction, ganttMoreActions } from './gantt-menus';
 
 async function workspace(request: APIRequestContext) {
   return (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
@@ -40,7 +41,7 @@ test('팀 간트 일정 붙여넣기는 같은 일정표에서 수정한 양쪽 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${first.id}/gantt?scope=team`);
     await expect(page.getByRole('heading', { name: '전체 프로젝트 간트', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '일정 붙여넣기', exact: true }).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
     await expect(input).toBeFocused();
@@ -107,7 +108,7 @@ test('360px 간트에서 일정표를 검토하고 적용해도 행에 입력한
     const retainedStart = chart.getByLabel(`${retained.key} 시작일`, { exact: true });
     const retainedEnd = chart.getByLabel(`${retained.key} 종료일`, { exact: true });
     const matchedStart = chart.getByLabel(`${matched.key} 시작일`, { exact: true });
-    const pasteButton = page.getByRole('button', { name: '일정 붙여넣기', exact: true });
+    const pasteButton = ganttMoreActions(page);
     const paste = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const draftStart = dateAt(1);
     const matchedDate = dateAt(9);
@@ -115,14 +116,14 @@ test('360px 간트에서 일정표를 검토하고 적용해도 행에 입력한
     const current = async (issue: Issue) => (await workspace(request)).issues.find(value => value.id === issue.id);
     await retainedStart.fill(draftStart);
     await matchedStart.fill(matchedDate);
-    await pasteButton.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     await expect(paste).toBeVisible();
     await paste.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(pasteButton).toBeFocused();
     await expect(retainedStart).toHaveValue(draftStart);
     await expect(matchedStart).toHaveValue(matchedDate);
 
-    await pasteButton.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     await paste.getByRole('textbox', { name: '붙여넣을 일정표' }).fill(
       `key,startDate,endDate\n${retained.key},,${pastedEnd}\n${matched.key},${matchedDate},`);
     await paste.getByRole('button', { name: '붙여넣기 미리보기', exact: true }).click();
@@ -164,7 +165,7 @@ test('붙여넣기 전에 오류와 연결 경고를 표시하고 검토한 변�
     });
     expect(dependency.ok()).toBeTruthy();
     await page.goto(`/#/${project.id}/gantt`);
-    await page.getByRole('button', {name:'일정 붙여넣기',exact:true}).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', {name:'일정 붙여넣기',exact:true});
     const input = dialog.getByRole('textbox', {name:'붙여넣을 일정표'});
     const preview = dialog.getByRole('button', {name:'붙여넣기 미리보기',exact:true});
@@ -208,8 +209,8 @@ test('붙여넣기 전에 오류와 연결 경고를 표시하고 검토한 변�
     expect((await workspace(request)).issues.find(issue => issue.id === predecessor.id)?.dueDate).toBeNull();
 
     await page.setViewportSize({width:360,height:820});
-    const opener = page.getByRole('button', {name:'일정 붙여넣기',exact:true});
-    await opener.click();
+    const opener = ganttMoreActions(page);
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     await expect(dialog).toBeVisible();
     const bounds = await dialog.boundingBox();
     expect(bounds).not.toBeNull();
@@ -228,7 +229,7 @@ test('일정 붙여넣기의 오래된 미리보기를 거절하고 붙여넣은
   const issue = await createIssue(request, project.id, 0);
   try {
     await page.goto(`/#/${project.id}/gantt`);
-    await page.getByRole('button', {name:'일정 붙여넣기',exact:true}).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', {name:'일정 붙여넣기',exact:true});
     const input = dialog.getByRole('textbox', {name:'붙여넣을 일정표'});
     const preview = dialog.getByRole('button', {name:'붙여넣기 미리보기',exact:true});
@@ -266,7 +267,7 @@ test('서버 적용 뒤 응답이 끊기면 같은 미리보기로 결과를 다
   const issue = await createIssue(request, project.id, 0);
   try {
     await page.goto(`/#/${project.id}/gantt`);
-    await page.getByRole('button', {name:'일정 붙여넣기',exact:true}).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', {name:'일정 붙여넣기',exact:true});
     const input = dialog.getByRole('textbox', {name:'붙여넣을 일정표'});
     const text = `key,endDate\n${issue.key},${dateAt(8)}`;
@@ -317,7 +318,6 @@ test('360px 간트에서 날짜와 업무 연결을 함께 붙여넣고 연결�
 
   try {
     await page.goto(`/#/${project.id}/gantt`);
-    const open = page.getByRole('button', { name: '일정 붙여넣기', exact: true });
     const undo = page.getByRole('button', { name: '되돌리기', exact: true });
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
@@ -331,7 +331,7 @@ test('360px 간트에서 날짜와 업무 연결을 함께 붙여넣고 연결�
       name: `${predecessor.key}와 ${successor.key} 연결 수정`, exact: true,
     });
 
-    await open.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     await input.fill(`업무 키\t종료일\t선행 업무\t연결 유형\t근무일 간격\n${successor.key}\t${addedEndDate}\t${predecessor.key}\tSS\t2`);
     await preview.click();
     await expect(dates).toContainText(addedEndDate);
@@ -357,7 +357,7 @@ test('360px 간트에서 날짜와 업무 연결을 함께 붙여넣고 연결�
 
     const current = await request.post('/api/dependencies', { data: { ...pair, type: 'FF', lagDays: -1 } });
     expect(current.ok()).toBeTruthy();
-    await open.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     await input.fill(`key,predecessor,dependency type\n${successor.key},${predecessor.key},-`);
     await preview.click();
     await expect(dates).toHaveCount(0);
@@ -418,7 +418,7 @@ test('360px 간트에서 한 업무의 선행 연결 여러 개와 날짜를 함
     const text = tsv([header, editRow, removeRow, addRow]);
 
     await page.goto(`/#/${project.id}/gantt`);
-    await page.getByRole('button', { name: '일정 붙여넣기', exact: true }).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
     const preview = dialog.getByRole('button', { name: '붙여넣기 미리보기', exact: true });
@@ -533,7 +533,7 @@ test('360px 일정 붙여넣기에서 새 연결과 숨겨진 후행 일정을 �
     const search = page.getByLabel('간트 업무 검색');
     await search.fill(source.title);
     await expect(page.getByLabel(`${last.key} 종료일`, { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '일정 붙여넣기', exact: true }).click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
     const option = dialog.getByRole('checkbox', { name: /후행 일정 함께 검토/ });

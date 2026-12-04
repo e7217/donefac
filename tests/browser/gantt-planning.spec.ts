@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import type { AutomaticSchedulePreview, Issue, Milestone, ScheduleBaseline, SchedulePreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { applyGanttLink, reviewGanttLink } from './gantt-link-review';
+import { ganttAction, openSchedulePlanning } from './gantt-menus';
 
 const snapshot = async (request: APIRequestContext) => await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
 const addDays = (date: string, amount: number) => new Date(Date.parse(`${date}T00:00:00Z`) + amount * 86_400_000).toISOString().slice(0, 10);
@@ -58,7 +59,7 @@ test('360px 간트에서 업무 연결 유형과 음수 간격을 수정하고 �
     expect((await snapshot(request)).issues.find(value=>value.id===successor.id)?.endDate).toBe(tuesday);
 
     await page.getByRole('checkbox',{name:`${successor.key} 선택`,exact:true}).check();
-    await page.getByRole('button',{name:'자동 일정',exact:true}).click();
+    await (await ganttAction(page, '자동 일정')).click();
     const proposal = page.getByRole('dialog',{name:'자동 일정 제안',exact:true});
     await proposal.getByRole('button',{name:'자동 일정 미리보기',exact:true}).click();
     await expect(proposal.locator('.automatic-new-dates')).toContainText(wednesday);
@@ -152,6 +153,7 @@ test('선후행 자동 제안은 적용 전 날짜를 보존하고 기준선·�
     expect((await snapshot(request)).issues.find(value => value.id === second.id)?.startDate).toBe(monday);
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByLabel('간트 업무 검색').fill(prefix);
+    await openSchedulePlanning(page);
     await page.getByRole('button', { name: '이정표 만들기', exact: true }).click();
     const milestoneForm = page.getByRole('form', { name: '이정표 편집', exact: true });
     await milestoneForm.getByLabel('이정표 제목', { exact: true }).fill(`${prefix} 출시 검토`);
@@ -170,7 +172,7 @@ test('선후행 자동 제안은 적용 전 날짜를 보존하고 기준선·�
     const baseline = await (await baselineSaved).json() as ScheduleBaseline; baselines.push(baseline.id);
     await expect(page.getByLabel('비교 기준선', { exact: true })).toHaveValue(baseline.id);
     for (const item of [first, second]) await page.getByRole('checkbox', { name: `${item.key} 선택`, exact: true }).check();
-    await page.getByRole('button', { name: '자동 일정', exact: true }).click();
+    await (await ganttAction(page, '자동 일정')).click();
     const dialog = page.getByRole('dialog', { name: '자동 일정 제안', exact: true });
     await dialog.getByRole('button', { name: '자동 일정 미리보기', exact: true }).click();
     await expect(dialog.locator('.automatic-new-dates')).toContainText(addDays(monday, 2));
@@ -204,6 +206,7 @@ test('삭제된 기준선 기록과 먼 날짜는 보존하며 표시 날짜 수
     expect((await request.delete(`/api/milestones/${milestone.id}?expectedVersion=${milestone.version}`)).ok()).toBeTruthy();
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByLabel('간트 업무 검색').fill(prefix);
+    await openSchedulePlanning(page);
     await page.getByLabel('비교 기준선', { exact: true }).selectOption(baseline.id);
     const history = page.locator(`[data-baseline-issue-id="${item.id}"]`);
     await expect(history).toContainText(item.title);
@@ -227,7 +230,7 @@ test('자동 일정의 차단 진단과 오래된 제안은 적용하지 않고 
   try {
     await page.goto(`/#/${project.id}/gantt`); await page.getByLabel('간트 업무 검색').fill(prefix);
     for (const item of [undated, partial]) await page.getByRole('checkbox', { name: `${item.key} 선택`, exact: true }).check();
-    await page.getByRole('button', { name: '자동 일정', exact: true }).click();
+    await (await ganttAction(page, '자동 일정')).click();
     const dialog = page.getByRole('dialog', { name: '자동 일정 제안', exact: true });
     await dialog.getByRole('button', { name: '자동 일정 미리보기', exact: true }).click();
     await expect(dialog.locator('.automatic-blocking')).toBeVisible();
@@ -237,7 +240,7 @@ test('자동 일정의 차단 진단과 오래된 제안은 적용하지 않고 
     page.once('dialog', value => value.accept()); await actor.selectOption(nextActor.id); await expect(dialog).toHaveCount(0);
     await page.getByLabel('간트 업무 검색').fill(prefix);
     await page.getByRole('checkbox', { name: `${undated.key} 선택`, exact: true }).check();
-    await page.getByRole('button', { name: '자동 일정', exact: true }).click();
+    await (await ganttAction(page, '자동 일정')).click();
     await dialog.getByRole('checkbox', { name: '날짜가 없는 업무에 명시한 기간 사용', exact: true }).check();
     await dialog.getByLabel('자동 일정 기준 시작일', { exact: true }).fill(monday);
     await dialog.getByLabel('자동 일정 기본 기간', { exact: true }).fill('3');
@@ -302,7 +305,7 @@ test('자동 일정 응답이 유실되면 같은 제안의 저장 결과와 되
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByLabel('간트 업무 검색').fill(title);
     await page.getByRole('checkbox', { name: `${pending.key} 선택`, exact: true }).check();
-    await page.getByRole('button', { name: '자동 일정', exact: true }).click();
+    await (await ganttAction(page, '자동 일정')).click();
     const dialog = page.getByRole('dialog', { name: '자동 일정 제안', exact: true });
     await dialog.getByRole('checkbox', { name: '날짜가 없는 업무에 명시한 기간 사용', exact: true }).check();
     const anchor = dialog.getByLabel('자동 일정 기준 시작일', { exact: true });

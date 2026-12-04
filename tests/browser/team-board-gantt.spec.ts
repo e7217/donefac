@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 const settingsPath = '/api/integrations/gitlab';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -120,7 +121,7 @@ test('360px 팀 보드의 GitLab 검토 범위를 간트에서 열고 여러 프
     await expect.poll(() => location(page)).toEqual(teamScope);
     await expectIssues(gantt, [west, east]);
     const [download] = await Promise.all([
-      page.waitForEvent('download'), button(page, '일정 편집용 TSV 내려받기').click(),
+      page.waitForEvent('download'), (await ganttExport(page, '일정 편집용 TSV 내려받기')).click(),
     ]);
     expect(download.suggestedFilename()).toBe('donefac-schedule-all.tsv');
     const sheet = await readFile(await download.path(), 'utf8');

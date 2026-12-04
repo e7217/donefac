@@ -18,6 +18,8 @@ type Props = Pick<FeatureProps, 'actorId' | 'refresh' | 'notify'> & {
   project: Project;
   onClose: () => void;
   onCreated?: (result: IssuePasteResult) => void;
+  /** Where focus returns on close when the dialog opens from a menu item that unmounts. */
+  opener?: HTMLElement | null;
 };
 type Pending = 'preview' | 'apply';
 type Recovery = { kind: 'request' } | { kind: 'refresh'; receipt: IssuePasteResult } | { kind: 'unavailable' };
@@ -66,10 +68,10 @@ function allowDiscard(text: string, recovery: Recovery | null, prompt: string) {
   return !text || recovery?.kind === 'unavailable' || window.confirm(`붙여넣은 입력이 삭제됩니다. ${prompt}`);
 }
 
-export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, onCreated }: Props) {
+export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, onCreated, opener: openerProp }: Props) {
   const titleId = useId();
   const inputId = `${titleId}-input`;
-  const [opener] = useState(() => typeof document === 'undefined' ? null : document.activeElement);
+  const [opener] = useState(() => openerProp ?? (typeof document === 'undefined' ? null : document.activeElement));
   const input = useRef<HTMLTextAreaElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const errorNotice = useRef<HTMLParagraphElement>(null);

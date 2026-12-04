@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { ganttAction } from './gantt-menus';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -24,15 +25,15 @@ test('360px 간트에서 신규 일정표를 붙여넣고 날짜 초안과 팀 �
     await page.goto(`/#/${project.id}/gantt?scope=team`);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const projectFilter = page.getByRole('combobox', { name: '프로젝트 필터', exact: true });
-    const open = page.getByRole('button', { name: '새 업무 붙여넣기', exact: true });
-    await expect(open).toHaveCount(0);
+    await expect(await ganttAction(page, '새 업무 붙여넣기')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await projectFilter.selectOption(project.id);
     const query = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
     await query.fill(`${prefix} 기존`);
     await query.press('Enter');
     const originalDate = chart.getByLabel(`${existing.key} 종료일`, { exact: true });
     await originalDate.fill('2027-01-13');
-    await open.click();
+    await (await ganttAction(page, '새 업무 붙여넣기')).click();
     const paste = page.getByRole('dialog', { name: '업무 붙여넣기', exact: true });
     const input = paste.getByRole('textbox', { name: '붙여넣을 업무', exact: true });
     const text = [

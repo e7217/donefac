@@ -7,6 +7,7 @@ import type {
   SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot,
 } from '../../shared/types';
 import { applyGanttLink, reviewGanttLink } from './gantt-link-review';
+import { ganttAction } from './gantt-menus';
 import { waitIssueSaved } from './issue-detail-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text'>, expected = 200): Promise<T> {
@@ -450,7 +451,6 @@ test('360px 간트 붙여넣기에서 Jira 이전 키로 날짜와 연결을 검
     const first = await migrate(current.key, 'A', `붙여넣기 Jira 이전 업무 A ${suffix}`);
     const second = await migrate(current.key, 'B', `붙여넣기 Jira 이전 업무 B ${suffix}`);
     const successor = await addIssue(first.project.id, `붙여넣기 연결 대상 ${suffix}`);
-    const opener = page.getByRole('button', { name: '일정 붙여넣기', exact: true });
     const dialog = page.getByRole('dialog', { name: '일정 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
     const apply = dialog.getByRole('button', { name: '검토한 일정 적용', exact: true });
@@ -471,7 +471,7 @@ test('360px 간트 붙여넣기에서 Jira 이전 키로 날짜와 연결을 검
     const dateAndLink = `${header}\n${dateRow}\n${successor.key}\t\t\t${current.key}`;
     const dateOnly = `${header}\n${dateRow}`;
     await page.goto(`/#/${first.project.id}/gantt`);
-    await opener.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const scoped = await review(first.project.id, dateAndLink);
     expect(scoped).toMatchObject({ errors: [], previewId: expect.any(String),
       changes: [expect.objectContaining({ id: first.issue.id, key: first.issue.key, toStart: start, toEnd: end })],
@@ -508,7 +508,7 @@ test('360px 간트 붙여넣기에서 Jira 이전 키로 날짜와 연결을 검
     expect((await snapshot()).dependencies.filter(link => link.successorId === successor.id)).toEqual([]);
 
     await page.goto(`/#/${project.id}/gantt?scope=team`);
-    await opener.click();
+    await (await ganttAction(page, '일정 붙여넣기')).click();
     const exact = await review(null, dateOnly);
     expect(exact).toMatchObject({ errors: [], previewId: expect.any(String),
       changes: [expect.objectContaining({ id: current.id, key: current.key })],

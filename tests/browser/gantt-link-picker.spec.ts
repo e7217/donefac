@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import type { Dependency, Issue, IssueRelation, Project, SchedulePasteApplyResult, SchedulePastePreview, ScheduleUndoResult, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { applyGanttLink, linkApplyPath, reviewGanttLink } from './gantt-link-review';
+import { ganttAction } from './gantt-menus';
 
 const workspace = async (request: APIRequestContext): Promise<WorkspaceSnapshot> => {
   const response = await request.get('/api/workspace');
@@ -269,7 +270,7 @@ test('선택 업무의 날짜를 유지해 숨은 업무를 찾고 독립 연결
     const draftEnd = dateAt(4);
     await end.fill(draftEnd);
 
-    await page.getByRole('button', { name: '업무 연결', exact: true }).click();
+    await (await ganttAction(page, '업무 연결')).click();
     const standalone = page.getByRole('dialog', { name: '선행·후행 업무 연결', exact: true });
     await standalone.getByLabel('선행 업무', { exact: true }).selectOption(anchor.id);
     page.once('dialog', prompt => prompt.accept());
