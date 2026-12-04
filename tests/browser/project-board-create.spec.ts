@@ -39,6 +39,7 @@ test('보드 칸에서 해당 상태와 담당자를 기본값으로 새 업무�
     await openIssueDisplay(page);
     await page.getByRole('combobox', { name: '보드 그룹', exact: true }).selectOption('assignee');
     await page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true }).check();
+    await page.keyboard.press('Escape');
     const lane = page.locator(`[data-board-assignee-id="${assignee.id}"]`);
     const cell = lane.locator(`[data-status-id="${status.id}"]`);
     const laneCreate = cell.getByRole('button', { name: `${assignee.name} · ${status.label} 업무 추가`, exact: true });

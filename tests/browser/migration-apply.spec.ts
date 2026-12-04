@@ -283,6 +283,8 @@ test('360px Jira 이관에서 초기 상태와 허용 전이를 검토해 새 �
     expect(forbidden.status(), await forbidden.text()).toBe(422);
 
     await expect(settings.getByRole('button', { name: '이관 원본·영수증 새로고침', exact: true })).toBeEnabled();
+    // The board status shortcut exists for mouse/keyboard layouts; 360px changes status in the issue panel.
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/#/${projectId}/issues`);
     await page.getByRole('button', { name: '보드', exact: true }).click();
     const board = page.getByRole('region', { name: '업무 보드', exact: true });
@@ -305,6 +307,7 @@ test('360px Jira 이관에서 초기 상태와 허용 전이를 검토해 새 �
     expect(duplicate).toBe(false);
     await expect(statusDialog).toHaveCount(0);
     await expect(approvalColumn.getByRole('button', { name: `${originalReady.key} 상태 변경`, exact: true })).toBeFocused();
+    await page.setViewportSize({ width: 360, height: 820 });
     await approvalColumn.locator(`.issue-board-card[data-issue-id="${originalReady.id}"]`).click();
     const detail = page.getByRole('dialog', { name: originalReady.title, exact: true });
     const state = issuePropertyButton(await issueProperties(detail), '상태');

@@ -112,6 +112,7 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     await page.getByRole('button', { name: `${second.key} 위로 이동`, exact: true }).click();
     expect((await reorder).ok()).toBe(true);
     await expect.poll(rowIds).toEqual([second.id, first.id, checkedThenHidden.id]);
+    await openIssueDisplay(page);
     await editOrder.click();
 
     const prior = await workspace(request);

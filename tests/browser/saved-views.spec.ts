@@ -33,8 +33,11 @@ test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장�
     await expect(dialog).toBeHidden();
     expect(saved.layout).toBe('board');expect(saved.filters.query).toBe(prefix);expect(saved.filters.type).toBe('버그');
     await page.getByLabel('업무 검색',{exact:true}).fill('없는 검색 조건');
+    await openIssueFilters(page);
     await page.getByLabel('유형 필터',{exact:true}).selectOption('all');
+    await page.keyboard.press('Escape');
     await page.getByRole('button',{name:'목록',exact:true}).click();
+    await openIssueDisplay(page);
     await page.getByLabel('저장된 업무 보기',{exact:true}).selectOption(savedId);
     await expect(page.getByLabel('업무 검색',{exact:true})).toHaveValue(prefix);
     await expect(page.getByLabel('유형 필터',{exact:true})).toHaveValue('버그');
@@ -57,12 +60,14 @@ test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장�
     await editing.getByRole('button',{name:'최신 보기 불러오기',exact:true}).click();
     await expect(editing.getByLabel('보기 이름',{exact:true})).toHaveValue(remoteName);
     await editing.getByRole('button',{name:'취소',exact:true}).click();
+    await openIssueDisplay(page);
     await page.getByRole('button',{name:'현재 보기 저장',exact:true}).click();
     const duplicate = page.getByRole('dialog',{name:'업무 보기 저장',exact:true});
     await duplicate.getByLabel('보기 이름',{exact:true}).fill(remoteName);
     await duplicate.getByRole('button',{name:'저장',exact:true}).click();
     await expect(duplicate.getByRole('alert')).toContainText('같은 이름');
     await duplicate.getByRole('button',{name:'취소',exact:true}).click();
+    await openIssueDisplay(page);
     page.once('dialog',dialog=>dialog.accept());
     await page.getByRole('button',{name:'선택한 보기 삭제',exact:true}).click();
     await expect.poll(async()=>{

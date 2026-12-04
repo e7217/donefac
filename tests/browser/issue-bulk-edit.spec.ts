@@ -88,7 +88,8 @@ test('360px 담당자별 프로젝트 보드에서 보이는 카드를 골라 �
     await editor.getByRole('button', { name: '일괄 편집 닫기', exact: true }).click();
     await expect(toggle).toBeFocused();
     await expect(search).toHaveValue(`${prefix} 대상`);
-    await expect(board.getByRole('button', { name: `${first.key} 상태 변경`, exact: true })).toBeVisible();
+    // At 360px the board status shortcut stays hidden; status changes go through the issue panel.
+    await expect(board.locator(`[data-board-status-for="${first.id}"]`)).toBeAttached();
     const saved = await workspace(request);
     expect(saved.issues.find(issue => issue.id === hidden.id)).toEqual(hidden);
     expect(saved.issueOrders?.find(order => order.projectId === project.id)?.issueIds).toEqual(beforeOrder);

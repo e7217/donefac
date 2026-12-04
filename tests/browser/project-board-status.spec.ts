@@ -3,13 +3,14 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import type { Comment, Issue, IssueStatusChangeRequest, IssueStatusChangeResult, ProjectIssueOrder, ProjectIssueSchema, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { openIssueDisplay } from './issue-toolbar-helpers';
 
-test.use({ hasTouch: true, viewport: { width: 360, height: 820 } });
+/* The board status shortcut is a mouse/keyboard affordance; touch and narrow screens change status in the issue panel. */
+test.use({ viewport: { width: 1280, height: 900 } });
 
 const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const chooser = (page: Page) => page.getByRole('dialog', { name: '업무 상태 변경', exact: true });
 const destination = (page: Page) => chooser(page).getByRole('combobox', { name: '변경할 상태', exact: true });
 const assigneeChoice = (page: Page) => chooser(page).getByRole('combobox', { name: '담당자', exact: true });
-const group = (page: Page) => page.getByRole('combobox', { name: '보드 그룹', exact: true });
+const group = (page: Page) => page.getByRole('combobox', { name: '보드 그룹', exact: true, includeHidden: true });
 const search = (page: Page) => page.getByRole('textbox', { name: '업무 검색', exact: true });
 const card = (page: Page, issue: Issue) => page.locator(`.issue-board-card[data-issue-id="${issue.id}"]`);
 const statusAction = (page: Page, issue: Issue) => button(page, `${issue.key} 상태 변경`);
@@ -138,7 +139,7 @@ async function fixture(request: APIRequestContext) {
   };
 }
 
-test('360px 프로젝트 목록에서 필수 담당자와 상태를 함께 저장하고 목록 위치를 유지한다', async ({ page, request }) => {
+test('프로젝트 목록에서 필수 담당자와 상태를 함께 저장하고 목록 위치를 유지한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   const f = await fixture(request);
   try {
@@ -158,7 +159,7 @@ test('360px 프로젝트 목록에서 필수 담당자와 상태를 함께 저�
     const apply = button(chooser(page), '상태 변경 적용');
 
     const rejecting = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     const rejected = await rejecting;
     expect(await json<{ details: unknown }>(rejected, 422)).toMatchObject({ details: { requiredFields: ['assigneeId'] } });
     const rejectedInput = checkStatusRequest(rejected, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
@@ -170,7 +171,7 @@ test('360px 프로젝트 목록에서 필수 담당자와 상태를 함께 저�
 
     await assigneeChoice(page).selectOption(`user:${f.newAssignee.id}`);
     const applying = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     const applied = await applying;
     const appliedInput = checkStatusRequest(applied, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.review.id, assigneeId: f.newAssignee.id });
@@ -191,7 +192,7 @@ test('360px 프로젝트 목록에서 필수 담당자와 상태를 함께 저�
   } finally { await f.close(); }
 });
 
-test('360px 보드의 상태 변경에서 필수 설명과 사용자 정의 필드 및 인수인계를 한 번만 저장한다', async ({ page, request }) => {
+test('보드의 상태 변경에서 필수 설명과 사용자 정의 필드 및 인수인계를 한 번만 저장한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   const f = await fixture(request);
   try {
@@ -205,7 +206,7 @@ test('360px 보드의 상태 변경에서 필수 설명과 사용자 정의 필�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     const action = statusAction(page, issue);
-    await action.tap();
+    await action.click();
     await destination(page).selectOption(f.guarded.id);
     await expect(description).toBeVisible();
     await expect(apply).toBeDisabled();
@@ -223,7 +224,7 @@ test('360px 보드의 상태 변경에서 필수 설명과 사용자 정의 필�
       if (requests.length === 1 && response.ok()) await route.fulfill({ status: 503, json: { error: 'synthetic lost response' } });
       else await route.fulfill({ response });
     });
-    await apply.tap();
+    await apply.click();
     const retry = verifyAction(page);
     await expect(retry).toBeVisible();
     await expect(description).toHaveValue('확인 항목과 업무 범위');
@@ -231,7 +232,7 @@ test('360px 보드의 상태 변경에서 필수 설명과 사용자 정의 필�
     await expect(effort).toHaveValue('0');
     await expect(note).toHaveValue('이 상태에서 먼저 배포 내역을 확인해 주세요.');
     const confirmation = nextStatusChange(page, issue);
-    await retry.tap();
+    await retry.click();
     const result = await json<IssueStatusChangeResult>(await confirmation);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toEqual(requests[0]);
@@ -257,7 +258,7 @@ test('동료가 채운 필수 속성을 재검토하고 업무 설명과 인수�
     const { issue, location } = await f.setup({ handoffFields: true });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
-    await statusAction(page, issue).tap();
+    await statusAction(page, issue).click();
     const form = chooser(page);
     const apply = button(form, '상태 변경 적용');
     const description = form.getByRole('textbox', { name: '업무 설명', exact: true });
@@ -275,9 +276,9 @@ test('동료가 채운 필수 속성을 재검토하고 업무 설명과 인수�
       customFields: { ...issue.customFields, [f.fieldId.effort]: 4 },
     } }));
     const rejected = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     expect((await rejected).status()).toBe(409);
-    await button(form, '최신 업무 불러오기').tap();
+    await button(form, '최신 업무 불러오기').click();
     await expect(destination(page)).toBeEnabled();
     await destination(page).selectOption(f.guarded.id);
     await expect(description).toHaveValue('내가 작성한 업무 설명');
@@ -285,13 +286,13 @@ test('동료가 채운 필수 속성을 재검토하고 업무 설명과 인수�
     await expect(assigneeChoice(page)).toHaveValue(`user:${f.newAssignee.id}`);
     await expect(form.getByText('동료가 먼저 저장한 업무 설명', { exact: true })).toBeVisible();
     await expect(apply).toBeDisabled();
-    await button(form, '업무 설명 입력값 사용').tap();
+    await button(form, '업무 설명 입력값 사용').click();
     await expect(apply).toBeDisabled();
-    await button(form, '남은 확인 횟수 저장값 사용').tap();
+    await button(form, '남은 확인 횟수 저장값 사용').click();
     await expect(apply).toBeEnabled();
 
     const applying = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     const result = await applying;
     expect(result.request().postDataJSON()).toMatchObject({ expectedVersion: concurrent.version, description: '내가 작성한 업무 설명',
       customFields: { [f.fieldId.checked]: false }, comment: { body: '추가 확인이 끝난 뒤 배포해 주세요.' } });
@@ -303,7 +304,7 @@ test('동료가 채운 필수 속성을 재검토하고 업무 설명과 인수�
   } finally { await f.close(); }
 });
 
-test('360px 보드에서 변경된 우선순위와 목표 마감일을 검토하고 인수인계 요청을 한 번 저장한다', async ({ page, request }) => {
+test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 인수인계 요청을 한 번 저장한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   const f = await fixture(request);
   try {
@@ -317,7 +318,7 @@ test('360px 보드에서 변경된 우선순위와 목표 마감일을 검토하
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     const action = statusAction(page, issue);
-    await action.tap();
+    await action.click();
     await destination(page).selectOption(f.guarded.id);
     await expect(form.getByText('이 상태는 목표 마감일이 필요합니다.')).toBeVisible();
     await expect(apply).toBeDisabled();
@@ -335,19 +336,19 @@ test('360px 보드에서 변경된 우선순위와 목표 마감일을 검토하
       data: { expectedVersion: issue.version, priority: 'low', dueDate: '2026-12-07' },
     }));
     const stale = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     await json(await stale, 409);
-    await button(form, '최신 업무 불러오기').tap();
+    await button(form, '최신 업무 불러오기').click();
     await expect(priority).toHaveValue('urgent');
     await expect(date).toHaveValue('2026-12-08');
     await expect(note).toHaveValue('검토 일정과 함께 전달할 메모');
     await expect(form.getByText('2026-12-07', { exact: true })).toBeVisible();
     await destination(page).selectOption(f.guarded.id);
     await expect(apply).toBeDisabled();
-    await button(form, '우선순위 저장값 사용').tap();
+    await button(form, '우선순위 저장값 사용').click();
     await expect(priority).toHaveValue('low');
     await expect(apply).toBeDisabled();
-    await button(form, '목표 마감일 입력값 사용').tap();
+    await button(form, '목표 마감일 입력값 사용').click();
     await expect(apply).toBeEnabled();
 
     const sent: IssueStatusChangeRequest[] = [];
@@ -360,13 +361,13 @@ test('360px 보드에서 변경된 우선순위와 목표 마감일을 검토하
         await route.abort('failed');
       } else await route.fulfill({ response });
     });
-    await apply.tap();
+    await apply.click();
     const retry = verifyAction(page);
     await expect(retry).toBeFocused();
     await expect(date).toHaveValue('2026-12-08');
     await expect(note).toHaveValue('검토 일정과 함께 전달할 메모');
     const confirmation = nextStatusChange(page, issue);
-    await retry.tap();
+    await retry.click();
     const response = await confirmation;
     const input = checkStatusRequest(response, { restoreGeneration: f.restoreGeneration, expectedVersion: peer.version,
       expectedWorkflowVersion: workflow.version, status: f.guarded.id, dueDate: '2026-12-08', comment: { body: '검토 일정과 함께 전달할 메모' } });
@@ -381,7 +382,7 @@ test('360px 보드에서 변경된 우선순위와 목표 마감일을 검토하
   } finally { await f.close(); }
 });
 
-test('360px 보드에서 필수 목표 마감일에도 기본 근무일 자동 지정을 선택할 수 있다', async ({ page, request }) => {
+test('보드에서 필수 목표 마감일에도 기본 근무일 자동 지정을 선택할 수 있다', async ({ page, request }) => {
   test.setTimeout(75_000);
   const f = await fixture(request);
   try {
@@ -392,7 +393,7 @@ test('360px 보드에서 필수 목표 마감일에도 기본 근무일 자동 �
     const dateMode = form.getByRole('combobox', { name: '목표 마감일 처리', exact: true });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
-    await statusAction(page, issue).tap();
+    await statusAction(page, issue).click();
     await destination(page).selectOption(f.guarded.id);
     await expect(form.getByText('프로젝트 달력으로 2근무일 뒤의 날짜를 지정합니다.')).toBeVisible();
     await expect(apply).toBeEnabled();
@@ -402,7 +403,7 @@ test('360px 보드에서 필수 목표 마감일에도 기본 근무일 자동 �
     await priority.selectOption('high');
     await expect(apply).toBeEnabled();
     const applying = nextStatusChange(page, issue);
-    await apply.tap();
+    await apply.click();
     const applied = await applying;
     checkStatusRequest(applied, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.guarded.id, priority: 'high' });
@@ -412,7 +413,7 @@ test('360px 보드에서 필수 목표 마감일에도 기본 근무일 자동 �
   } finally { await f.close(); }
 });
 
-test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만 변경한다', async ({ page, request }) => {
+test('프로젝트 보드에서 키보드와 마우스로 허용한 상태만 변경한다', async ({ page, request }) => {
   test.setTimeout(80_000);
   const f = await fixture(request);
   try {
@@ -424,8 +425,6 @@ test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만
     const before = page.getByRole('region', { name: '업무 보드', exact: true });
     const action = statusAction(page, issue);
     await expect(before.locator(`[data-status-id="${f.ready.id}"]`).locator(card(page, issue))).toBeVisible();
-    const bounds = await action.boundingBox();
-    expect(bounds?.height).toBeGreaterThanOrEqual(44);
     await action.focus();
     await page.keyboard.press('Enter');
     await expect(destination(page)).toBeFocused();
@@ -434,7 +433,7 @@ test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만
     await expect(destination(page).getByRole('option')).toHaveCount(3);
     await destination(page).selectOption(f.guarded.id);
     const blocked = nextStatusChange(page, issue);
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     expect(await json<{ details: unknown }>(await blocked, 422)).toMatchObject({ details: { requiredFields: ['labels'] } });
     await expect(chooser(page).getByRole('alert')).toContainText('라벨');
     await expect(button(chooser(page), '업무 상세에서 확인')).toBeVisible();
@@ -442,10 +441,10 @@ test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만
     await page.keyboard.press('Escape');
     await expect(action).toBeFocused();
 
-    await action.tap();
+    await action.click();
     await destination(page).selectOption(f.review.id);
     const applying = nextStatusChange(page, issue);
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     const applied = await applying;
     const input = checkStatusRequest(applied, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.review.id });
@@ -461,10 +460,10 @@ test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만
     await group(page).selectOption('assignee');
     const lane = page.getByRole('region', { name: '담당자별 보드', exact: true }).locator(`[data-board-assignee-id="${f.actor.id}"]`);
     await expect(lane.locator(`[data-status-id="${f.review.id}"]`).locator(card(page, issue))).toBeVisible();
-    await action.tap();
+    await action.click();
     await expect(destination(page)).toHaveValue(f.finished.id);
     const finishing = nextStatusChange(page, issue);
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     expect(await json<IssueStatusChangeResult>(await finishing)).toMatchObject({
       issue: { status: f.finished.id, assigneeId: f.actor.id, version: issue.version + 2 },
       receipt: { commentId: null }, duplicate: false,
@@ -491,22 +490,22 @@ test('프로젝트 보드 상태 변경은 워크플로 충돌과 응답 유실�
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     const action = statusAction(page, issue);
-    await action.tap();
+    await action.click();
     await destination(page).selectOption(f.guarded.id);
     const newWorkflow = await f.removeGuarded(workflow);
     await expect(destination(page)).toHaveValue(f.guarded.id);
     const stale = nextStatusChange(page, issue);
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     const rejected = await stale;
     checkStatusRequest(rejected, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.guarded.id });
     expect(await json<{ details: unknown }>(rejected, 409)).toMatchObject({ details: { reason: 'workflow_changed', currentWorkflowVersion: newWorkflow.version } });
     await expect(chooser(page).getByRole('alert')).toContainText('워크플로');
     expect(await f.read(issue)).toEqual(issue);
-    await button(chooser(page), '최신 업무 불러오기').tap();
+    await button(chooser(page), '최신 업무 불러오기').click();
     await expect(chooser(page)).toHaveCount(0);
     await expect(action).toBeFocused();
-    await action.tap();
+    await action.click();
     await expect(destination(page)).toHaveValue(f.review.id);
     await assigneeChoice(page).selectOption(`user:${f.newAssignee.id}`);
 
@@ -525,10 +524,10 @@ test('프로젝트 보드 상태 변경은 워크플로 충돌과 응답 유실�
       committed = await json<IssueStatusChangeResult>(response);
       await route.abort('failed');
     });
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     await expect(verifyAction(page)).toBeFocused();
     const verifying = nextStatusChange(page, issue);
-    await verifyAction(page).tap();
+    await verifyAction(page).click();
     expect(await json<IssueStatusChangeResult>(await verifying)).toEqual({ ...committed, duplicate: true });
     await expect(chooser(page)).toHaveCount(0);
     const lane = page.getByRole('region', { name: '담당자별 보드', exact: true }).locator(`[data-board-assignee-id="${f.newAssignee.id}"]`);
@@ -540,7 +539,7 @@ test('프로젝트 보드 상태 변경은 워크플로 충돌과 응답 유실�
     expect(writes).toEqual(Array<string>(3).fill(statusPath(issue)));
 
     await page.unroute(`**${statusPath(issue)}`);
-    await action.tap();
+    await action.click();
     await expect(destination(page)).toHaveValue(f.finished.id);
     await assigneeChoice(page).selectOption(`user:${f.actor.id}`);
     let conflictingInput: IssueStatusChangeRequest | undefined;
@@ -560,14 +559,14 @@ test('프로젝트 보드 상태 변경은 워크플로 충돌과 응답 유실�
       }));
       await route.abort('failed');
     });
-    await button(chooser(page), '상태 변경 적용').tap();
+    await button(chooser(page), '상태 변경 적용').click();
     await expect(verifyAction(page)).toBeEnabled();
     const verifyConflict = nextStatusChange(page, issue);
-    await verifyAction(page).tap();
+    await verifyAction(page).click();
     expect(await json<{ details: unknown }>(await verifyConflict, 409)).toMatchObject({ details: { currentVersion: issue.version + 2 } });
     await expect(chooser(page).getByRole('alert')).toContainText('다른 작업자가 변경했습니다.');
     await expect(assigneeChoice(page)).toHaveValue(`user:${f.actor.id}`);
-    await button(chooser(page), '최신 업무 불러오기').tap();
+    await button(chooser(page), '최신 업무 불러오기').click();
     await expect(chooser(page).getByRole('alert')).toContainText('현재 업무에서 변경할 수 있는 상태가 없습니다.');
     await expect(assigneeChoice(page)).toHaveValue(`user:${f.actor.id}`);
     await expect(button(chooser(page), '상태 변경 적용')).toBeDisabled();
@@ -575,7 +574,7 @@ test('프로젝트 보드 상태 변경은 워크플로 충돌과 응답 유실�
       await prompt.accept();
       return prompt.message();
     });
-    await button(chooser(page), '취소').tap();
+    await button(chooser(page), '취소').click();
     expect(await discard).toContain('업무 변경');
     await expect(chooser(page)).toHaveCount(0);
     await expect(lane.locator(`[data-status-id="${f.finished.id}"]`).locator(card(page, issue))).toBeVisible();
@@ -594,7 +593,7 @@ test('보드는 응답이 끊겼을 때 같은 작업자의 다른 요청과 저
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     const dialog = chooser(page);
-    await statusAction(page, issue).tap();
+    await statusAction(page, issue).click();
     await destination(page).selectOption(f.review.id);
     await assigneeChoice(page).selectOption(`user:${f.newAssignee.id}`);
     let originalInput: IssueStatusChangeRequest | undefined;
@@ -616,30 +615,30 @@ test('보드는 응답이 끊겼을 때 같은 작업자의 다른 요청과 저
       await route.abort('failed');
     });
 
-    await button(dialog, '상태 변경 적용').tap();
+    await button(dialog, '상태 변경 적용').click();
     await expect(verifyAction(page)).toBeEnabled();
     const retryUnapplied = nextStatusChange(page, issue);
-    await verifyAction(page).tap();
+    await verifyAction(page).click();
     expect(await json<{ details: unknown }>(await retryUnapplied, 409)).toMatchObject({ details: { currentVersion: issue.version + 1 } });
     await expect(dialog.getByRole('alert')).toContainText('다른 작업자가 변경했습니다.');
     await expect(destination(page)).toHaveValue(f.review.id);
     await expect(assigneeChoice(page)).toHaveValue(`user:${f.newAssignee.id}`);
     expect(await f.read(issue)).toMatchObject({ status: f.review.id, assigneeId: f.newAssignee.id, version: issue.version + 1 });
 
-    await button(dialog, '최신 업무 불러오기').tap();
+    await button(dialog, '최신 업무 불러오기').click();
     await expect(destination(page)).toBeEnabled();
     await expect(destination(page).locator(`option[value="${f.review.id}"]`)).toHaveCount(0);
     await expect(assigneeChoice(page)).toHaveValue(`user:${f.newAssignee.id}`);
     await expect(button(dialog, '상태 변경 적용')).toBeDisabled();
     const discard = page.waitForEvent('dialog').then(prompt => prompt.accept());
-    await button(dialog, '취소').tap();
+    await button(dialog, '취소').click();
     await discard;
     await expect(dialog).toHaveCount(0);
     const board = page.getByRole('region', { name: '업무 보드', exact: true });
     await expect(board.locator(`[data-status-id="${f.review.id}"]`).locator(card(page, issue))).toBeVisible();
 
     await page.unroute(`**${statusPath(issue)}`);
-    await statusAction(page, issue).tap();
+    await statusAction(page, issue).click();
     await expect(destination(page)).toHaveValue(f.finished.id);
     await assigneeChoice(page).selectOption(`user:${f.actor.id}`);
     let appliedInput: IssueStatusChangeRequest | undefined;
@@ -660,10 +659,10 @@ test('보드는 응답이 끊겼을 때 같은 작업자의 다른 요청과 저
       }));
       await route.abort('failed');
     });
-    await button(dialog, '상태 변경 적용').tap();
+    await button(dialog, '상태 변경 적용').click();
     await expect(verifyAction(page)).toBeEnabled();
     const retryApplied = nextStatusChange(page, issue);
-    await verifyAction(page).tap();
+    await verifyAction(page).click();
     const duplicate = await json<IssueStatusChangeResult>(await retryApplied);
     expect(duplicate).toMatchObject({ issue: { status: f.finished.id, assigneeId: f.newAssignee.id, version: issue.version + 3 },
       receipt: saved?.receipt, duplicate: true });
@@ -671,4 +670,23 @@ test('보드는 응답이 끊겼을 때 같은 작업자의 다른 요청과 저
     await expect(board.locator(`[data-status-id="${f.finished.id}"]`).locator(card(page, issue))).toBeVisible();
     expect(await f.read(issue)).toMatchObject({ status: f.finished.id, assigneeId: f.newAssignee.id, version: issue.version + 3 });
   } finally { await f.close(); }
+});
+
+test('360px 터치 보드는 상태 변경 버튼 대신 업무 상세에서 상태를 바꾼다', async ({ browser, request }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 820 } });
+  const page = await context.newPage();
+  const f = await fixture(request);
+  try {
+    const { issue, location } = await f.setup({ guardedField: 'labels' });
+    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
+    await page.goto(location);
+    const board = page.getByRole('region', { name: '업무 보드', exact: true });
+    await expect(board.locator(card(page, issue))).toBeVisible();
+    await expect(statusAction(page, issue)).toBeHidden();
+    await board.locator(card(page, issue)).tap();
+    await expect(page.getByRole('dialog', { name: issue.title, exact: true })).toBeVisible();
+  } finally {
+    await context.close();
+    await f.close();
+  }
 });

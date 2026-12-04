@@ -94,6 +94,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     await expect(page.getByLabel('저장된 업무 보기', { exact: true })).toHaveValue(saved.id);
     expect(await exportedKeys(page, '현재 목록 CSV', ',')).toEqual(sortedKeys);
 
+    await page.keyboard.press('Escape');
     await rows.first().locator('.issue-title-button').click();
     const detail = page.getByRole('dialog', { name: urgent.title, exact: true });
     await expect(button(detail, '다음 업무')).toHaveAttribute('title', early.key);
@@ -124,7 +125,9 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     });
     await card(late).dragTo(card(urgent));
     await expect.poll(() => ids(cards)).toEqual(sortedRows);
+    await openIssueDisplay(page);
     await page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true }).check();
+    await page.keyboard.press('Escape');
     const destination = cell(nextAssignee.id, 'in_progress');
     const empty = destination.locator('.issue-column-empty');
     await empty.scrollIntoViewIfNeeded();
