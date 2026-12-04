@@ -10,6 +10,7 @@ import {
 } from '@/src/components/ui/sidebar';
 import { cn } from '@/src/lib/utils';
 import { activeMoreView, activeNavTab, navGroupOf, MORE_NAV_ITEMS, type MoreNavView, type NavGroupId, type NavLocation } from './nav-groups';
+import { LAYER_1_HEX, mixHex, readableTint, SURFACE_HEX } from '@/shared/readable-color';
 
 export type SidebarView = 'teamoverview' | 'mywork' | 'favorites' | 'trash' | 'settings' | 'overview' | 'intake' | MoreNavView;
 
@@ -100,7 +101,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
             <SidebarMenuButton type="button" tooltip={project.name} onClick={() => props.onSelectProject(project.id)}
               className={cn('project-item gap-2 px-2 group-data-[collapsible=icon]:p-1.5!', selected && 'font-medium text-fg-primary')}>
               <span className="flex size-5 shrink-0 items-center justify-center rounded-sm text-2xs font-bold"
-                style={{ background: project.color + '17', color: project.color }}>{project.key.slice(0, 1)}</span>
+                style={{ background: project.color + '17', color: readableTint(project.color, [mixHex(project.color, SURFACE_HEX, 0x17 / 255), mixHex(project.color, LAYER_1_HEX, 0x17 / 255)]) }}>{project.key.slice(0, 1)}</span>
               <span className="min-w-0 flex-1 truncate">{project.name}</span>
               {selected && <ChevronDown aria-hidden="true" className="size-3.5!"/>}
             </SidebarMenuButton>

@@ -20,6 +20,7 @@ import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { Textarea } from '@/src/components/ui/textarea';
 import { cn } from '@/src/lib/utils';
+import { LAYER_1_HEX, readableTint, SURFACE_HEX } from '../../shared/readable-color';
 
 const STATE_LABELS: Record<PlanningStatus, string> = { planned: '계획', active: '진행 중', completed: '완료', archived: '보관됨' };
 const KIND_DESCRIPTIONS: Record<PlanningKind, string> = { cycle: '정해진 기간의 업무를 모아 실행에 집중하세요.', module: '기능과 영역별로 업무를 묶고 맥락을 이어가세요.', release: '출시 목표와 포함할 업무를 함께 관리하세요.' };
@@ -401,7 +402,7 @@ function PlanningEditor({ data, projectId, actorId, kind, item, existingId, refr
                   onClick={() => onOpenIssueSchedule(issue.id, existingId)}><CalendarRange size={13} aria-hidden="true" />{scheduleAction}</Button>}
               </div>}
             </div>
-            <span className="shrink-0 text-2xs whitespace-nowrap" style={{ color: meta.color }}>{meta.label}</span><ArrowRight size={13} aria-hidden="true" className="shrink-0 text-fg-placeholder" />
+            <span className="shrink-0 text-2xs whitespace-nowrap" style={{ color: readableTint(meta.color, [SURFACE_HEX, LAYER_1_HEX]) }}>{meta.label}</span><ArrowRight size={13} aria-hidden="true" className="shrink-0 text-fg-placeholder" />
           </div>;
         })}{!candidates.length && <div className="px-[7px] py-[30px] text-center text-xs leading-[1.8] text-fg-tertiary">{showCandidates ? '조건에 맞는 업무가 없습니다.' : '아직 연결된 업무가 없습니다. 업무 연결·해제에서 선택하세요.'}</div>}</div>
         {membershipError && <FormError>{membershipError} 선택한 변경은 유지됩니다. 최신 상태를 확인하고 선택을 초기화해 주세요.</FormError>}
