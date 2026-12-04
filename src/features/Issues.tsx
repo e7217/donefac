@@ -3,6 +3,7 @@
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { ArrowDown, ArrowDownToLine, ArrowDownUp, ArrowRightLeft, ArrowUp, ArrowUpRight, Bug, CalendarRange, Circle, CircleDot, ClipboardPaste, Columns3, Layers3, List, ListChecks, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { ISSUE_BULK_EDIT_LIMIT, PRIORITY, type FeatureProps, type Issue, type IssueOrderMove, type IssueStatus, type IssueViewAssigneeFilter, type IssueViewGitlabFilter, type SavedView, type SavedViewState, type User, type WorkflowStatus } from '../../shared/types';
+import { readableFill } from '../../shared/readable-color';
 import { formatIssueCsv } from '../../shared/issue-csv';
 import { ApiError, dateLabel, patch } from '../lib/api';
 import { downloadText } from '../lib/download';
@@ -633,7 +634,7 @@ export function Issues(props: FeatureProps & {
             <span className="issue-card-key"><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} />{issue.key}<IssueTypeName data={data} issue={issue} /></span><strong>{issue.title}</strong>
             <CustomFieldSummary data={data} issue={issue} /><span className="issue-labels">{issue.labels.slice(0, 2).map(label => <span className="issue-label" key={label}>{label}</span>)}</span>
             <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />
-            <span className="issue-card-footer"><span className="issue-priority"><PriorityIcon value={issue.priority} /><span>{dateLabel(issue.endDate)}</span></span>{user && <span className="issue-avatar" title={user.name} style={{ background: user.color }}>{user.name.slice(0, 1)}</span>}</span>
+            <span className="issue-card-footer"><span className="issue-priority"><PriorityIcon value={issue.priority} /><span>{dateLabel(issue.endDate)}</span></span>{user && <span className="issue-avatar" title={user.name} style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>}</span>
           </button>
           {bulk.active ? <label className="ms-auto flex h-11 w-fit cursor-pointer items-center gap-1.5 px-2 text-sm text-fg-primary">
             <Checkbox aria-label={`${issue.key} 선택`} checked={selected}
@@ -795,7 +796,7 @@ export function Issues(props: FeatureProps & {
           <StatusDot color={current.color} /><span id={statusLabelId}>{current.label}</span><ArrowRightLeft size={13} aria-hidden="true" />
         </Button> : <span className="inline-flex items-center gap-1.5 text-xs"><StatusDot color={current.color} />{current.label}</span>}</TableCell>
         <TableCell className={tableCell}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
-        <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: user.color }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
+        <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
         <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate || issue.dueDate)}</TableCell>
         <TableCell className={tableCell}><div className="issue-labels max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
       </TableRow>;
@@ -822,7 +823,7 @@ export function Issues(props: FeatureProps & {
           {lanes.map(lane => <section className="issue-board-lane" key={lane.id === null ? 'unassigned' : `assignee:${lane.id}`}
             aria-label={lane.email ? `${lane.name} · ${lane.email}` : lane.name} data-board-assignee-id={lane.id ?? ''}>
             <h3 className="issue-board-lane-heading">
-              {lane.color && <span className="issue-avatar" aria-hidden="true" style={{ background: lane.color }}>{lane.name.slice(0, 1)}</span>}
+              {lane.color && <span className="issue-avatar" aria-hidden="true" style={{ background: readableFill(lane.color) }}>{lane.name.slice(0, 1)}</span>}
               <span className="issue-board-lane-person"><strong>{lane.name}</strong>{lane.email && <small>{lane.email}</small>}</span>
               <span className="issue-board-lane-count">{lane.issues.length.toLocaleString()}개</span>
             </h3>

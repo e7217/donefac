@@ -32,8 +32,11 @@
   /* Text and icons */
   --fg-primary: #263338;
   --fg-secondary: #4d5f56;
-  --fg-tertiary: #627069;
-  --fg-placeholder: #98a39d;
+  /* Tertiary and placeholder text reach 4.5:1 (WCAG AA) on every surface and
+     layer above, including --bg-layer-2 and --bg-selected; tertiary also on
+     --bg-layer-3. Disabled text is exempt. */
+  --fg-tertiary: #57655e;
+  --fg-placeholder: #616e68;
   --fg-disabled: #b2bcb6;
   --fg-on-color: #ffffff;
   --fg-inverse: #f4f7f5;

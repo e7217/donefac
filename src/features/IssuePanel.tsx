@@ -63,6 +63,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/src/components/ui/input';
 import { cn } from '@/src/lib/utils';
 import { issueFormError, issueFormLabel, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty, issueWarningBox } from './issue-form-classes';
+import { LAYER_1_HEX, readableFill, readableTint } from '../../shared/readable-color';
 import './issues.css';
 import './issue-decision-source.css';
 import './issue-schedule-relations.css';
@@ -1916,7 +1917,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         </div>
         {children.map(({ child, status }) => <button type="button" className="issue-related-row" key={child.id} onClick={() => navigateIssue(child.id)}>
           <IssueTypeIcon type={child.type} data={data} projectId={child.projectId} /><span className="issue-key">{child.key}</span><span>{child.title}</span>
-          <span className="issue-related-status" style={{ color: status.color }}>{status.label}</span><ChevronRight size={14} aria-hidden="true" />
+          <span className="issue-related-status" style={{ color: readableTint(status.color, LAYER_1_HEX) }}>{status.label}</span><ChevronRight size={14} aria-hidden="true" />
         </button>)}
       </section>}
       <div hidden={!showRelations}><IssueRelations issue={savedRelationIssue} data={data} actorId={props.actorId} openIssue={navigateIssue} refresh={refresh} notify={notify}
@@ -1981,7 +1982,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         {loadingComments ? <p className={issueSectionEmpty}>댓글을 불러오는 중…</p> : comments.length === 0 ? <p className={issueSectionEmpty}>논의와 결정사항을 남겨주세요.</p> : comments.map(comment => {
           const user = data.users.find(value => value.id === comment.authorId);
           return <article id={`issue-comment-${comment.id}`} key={comment.id} className="issue-comment" tabIndex={-1}>
-            <span className="issue-avatar" style={{ background: user?.color || 'var(--chart-7)' }}>{user?.name.slice(0, 1) || '?'}</span>
+            <span className="issue-avatar" style={{ background: readableFill(user?.color) || 'var(--chart-7)' }}>{user?.name.slice(0, 1) || '?'}</span>
             <div>
               <header><strong>{user?.name || '알 수 없는 사용자'}</strong><time title={comment.createdAt}>{relativeTime(comment.createdAt)}</time>
                 <CommentEditedMark comment={comment} />

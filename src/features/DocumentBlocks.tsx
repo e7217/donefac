@@ -34,6 +34,7 @@ import { Checkbox } from '@/src/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
 import { Input } from '@/src/components/ui/input';
 import { nodeViewCheckboxClass, referenceChooserClass, referenceChooserDescriptionClass, referenceChooserHeaderClass, referenceChooserTitleClass } from './document-block-ui';
+import { LAYER_1_HEX, readableTint, SURFACE_HEX } from '../../shared/readable-color';
 import './document-blocks.css';
 import './document-column-layout.css';
 
@@ -71,7 +72,7 @@ function contextOf(value: Context | null): Context { if (!value) throw new Error
 function textAttr(node: RichContent, name: string) { return typeof node.attrs?.[name] === 'string' ? node.attrs[name] as string : ''; }
 function issueCard(context: Context, id: string, label: string, key?: string, previewReference = false) {
   const issue = context.data.issues.find(item => item.id === id), meta = issue ? statusMeta(context.data, issue.projectId, issue.status) : null;
-  return <button key={key} type="button" className={`doc-reference-card issue ${issue ? '' : 'is-missing'}`} disabled={!issue} data-preview-issue-reference={previewReference && issue ? '' : undefined} aria-label={issue ? `참조 업무 열기 ${issue.key} ${issue.title}` : `찾을 수 없는 업무 ${label || id}`} onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={event => { event.stopPropagation(); if (issue) context.openIssue(issue.id); }}><span className="doc-reference-icon"><Link2 size={15} /></span><span><small>{issue?.key || '찾을 수 없는 업무'}</small><strong>{issue?.title || label || id}</strong></span>{meta && <em style={{ color: meta.color }}><i style={{ background: meta.color }} />{meta.label}</em>}</button>;
+  return <button key={key} type="button" className={`doc-reference-card issue ${issue ? '' : 'is-missing'}`} disabled={!issue} data-preview-issue-reference={previewReference && issue ? '' : undefined} aria-label={issue ? `참조 업무 열기 ${issue.key} ${issue.title}` : `찾을 수 없는 업무 ${label || id}`} onMouseDown={event => { event.preventDefault(); event.stopPropagation(); }} onClick={event => { event.stopPropagation(); if (issue) context.openIssue(issue.id); }}><span className="doc-reference-icon"><Link2 size={15} /></span><span><small>{issue?.key || '찾을 수 없는 업무'}</small><strong>{issue?.title || label || id}</strong></span>{meta && <em style={{ color: readableTint(meta.color, [SURFACE_HEX, LAYER_1_HEX]) }}><i style={{ background: meta.color }} />{meta.label}</em>}</button>;
 }
 function documentCard(context: Context, id: string, label: string, included = false, key?: string) {
   const document = context.data.documents.find(item => item.id === id);
