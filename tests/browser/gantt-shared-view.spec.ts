@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import type { DocPage, Issue, PlanningItem, Project, ProjectIssueSchema, SavedView, SavedViewState, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function createView(request: APIRequestContext, projectId: string, name: string, filters: SavedViewState['filters']) {
   const response = await request.post('/api/views', { data: { projectId, name, layout: 'list', filters } });
@@ -62,6 +63,7 @@ test('360px에서 업무 공유 보기의 조건을 간트에 적용하고 주�
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues`);
+    await openIssueDisplay(page);
     const sourcePicker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true });
     await expect(sourcePicker).toBeEnabled({ timeout: 25_000 });
     await sourcePicker.selectOption(view.id);
@@ -219,6 +221,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await page.setViewportSize({width: 360, height: 820});
     await page.goto(`/#/${projectId}/issues`);
     await page.getByRole('textbox', {name: '업무 검색', exact: true}).fill(prefix);
+    await openIssueFilters(page);
     await page.getByRole('button', {name: '계획·일정 필터', exact: true}).click();
     const filter = page.getByRole('region', {name: '계획·일정 필터', exact: true});
     await filter.getByRole('combobox', {name: '릴리스 필터', exact: true}).selectOption(`plan:${release.id}`);
@@ -240,6 +243,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await expect(cards).toHaveCount(1);
     await expect(cards.first()).toContainText(overlapMatch.title);
 
+    await openIssueDisplay(page);
     await page.getByRole('button', {name: '현재 보기 저장', exact: true}).click();
     const dialog = page.getByRole('dialog', {name: '업무 보기 저장', exact: true});
     await dialog.getByLabel('보기 이름', {exact: true}).fill(`${prefix} 겹침 보기`);
@@ -252,6 +256,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     expect(saved.layout).toBe('board');
     expect(saved.filters.planning).toEqual({cycleId: null, releaseId: release.id, dates: {mode: 'overlap', from: '2020-03-10', to: '2020-03-18'}});
     await page.reload();
+    await openIssueDisplay(page);
     const viewPicker = page.getByRole('combobox', {name: '저장된 업무 보기', exact: true});
     await viewPicker.selectOption(saved.id);
     await expect(cards).toHaveCount(1);
@@ -302,7 +307,9 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await expect(issueList).not.toContainText(issues[2].title);
 
     await page.goto(`/#/${projectId}/issues`);
+    await openIssueDisplay(page);
     await viewPicker.selectOption(saved.id);
+    await openIssueFilters(page);
     await page.getByRole('button', {name: '계획·일정 필터', exact: true}).click();
     await lastDay.fill('2020-03-20');
     const declined = page.waitForEvent('dialog').then(dialog => dialog.dismiss());
@@ -376,6 +383,7 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     });
     await page.goto(`/#/${project.id}/issues`);
     const viewPicker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true });
+    await openIssueDisplay(page);
     await viewPicker.selectOption(view.id);
     await expect(listRow(a)).toBeVisible();
     await expect(listRow(b)).toBeVisible();
@@ -389,6 +397,7 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     const apply = editor.getByRole('button', { name: '적용', exact: true });
     const selection = editor.getByRole('group', { name: '선택할 릴리스', exact: true });
     const choice = (release: PlanningItem) => selection.getByRole('checkbox', { name: release.name, exact: true });
+    await openIssueFilters(page);
     await toggle.click();
     await expect(selector).toHaveValue('any');
     await expect(choice(alpha)).toBeChecked();
@@ -442,6 +451,7 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     await expect(listRow(unassigned)).toHaveCount(0);
 
     await page.reload();
+    await openIssueDisplay(page);
     await expect(viewPicker).toHaveValue(view.id);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(ganttRow(b)).toBeVisible();

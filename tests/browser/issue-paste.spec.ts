@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, IssuePastePreview, IssuePasteResult, WorkspaceSnapshot } from '../../shared/types';
+import { chooseIssueListAction } from './issue-toolbar-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -60,8 +61,7 @@ test('360px 프로젝트 목록에서 붙여넣기 응답과 목록 조회가 �
   try {
     await page.goto(`/#/${project.id}/issues`);
     await page.getByRole('textbox', { name: '업무 검색', exact: true }).fill(prefix);
-    const opener = page.getByRole('button', { name: '업무 붙여넣기', exact: true });
-    await opener.click();
+    await chooseIssueListAction(page, '업무 붙여넣기');
     const dialog = page.getByRole('dialog', { name: '업무 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 업무', exact: true });
     const preview = dialog.getByRole('button', { name: '미리보기', exact: true });
@@ -198,7 +198,7 @@ test('360px에서 업무와 기존·신규 선행 연결을 함께 검토하고 
     ].map(row => row.join('\t')).join('\n');
 
     await page.goto(`/#/${project.id}/issues`, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: '업무 붙여넣기', exact: true }).click();
+    await chooseIssueListAction(page, '업무 붙여넣기');
     const dialog = page.getByRole('dialog', { name: '업무 붙여넣기', exact: true });
     const input = dialog.getByRole('textbox', { name: '붙여넣을 업무', exact: true });
     await input.fill(sheet);

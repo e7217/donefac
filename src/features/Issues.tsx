@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { ArrowDown, ArrowDownToLine, ArrowDownUp, ArrowRightLeft, ArrowUp, ArrowUpRight, Bug, CalendarRange, Circle, CircleDot, ClipboardPaste, Columns3, Layers3, List, ListChecks, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
+import { ArrowDown, ArrowDownToLine, ArrowDownUp, ArrowRightLeft, ArrowUp, ArrowUpRight, Bug, CalendarRange, Circle, CircleDot, ClipboardPaste, Columns3, Ellipsis, FileInput, Layers3, List, ListChecks, ListFilter, Plus, RefreshCw, Search, SlidersHorizontal, X } from 'lucide-react';
 import { ISSUE_BULK_EDIT_LIMIT, PRIORITY, type FeatureProps, type Issue, type IssueOrderMove, type IssueStatus, type IssueViewAssigneeFilter, type IssueViewGitlabFilter, type SavedView, type SavedViewState, type User, type WorkflowStatus } from '../../shared/types';
 import { readableFill } from '../../shared/readable-color';
 import { formatIssueCsv } from '../../shared/issue-csv';
@@ -32,8 +32,10 @@ import { ISSUE_GITLAB_FILTER_LABELS, IssueGitlabSummary } from './IssueGitlabSum
 import { summarizeIssueGitlabLinks } from '../../shared/issue-gitlab-view';
 import { createIssueViewMatcher, issueViewStatusCriteria, issueViewStatusIds, orderIssueView, orderProjectIssues } from '../../shared/issue-view';
 import { errorMessage } from './schedule-utils';
+import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
 import { Checkbox } from '@/src/components/ui/checkbox';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/src/components/ui/table';
@@ -64,6 +66,18 @@ const touchTarget = 'max-[700px]:min-h-11 pointer-coarse:min-h-11';
 const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
 const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
 const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
+const toolbarPanel = 'mt-2 min-w-0 rounded-lg border border-border-subtle bg-surface-1 p-3 max-[520px]:p-2.5';
+const filterGroup = 'grid gap-1';
+const filterCaption = 'text-xs text-fg-tertiary';
+
+/* Esc closes a toolbar panel and returns focus to its button. Nested editors stop Esc themselves. */
+function closePanelOnEscape(event: KeyboardEvent<HTMLElement>, setOpen: Dispatch<SetStateAction<boolean>>, trigger: RefObject<HTMLButtonElement | null>) {
+  if (event.key !== 'Escape' || event.nativeEvent.isComposing || event.defaultPrevented) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setOpen(false);
+  trigger.current?.focus({ preventScroll: true });
+}
 const refreshMessages = {
   updated: '업무를 새로고침했습니다.',
   skipped: '업무 새로고침을 건너뛰었습니다.',
@@ -224,6 +238,17 @@ export function Issues(props: FeatureProps & {
   const boardCanvas = useRef<HTMLDivElement>(null);
   const listCanvas = useRef<HTMLDivElement>(null);
   const filterEditors = useRef<HTMLFieldSetElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const displayTrigger = useRef<HTMLButtonElement>(null);
+  const actionsTrigger = useRef<HTMLButtonElement>(null);
+  const menuAction = useRef<(() => void) | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [displayOpen, setDisplayOpen] = useState(false);
+  const [jiraRequest, setJiraRequest] = useState(0);
+  const [jiraAvailable, setJiraAvailable] = useState(false);
+  const filterPanelId = useId();
+  const displayPanelId = useId();
+  const filterCountId = useId();
   const focusedCard = useRef<{ control: HTMLButtonElement; issueId: string; action: IssueRowAction } | null>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const capacityHeading = useRef<HTMLHeadingElement>(null);
@@ -311,6 +336,7 @@ export function Issues(props: FeatureProps & {
     if (!window.dispatchEvent(new Event('donefac:navigate', { cancelable: true }))) return;
     setPasteScope(currentPasteScope);
   }
+  const filterCount = [selectedStatuses.length > 0, assignee !== 'all', type !== 'all', reporter, gitlab, priorities, labels, fieldFilter, planning].filter(Boolean).length;
   const activeFilters = selectedStatuses.length > 0 || assignee !== 'all' || type !== 'all' || query !== '' || Boolean(fieldFilter || planning || gitlab || priorities || labels || reporter);
   const staticAssignee = assigneeId !== 'all' && assigneeId !== 'none';
   const assigneeSelection = assigneeFilter?.kind ?? (staticAssignee ? `${assigneeMemberPrefix}${assigneeId}` : assigneeId);
@@ -653,6 +679,8 @@ export function Issues(props: FeatureProps & {
     </section>;
   }
 
+  /* An unavailable shared view explains itself in the saved-view controls, so keep them visible. */
+  const displayPanelOpen = displayOpen || unavailableView;
   const lanes = groupedBoard ? groupBoardIssues(issues, data.users, showEmptyAssignees) : [];
   const csvDisabled = Boolean(busy || bulk.locked || unavailableView || !issues.length);
 
@@ -685,86 +713,143 @@ export function Issues(props: FeatureProps & {
       focusedCard.current = null;
     }
   }}>
-    <div className="mb-4 flex items-center justify-end">
-      <h1 ref={reviewHeading} tabIndex={-1} className="sr-only">업무</h1>
-      <div className="issue-heading-actions">
-        <Button variant="outline" type="button" aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
-          className="aria-disabled:opacity-55" onClick={manualRefresh}><RefreshCw size={15} aria-hidden="true" className={requestMode === 'manual' ? 'animate-spin' : undefined} />업무 새로고침</Button>
-        {projectSelected && props.onOpenCycleBoard && <Button variant="outline" type="button" onClick={props.onOpenCycleBoard}>
-          <CalendarRange size={15} aria-hidden="true" />백로그 · 사이클
-        </Button>}
-        {projectSelected && <NotificationSubscriptionButton actorId={props.actorId} targetType="project" targetId={projectId} notify={notify} />}
-        {projectSelected && view === 'list' && <Button variant="outline" type="button" disabled={Boolean(busy) || bulk.busy}
-          onClick={beginPaste}><ClipboardPaste size={15} aria-hidden="true" />업무 붙여넣기</Button>}
-        <Button type="button" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} aria-hidden="true" /> 업무 만들기</Button>
-      </div>
-    </div>
-    {feedback && <p className={`mt-0 mb-3.5 text-sm ${feedback === 'failed' ? 'text-danger-fg' : 'text-fg-tertiary'}`}
-      role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
-    <div className="flex flex-wrap items-center gap-2.5 border-b border-border-subtle pb-4">
+    <h1 ref={reviewHeading} tabIndex={-1} className="sr-only">업무</h1>
+    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle pb-3 max-[700px]:gap-1.5">
       <div className="flex shrink-0 gap-0.5 rounded-md border border-border-subtle bg-layer-1 p-px" aria-label="업무 보기">
         <Toggle size="sm" className={viewToggle} pressed={view === 'list'} disabled={bulk.busy} onClick={() => switchView('list')}><List aria-hidden="true" /> 목록</Toggle>
         <Toggle size="sm" className={viewToggle} pressed={view === 'board'} disabled={bulk.busy} onClick={() => switchView('board')}><Columns3 aria-hidden="true" /> 보드</Toggle>
       </div>
-      {projectSelected && view === 'board' && <label className="inline-flex min-w-0 items-center gap-2 text-sm text-fg-secondary">보드 그룹
-        <NativeSelect aria-label="보드 그룹" className={touchTarget} value={boardGrouping ?? ''} disabled={Boolean(busy)} onChange={event => {
-          endBoardDrag();
-          changeIssueLayout({ boardGrouping: event.currentTarget.value === 'assignee' ? 'assignee' : undefined });
-        }}><option value="">그룹 없음</option><option value="assignee">담당자별</option></NativeSelect>
-      </label>}
-      <div className="relative max-w-[300px] min-w-[170px] flex-1 max-[700px]:max-w-none max-[700px]:basis-1/2">
+      <div className="relative max-w-[300px] min-w-[150px] flex-1 max-[700px]:max-w-none">
         <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-tertiary" />
         <Input aria-label="업무 검색" className="ps-8" placeholder="제목, 번호, 속성 검색" value={query} disabled={bulk.locked} onChange={e => setQuery(e.target.value)} />
       </div>
-      <IssueStatusFilter key={`statuses:${projectId}:${filterEditorEpoch}`} selected={selectedStatuses} options={statuses}
-        allowMultiple={projectSelected} disabled={bulk.locked} onChange={updateStatusFilter} />
-      <NativeSelect aria-label="담당자 필터" value={assigneeSelection} disabled={bulk.locked}
-        onChange={event => updateAssigneeFilter(event.currentTarget.value)}>
-        <option value="all">모든 담당자</option><option value="current-user">현재 사용자</option><option value="none">미지정</option>
-        {missingAssignee && <option value={assigneeSelection} disabled>현재 담당자 없음</option>}
-        {data.users.map(user => <option key={user.id} value={`${assigneeMemberPrefix}${user.id}`}>{user.name}</option>)}
-      </NativeSelect>
-      <IssueReporterFilterSelect filter={reporter} users={data.users} disabled={bulk.locked}
-        onChange={next => updateProjectFilters({ reporter: next })} />
-      <NativeSelect aria-label="유형 필터" value={type} disabled={bulk.locked} onChange={e => setType(e.target.value)}><option value="all">모든 유형</option>{type !== 'all' && !issueTypes.some(item => item.id === type) && <option value={type}>{type} (저장된 조건)</option>}{issueTypes.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? ' (보관됨)' : ''}</option>)}</NativeSelect>
-      <NativeSelect aria-label="GitLab 조건" value={gitlab ?? ''} disabled={bulk.locked}
-        onChange={event => updateProjectFilters({ gitlab: (event.target.value || undefined) as IssueViewGitlabFilter | undefined })}>
-        <option value="">GitLab 전체</option>
-        {Object.entries(ISSUE_GITLAB_FILTER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </NativeSelect>
-      {showGitlabRefresh && <GitlabActivityRefresh refresh={refresh} notify={notify} disabled={bulk.locked} />}
-      {order && !fieldSorted && !bulk.active && <Toggle type="button" className="shrink-0 whitespace-nowrap" pressed={ordering} onClick={() => setOrderEditProject(ordering ? null : projectId)}><ArrowDownUp size={15} aria-hidden="true" /> 순서 편집</Toggle>}
-      {projectSelected && <Toggle ref={bulkToggle} type="button" pressed={bulk.active}
-        disabled={Boolean(busy) || bulk.busy} onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" />일괄 편집</Toggle>}
-      {activeFilters && <Button variant="ghost" type="button" className="text-xs" disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
-    </div>
-    {projectSelected && <fieldset ref={filterEditors} className="m-0 min-w-0 border-0 p-0" disabled={bulk.locked}>
-      <IssueViewSort key={`sort:${projectId}:${filterEditorEpoch}`} value={sort} disabled={Boolean(busy || bulk.locked)} onChange={next => {
-        if (next?.length) setOrderEditProject(null);
-        setSort(next);
-      }} />
-      <IssuePriorityLabelFilters key={`priority-label:${projectId}:${filterEditorEpoch}`} issues={projectIssues}
-        value={{ priorities, labels }} onApply={updateProjectFilters} />
-      {(schema.fields.length > 0 || fieldFilter) && <IssueFieldFilters
-        key={`fields:${projectId}:${filterEditorEpoch}`} schema={schema} users={data.users} value={fieldFilter}
-        onApply={value => updateProjectFilters({ fieldFilter: value })} notify={notify} />}
-      <IssuePlanningFilters key={`planning:${projectId}:${filterEditorEpoch}`} projectId={projectId} planningItems={planningItems}
-        value={planning} onApply={value => updateProjectFilters({ planning: value })} />
-    </fieldset>}
-    <SavedViews projectId={projectId} project={project} actorId={props.actorId} planningItems={planningItems} statuses={statuses} users={data.users} views={projectViews} selectedId={savedViewId}
-      current={currentView} latestConditionsPending={latestConditionsPending} onSelect={onChangeSavedView} onApply={applySharedView} onOpenGantt={onOpenGantt}
-      onOpenFieldBreakdown={onOpenFieldBreakdown}
-      onViewsLoaded={values => setLoadedViews({ projectId, snapshot: data.savedViews, values })} onViewsChanged={refresh} notify={notify} />
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-px pt-[18px] pb-[13px] text-xs text-fg-tertiary">
-      <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong className="font-semibold text-fg-secondary">{issues.length}</strong>개의 업무</span>
-      {view === 'list' ? <div className="flex flex-wrap gap-1.5">
-        <Button variant="ghost" type="button" disabled={csvDisabled} onClick={() => downloadIssuesCsv(false)}>
-          <ArrowDownToLine size={14} aria-hidden="true" />현재 목록 CSV
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-[700px]:basis-full">
+        <Button ref={filterTrigger} variant={filterCount ? 'secondary' : 'ghost'} type="button" aria-expanded={filtersOpen} aria-controls={filterPanelId}
+          aria-describedby={filterCount ? filterCountId : undefined} className={touchTarget} onClick={() => setFiltersOpen(open => !open)}>
+          <ListFilter aria-hidden="true" />필터
+          {filterCount > 0 && <Badge variant="brand" aria-hidden="true" className="min-w-4.5 bg-surface-1">{filterCount}</Badge>}
         </Button>
-        {bulk.active && <Button variant="ghost" type="button" disabled={csvDisabled || !bulk.selectedCount} onClick={() => downloadIssuesCsv(true)}>
-          <ArrowDownToLine size={14} aria-hidden="true" />선택 업무 CSV
-        </Button>}
-      </div> : !bulk.active && <span className="max-[1100px]:hidden" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
+        {filterCount > 0 && <span id={filterCountId} className="sr-only">조건 {filterCount}개 적용됨</span>}
+        {activeFilters && <Button variant="ghost" type="button" className={`text-xs ${touchTarget}`} disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
+        {projectSelected && <Button ref={displayTrigger} variant={sort?.length || ordering || selectedView ? 'secondary' : 'ghost'} type="button" aria-expanded={displayPanelOpen}
+          aria-controls={displayPanelId} className={touchTarget} title={selectedView ? `저장된 보기 · ${selectedView.name}` : undefined}
+          onClick={() => setDisplayOpen(!displayPanelOpen)}><SlidersHorizontal aria-hidden="true" />보기</Button>}
+        {selectedView && <span className="max-w-40 truncate text-xs text-fg-tertiary max-[700px]:hidden">{selectedView.name}</span>}
+        {/* `issue-heading-actions` marks the page actions for browser checks. */}
+        <div className="issue-heading-actions ms-auto flex items-center gap-1.5">
+          {projectSelected && <Toggle ref={bulkToggle} type="button" pressed={bulk.active} className={touchTarget}
+            disabled={Boolean(busy) || bulk.busy} onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" /><span className="max-[420px]:sr-only">일괄 편집</span></Toggle>}
+          {projectSelected && <NotificationSubscriptionButton actorId={props.actorId} targetType="project" targetId={projectId} notify={notify} compact />}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button ref={actionsTrigger} variant="ghost" size="icon" type="button" className={`${touchTarget} max-[700px]:w-11 pointer-coarse:w-11`}
+                aria-label="업무 목록 동작 더 보기" title="업무 목록 동작 더 보기"><Ellipsis size={18} aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent onCloseAutoFocus={event => {
+              // Dialogs opened from the menu remember the focused element as their opener, so focus the trigger first.
+              const action = menuAction.current;
+              menuAction.current = null;
+              if (!action) return;
+              event.preventDefault();
+              actionsTrigger.current?.focus({ preventScroll: true });
+              action();
+            }}>
+              <DropdownMenuItem disabled={refreshPaused || requestMode !== null} onSelect={() => { menuAction.current = manualRefresh; }}>
+                <RefreshCw aria-hidden="true" />업무 새로고침
+              </DropdownMenuItem>
+              {projectSelected && props.onOpenCycleBoard && <DropdownMenuItem onSelect={props.onOpenCycleBoard}>
+                <CalendarRange aria-hidden="true" />백로그 · 사이클
+              </DropdownMenuItem>}
+              {projectSelected && view === 'list' && <DropdownMenuItem disabled={Boolean(busy) || bulk.busy} onSelect={() => { menuAction.current = beginPaste; }}>
+                <ClipboardPaste aria-hidden="true" />업무 붙여넣기
+              </DropdownMenuItem>}
+              {project && <DropdownMenuItem disabled={!jiraAvailable} onSelect={() => { menuAction.current = () => setJiraRequest(value => value + 1); }}>
+                <FileInput aria-hidden="true" />Jira 필터 옮기기
+              </DropdownMenuItem>}
+              {view === 'list' && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem disabled={csvDisabled} onSelect={() => downloadIssuesCsv(false)}>
+                  <ArrowDownToLine aria-hidden="true" />현재 목록 CSV
+                </DropdownMenuItem>
+                {bulk.active && <DropdownMenuItem disabled={csvDisabled || !bulk.selectedCount} onSelect={() => downloadIssuesCsv(true)}>
+                  <ArrowDownToLine aria-hidden="true" />선택 업무 CSV
+                </DropdownMenuItem>}
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button type="button" className={`${touchTarget} max-[420px]:min-w-11 max-[420px]:px-0`} title="업무 만들기" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} aria-hidden="true" /><span className="max-[420px]:sr-only">업무 만들기</span></Button>
+        </div>
+      </div>
+    </div>
+    {feedback && <p className={`mt-2 mb-0 text-sm ${feedback === 'failed' ? 'text-danger-fg' : 'text-fg-tertiary'}`}
+      role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
+    {/* Panels stay mounted while hidden so unapplied filter drafts and saved-view editors are kept. */}
+    <section id={filterPanelId} aria-label="업무 필터" hidden={!filtersOpen} className={toolbarPanel} onKeyDown={event => closePanelOnEscape(event, setFiltersOpen, filterTrigger)}>
+      <fieldset ref={filterEditors} className="m-0 grid min-w-0 gap-2.5 border-0 p-0" disabled={bulk.locked}>
+        <div className="flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2">
+          <div className={filterGroup}><span className={filterCaption} aria-hidden="true">상태</span>
+            <IssueStatusFilter key={`statuses:${projectId}:${filterEditorEpoch}`} selected={selectedStatuses} options={statuses}
+              allowMultiple={projectSelected} disabled={bulk.locked} onChange={updateStatusFilter} /></div>
+          <div className={filterGroup}><span className={filterCaption} aria-hidden="true">담당자</span>
+            <NativeSelect aria-label="담당자 필터" value={assigneeSelection} disabled={bulk.locked}
+              onChange={event => updateAssigneeFilter(event.currentTarget.value)}>
+              <option value="all">모든 담당자</option><option value="current-user">현재 사용자</option><option value="none">미지정</option>
+              {missingAssignee && <option value={assigneeSelection} disabled>현재 담당자 없음</option>}
+              {data.users.map(user => <option key={user.id} value={`${assigneeMemberPrefix}${user.id}`}>{user.name}</option>)}
+            </NativeSelect></div>
+          <div className={filterGroup}><span className={filterCaption} aria-hidden="true">요청자</span>
+            <IssueReporterFilterSelect filter={reporter} users={data.users} disabled={bulk.locked}
+              onChange={next => updateProjectFilters({ reporter: next })} /></div>
+          <div className={filterGroup}><span className={filterCaption} aria-hidden="true">유형</span>
+            <NativeSelect aria-label="유형 필터" value={type} disabled={bulk.locked} onChange={e => setType(e.target.value)}><option value="all">모든 유형</option>{type !== 'all' && !issueTypes.some(item => item.id === type) && <option value={type}>{type} (저장된 조건)</option>}{issueTypes.map(item => <option key={item.id} value={item.id}>{item.name}{item.archived ? ' (보관됨)' : ''}</option>)}</NativeSelect></div>
+          <div className={filterGroup}><span className={filterCaption} aria-hidden="true">GitLab</span>
+            <div className="flex items-center gap-1">
+              <NativeSelect aria-label="GitLab 조건" value={gitlab ?? ''} disabled={bulk.locked}
+                onChange={event => updateProjectFilters({ gitlab: (event.target.value || undefined) as IssueViewGitlabFilter | undefined })}>
+                <option value="">GitLab 전체</option>
+                {Object.entries(ISSUE_GITLAB_FILTER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </NativeSelect>
+              {showGitlabRefresh && <GitlabActivityRefresh refresh={refresh} notify={notify} disabled={bulk.locked} />}
+            </div></div>
+        </div>
+        {projectSelected && <div className="flex min-w-0 flex-wrap items-start gap-x-1.5 border-t border-border-subtle pt-2 [&>div]:my-0">
+          <IssuePriorityLabelFilters key={`priority-label:${projectId}:${filterEditorEpoch}`} issues={projectIssues}
+            value={{ priorities, labels }} onApply={updateProjectFilters} />
+          {(schema.fields.length > 0 || fieldFilter) && <IssueFieldFilters
+            key={`fields:${projectId}:${filterEditorEpoch}`} schema={schema} users={data.users} value={fieldFilter}
+            onApply={value => updateProjectFilters({ fieldFilter: value })} notify={notify} />}
+          <IssuePlanningFilters key={`planning:${projectId}:${filterEditorEpoch}`} projectId={projectId} planningItems={planningItems}
+            value={planning} onApply={value => updateProjectFilters({ planning: value })} />
+        </div>}
+      </fieldset>
+    </section>
+    {projectSelected && <section id={displayPanelId} aria-label="업무 보기 설정" hidden={!displayPanelOpen} className={toolbarPanel}
+      onKeyDown={event => closePanelOnEscape(event, setDisplayOpen, displayTrigger)}>
+      <div className="grid min-w-0 gap-2.5">
+        <div className="flex min-w-0 flex-wrap items-start gap-2">
+          {view === 'board' && <label className="inline-flex min-w-0 items-center gap-2 text-sm text-fg-secondary">보드 그룹
+            <NativeSelect aria-label="보드 그룹" className={touchTarget} value={boardGrouping ?? ''} disabled={Boolean(busy)} onChange={event => {
+              endBoardDrag();
+              changeIssueLayout({ boardGrouping: event.currentTarget.value === 'assignee' ? 'assignee' : undefined });
+            }}><option value="">그룹 없음</option><option value="assignee">담당자별</option></NativeSelect>
+          </label>}
+          <IssueViewSort key={`sort:${projectId}:${filterEditorEpoch}`} value={sort} disabled={Boolean(busy || bulk.locked)} onChange={next => {
+            if (next?.length) setOrderEditProject(null);
+            setSort(next);
+          }} />
+          {order && !fieldSorted && !bulk.active && <Toggle type="button" className="shrink-0 whitespace-nowrap" pressed={ordering} onClick={() => setOrderEditProject(ordering ? null : projectId)}><ArrowDownUp size={15} aria-hidden="true" /> 순서 편집</Toggle>}
+        </div>
+        <div className="border-t border-border-subtle pt-2.5">
+          <SavedViews projectId={projectId} project={project} actorId={props.actorId} planningItems={planningItems} statuses={statuses} users={data.users} views={projectViews} selectedId={savedViewId}
+            current={currentView} latestConditionsPending={latestConditionsPending} onSelect={onChangeSavedView} onApply={applySharedView} onOpenGantt={onOpenGantt}
+            onOpenFieldBreakdown={onOpenFieldBreakdown} jiraRequest={jiraRequest} onJiraAvailableChange={setJiraAvailable}
+            onViewsLoaded={values => setLoadedViews({ projectId, snapshot: data.savedViews, values })} onViewsChanged={refresh} notify={notify} />
+        </div>
+      </div>
+    </section>}
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-px pt-3 pb-2.5 text-xs text-fg-tertiary">
+      <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong className="font-semibold text-fg-secondary">{issues.length}</strong>개의 업무</span>
+      {view === 'board' && !bulk.active && <span className="max-[1100px]:hidden" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
     </div>
     {order && !fieldSorted && <div className={notice ? 'mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border-subtle bg-layer-1 px-2.5 py-[7px] text-sm text-fg-secondary' : 'sr-only'}>
       <p className={`m-0 [overflow-wrap:anywhere] ${notice?.error ? 'text-danger-fg' : ''}`} role="status" aria-label="업무 순서 상태">{notice?.text}</p>

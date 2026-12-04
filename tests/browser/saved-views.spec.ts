@@ -1,6 +1,7 @@
 import { test, expect, request as playwrightRequest } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import type { Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장하고 다시 열어도 적용된다', async ({page,baseURL}) => {
   const requests = await playwrightRequest.newContext({baseURL});
@@ -14,8 +15,10 @@ test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장�
     expect(response.ok()).toBeTruthy();issue = await response.json() as Issue;
     await page.goto(`/#/${projectId}/issues`);
     await page.getByLabel('업무 검색',{exact:true}).fill(prefix);
+    await openIssueFilters(page);
     await page.getByLabel('유형 필터',{exact:true}).selectOption('버그');
     await page.getByRole('button',{name:'보드',exact:true}).click();
+    await openIssueDisplay(page);
     await page.getByRole('button',{name:'현재 보기 저장',exact:true}).click();
     const dialog = page.getByRole('dialog',{name:'업무 보기 저장',exact:true});
     await dialog.getByLabel('보기 이름',{exact:true}).fill(prefix);
@@ -37,6 +40,7 @@ test('공유 업무 보기는 검색·필터·레이아웃을 서버에 저장�
     await expect(page.getByLabel('유형 필터',{exact:true})).toHaveValue('버그');
     await expect(page.locator('.issue-board-card').filter({hasText:prefix})).toBeVisible();
     await page.reload();
+    await openIssueDisplay(page);
     await page.getByLabel('저장된 업무 보기',{exact:true}).selectOption(savedId);
     await expect(page.locator('.issue-board-card').filter({hasText:prefix})).toBeVisible();
     await page.getByRole('button',{name:'보기 수정',exact:true}).click();
