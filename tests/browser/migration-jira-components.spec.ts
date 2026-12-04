@@ -4,6 +4,7 @@ import { expect, test, type APIResponse, type Response } from '@playwright/test'
 import type { IssueFieldBreakdown, JiraSavedViewPreview, LegacyPackageSummary, MigrationApplyResult, MigrationPreview, SavedView, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { revealIssueProperty } from './issue-detail-helpers';
+import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -137,6 +138,7 @@ test('360px Jira 컴포넌트 이관에서 여러 멤버십을 보존하고 업�
     const value = filter.getByLabel('필터 조건 1 값', { exact: true });
     const applyFilter = filter.getByRole('button', { name: '필드 필터 적용', exact: true });
     const list = page.getByRole('region', { name: '업무 목록', exact: true });
+    await openIssueFilters(page);
     await edit.click();
     await filter.getByRole('button', { name: '필드 필터 조건 추가', exact: true }).click();
     await fields.selectOption(field.id);
@@ -162,7 +164,7 @@ test('360px Jira 컴포넌트 이관에서 여러 멤버십을 보존하고 업�
       data: { projectId: project.id, jql: 'component = 7211' },
     }), 400);
 
-    await page.getByRole('button', { name: 'Jira 필터 옮기기', exact: true }).click();
+    await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
     await dialog.getByLabel('Jira 검색식 (JQL)', { exact: true }).fill(`project = ${projectKey} AND component = 7111`);
     const previewing = page.waitForResponse(response => new URL(response.url()).pathname === '/api/views/jira/preview');
@@ -177,6 +179,7 @@ test('360px Jira 컴포넌트 이관에서 여러 멤버십을 보존하고 업�
     savedView = await json<SavedView>(await saving, 201);
     await expect(page.getByLabel('저장된 업무 보기', { exact: true })).toHaveValue(savedView.id);
     await expect(list.getByText(storageTitle, { exact: true })).toHaveCount(0);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     await expect(chart.locator(`[data-issue-id="${both.id}"]`)).toBeVisible();

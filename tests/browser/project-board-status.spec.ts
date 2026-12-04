@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import type { Comment, Issue, IssueStatusChangeRequest, IssueStatusChangeResult, ProjectIssueOrder, ProjectIssueSchema, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay } from './issue-toolbar-helpers';
 
 test.use({ hasTouch: true, viewport: { width: 360, height: 820 } });
 
@@ -456,6 +457,7 @@ test('360px 프로젝트 보드에서 키보드와 터치로 허용한 상태만
     await expect(before.locator(`[data-status-id="${f.review.id}"]`).locator(card(page, issue))).toBeVisible();
     await expect(action).toBeFocused();
 
+    await openIssueDisplay(page);
     await group(page).selectOption('assignee');
     const lane = page.getByRole('region', { name: '담당자별 보드', exact: true }).locator(`[data-board-assignee-id="${f.actor.id}"]`);
     await expect(lane.locator(`[data-status-id="${f.review.id}"]`).locator(card(page, issue))).toBeVisible();

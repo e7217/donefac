@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Locator } from '@playwright/test';
 import type { DocPage, GitlabSettings, Issue, Project, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function readJson<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -66,7 +67,7 @@ test('360px 업무 목록과 보드의 GitLab 조건을 저장하고 간트에�
     await page.setViewportSize({ width: 360, height: 820 });
     const issuesPath = `#/${project.id}/issues`;
     await page.goto(`/${issuesPath}`);
-    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true });
+    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true, includeHidden: true }); // read while the filter panel is closed
     const list = (issue: Issue) => page.locator(`.issue-table tr[data-issue-id="${issue.id}"]`);
     const card = (issue: Issue) => page.locator(`.issue-board-card[data-issue-id="${issue.id}"]`);
     await expect(list(recovered)).toContainText('열린 MR 1개');
@@ -74,6 +75,7 @@ test('360px 업무 목록과 보드의 GitLab 조건을 저장하고 간트에�
     await expect(list(failed)).toContainText('실패한 파이프라인 1개');
     await expect(list(running)).toContainText('진행 중인 파이프라인 1개');
     await expect(list(unlinked)).toBeVisible();
+    await openIssueFilters(page);
 
     for (const [condition, match] of [
       ['open_merge_request', recovered],
@@ -95,6 +97,7 @@ test('360px 업무 목록과 보드의 GitLab 조건을 저장하고 간트에�
     await expect(card(running)).toHaveCount(0);
     await expect(card(unlinked)).toHaveCount(0);
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await dialog.getByLabel('보기 이름', { exact: true }).fill(`${name} 공유 보기`);
@@ -111,6 +114,7 @@ test('360px 업무 목록과 보드의 GitLab 조건을 저장하고 간트에�
     await expect(card(failed)).toBeVisible();
     await expect(card(recovered)).toHaveCount(0);
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === sharedGanttPath);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -135,10 +139,12 @@ test('360px 업무 목록과 보드의 GitLab 조건을 저장하고 간트에�
     await expect(pipeline(failed, 805, 'success', 9)).resolves.toMatchObject({ duplicate: false, linked: 1 });
     await page.getByRole('button', { name: '업무 보기에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === sharedIssuesPath);
+    await openIssueFilters(page);
     await page.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true }).click();
     await expect(page.locator('.issue-board-card')).toHaveCount(0);
     await expect(filter).toHaveValue('failed_pipeline');
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === sharedGanttPath);
     await page.reload();
@@ -224,10 +230,11 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues`);
-    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true });
+    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true, includeHidden: true }); // read while the filter panel is closed
     const list = page.locator(`.issue-table tr[data-issue-id="${issue.id}"]`);
     const card = page.locator(`.issue-board-card[data-issue-id="${issue.id}"]`);
     await expect(list).toContainText('실패한 파이프라인 1개');
+    await openIssueFilters(page);
     await filter.selectOption('failed_pipeline');
     await expect(list).toBeVisible();
     await page.getByRole('button', { name: '보드', exact: true }).click();
@@ -245,6 +252,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     } finally { await development.close(); }
 
     await expect(pipeline(903, 'merge_request_event', 'success', 3)).resolves.toMatchObject({ duplicate: false, linked: 1 });
+    await openIssueFilters(page);
     await page.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true }).click();
     await expect(card).toHaveCount(0);
     await page.getByRole('button', { name: '목록', exact: true }).click();
@@ -261,6 +269,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     const waiting = '수동 실행 대기 파이프라인';
     await expect(pipeline(910, 'schedule', 'manual', 4)).resolves.toMatchObject({ duplicate: false, linked: 1 });
     await expect(pipeline(909, 'schedule', 'manual', 5)).resolves.toMatchObject({ duplicate: false, linked: 1 });
+    await openIssueFilters(page);
     await page.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true }).click();
     await expect(list).toContainText(`${waiting} 1개`);
     await filter.selectOption({ label: waiting });
@@ -273,6 +282,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     await expect(waitingPipeline.getByText('수동 실행', { exact: true })).toBeVisible();
     await ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const save = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await save.getByLabel('보기 이름', { exact: true }).fill(`수동 실행 검토 ${unique.slice(0, 8)}`);
@@ -283,6 +293,7 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     const savedIssues = `#/${project.id}/issues?savedView=${manualView.id}`;
     const savedGantt = `#/${project.id}/gantt?savedView=${manualView.id}`;
     await expect(page).toHaveURL(url => url.hash === savedIssues);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === savedGantt);
     const criteria = page.getByRole('list', { name: '간트에 적용된 GitLab 조건', exact: true });
@@ -295,9 +306,11 @@ test('같은 커밋의 실행 유형을 구분하고 수동 대기 조건을 보
     await expect(pipeline(910, 'schedule', 'running', 6)).resolves.toMatchObject({ duplicate: false, linked: 1 });
     await page.getByRole('button', { name: '업무 보기에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === savedIssues);
+    await openIssueFilters(page);
     await page.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true }).click();
     await expect(filter).toHaveValue('manual_pipeline');
     await expect(card).toHaveCount(0);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === savedGantt);
     await expect(criteria).toHaveText(waiting);

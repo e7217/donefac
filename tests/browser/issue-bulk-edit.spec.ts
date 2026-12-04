@@ -2,6 +2,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { randomUUID } from 'node:crypto';
 import type { IssueProjectMoveInput, IssueProjectMovePreview, IssueProjectMoveResult } from '../../shared/issue-project-move';
 import type { Issue, IssueAssignmentRule, IssueBulkEditChanges, IssueBulkEditPreview, PlanningItem, PlanningKind, Project, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay } from './issue-toolbar-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -46,6 +47,7 @@ test('360px 담당자별 프로젝트 보드에서 보이는 카드를 골라 �
     await expect(search).toBeVisible({ timeout: 24_000 });
     await search.fill(prefix);
     await page.getByRole('button', { name: '보드', exact: true }).click();
+    await openIssueDisplay(page);
     await page.getByRole('combobox', { name: '보드 그룹', exact: true }).selectOption('assignee');
     const board = page.getByRole('region', { name: '담당자별 보드', exact: true });
     const select = (issue: Issue) => board.getByRole('checkbox', { name: `${issue.key} 선택`, exact: true });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { Issue, PlanningItem, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { issueListMenuItem, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 const columns = [
   '업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자',
@@ -98,11 +99,13 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     await page.goto(`/#/${project.id}/issues?savedView=${view.id}`);
     const search = page.getByRole('textbox', { name: '업무 검색', exact: true });
     await expect(search).toHaveValue(prefix);
+    await openIssueFilters(page);
     await expect(page.getByRole('combobox', { name: '상태 필터', exact: true })).toHaveValue('todo');
     const visible = page.locator('.issue-table tbody tr[data-issue-id]');
     const rowIds = () => visible.evaluateAll(rows => rows.map(row => row.getAttribute('data-issue-id')));
     await expect.poll(rowIds).toEqual([first.id, second.id, checkedThenHidden.id]);
     const editOrder = page.getByRole('button', { name: '순서 편집', exact: true });
+    await openIssueDisplay(page);
     await editOrder.click();
     const reorder = page.waitForResponse(response => response.url().endsWith(`/api/projects/${project.id}/issue-order`)
       && response.request().method() === 'PATCH');
@@ -112,12 +115,12 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     await editOrder.click();
 
     const prior = await workspace(request);
-    const all = page.getByRole('button', { name: '현재 목록 CSV', exact: true });
-    const selected = page.getByRole('button', { name: '선택 업무 CSV', exact: true });
+    const all = () => issueListMenuItem(page, '현재 목록 CSV');
+    const selected = () => issueListMenuItem(page, '선택 업무 CSV');
     const allFilename = `donefac-issues-${project.key}.csv`;
     const selectedFilename = `donefac-issues-${project.key}-selected.csv`;
-    await expect(selected).toHaveCount(0);
-    const exported = await downloadCsv(page, all, allFilename);
+    await expect(await selected()).toHaveCount(0);
+    const exported = await downloadCsv(page, await all(), allFilename);
     expect(exported.rows.map(row => row[0])).toEqual([second.key, first.key, checkedThenHidden.key]);
     const firstRow = exported.rows[1];
     expect(firstRow.slice(1, 10)).toEqual([
@@ -132,7 +135,8 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     }
 
     await page.getByRole('button', { name: '일괄 편집', exact: true }).click();
-    await expect(selected).toBeDisabled();
+    await expect(await selected()).toBeDisabled();
+    await page.keyboard.press('Escape');
     const rowCheckbox = (issue: Issue) => page.getByRole('checkbox', { name: `${issue.key} 선택`, exact: true });
     await rowCheckbox(checkedThenHidden).check();
     await rowCheckbox(first).check();
@@ -140,12 +144,14 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     await expect.poll(rowIds).toEqual([second.id, first.id]);
     await expect(rowCheckbox(checkedThenHidden)).toHaveCount(0);
     await expect(rowCheckbox(first)).toBeChecked();
-    expect((await downloadCsv(page, selected, selectedFilename)).rows).toEqual([firstRow]);
-    expect((await downloadCsv(page, all, allFilename)).rows).toEqual(exported.rows.slice(0, 2));
+    expect((await downloadCsv(page, await selected(), selectedFilename)).rows).toEqual([firstRow]);
+    expect((await downloadCsv(page, await all(), allFilename)).rows).toEqual(exported.rows.slice(0, 2));
     await rowCheckbox(first).uncheck();
-    await expect(selected).toBeDisabled();
+    await expect(await selected()).toBeDisabled();
+    await page.keyboard.press('Escape');
     await search.fill(`${prefix} 결과 없음`);
-    await expect(all).toBeDisabled();
+    await expect(await all()).toBeDisabled();
+    await page.keyboard.press('Escape');
 
     const after = await workspace(request);
     expect(after.issues).toEqual(prior.issues);

@@ -187,7 +187,7 @@ test('360px 공유 목록에서 업무 상태와 초안을 보호하면서 표�
     await page.goBack();
     await expect(lastPanel).toHaveCount(0);
     await expect.poll(() => hash(page)).toBe(source);
-    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true })).toHaveValue(view.id);
+    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true })).toHaveValue(view.id);
     expect(await elementIds(rows)).toEqual([second.id, last.id]);
     await expect(page.getByRole('heading', { name: '업무', exact: true })).toBeFocused();
     expect(mutations).toEqual([patchPath, patchPath, '/api/comments']);

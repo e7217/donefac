@@ -2,6 +2,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '@
 import { randomUUID } from 'node:crypto';
 import type { DocPage, Issue, Project, ProjectIssueOrder, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
+import { openIssueDisplay } from './issue-toolbar-helpers';
 
 type MoveResponse = { order: ProjectIssueOrder; issue: Issue };
 
@@ -52,6 +53,7 @@ test('360px 업무 목록을 키보드로 정렬하고 새로고침 뒤 보드�
     const rows = page.locator('.issue-table tbody tr[data-issue-id]');
     await expect.poll(() => issueIds(rows)).toEqual([a.id, b.id]);
     const edit = page.getByRole('button', { name: '순서 편집', exact: true });
+    await openIssueDisplay(page);
     await edit.click();
     await expect(edit).toHaveAttribute('aria-pressed', 'true');
     const up = page.getByRole('button', { name: `${b.key} 위로 이동`, exact: true });
@@ -172,7 +174,10 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await page.getByLabel('업무 검색', { exact: true }).fill(filter);
     await page.getByRole('button', { name: '보드', exact: true }).click();
     const grouping = page.getByRole('combobox', { name: '보드 그룹', exact: true });
+    await openIssueDisplay(page);
     await grouping.selectOption('assignee');
+    // Close the panel so the drag below starts from cards inside the viewport.
+    await page.getByRole('button', { name: '보기', exact: true }).click();
     const board = page.getByRole('region', { name: '담당자별 보드', exact: true });
     const lane = (id: string) => board.locator(`[data-board-assignee-id="${id}"]`);
     const cell = (assigneeId: string, status: string) => lane(assigneeId).locator(`.issue-board-column[data-status-id="${status}"]`);
@@ -211,6 +216,7 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await expect.poll(() => issueIds(cell(nextAssignee.id, 'in_progress').locator('.issue-board-card'))).toEqual([moving.id, anchor.id]);
     await expect(capacity).toContainText('2개 초과');
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await dialog.getByLabel('보기 이름', { exact: true }).fill(filter);
@@ -221,6 +227,7 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await expect(page).toHaveURL(new RegExp(`savedView=${view.id}`));
     await page.setViewportSize({ width: 360, height: 820 });
     await page.reload();
+    await openIssueDisplay(page);
     await expect(grouping).toHaveValue('assignee');
     await expect(cell(nextAssignee.id, 'in_progress').locator(`[data-issue-id="${moving.id}"]`)).toHaveCount(1);
     expect(await page.locator('body').evaluate(body => body.scrollWidth)).toBeLessThanOrEqual(362);
@@ -239,10 +246,12 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     await expect(issuePropertyButton(properties, '상태')).toHaveAccessibleName('상태: 진행 중');
     await details.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '간트 공유 보기', exact: true })).toHaveValue(view.id);
     await expect(page.getByRole('status', { name: '간트에 표시된 업무', exact: true })).toHaveText('4개 중 3개 업무');
     await page.goto(`/#/${project.id}/issues?savedView=${view.id}`);
+    await openIssueDisplay(page);
     await expect(grouping).toHaveValue('assignee');
     await grouping.selectOption('');
     await page.getByRole('button', { name: '보기 수정', exact: true }).click();
@@ -255,6 +264,7 @@ test('담당자와 상태 사이에서 카드를 옮기고 360px에서 공유 �
     view = await editResponse.json() as SavedView;
     expect(view).not.toHaveProperty('boardGrouping');
     await page.reload();
+    await openIssueDisplay(page);
     await expect(grouping).toHaveValue('');
     await expect(board).toHaveCount(0);
   } finally {

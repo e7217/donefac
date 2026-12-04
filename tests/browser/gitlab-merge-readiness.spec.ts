@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { DocPage, GitlabSettings, Issue, Project, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -80,13 +81,14 @@ test('360px 보드와 저장 보기에서 GitLab 병합 확인 상태를 확인�
 
     const issuesPath = `#/${project.id}/issues`;
     await page.goto(`/${issuesPath}`);
-    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true });
+    const filter = page.getByRole('combobox', { name: 'GitLab 조건', exact: true, includeHidden: true }); // read while the filter panel is closed
     const list = (issue: Issue) => page.locator(`.issue-table tr[data-issue-id="${issue.id}"]`);
     const card = (issue: Issue) => page.locator(`.issue-board-card[data-issue-id="${issue.id}"]`);
     await expect(list(waiting)).toContainText('병합 확인 필요 1개');
     await expect(list(conflicting)).toContainText('병합 확인 필요 1개');
     await expect(list(checking)).toContainText('열린 MR 1개');
     await expect(list(checking)).not.toContainText('병합 확인 필요');
+    await openIssueFilters(page);
     await filter.selectOption({ label: '병합 확인이 필요한 MR' });
     await expect(filter).toHaveValue('merge_blocked');
     await expect(page.locator('.issue-table tr[data-issue-id]')).toHaveCount(2);
@@ -95,6 +97,7 @@ test('360px 보드와 저장 보기에서 GitLab 병합 확인 상태를 확인�
     await expect(card(conflicting)).toBeVisible();
     await expect(card(checking)).toHaveCount(0);
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const editor = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await editor.getByLabel('보기 이름', { exact: true }).fill(`${suffix} 병합 확인 보기`);
@@ -150,6 +153,7 @@ test('360px 보드와 저장 보기에서 GitLab 병합 확인 상태를 확인�
     await expect(developmentRow.getByText('승인 대기', { exact: true })).toHaveCount(0);
     await expect(developmentRow).not.toContainText('mergeable');
 
+    await openIssueFilters(page);
     await page.getByRole('button', { name: 'GitLab 활동 새로고침', exact: true }).click();
     await expect(card(waiting)).toHaveCount(0);
     await expect(card(conflicting)).toBeVisible();

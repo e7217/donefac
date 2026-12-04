@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import type { DocPage, Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간트, 문서에서 함께 사용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -64,6 +65,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
       await panel.getByRole('button', { name: `${kind} 라벨 추가`, exact: true }).click();
     }
 
+    await openIssueFilters(page);
     await disclosure.click();
     await panel.getByRole('checkbox', { name: '높음', exact: true }).check();
     await panel.getByRole('checkbox', { name: '긴급', exact: true }).check();
@@ -90,6 +92,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     await expect(cards.getByText(high.title, { exact: true })).toBeVisible();
     await expect(cards.getByText(urgent.title, { exact: true })).toBeVisible();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await dialog.getByRole('textbox', { name: '보기 이름', exact: true }).fill(`${prefix} 공유 보기`);
@@ -105,11 +108,12 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
 
     await page.goto(`/#/${projectId}/issues?savedView=${saved.id}`);
     await page.reload();
-    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true })).toHaveValue(saved.id);
+    await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true })).toHaveValue(saved.id);
     await expect(cards).toHaveCount(2);
     await expect(cards.getByText(high.title, { exact: true })).toBeVisible();
     await expect(cards.getByText(urgent.title, { exact: true })).toBeVisible();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect.poll(() => new URL(page.url()).hash).toBe(`#/${projectId}/gantt?savedView=${saved?.id}`);
     const gantt = page.getByRole('region', { name: '간트 차트', exact: true });

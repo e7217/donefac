@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 import { editIssueBody, issueDialog, issueProperties, issuePropertyButton, revealIssueProperty, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { CustomFieldDefinition, Issue, Project, ProjectIssueSchema, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 type Fixture = { request: APIRequestContext; project: Project; workspace: WorkspaceSnapshot; schema: ProjectIssueSchema; prefix: string };
 const fields = (): CustomFieldDefinition[] => [
@@ -55,11 +56,11 @@ test('여덟 가지 속성을 실제 타입으로 저장하고 이름 변경 뒤
   expect(record.customFields).toEqual({ customer: '한빛 연구팀', severity: 'premium', budget: 0, review_date: '2026-12-03', approved: false, reviewer: f.workspace.users[0].id, reference: 'https://example.test/review', regions: ['edge', 'cloud'] });
   const panel = issueDialog(page); await expect(await revealIssueProperty(panel, '예산')).toHaveAccessibleName('예산: 0'); await expect(await revealIssueProperty(panel, '승인 여부')).toHaveAccessibleName('승인 여부: 아니요');
   await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-  await page.getByLabel('유형 필터', { exact: true }).selectOption('incident');
-  await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click(); const save = page.getByRole('dialog', { name: '업무 보기 저장', exact: true }); await save.getByLabel('보기 이름', { exact: true }).fill(`${f.prefix} 운영 사고`);
+  await openIssueFilters(page); await page.getByLabel('유형 필터', { exact: true }).selectOption('incident');
+  await openIssueDisplay(page); await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click(); const save = page.getByRole('dialog', { name: '업무 보기 저장', exact: true }); await save.getByLabel('보기 이름', { exact: true }).fill(`${f.prefix} 운영 사고`);
   const savedResponse = page.waitForResponse(response => response.url().endsWith('/api/views') && response.request().method() === 'POST'); await save.getByRole('button', { name: '저장', exact: true }).click(); const view = await (await savedResponse).json() as SavedView; expect(view.filters.type).toBe('incident');
   await updateSchema(f, schema => ({ ...schema, issueTypes: schema.issueTypes.map(type => type.id === 'incident' ? { ...type, name: '장애 분석' } : type), fields: schema.fields.map(field => field.id === 'customer' ? { ...field, name: '고객 조직' } : field.id === 'severity' ? { ...field, options: field.options.map(option => option.id === 'premium' ? { ...option, name: '중요 고객' } : option) } : field) }));
-  await page.reload(); await page.getByLabel('저장된 업무 보기', { exact: true }).selectOption(view.id); await expect(page.getByLabel('유형 필터', { exact: true })).toHaveValue('incident'); await expect(page.getByLabel('유형 필터', { exact: true }).locator('option:checked')).toHaveText('장애 분석');
+  await page.reload(); await openIssueDisplay(page); await page.getByLabel('저장된 업무 보기', { exact: true }).selectOption(view.id); await expect(page.getByLabel('유형 필터', { exact: true })).toHaveValue('incident'); await expect(page.getByLabel('유형 필터', { exact: true }).locator('option:checked')).toHaveText('장애 분석');
   await page.getByRole('button', { name: '통합 검색', exact: true }).click(); const search = page.getByRole('dialog', { name: '통합 검색', exact: true }); await search.getByRole('textbox').fill('중요 고객'); await expect(search.locator('.search-result').filter({ hasText: record.title })).toBeVisible(); await page.keyboard.press('Escape');
   await page.getByLabel('업무 검색', { exact: true }).fill('중요 고객'); const row = page.locator('.issue-table tr').filter({ hasText: record.title }); await expect(row).toContainText('고객 조직'); await expect(row).toContainText('한빛 연구팀'); await expect(row).toContainText('중요 고객');
   await page.getByRole('button', { name: '보드', exact: true }).click(); const card = page.locator('.issue-board-card').filter({ hasText: record.title }); await expect(card).toContainText('장애 분석'); await expect(card).toContainText('중요 고객');

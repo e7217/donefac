@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, IssueFieldBreakdown, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드·간트와 문서에서 적용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -44,16 +45,17 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     const path = `/#/${project.id}/issues`;
     await page.goto(path);
     const search = page.getByRole('textbox', { name: '업무 검색', exact: true });
-    const filter = page.getByRole('combobox', { name: '요청자 필터', exact: true });
-    const status = page.getByRole('combobox', { name: '상태 필터', exact: true });
+    const filter = page.getByRole('combobox', { name: '요청자 필터', exact: true, includeHidden: true });
+    const status = page.getByRole('combobox', { name: '상태 필터', exact: true, includeHidden: true });
     const list = page.locator('.issue-table tbody');
     const row = (issue: Issue) => list.locator(`tr[data-issue-id="${issue.id}"]`);
     const cards = page.locator('.issue-board-card');
-    const picker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true });
+    const picker = page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true });
     const reporterLabel = `요청자 · ${reporter.name}`;
     await expect(filter.locator('option:checked')).toHaveText('전체 요청자');
 
     await search.fill(historical.title);
+    await openIssueFilters(page);
     await filter.selectOption({ label: '기록 없음' });
     await expect(row(historical)).toBeVisible();
     await expect(row(unassigned)).toHaveCount(0);
@@ -76,7 +78,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     await selectedIssue.check();
     const [csv] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '선택 업무 CSV', exact: true }).click(),
+      chooseIssueListAction(page, '선택 업무 CSV'),
     ]);
     const selected = await readFile(await csv.path(), 'utf8');
     expect(selected).toContain(explicit.title);
@@ -86,6 +88,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
 
     await page.getByRole('button', { name: '보드', exact: true }).click();
     await expect(cards).toHaveCount(2);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '현재 보기 저장', exact: true }).click();
     const create = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
     await expect(create.getByText(reporterLabel, { exact: true })).toBeVisible();
@@ -111,6 +114,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     await expect(list.locator('tr[data-issue-id]')).toHaveCount(2);
     await page.getByRole('button', { name: '보드', exact: true }).click();
 
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '간트 공유 보기', exact: true })).toHaveValue(saved.id);
     const gantt = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -145,6 +149,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
 
     await page.goto(savedPath);
     await expect(filter).toHaveValue(`member:${reporter.id}`);
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '필드 집계에서 열기', exact: true }).click();
     await expect(page.getByRole('combobox', { name: '필드 집계 저장된 보기', exact: true })).toHaveValue(saved.id);
     await page.getByRole('combobox', { name: '집계 기준', exact: true }).selectOption('status');
@@ -161,7 +166,9 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
 
     await page.goto(savedPath);
     await expect(filter).toHaveValue(`member:${reporter.id}`);
+    await openIssueFilters(page);
     await filter.selectOption({ label: '전체 요청자' });
+    await openIssueDisplay(page);
     await page.getByRole('button', { name: '보기 수정', exact: true }).click();
     const edit = page.getByRole('dialog', { name: '저장된 보기 수정', exact: true });
     const updating = page.waitForResponse(response => new URL(response.url()).pathname === `/api/views/${saved?.id}` && response.request().method() === 'PATCH');
