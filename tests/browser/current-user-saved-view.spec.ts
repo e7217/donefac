@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { DocPage, Issue, JiraSavedViewPreview, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 async function json<T>(response: Pick<APIResponse, 'text' | 'status'>, status = 200): Promise<T> {
   const body = await response.text();
@@ -105,7 +106,7 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
       await expect(rows.first()).toHaveAttribute('data-issue-id', issue.id);
     }
     const [exported] = await Promise.all([
-      other.waitForEvent('download'), other.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      other.waitForEvent('download'), (await ganttExport(other, '간트 HTML 내려받기')).click(),
     ]);
     const html = await readFile(await exported.path(), 'utf8');
     expect(html).toContain('담당자 · 현재 사용자');

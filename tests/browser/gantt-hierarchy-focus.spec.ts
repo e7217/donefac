@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, SavedView, SchedulePasteApplyResult, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -161,7 +162,7 @@ test('360px 프로젝트 간트에서 검색 밖의 하위 일정을 고치고 �
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const report = await readFile(await download.path(), 'utf8');
     expect(report).toContain(`하위 업무 일정 · ${parent.key} ${parent.title}`);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Issue, IssueViewSortRule, ProjectIssueOrder, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -13,7 +14,8 @@ const button = (page: Page | Locator, name: string) => page.getByRole('button', 
 
 async function exportedKeys(page: Page, name: string, separator: ',' | '\t') {
   const requested = page.waitForEvent('download');
-  await button(page, name).click();
+  if (name === '일정 편집용 TSV 내려받기') await (await ganttExport(page, name)).click();
+  else await button(page, name).click();
   const path = await (await requested).path();
   expect(path).toBeTruthy();
   return (await readFile(path!, 'utf8')).trimEnd().split(/\r?\n/).slice(1)

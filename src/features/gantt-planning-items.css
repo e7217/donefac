@@ -34,8 +34,8 @@
   gap: 12px;
 }
 
-.gantt-planning-heading h3,
-.gantt-planning-editor h4 {
+.gantt-planning-heading h2,
+.gantt-planning-editor h3 {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--font-weight-semibold);

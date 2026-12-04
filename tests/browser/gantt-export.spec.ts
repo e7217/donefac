@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, Milestone, PlanningItem, SavedView, ScheduleBaseline, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport, ganttExportMenu, openSchedulePlanning } from './gantt-menus';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -78,6 +79,7 @@ test('360px 간트에서 현재 보기와 저장된 일정을 내려받아 오�
     await search.fill(searchTerm);
     await page.getByRole('checkbox', { name: '완료 업무 숨기기', exact: true }).check();
     await page.getByRole('button', { name: '계획 일정', exact: true }).click();
+    await openSchedulePlanning(page);
     await page.getByRole('combobox', { name: '비교 기준선', exact: true }).selectOption(baseline.id);
     await page.getByLabel('간트 표시 시작일', { exact: true }).fill(date(0));
     await expect(page.locator('.gantt-window-controls')).toContainText(date(179));
@@ -103,11 +105,14 @@ test('360px 간트에서 현재 보기와 저장된 일정을 내려받아 오�
     await inlineDate.fill(unsavedDate);
     await expect(inlineDate).toBeFocused();
 
-    const exportButton = page.getByRole('button', { name: '간트 HTML 내려받기', exact: true });
-    const bounds = await exportButton.boundingBox();
-    expect(bounds).not.toBeNull();
-    expect(bounds!.x).toBeGreaterThanOrEqual(0);
-    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
+    // Measure the trigger before opening: the open menu hides the rest of the page from the accessibility tree.
+    for (const control of [ganttExportMenu(page), 'item'] as const) {
+      const bounds = await (control === 'item' ? await ganttExport(page, '간트 HTML 내려받기') : control).boundingBox();
+      expect(bounds).not.toBeNull();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
+    }
+    const exportButton = page.getByRole('menuitem', { name: '간트 HTML 내려받기', exact: true });
     const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
     expect(download.suggestedFilename()).toBe(`donefac-gantt-${project.key}.html`);
     const file = testInfo.outputPath(download.suggestedFilename());

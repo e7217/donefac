@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { calendarDate, calendarDay } from '../../shared/calendar';
 import type { Issue, Project, ProjectWorkloadCapacity, WorkloadLevelPreview, WorkspaceSnapshot } from '../../shared/types';
+import { ganttAction } from './gantt-menus';
 
 test('360px에서 과부하 조정안을 검토하고 적용 결과를 복구한 뒤 되돌린다', async ({ page, request }) => {
   const key = `WL${randomUUID().slice(0, 8).toUpperCase()}`;
@@ -50,7 +51,7 @@ test('360px에서 과부하 조정안을 검토하고 적용 결과를 복구한
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByRole('checkbox', { name: `${low.key} 선택`, exact: true }).check();
-    await page.getByRole('button', { name: '담당자 작업량', exact: true }).click();
+    await (await ganttAction(page, '담당자 작업량')).click();
     const workload = page.getByRole('region', { name: '담당자별 업무량', exact: true });
     await workload.getByLabel('업무량 시작일', { exact: true }).fill(firstDay);
     const firstCell = workload.getByRole('button', { name: `${firstDay} ${assignee.name} 업무량`, exact: true });

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import type { DocPage, Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { ganttExport } from './gantt-menus';
 
 test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간트, 문서에서 함께 사용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -123,7 +124,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     await expect(criteria).toContainText(`라벨 제외 · ${blockedLabel}`);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: '간트 HTML 내려받기', exact: true }).click(),
+      (await ganttExport(page, '간트 HTML 내려받기')).click(),
     ]);
     const report = await readFile(await download.path(), 'utf8');
     for (const label of await criteria.getByRole('listitem').allTextContents()) expect(report).toContain(label);
