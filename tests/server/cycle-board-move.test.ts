@@ -48,7 +48,7 @@ async function fixture(t: TestContext) {
     assert.equal(response.status, status, `${method} ${path}: ${JSON.stringify(response.data)}`);
     return response.data;
   }
-  const project = await call<Project>('/projects', 201, 'POST', { key: 'CYCLEBOARD', name: '사이클 보드 순위 검증' });
+  const project = await call<Project>('/projects', 201, 'POST', { key: 'CYCLEBOARD', name: '스프린트 보드 순위 검증' });
   const orderPath = `/projects/${project.id}/issue-order`;
   const movePath = `/projects/${project.id}/cycle-board/move`;
   return {
@@ -84,12 +84,12 @@ function moveInput(order: ProjectIssueOrder, issue: Issue, source: PlanningItem 
 
 test('cycle board commits membership and project rank together, preserves other issue fields and replays live state after restart', async t => {
   const f = await fixture(t);
-  const target = await f.cycle('예정된 목표 사이클', { status: 'planned' });
+  const target = await f.cycle('예정된 목표 스프린트', { status: 'planned' });
   const relatedModule = await f.cycle('별도 유지할 모듈', { kind: 'module' });
   const parent = await f.issue('부모 및 가려진 백로그 업무');
   const anchor = await f.issue('도착 위치 업무', { cycleId: target.id });
-  const hidden = await f.issue('사이클의 가려진 업무', { cycleId: target.id });
-  const source = await f.issue('사이클로 옮길 업무', { parentId: parent.id, moduleId: relatedModule.id, status: 'in_progress', assigneeId: actor });
+  const hidden = await f.issue('스프린트의 가려진 업무', { cycleId: target.id });
+  const source = await f.issue('스프린트로 옮길 업무', { parentId: parent.id, moduleId: relatedModule.id, status: 'in_progress', assigneeId: actor });
   const before = await f.workspace();
   const order = await f.order();
   const command = moveInput(order, source, null, target, anchor, 'before');
@@ -105,7 +105,7 @@ test('cycle board commits membership and project rank together, preserves other 
   assert.deepEqual(after.dependencies, before.dependencies);
   const activityIds = new Set(before.activities.map(activity => activity.id));
   const changes = after.activities.filter(activity => !activityIds.has(activity.id));
-  assert.deepEqual(changes.map(({ resourceId, action }) => [resourceId, action]), [[source.id, '사이클 보드 이동']]);
+  assert.deepEqual(changes.map(({ resourceId, action }) => [resourceId, action]), [[source.id, '스프린트 보드 이동']]);
   assert.deepEqual(await f.move(command), { ...result, duplicate: true });
   await f.reject({ ...command, position: 'after' }, 'request_reused');
   await f.reject(command, 'request_reused', otherActor);
@@ -128,14 +128,14 @@ test('cycle board commits membership and project rank together, preserves other 
 
 test('null anchors use the target lane extremes, an empty lane keeps the source rank, and no-op changes are receipt-only', async t => {
   const f = await fixture(t);
-  const sourceCycle = await f.cycle('기존 사이클');
-  const target = await f.cycle('도착 사이클');
-  const empty = await f.cycle('업무가 없는 사이클');
+  const sourceCycle = await f.cycle('기존 스프린트');
+  const target = await f.cycle('도착 스프린트');
+  const empty = await f.cycle('업무가 없는 스프린트');
   const prefix = await f.issue('백로그 시작');
   const first = await f.issue('필터 밖 첫 대상 일감', { cycleId: target.id, status: 'done' });
   const between = await f.issue('중간에 있는 백로그');
   const last = await f.issue('마지막 대상 일감', { cycleId: target.id });
-  const source = await f.issue('이동할 출발 사이클 일감', { cycleId: sourceCycle.id });
+  const source = await f.issue('이동할 출발 스프린트 일감', { cycleId: sourceCycle.id });
   const tail = await f.issue('백로그 끝');
 
   const top = await f.move(moveInput(await f.order(), source, sourceCycle, target, null, 'before'));
@@ -163,13 +163,13 @@ test('null anchors use the target lane extremes, an empty lane keeps the source 
 
 test('cycle board rejects stale order, moved anchors, cycle versions, wrong scope and simultaneous competing commands', async t => {
   const f = await fixture(t);
-  const sourceCycle = await f.cycle('출발 사이클');
-  const target = await f.cycle('다음 사이클', { status: 'planned' });
-  const closed = await f.cycle('완료된 사이클', { status: 'completed' });
-  const foreign = await f.cycle('다른 프로젝트의 사이클', { projectId: 'project-neo' });
-  const otherPlanKind = await f.cycle('사이클이 아닌 모듈', { kind: 'module' });
+  const sourceCycle = await f.cycle('출발 스프린트');
+  const target = await f.cycle('다음 스프린트', { status: 'planned' });
+  const closed = await f.cycle('완료된 스프린트', { status: 'completed' });
+  const foreign = await f.cycle('다른 프로젝트의 스프린트', { projectId: 'project-neo' });
+  const otherPlanKind = await f.cycle('스프린트가 아닌 모듈', { kind: 'module' });
   const source = await f.issue('동시에 옮길 업무', { cycleId: sourceCycle.id });
-  const anchor = await f.issue('다음 사이클의 이웃', { cycleId: target.id });
+  const anchor = await f.issue('다음 스프린트의 이웃', { cycleId: target.id });
   const outside = await f.issue('다른 프로젝트의 업무', { projectId: foreign.projectId, cycleId: foreign.id });
   const initial = await f.order();
   const command = moveInput(initial, source, sourceCycle, target, anchor, 'after');
@@ -225,7 +225,7 @@ test('cycle board rejects stale order, moved anchors, cycle versions, wrong scop
 test('cycle board rolls back membership, rank and side effects if the receipt cannot be stored', async t => {
   const f = await fixture(t);
   const target = await f.cycle('트랜잭션 실패 검사');
-  const anchor = await f.issue('사이클에 있는 기준 업무', { cycleId: target.id });
+  const anchor = await f.issue('스프린트에 있는 기준 업무', { cycleId: target.id });
   const moving = await f.issue('동시에 순위를 바꿀 업무');
   const command = moveInput(await f.order(), moving, null, target, anchor, 'before');
   const before = await f.workspace();
@@ -249,8 +249,8 @@ test('cycle board rolls back membership, rank and side effects if the receipt ca
 
 test('native restore preserves cycle membership and global rank but invalidates old commands and removes their receipts', async t => {
   const f = await fixture(t);
-  const target = await f.cycle('복원할 사이클');
-  const anchor = await f.issue('같은 사이클의 이웃', { cycleId: target.id });
+  const target = await f.cycle('복원할 스프린트');
+  const anchor = await f.issue('같은 스프린트의 이웃', { cycleId: target.id });
   const source = await f.issue('복원할 이동 업무');
   const command = moveInput(await f.order(), source, null, target, anchor, 'before');
   const saved = await f.move(command);

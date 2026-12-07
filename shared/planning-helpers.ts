@@ -6,7 +6,7 @@ export const PLANNING_FIELDS = {
   release: {idField:'releaseId',labelField:'release'},
 } as const;
 export const PLANNING_META:Record<PlanningKind,{label:string;pluralLabel:string;description:string}>={
-  cycle:{label:'사이클',pluralLabel:'사이클',description:'정해진 기간 동안 집중할 업무를 묶습니다.'},
+  cycle:{label:'스프린트',pluralLabel:'스프린트',description:'정해진 기간 동안 집중할 업무를 묶습니다.'},
   module:{label:'모듈',pluralLabel:'모듈',description:'기능과 목표별로 관련 업무를 묶습니다.'},
   release:{label:'릴리스',pluralLabel:'릴리스',description:'배포 목표와 검증할 업무를 함께 관리합니다.'},
 };

@@ -33,12 +33,12 @@ const fieldLabels: Record<CustomFieldKind | 'archive', string> = { archive: '원
 const sourceLinkCountLabels = { atlassianLinks: '원본 링크 생성', unlinkedAtlassianRecords: '원본 링크 미생성' };
 const jiraPlanningCountLabels = {
   jiraReleases: '새 Jira 릴리스', jiraReleaseLinks: '릴리스에 연결된 업무', jiraReleaseUnassigned: '릴리스에 미연결된 업무',
-  jiraSprints: '새 Jira 사이클', jiraSprintLinks: '사이클에 연결된 업무', jiraSprintUnassigned: '사이클에 미연결된 업무',
+  jiraSprints: '새 Jira 스프린트', jiraSprintLinks: '스프린트에 연결된 업무', jiraSprintUnassigned: '스프린트에 미연결된 업무',
   jiraSprintHistoryOnly: '과거 스프린트 이력만 있는 업무', jiraPlannedEffortIssues: '계획 작업 시간을 포함한 새 업무',
 };
 const jiraPlanningReviews = [
   { choices: 'jiraReleaseChoices', selections: 'jiraReleaseSelections', label: '릴리스', original: '모든 Jira 수정 버전' },
-  { choices: 'jiraSprintChoices', selections: 'jiraSprintSelections', label: '사이클', original: 'Jira 스프린트 이력' },
+  { choices: 'jiraSprintChoices', selections: 'jiraSprintSelections', label: '스프린트', original: 'Jira 스프린트 이력' },
 ] as const;
 const noPlanningChoice = '__none__';
 const noObservedChoices: ReadonlySet<string> = new Set();
@@ -686,12 +686,12 @@ function ActorMigration(props: MigrationApplyProps) {
           </> : undefined} />;
       })}
       {combinedPlanningChanges && <fieldset className="migration-fieldset migration-review-diagnostics" disabled={Boolean(pending) || !matching || hasObservedChanges}>
-        <legend>사이클·릴리스 연결 변경</legend>
+        <legend>스프린트·릴리스 연결 변경</legend>
         <div className="migration-review-actions">
-          <Button type="button" variant="outline" onClick={stagePlanningChoices}>선택한 사이클·릴리스로 다시 검토</Button>
-          <Button type="button" variant="ghost" onClick={() => setPlanningDraft(null)}>사이클·릴리스 선택 변경 취소</Button>
+          <Button type="button" variant="outline" onClick={stagePlanningChoices}>선택한 스프린트·릴리스로 다시 검토</Button>
+          <Button type="button" variant="ghost" onClick={() => setPlanningDraft(null)}>스프린트·릴리스 선택 변경 취소</Button>
         </div>
-        <small role="status">새 미리보기에서 사이클과 릴리스 연결을 함께 확인한 후 적용하세요.</small>
+        <small role="status">새 미리보기에서 스프린트와 릴리스 연결을 함께 확인한 후 적용하세요.</small>
       </fieldset>}
       {preview.authorAttribution && preview.authorAttribution.length > 0 && <MigrationAuthorPreview groups={preview.authorAttribution} packages={options?.packages ?? packages} />}
       <MigrationReviewDetails key={`${preview.id}:${preview.version}`} preview={preview} packages={options?.packages ?? packages} actorId={actorId} busy={Boolean(pending) || hasReviewChanges} onExclude={stageExclusions} />

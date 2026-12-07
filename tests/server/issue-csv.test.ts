@@ -32,17 +32,17 @@ const data = {
     { id: 'internal-status-id', label: item === team ? '검증 중' : '점검 중', category: 'review' as const, color: '#283756' },
   ] })),
   planningItems: [
-    plan('private-team-cycle-id', team.id, 'cycle', '현재 사이클'),
+    plan('private-team-cycle-id', team.id, 'cycle', '현재 스프린트'),
     plan('private-ops-module-id', ops.id, 'module', '다른 프로젝트 모듈'),
     plan('private-team-release-id', team.id, 'release', '정기 배포'),
   ],
 };
-const header = '\uFEFF"업무 키","프로젝트","제목","유형","상태","우선순위","담당자","시작일","종료일","라벨","사이클","모듈","릴리스"\r\n';
+const header = '\uFEFF"업무 키","프로젝트","제목","유형","상태","우선순위","담당자","시작일","종료일","라벨","스프린트","모듈","릴리스"\r\n';
 
 test('formats supplied rows in order with project-specific names and excludes private record data', () => {
   const rows = [
     createIssue('OPS-2', { projectId: ops.id, title: '운영 업무', priority: 'high', assigneeId: 'deleted-member-id', moduleId: 'private-ops-module-id' }),
-    createIssue('TEAM-9', { title: '핵심, 업무 "검증"', cycleId: 'private-team-cycle-id', cycle: '이전 사이클',
+    createIssue('TEAM-9', { title: '핵심, 업무 "검증"', cycleId: 'private-team-cycle-id', cycle: '이전 스프린트',
       moduleId: 'private-ops-module-id', module: '기존 모듈', releaseId: 'private-team-release-id', labels: ['검토', '한글'],
       startDate: '2026-12-01', endDate: '2026-12-04' }),
     createIssue('TEAM-1', { type: 'deleted-type-id', status: 'deleted-status-id', assigneeId: null }),
@@ -50,7 +50,7 @@ test('formats supplied rows in order with project-specific names and excludes pr
   assert.equal(formatIssueCsv(data, rows),
     header
     + '"OPS-2","운영 프로젝트","운영 업무","점검 작업","점검 중","높음","","","","","","다른 프로젝트 모듈",""\r\n'
-    + '"TEAM-9","팀 프로젝트","핵심, 업무 ""검증""","기능 작업","검증 중","보통","담당 팀원","2026-12-01","2026-12-04","검토, 한글","현재 사이클","기존 모듈","정기 배포"\r\n'
+    + '"TEAM-9","팀 프로젝트","핵심, 업무 ""검증""","기능 작업","검증 중","보통","담당 팀원","2026-12-01","2026-12-04","검토, 한글","현재 스프린트","기존 모듈","정기 배포"\r\n'
     + '"TEAM-1","팀 프로젝트","TEAM-1","알 수 없는 유형","알 수 없는 상태","보통","","","","","","",""\r\n');
   assert.equal(formatIssueCsv(data, []), header);
 });

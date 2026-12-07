@@ -314,10 +314,10 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
   const needsBlockedReview = Boolean(pendingBlockedReview && !recovering && !replayRejected && !busy);
   const pendingCycleReview = reviewedCycle && (cycleReview ?? cycleReviewFrom(data, projectId, reviewedCycle));
   const needsCycleReview = Boolean(pendingCycleReview && !recovering && !replayRejected && !busy);
-  const cycleReviewMessage = pendingCycleReview?.state === 'missing' ? '등록할 사이클을 찾을 수 없습니다.'
-    : pendingCycleReview?.state === 'closed' ? '선택한 사이클이 종료되어 업무를 등록할 수 없습니다.'
-    : pendingCycleReview?.state === 'failed' ? '최신 사이클을 불러오지 못했습니다.'
-    : '등록할 사이클이 변경되었습니다. 최신 사이클을 확인해 주세요.';
+  const cycleReviewMessage = pendingCycleReview?.state === 'missing' ? '등록할 스프린트를 찾을 수 없습니다.'
+    : pendingCycleReview?.state === 'closed' ? '선택한 스프린트가 종료되어 업무를 등록할 수 없습니다.'
+    : pendingCycleReview?.state === 'failed' ? '최신 스프린트를 불러오지 못했습니다.'
+    : '등록할 스프린트가 변경되었습니다. 최신 스프린트를 확인해 주세요.';
   const blockedReviewMessage = pendingBlockedReview?.state === 'missing' ? '차단하는 업무를 찾을 수 없습니다.'
     : pendingBlockedReview?.state === 'moved' ? '차단하는 업무가 다른 프로젝트로 이동했습니다.'
     : pendingBlockedReview?.state === 'project_missing' ? '대상 프로젝트를 찾을 수 없습니다. 다른 프로젝트를 선택해 주세요.'
@@ -349,7 +349,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
     (needsBlockedReview ? blockedReviewMessage : '');
   const confirmationLocation = childMode ? '상위 업무의 하위 목록' : scheduleMode ? `${scheduleAnchorRole} 업무의 일정 연결 목록`
     : cloneMode || gitlabFollowUpMode ? '원본 업무의 관련 업무 목록' : blockedMode ? '차단하는 업무의 관계 목록' : sourceDocument ? '문서의 연결 목록'
-    : cycleBoardCreation ? '백로그와 사이클 목록' : '업무 목록';
+    : cycleBoardCreation ? '백로그와 스프린트 목록' : '업무 목록';
   const fieldsLocked = busy || recovering || (usesIssueReceipt && replayRejected);
   const refreshAfterClose = useCallback(() => {
     void refresh().catch(() => notify(childMode
@@ -1079,10 +1079,10 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
               setCycleReview(null);
               setError('');
               titleInput.current?.focus({ preventScroll: true });
-            }}>최신 사이클 사용</Button>
+            }}>최신 스프린트 사용</Button>
           </>}
           {needsCycleReview && pendingCycleReview?.state === 'failed' && <Button type="button" variant="outline"
-            onClick={() => void reloadCycleReview()}>최신 사이클 불러오기</Button>}
+            onClick={() => void reloadCycleReview()}>최신 스프린트 불러오기</Button>}
           {needsCycleReview && (pendingCycleReview?.state === 'missing' || pendingCycleReview?.state === 'closed') &&
             <Button type="button" variant="outline" onClick={() => {
               setReviewedCycle(null);

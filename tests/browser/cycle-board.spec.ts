@@ -62,13 +62,13 @@ const rowSelector = (issue: Issue) => `[data-issue-id="${issue.id}"]`;
 async function openBoard(page: Page, f: Fixture, from: 'issues' | 'backlog', cycle?: PlanningItem) {
   await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
   await page.goto(`/#/${f.project.id}/${from}${cycle ? `/${cycle.id}` : ''}`);
-  if (from === 'issues') await chooseIssueListAction(page, '백로그 · 사이클');
-  await expect(page.getByRole('heading', { name: '백로그 · 사이클', exact: true })).toBeVisible({ timeout: 30_000 });
+  if (from === 'issues') await chooseIssueListAction(page, '백로그 · 스프린트');
+  await expect(page.getByRole('heading', { name: '백로그 · 스프린트', exact: true })).toBeVisible({ timeout: 30_000 });
   return {
     backlog: page.getByRole('region', { name: '백로그', exact: true }),
-    lane: page.getByRole('region', { name: '선택한 사이클', exact: true }),
+    lane: page.getByRole('region', { name: '선택한 스프린트', exact: true }),
     search: page.getByRole('textbox', { name: '업무 검색', exact: true }),
-    selectedCycle: page.getByRole('combobox', { name: '보고 있는 사이클', exact: true }),
+    selectedCycle: page.getByRole('combobox', { name: '보고 있는 스프린트', exact: true }),
   };
 }
 
@@ -80,7 +80,7 @@ function waitCreate(page: Page, f: Fixture) {
   return page.waitForResponse(response => new URL(response.url()).pathname === f.createPath && response.request().method() === 'POST');
 }
 
-async function openLaneCreation(page: Page, lane: Locator, target: '백로그' | '사이클') {
+async function openLaneCreation(page: Page, lane: Locator, target: '백로그' | '스프린트') {
   await lane.getByRole('button', { name: `${target}에 업무 만들기`, exact: true }).press('Enter');
   const dialog = page.getByRole('dialog', { name: '새 업무 만들기', exact: true });
   const title = dialog.getByLabel('업무 제목', { exact: true });
@@ -88,12 +88,12 @@ async function openLaneCreation(page: Page, lane: Locator, target: '백로그' |
   return { dialog, title, submit: dialog.getByRole('button', { name: '업무 만들기', exact: true }) };
 }
 
-test('360px 백로그와 사이클에서 상태와 담당자를 함께 적용해 표시된 업무만 검토한다', async ({ page, request }) => {
+test('360px 백로그와 스프린트에서 상태와 담당자를 함께 적용해 표시된 업무만 검토한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('업무 분류 사이클');
+    const cycle = await f.plan('업무 분류 스프린트');
     const first = await f.issue(`분류할 첫 업무 ${f.suffix}`, { assigneeId: f.actor.id });
     const second = await f.issue(`분류할 둘째 업무 ${f.suffix}`, { assigneeId: f.actor.id, cycleId: cycle.id });
     const peerIssue = await f.issue(`동료의 업무 ${f.suffix}`, { assigneeId: f.peer.id });
@@ -147,15 +147,15 @@ test('360px 백로그와 사이클에서 상태와 담당자를 함께 적용해
   }
 });
 
-test('360px 백로그와 사이클에서 상태·담당자·인수인계를 저장하고 원래 보드로 돌아온다', async ({ page, request }) => {
+test('360px 백로그와 스프린트에서 상태·담당자·인수인계를 저장하고 원래 보드로 돌아온다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('인수인계 사이클');
+    const cycle = await f.plan('인수인계 스프린트');
     const filter = `상태 인수인계 ${f.suffix}`;
     const backlog = await f.issue(`${filter} 백로그`, { status: 'todo', assigneeId: f.actor.id });
-    const assigned = await f.issue(`${filter} 사이클`, { status: 'todo', cycleId: cycle.id });
+    const assigned = await f.issue(`${filter} 스프린트`, { status: 'todo', cycleId: cycle.id });
     const order = await f.order();
     const board = await openBoard(page, f, 'backlog', cycle);
     await board.search.fill(filter);
@@ -228,12 +228,12 @@ test('360px 백로그와 사이클에서 상태·담당자·인수인계를 저�
   } finally { await f.close(); }
 });
 
-test('사이클 카드가 동료 편집으로 보이지 않아도 상태와 인수인계 초안을 다시 확인한다', async ({ page, request }) => {
+test('스프린트 카드가 동료 편집으로 보이지 않아도 상태와 인수인계 초안을 다시 확인한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('현재 사이클');
-    const other = await f.plan('이동할 사이클');
+    const cycle = await f.plan('현재 스프린트');
+    const other = await f.plan('이동할 스프린트');
     const filter = `동시 인수인계 ${f.suffix}`;
     const issue = await f.issue(`${filter} 업무`, { status: 'todo', cycleId: cycle.id });
     const board = await openBoard(page, f, 'backlog', cycle);
@@ -245,7 +245,7 @@ test('사이클 카드가 동료 편집으로 보이지 않아도 상태와 인�
     const comment = dialog.getByRole('textbox', { name: '인수인계 댓글', exact: true });
     const apply = dialog.getByRole('button', { name: '상태 변경 적용', exact: true });
     await status.selectOption('in_progress');
-    await comment.fill('새 사이클에서도 이어갈 인수인계입니다.');
+    await comment.fill('새 스프린트에서도 이어갈 인수인계입니다.');
     const issuePath = `/api/issues/${issue.id}`;
     const moved = await json<Issue>(await request.patch(issuePath, {
       headers: { 'X-Actor-Id': f.peer.id },
@@ -257,7 +257,7 @@ test('사이클 카드가 동료 편집으로 보이지 않아도 상태와 인�
     expect((await conflict).status()).toBe(409);
     await dialog.getByRole('button', { name: '최신 업무 불러오기', exact: true }).click();
     await expect(status).toBeEnabled();
-    await expect(comment).toHaveValue('새 사이클에서도 이어갈 인수인계입니다.');
+    await expect(comment).toHaveValue('새 스프린트에서도 이어갈 인수인계입니다.');
     await status.selectOption('in_progress');
     await apply.click();
     await expect(dialog).toHaveCount(0);
@@ -271,21 +271,21 @@ test('사이클 카드가 동료 편집으로 보이지 않아도 상태와 인�
       status: 'in_progress', cycleId: other.id, version: moved.version + 1,
     });
     expect(await json<Comment[]>(await request.get(`/api/comments?resourceType=issue&resourceId=${issue.id}`, { headers: f.headers })))
-      .toMatchObject([{ authorId: f.actor.id, body: '새 사이클에서도 이어갈 인수인계입니다.' }]);
+      .toMatchObject([{ authorId: f.actor.id, body: '새 스프린트에서도 이어갈 인수인계입니다.' }]);
   } finally { await f.close(); }
 });
 
-test('360px 백로그와 선택한 사이클의 업무를 표시 순서로 검토하고 원래 행으로 돌아온다', async ({ page, request }) => {
+test('360px 백로그와 선택한 스프린트의 업무를 표시 순서로 검토하고 원래 행으로 돌아온다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('검토할 사이클');
-    const other = await f.plan('검토 범위 밖 사이클');
+    const cycle = await f.plan('검토할 스프린트');
+    const other = await f.plan('검토 범위 밖 스프린트');
     const filter = `업무 검토 ${f.suffix}`;
     const backlog = await f.issue(`${filter} 백로그`);
-    const assigned = await f.issue(`${filter} 사이클`, { cycleId: cycle.id });
-    const outside = await f.issue(`${filter} 다른 사이클`, { cycleId: other.id });
+    const assigned = await f.issue(`${filter} 스프린트`, { cycleId: cycle.id });
+    const outside = await f.issue(`${filter} 다른 스프린트`, { cycleId: other.id });
     const hidden = await f.issue(`검색에서 숨긴 업무 ${f.suffix}`, { cycleId: cycle.id });
     const board = await openBoard(page, f, 'backlog', cycle);
     await board.search.fill(filter);
@@ -359,7 +359,7 @@ test('360px 백로그와 선택한 사이클의 업무를 표시 순서로 검�
 
     await editedOpener.click();
     const move = saveBacklogIssue();
-    await setIssueProperty(panel(edited), '사이클', cycle.name);
+    await setIssueProperty(panel(edited), '스프린트', cycle.name);
     expect(await json<Issue>(await move)).toMatchObject({ id: backlog.id, cycleId: cycle.id });
     await expect(board.backlog.locator(rowSelector(backlog))).toHaveCount(0);
     await expect(board.lane.locator(rowSelector(backlog))).toHaveCount(1);
@@ -387,18 +387,18 @@ test('360px 백로그와 선택한 사이클의 업무를 표시 순서로 검�
   } finally { await f.close(); }
 });
 
-test('360px 사이클과 백로그에서 비어 있는 간트 날짜로 이동하고 선택한 사이클과 검색으로 돌아온다', async ({ page, request }) => {
+test('360px 스프린트와 백로그에서 비어 있는 간트 날짜로 이동하고 선택한 스프린트와 검색으로 돌아온다', async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const other = await f.plan('다른 사이클');
-    const cycle = await f.plan('날짜를 채울 사이클');
+    const other = await f.plan('다른 스프린트');
+    const cycle = await f.plan('날짜를 채울 스프린트');
     const filter = `업무 일정 ${f.suffix}`;
     const startDate = '2026-11-24', endDate = '2026-11-27';
-    const assigned = await f.issue(`${filter} 사이클 업무`, { cycleId: cycle.id, startDate: null, endDate });
+    const assigned = await f.issue(`${filter} 스프린트 업무`, { cycleId: cycle.id, startDate: null, endDate });
     const backlog = await f.issue(`${filter} 백로그 업무`, { startDate: null, endDate: null });
-    const outside = await f.issue(`${filter} 다른 사이클 업무`, { cycleId: other.id, startDate, endDate });
+    const outside = await f.issue(`${filter} 다른 스프린트 업무`, { cycleId: other.id, startDate, endDate });
     const board = await openBoard(page, f, 'backlog');
     await board.selectedCycle.selectOption(cycle.id);
     await board.search.fill(filter);
@@ -464,7 +464,7 @@ test('360px 백로그에서 업무를 만들고 검색에서 숨겨진 결과를
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('백로그와 함께 보는 사이클');
+    const cycle = await f.plan('백로그와 함께 보는 스프린트');
     const board = await openBoard(page, f, 'backlog', cycle);
     const query = `검색 범위 밖 ${f.suffix}`;
     await board.search.fill(query);
@@ -499,12 +499,12 @@ test('360px 백로그에서 업무를 만들고 검색에서 숨겨진 결과를
   } finally { await f.close(); }
 });
 
-test('360px 사이클 생성 중 바뀐 등록 위치를 다시 확인하고 응답 유실 뒤 업무를 한 번만 만든다', async ({ page, request }) => {
+test('360px 스프린트 생성 중 바뀐 등록 위치를 다시 확인하고 응답 유실 뒤 업무를 한 번만 만든다', async ({ page, request }) => {
   test.setTimeout(95_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const planned = await f.plan('계획 상태로 열어 두는 사이클');
+    const planned = await f.plan('계획 상태로 열어 두는 스프린트');
     const first = await f.issue(`먼저 등록한 업무 ${f.suffix}`, { cycleId: planned.id });
     const hidden = await f.issue('순위를 보존할 검색 밖 업무', { cycleId: planned.id });
     const originalOrder = await f.order();
@@ -512,9 +512,9 @@ test('360px 사이클 생성 중 바뀐 등록 위치를 다시 확인하고 응
     await board.search.fill(f.suffix);
     await expect(board.lane.locator(rowSelector(first))).toBeVisible();
     await expect(board.lane.locator(rowSelector(hidden))).toHaveCount(0);
-    const { dialog, title, submit } = await openLaneCreation(page, board.lane, '사이클');
+    const { dialog, title, submit } = await openLaneCreation(page, board.lane, '스프린트');
     await expect(dialog.getByText(planned.name, { exact: true })).toBeVisible();
-    const summary = `사이클 열에서 만든 업무 ${f.suffix}`;
+    const summary = `스프린트 열에서 만든 업무 ${f.suffix}`;
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
     const dates = { startDate: '2026-11-24', endDate: '2026-11-26' };
@@ -529,7 +529,7 @@ test('360px 사이클 생성 중 바뀐 등록 위치를 다시 확인하고 응
 
     const attempts: { body: string; actorId?: string }[] = [];
     let active: PlanningItem | undefined, committed: Issue | undefined;
-    const activeName = `진행 중으로 바뀐 사이클 ${f.suffix}`;
+    const activeName = `진행 중으로 바뀐 스프린트 ${f.suffix}`;
     await page.route(url => url.pathname === f.createPath, async route => {
       const sent = route.request();
       attempts.push({ body: sent.postData()!, actorId: sent.headers()['x-actor-id'] });
@@ -553,11 +553,11 @@ test('360px 사이클 생성 중 바뀐 등록 위치를 다시 확인하고 응
     expect(await conflict.json()).toMatchObject({ details: { reason: 'target_cycle_changed' } });
     expect(conflict.request().postDataJSON()).toMatchObject({ targetCycle: { id: planned.id, expectedVersion: planned.version },
       issue: { title: summary, ...dates } });
-    await expect(dialog.getByRole('alert')).toContainText('사이클');
+    await expect(dialog.getByRole('alert')).toContainText('스프린트');
     await expectDraft();
     expect((await workspace(request)).issues.some(issue => issue.title === summary)).toBe(false);
     expect(await f.order()).toEqual(originalOrder);
-    await dialog.getByRole('button', { name: '최신 사이클 사용', exact: true }).click();
+    await dialog.getByRole('button', { name: '최신 스프린트 사용', exact: true }).click();
     await expect(dialog.getByText(activeName, { exact: true })).toBeVisible();
     await expect(title).toBeFocused();
     await expectDraft();
@@ -595,17 +595,17 @@ test('360px 사이클 생성 중 바뀐 등록 위치를 다시 확인하고 응
   } finally { await f.close(); }
 });
 
-test('작성 중 사이클이 보관되면 초안을 유지하고 직접 선택한 백로그에 저장한다', async ({ page, request }) => {
+test('작성 중 스프린트가 보관되면 초안을 유지하고 직접 선택한 백로그에 저장한다', async ({ page, request }) => {
   test.setTimeout(85_000);
   const f = await fixture(request);
   try {
-    const selected = await f.plan('열어 둔 계획 사이클');
-    const other = await f.plan('다른 진행 중인 사이클', 'active');
+    const selected = await f.plan('열어 둔 계획 스프린트');
+    const other = await f.plan('다른 진행 중인 스프린트', 'active');
     const board = await openBoard(page, f, 'backlog', selected);
     await board.search.fill(f.suffix);
     await expect(board.selectedCycle).toHaveValue(selected.id);
-    const { dialog, title, submit } = await openLaneCreation(page, board.lane, '사이클');
-    const summary = `보관된 사이클의 업무 초안 ${f.suffix}`;
+    const { dialog, title, submit } = await openLaneCreation(page, board.lane, '스프린트');
+    const summary = `보관된 스프린트의 업무 초안 ${f.suffix}`;
     await title.fill(summary);
     const end = dialog.getByLabel('종료일', { exact: true });
     await end.fill('2026-11-30');
@@ -649,13 +649,13 @@ test('작성 중 사이클이 보관되면 초안을 유지하고 직접 선택�
   } finally { await f.close(); }
 });
 
-test('360px 백로그에서 사이클로 보내고 응답 유실 뒤 같은 결과를 확인해 순위를 조정한다', async ({ page, request }) => {
+test('360px 백로그에서 스프린트로 보내고 응답 유실 뒤 같은 결과를 확인해 순위를 조정한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('다음 사이클');
-    const completed = await f.plan('완료한 과거 사이클', 'completed');
+    const cycle = await f.plan('다음 스프린트');
+    const completed = await f.plan('완료한 과거 스프린트', 'completed');
     const source = await f.issue(`먼저 정할 업무 ${f.suffix}`, { startDate: '2026-11-24', endDate: '2026-11-25', assigneeId: f.peer.id });
     const visible = await f.issue(`보이는 배정 업무 ${f.suffix}`, { cycleId: cycle.id });
     const hidden = await f.issue('검색 밖 배정 업무', { cycleId: cycle.id });
@@ -667,10 +667,10 @@ test('360px 백로그에서 사이클로 보내고 응답 유실 뒤 같은 결�
     await expect(board.lane.locator(rowSelector(hidden))).toHaveCount(0);
     const backlogRow = board.backlog.locator(rowSelector(source));
     await expect(backlogRow).toContainText(f.peer.name);
-    const selectMove = backlogRow.getByRole('button', { name: `${source.key} 사이클 이동`, exact: true });
+    const selectMove = backlogRow.getByRole('button', { name: `${source.key} 스프린트 이동`, exact: true });
     await selectMove.press('Enter');
-    const dialog = page.getByRole('dialog', { name: '사이클 이동', exact: true });
-    const destination = dialog.getByRole('combobox', { name: '이동할 사이클', exact: true });
+    const dialog = page.getByRole('dialog', { name: '스프린트 이동', exact: true });
+    const destination = dialog.getByRole('combobox', { name: '이동할 스프린트', exact: true });
     await expect(destination).toBeFocused();
     await expect(destination.getByRole('option', { name: completed.name, exact: true })).toHaveCount(0);
     await destination.selectOption({ label: cycle.name });
@@ -716,7 +716,7 @@ test('360px 백로그에서 사이클로 보내고 응답 유실 뒤 같은 결�
   } finally { await f.close(); }
 });
 
-test('사이클로 실제 드래그할 때 동시 변경을 막고 최신 그룹의 기준 업무 앞에 저장한다', async ({ page, request }) => {
+test('스프린트로 실제 드래그할 때 동시 변경을 막고 최신 그룹의 기준 업무 앞에 저장한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   const f = await fixture(request);
   try {
@@ -758,12 +758,12 @@ test('사이클로 실제 드래그할 때 동시 변경을 막고 최신 그룹
   } finally { await f.close(); }
 });
 
-test('응답을 잃은 뒤 업무가 다시 옮겨졌으면 재확인에서 현재 사이클을 표시한다', async ({ page, request }) => {
+test('응답을 잃은 뒤 업무가 다시 옮겨졌으면 재확인에서 현재 스프린트를 표시한다', async ({ page, request }) => {
   const f = await fixture(request);
   try {
     const firstCycle = await f.plan('처음 계획');
     const laterCycle = await f.plan('그다음 계획');
-    const source = await f.issue(`사이클을 다시 바꾼 업무 ${f.suffix}`);
+    const source = await f.issue(`스프린트를 다시 바꾼 업무 ${f.suffix}`);
     const board = await openBoard(page, f, 'backlog', firstCycle);
     await board.search.fill(f.suffix);
     const moves: CycleBoardMoveInput[] = [];
@@ -774,9 +774,9 @@ test('응답을 잃은 뒤 업무가 다시 옮겨졌으면 재확인에서 현�
       recorded = await json<CycleBoardMoveResult>(await route.fetch());
       await route.abort('failed');
     });
-    await board.backlog.getByRole('button', { name: `${source.key} 사이클 이동`, exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: '사이클 이동', exact: true });
-    await dialog.getByRole('combobox', { name: '이동할 사이클', exact: true }).selectOption({ label: firstCycle.name });
+    await board.backlog.getByRole('button', { name: `${source.key} 스프린트 이동`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: '스프린트 이동', exact: true });
+    await dialog.getByRole('combobox', { name: '이동할 스프린트', exact: true }).selectOption({ label: firstCycle.name });
     await dialog.getByRole('button', { name: '이동 적용', exact: true }).click();
     const retry = page.getByRole('button', { name: '이동 결과 다시 확인', exact: true });
     await expect(retry).toBeVisible();
@@ -797,16 +797,16 @@ test('응답을 잃은 뒤 업무가 다시 옮겨졌으면 재확인에서 현�
   } finally { await f.close(); }
 });
 
-test('360px 백로그에서 표시된 업무를 한 번에 사이클에 배정하고 재시도에도 보드 문맥을 유지한다', async ({ page, request }) => {
+test('360px 백로그에서 표시된 업무를 한 번에 스프린트에 배정하고 재시도에도 보드 문맥을 유지한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const f = await fixture(request);
   try {
-    const cycle = await f.plan('함께 배정할 사이클');
+    const cycle = await f.plan('함께 배정할 스프린트');
     const first = await f.issue(`계획 대상 첫 업무 ${f.suffix}`, { startDate: '2026-11-24', assigneeId: f.actor.id });
     const second = await f.issue(`계획 대상 둘째 업무 ${f.suffix}`, { endDate: '2026-11-27' });
     const hidden = await f.issue('검색 밖 백로그 업무');
-    const existing = await f.issue('검색 밖 사이클 업무', { cycleId: cycle.id });
+    const existing = await f.issue('검색 밖 스프린트 업무', { cycleId: cycle.id });
     const order = await f.order();
     const read = async (id: string) => (await workspace(request)).issues.find(issue => issue.id === id);
     const board = await openBoard(page, f, 'backlog', cycle);
@@ -823,7 +823,7 @@ test('360px 백로그에서 표시된 업무를 한 번에 사이클에 배정�
     await expect(selected(second)).toBeChecked();
     await expect(selected(hidden)).toHaveCount(0);
     await expect(board.backlog.getByRole('button', { name: '백로그에 업무 만들기', exact: true })).toBeDisabled();
-    const target = editor.getByRole('combobox', { name: '일괄 변경 사이클', exact: true });
+    const target = editor.getByRole('combobox', { name: '일괄 변경 스프린트', exact: true });
     await target.selectOption(`plan:${cycle.id}`);
 
     const bulkPath = `/api/projects/${f.project.id}/issues/bulk`;
@@ -839,7 +839,7 @@ test('360px 백로그에서 표시된 업무를 한 번에 사이클에 배정�
       expect(rows.map(row => row.id)).toEqual([first.id, second.id]);
       for (const issue of [first, second]) {
         const row = preview.getByRole('listitem').filter({ hasText: `${issue.key} ${issue.title}` });
-        await expect(row).toContainText(`사이클 없음 → ${cycle.name}`);
+        await expect(row).toContainText(`스프린트 없음 → ${cycle.name}`);
       }
       return previewId;
     }

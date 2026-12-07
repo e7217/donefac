@@ -112,8 +112,8 @@ test('a cycle completion record opens one retrospective across actors and native
 
 test('cycle completion follows workflow categories and carries live tickets without changing their dates or hierarchy', async () => {
   await withFixture(async app => {
-    const source = await plan(app, '이번 사이클', { startDate: '2026-11-02', endDate: '2026-11-13' });
-    const destination = await plan(app, '다음 사이클', { status: 'planned', startDate: '2026-11-16' });
+    const source = await plan(app, '이번 스프린트', { startDate: '2026-11-02', endDate: '2026-11-13' });
+    const destination = await plan(app, '다음 스프린트', { status: 'planned', startDate: '2026-11-16' });
     const developmentModule = await plan(app, '개발 모듈', { kind: 'module' });
     const workflow = (await app.call<ProjectWorkflow>(`/projects/${projectId}/workflow`)).data;
     const stage = { id: 'released', label: '출시 승인', color: '#654321', category: 'done' };
@@ -124,10 +124,10 @@ test('cycle completion follows workflow categories and carries live tickets with
     });
     assert.equal(updated.status, 200, JSON.stringify(updated.data));
     const parent = await issue(app, '자체 완료 상태', { cycleId: source.id });
-    const carried = await issue(app, '다음 사이클로 이동', { cycleId: source.id, parentId: parent.id,
+    const carried = await issue(app, '다음 스프린트로 이동', { cycleId: source.id, parentId: parent.id,
       moduleId: developmentModule.id, startDate: '2026-11-10', endDate: '2026-11-12', plannedEffortMinutes: 180 });
     const abandoned = await issue(app, '자체 취소 상태', { cycleId: source.id });
-    const existing = await issue(app, '이미 다음 사이클', { cycleId: destination.id });
+    const existing = await issue(app, '이미 다음 스프린트', { cycleId: destination.id });
     const trashed = await issue(app, '휴지통 업무', { cycleId: source.id });
     assert.equal((await app.call(`/issues/${parent.id}`, 'PATCH', { expectedVersion: parent.version, status: stage.id })).status, 200);
     assert.equal((await app.call(`/issues/${abandoned.id}`, 'PATCH', { expectedVersion: abandoned.version, status: cancelled.id })).status, 200);
@@ -166,11 +166,11 @@ test('cycle completion follows workflow categories and carries live tickets with
 
 test('cycle preview blocks invalid backlog moves and revalidates source membership, workflow, and destination versions', async () => {
   await withFixture(async app => {
-    const source = await plan(app, '경쟁 사이클');
-    const destination = await plan(app, '변경될 사이클', { status: 'planned' });
+    const source = await plan(app, '경쟁 스프린트');
+    const destination = await plan(app, '변경될 스프린트', { status: 'planned' });
     const otherProject = await plan(app, '다른 프로젝트', { projectId: 'project-team' });
-    const archived = await plan(app, '보관된 사이클', { status: 'archived' });
-    const child = await issue(app, '필수 사이클 업무', { cycleId: source.id });
+    const archived = await plan(app, '보관된 스프린트', { status: 'archived' });
+    const child = await issue(app, '필수 스프린트 업무', { cycleId: source.id });
     const initial = (await app.call<ProjectWorkflow>(`/projects/${projectId}/workflow`)).data;
     const setRules = async (workflow: ProjectWorkflow) => {
       const response = await app.call<ProjectWorkflow>(`/projects/${projectId}/workflow`, 'PATCH', { ...workflow,
@@ -186,7 +186,7 @@ test('cycle preview blocks invalid backlog moves and revalidates source membersh
     assert.equal(blocked.previewId, null);
     assert.equal(blocked.expiresAt, null);
     assert.deepEqual(blocked.counts, { carry: 1, done: 0, cancelled: 0, blocked: 1 });
-    assert.match(blocked.issues[0].blockedReason ?? '', /사이클/);
+    assert.match(blocked.issues[0].blockedReason ?? '', /스프린트/);
 
     let preview = await review(app, source, destination);
     assert.ok(preview.previewId);
@@ -195,7 +195,7 @@ test('cycle preview blocks invalid backlog moves and revalidates source membersh
     assert.equal((await apply()).status, 409);
     preview = await review(app, source, destination);
     assert.equal(preview.counts.carry, 2);
-    const renamed = await app.call<PlanningItem>(`/planning-items/${destination.id}`, 'PATCH', { name: '새 사이클 이름', expectedVersion: destination.version });
+    const renamed = await app.call<PlanningItem>(`/planning-items/${destination.id}`, 'PATCH', { name: '새 스프린트 이름', expectedVersion: destination.version });
     assert.equal(renamed.status, 200);
     assert.equal((await apply()).status, 409);
     preview = await review(app, source, renamed.data);
@@ -209,7 +209,7 @@ test('cycle preview blocks invalid backlog moves and revalidates source membersh
 test('scoped write keys can complete a cycle, and receipt replay crosses a restart and stays actor bound', async () => {
   await withFixture(async (app, dir) => {
     const source = await plan(app, '백로그로 이동');
-    const foreign = await plan(app, '다른 팀 사이클', { projectId: 'project-team' });
+    const foreign = await plan(app, '다른 팀 스프린트', { projectId: 'project-team' });
     const member = await issue(app, '백로그 업무', { cycleId: source.id });
     const key = async (access: 'read' | 'write', owner = 'user-min') => {
       const response = await app.call<ApiKeyCreated>('/api-keys', 'POST', { name: '합성 키', projectIds: [projectId], access }, { 'X-Actor-Id': owner });
@@ -229,7 +229,7 @@ test('scoped write keys can complete a cycle, and receipt replay crosses a resta
     assert.equal(applied.data.destination, null);
     const saved = await workspace(app);
     assert.equal(findIssue(saved, member.id).cycleId, null);
-    assert.equal(saved.activities.find(row => row.resourceId === source.id && row.action === '사이클 완료')?.actorId, 'user-min');
+    assert.equal(saved.activities.find(row => row.resourceId === source.id && row.action === '스프린트 완료')?.actorId, 'user-min');
 
     await app.close();
     const reopened = await open(dir);
@@ -245,7 +245,7 @@ test('scoped write keys can complete a cycle, and receipt replay crosses a resta
 
 test('a failed cycle write rolls back earlier ticket and audit changes and the same review remains usable', async () => {
   await withFixture(async (app, dir) => {
-    const source = await plan(app, '완료 롤백 사이클');
+    const source = await plan(app, '완료 롤백 스프린트');
     const first = await issue(app, '한 번째 업무', { cycleId: source.id });
     const second = await issue(app, '두 번째 업무', { cycleId: source.id });
     const preview = await review(app, source, null);
@@ -280,13 +280,13 @@ test('completed cycles archive the reviewed outcomes and preserve independent co
     const actor = users.find(user => user.id === 'user-min')!;
     const assignee = users.find(user => user.id === 'user-seo')!;
     const actorHeader = { 'X-Actor-Id': actor.id };
-    const source = await plan(app, '원래 사이클', { startDate: '2026-11-02', endDate: '2026-11-13', targetDate: '2026-11-14' });
+    const source = await plan(app, '원래 스프린트', { startDate: '2026-11-02', endDate: '2026-11-13', targetDate: '2026-11-14' });
     const destination = await plan(app, '원래 이월 대상', { status: 'planned' });
     const legacy = await plan(app, '기록 기능 이전 완료', { status: 'completed' });
     const done = await issue(app, '완료된 업무', { cycleId: source.id, status: 'done' });
     const cancelled = await issue(app, '취소된 업무', { cycleId: source.id, status: 'cancelled' });
     const carried = await issue(app, '이월된 업무', { cycleId: source.id, assigneeId: assignee.id });
-    const outside = await issue(app, '이전 사이클 밖 업무', { cycleId: destination.id });
+    const outside = await issue(app, '이전 스프린트 밖 업무', { cycleId: destination.id });
     const trashed = await issue(app, '완료 전 휴지통 업무', { cycleId: source.id });
     assert.equal((await app.call(`/issues/${trashed.id}`, 'DELETE', { expectedVersion: trashed.version })).status, 200);
 
@@ -327,7 +327,7 @@ test('completed cycles archive the reviewed outcomes and preserve independent co
     });
 
     const nextCycle = await app.call<PlanningItem>(`/planning-items/${source.id}`, 'PATCH', {
-      expectedVersion: first.data.cycle.version, status: 'active', name: '다시 진행할 사이클', startDate: '2026-11-03',
+      expectedVersion: first.data.cycle.version, status: 'active', name: '다시 진행할 스프린트', startDate: '2026-11-03',
     });
     assert.equal(nextCycle.status, 200);
     assert.equal((await app.call(`/users/${actor.id}`, 'PATCH', { name: '다시 완료한 팀원' })).status, 200);

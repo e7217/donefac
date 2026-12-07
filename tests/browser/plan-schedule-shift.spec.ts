@@ -11,7 +11,7 @@ test('360px에서 계획과 연결 업무를 미리 보고 적용 응답을 복�
   expect(projectResponse.status()).toBe(201);
   const project = await projectResponse.json() as Project;
   const beforePlanDates = { startDate: day(0), endDate: day(6), targetDate: day(7) };
-  const planResponse = await request.post('/api/planning-items', { data: { projectId: project.id, kind: 'cycle', name: `이동 사이클 ${key}`, ...beforePlanDates } });
+  const planResponse = await request.post('/api/planning-items', { data: { projectId: project.id, kind: 'cycle', name: `이동 스프린트 ${key}`, ...beforePlanDates } });
   expect(planResponse.status(), await planResponse.text()).toBe(201);
   const plan = await planResponse.json() as PlanningItem;
   const issues: Issue[] = [];
@@ -112,7 +112,7 @@ test('360px에서 계획과 연결 업무를 이동할 때 다른 프로젝트�
   const [sourceProject, targetProject] = projects;
   const planDates = { startDate: '2026-11-16', endDate: '2026-11-20', targetDate: '2026-11-23' };
   const planResponse = await request.post('/api/planning-items', { data: {
-    projectId: sourceProject.id, kind: 'cycle', name: `차단 일정 사이클 ${suffix}`, ...planDates,
+    projectId: sourceProject.id, kind: 'cycle', name: `차단 일정 스프린트 ${suffix}`, ...planDates,
   } });
   expect(planResponse.status(), await planResponse.text()).toBe(201);
   const plan = await planResponse.json() as PlanningItem;

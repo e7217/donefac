@@ -64,7 +64,7 @@ export function GanttPlanAssignment({ data, item, issues, actorId, refresh, onDr
   const idField = planningFields(review.item.kind).idField;
   const labelField = planningFields(review.item.kind).labelField;
   const assignmentBlock = planningAssignmentBlock(review.item);
-  const blockingPlanLabel = assignmentBlock === 'archived' ? '보관된 계획' : '완료된 사이클';
+  const blockingPlanLabel = assignmentBlock === 'archived' ? '보관된 계획' : '완료된 스프린트';
   const candidates = review.issues.filter(issue => eligible(review, issue, mode));
   const changes = candidates.filter(issue => selected.has(issue.id));
   const dirty = !committed && changes.length > 0;

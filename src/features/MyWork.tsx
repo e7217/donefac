@@ -224,7 +224,7 @@ export function MyWork({ data, actorId, openIssue, notify, refresh, onOpenIssueF
 }
 
 /* The whole row opens the issue: a custom list-row control, not a Button. */
-const rowButton = 'grid w-full grid-cols-[minmax(0,1fr)_minmax(85px,16%)_minmax(112px,18%)_auto] items-center gap-2.5 px-4 py-[11px] text-left hover:bg-layer-1-hover focus-visible:-outline-offset-3 max-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[760px]:gap-x-3 max-[760px]:gap-y-1.5';
+const rowButton = 'grid min-h-11 w-full grid-cols-[minmax(0,1fr)_minmax(85px,14%)_minmax(150px,18%)_auto] items-center gap-2.5 px-4 py-1.5 text-left hover:bg-layer-1-hover focus-visible:-outline-offset-3 max-[760px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] max-[760px]:gap-x-3 max-[760px]:gap-y-1.5';
 const rowMeta = 'text-sm [overflow-wrap:anywhere] text-fg-secondary';
 
 function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, statusChoices, openStatusEdit, bulk }: {
@@ -252,9 +252,9 @@ function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, status
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center border-t border-border-subtle data-[bulk-selected=true]:bg-selected">
             <button className={rowButton} type="button" data-issue-review-id={issue.id} disabled={bulk.locked}
               onClick={event => openIssue(issue.id, event.currentTarget)}>
-              <span className="grid min-w-0 gap-0.5 max-[760px]:col-span-2">
-                <span className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5"><span className="issue-key">{issue.key}</span> <strong className="font-semibold [overflow-wrap:anywhere]">{issue.title}</strong></span>
-                <span className={`my-work-item-project ${rowMeta} [&>span]:mx-1`}>{project.name}<span aria-hidden="true">·</span>{roleLabels[role]}
+              <span className="flex min-w-0 items-baseline gap-x-2 max-[760px]:col-span-2 max-[760px]:flex-wrap" title={issue.title}>
+                <span className="issue-key shrink-0">{issue.key}</span> <strong className="min-w-0 font-semibold [overflow-wrap:anywhere] min-[761px]:truncate">{issue.title}</strong>
+                <span className={`my-work-item-project shrink-0 text-xs text-fg-tertiary [&>span]:mx-1`}>{project.name}<span aria-hidden="true">·</span>{roleLabels[role]}
                   {reported && role !== 'reported' && <><span aria-hidden="true">·</span>{roleLabels.reported}</>}
                   {subscribed && role !== 'subscribed' && <><span aria-hidden="true">·</span>{roleLabels.subscribed}</>}
                 </span>
@@ -262,8 +262,8 @@ function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, status
               <span className={`${rowMeta} flex min-w-0 items-center gap-1.5 max-[760px]:col-start-1`}>
                 <span className="inline-flex size-[7px] shrink-0 rounded-full" style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}
               </span>
-              <span className={`${rowMeta} max-[760px]:col-span-2 max-[760px]:col-start-2`}>
-                {date ? <><span>종료일</span> <time dateTime={date} className="block text-fg-primary tabular-nums max-[760px]:inline">{date}</time></> : '종료일 없음'}
+              <span className={`${rowMeta} whitespace-nowrap max-[760px]:col-span-2 max-[760px]:col-start-2`}>
+                {date ? <><span className="text-fg-tertiary">종료일</span> <time dateTime={date} className="text-fg-primary tabular-nums">{date}</time></> : '종료일 없음'}
               </span>
               <ChevronRight className="text-fg-tertiary max-[760px]:col-start-3 max-[760px]:row-start-1" size={16} aria-hidden="true" />
             </button>
@@ -271,9 +271,9 @@ function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, status
               <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
                 disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
             </label> : choices.length > 0 && <Button variant="ghost" type="button" aria-haspopup="dialog"
-              className="me-2 h-auto min-h-11 min-w-11 flex-col gap-0.5 px-1.5 py-1 text-xs"
+              className="me-2 size-11 text-fg-secondary" title="상태 변경"
               aria-label={`${issue.key} 상태 변경`} data-my-work-status-id={issue.id} onClick={event => openStatusEdit(item, choices, event.currentTarget)}>
-              <ArrowRightLeft aria-hidden="true" />상태 변경
+              <ArrowRightLeft aria-hidden="true" />
             </Button>}
           </li>;
         })}

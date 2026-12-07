@@ -81,11 +81,16 @@ test('issue paste accepts an empty key column and directs existing keys to Gantt
     assert.equal(result.errors[0].line, 3);
     assert.match(result.errors[0].message, /간트/);
   }
-  const exported = parseIssuePaste('"업무 키","프로젝트","제목","사이클"\r\n"TEAM-1","팀","기존 업무","파일럿"');
+  const exported = parseIssuePaste('"업무 키","프로젝트","제목","스프린트"\r\n"TEAM-1","팀","기존 업무","파일럿"');
   assert.deepEqual(exported.rows, []);
   assert.deepEqual(exported.errors.map(error => error.line), [1, 2]);
   assert.match(exported.errors[0].message, /'프로젝트' 열은.*지원하지 않습니다/);
   assert.match(exported.errors[1].message, /간트/);
+  // Files exported before the cycle → sprint rename still carry the old '사이클' heading.
+  const legacy = parseIssuePaste('"제목","사이클"\r\n"예전 업무","파일럿"');
+  assert.equal(legacy.errors.length, 1);
+  assert.equal(legacy.errors[0].line, 1);
+  assert.match(legacy.errors[0].message, /'사이클' 열은.*지원하지 않습니다/);
 });
 
 test('issue paste rejects invalid dates, missing titles and width mismatches at their physical rows', () => {

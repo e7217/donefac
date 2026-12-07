@@ -39,7 +39,7 @@ test('cycle record reads enforce project scope and native 80 restores deleted re
   const target = await open(t);
   const project = await source<Project>('/projects', 201, 'POST', { key: 'CUT80', name: '완료 이력 검증' });
   const plan = await source<PlanningItem>('/planning-items', 201, 'POST', {
-    projectId: project.id, kind: 'cycle', name: '닫는 사이클', status: 'active', startDate: '2026-10-05', endDate: '2026-10-16',
+    projectId: project.id, kind: 'cycle', name: '닫는 스프린트', status: 'active', startDate: '2026-10-05', endDate: '2026-10-16',
   });
   const destination = await source<PlanningItem>('/planning-items', 201, 'POST', {
     projectId: project.id, kind: 'cycle', name: '이월 대상', status: 'planned',

@@ -57,7 +57,7 @@ export function CycleCompletionHistory(props: HistoryProps) {
     <h3 id={headingId} className="m-0">
       <Button variant="ghost" className="group h-auto w-full justify-start px-3 py-2.5" type="button" aria-expanded={expanded} aria-controls={bodyId}
         onClick={() => setExpanded(open => !open)}>
-        <History aria-hidden="true" />사이클 완료 기록<ChevronDown className="ml-auto size-3.5 group-aria-expanded:rotate-180" aria-hidden="true" />
+        <History aria-hidden="true" />스프린트 완료 기록<ChevronDown className="ml-auto size-3.5 group-aria-expanded:rotate-180" aria-hidden="true" />
       </Button>
     </h3>
     <div id={bodyId} hidden={!expanded}>
@@ -70,8 +70,8 @@ export function CycleCompletionRecordView({ id, onClose, ...props }: RecordProps
   const headingId = useId();
   return <section className="max-w-[900px]" aria-labelledby={headingId}>
     <div className="mb-[29px] flex flex-wrap items-center justify-between gap-2">
-      <h1 id={headingId} className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[800px]:text-2xl">사이클 완료 기록</h1>
-      <Button variant="outline" type="button" onClick={onClose}><ArrowLeft aria-hidden="true" />사이클 계획으로</Button>
+      <h1 id={headingId} className="my-[7px] text-3xl leading-[1.4] font-bold tracking-[-1.2px] text-fg-primary max-[800px]:text-2xl">스프린트 완료 기록</h1>
+      <Button variant="outline" type="button" onClick={onClose}><ArrowLeft aria-hidden="true" />스프린트 계획으로</Button>
     </div>
     <div className={HISTORY}><div className={cn(BODY, 'border-t-0')}>
       <CompletionRecord {...props} id={id} direct />
@@ -108,7 +108,7 @@ function HistoryBody({ cycle, ...props }: HistoryProps) {
           setScope(event.currentTarget.value === 'project' ? 'project' : 'cycle');
           changePage([]);
         }}>
-          <option value="cycle">이 사이클</option>
+          <option value="cycle">이 스프린트</option>
           <option value="project">프로젝트 전체</option>
         </NativeSelect>
       </label>}
@@ -120,7 +120,7 @@ function HistoryBody({ cycle, ...props }: HistoryProps) {
     </div>
     {!list && <p role="status">완료 기록을 불러오는 중입니다.</p>}
     {list && 'error' in list && <HistoryError message={list.error} onRetry={() => setListRetry(attempt => attempt + 1)} />}
-    {page && !selected && <p role="status">{scope === 'cycle' ? '이 사이클에 저장된 완료 기록이 없습니다.' : '이 프로젝트에 저장된 완료 기록이 없습니다.'}</p>}
+    {page && !selected && <p role="status">{scope === 'cycle' ? '이 스프린트에 저장된 완료 기록이 없습니다.' : '이 프로젝트에 저장된 완료 기록이 없습니다.'}</p>}
     {page && (cursors.length > 0 || page.nextCursor) && <div className={PAGINATION}>
       <Button variant="ghost" size="sm" type="button" disabled={!cursors.length} onClick={() => changePage(cursors.slice(0, -1))}>
         <ArrowLeft aria-hidden="true" />더 최근 기록
@@ -165,7 +165,7 @@ function RecordDetails({ record, liveIssues, openIssue, openRetrospective, openC
   }, [record.issues]);
   const { cycle, completedAt, actorName, destination, counts } = record;
   const Title = direct ? 'h2' : 'h4';
-  return <article className={cn('grid min-w-0 gap-[7px] [&>p+p]:text-fg-tertiary', direct ? '' : 'border-t border-border-subtle pt-2.5')} aria-label="선택한 사이클 완료 기록">
+  return <article className={cn('grid min-w-0 gap-[7px] [&>p+p]:text-fg-tertiary', direct ? '' : 'border-t border-border-subtle pt-2.5')} aria-label="선택한 스프린트 완료 기록">
     <Title className="m-0 text-lg">{cycle.name}</Title>
     <div className="flex flex-wrap items-start gap-1.5">
       <RetrospectiveAction savedDocumentId={record.retrospectiveDocumentId} path={`${recordPath}/retrospective`}
@@ -179,7 +179,7 @@ function RecordDetails({ record, liveIssues, openIssue, openRetrospective, openC
       {(cycle.startDate || cycle.endDate) && <span>당시 일정 {cycle.startDate ?? '미정'} ~ {cycle.endDate ?? '미정'}</span>}
       {cycle.targetDate && <span>목표일 {cycle.targetDate}</span>}
     </p>}
-    <p>이월 대상 <strong>{destination?.name ?? '백로그 (사이클 미지정)'}</strong></p>
+    <p>이월 대상 <strong>{destination?.name ?? '백로그 (스프린트 미지정)'}</strong></p>
     <ul className="m-0 flex list-none flex-wrap gap-x-1.5 gap-y-1 p-0" aria-label="당시 업무 집계">
       {DISPOSITIONS.map(disposition => <li key={disposition} data-disposition={disposition}
         className="rounded-sm border border-border-subtle bg-surface-1 px-[7px] py-[3px] data-[disposition=carry]:bg-warning-subtle data-[disposition=carry]:text-warning-fg data-[disposition=done]:bg-success-subtle">{GROUP_NAMES[disposition]} {size(counts[disposition])}</li>)}

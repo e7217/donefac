@@ -33,8 +33,8 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
   const day = calendarDay(workingDate);
   const createCycle = async (name: string, status: PlanningItem['status'], startDate: string, endDate: string) =>
     json<PlanningItem>(await writer.request.post('/api/planning-items', { headers, data: { projectId, name, kind: 'cycle', status, startDate, endDate } }), 201);
-  const cycle = await createCycle('합성 장비 검증 사이클', 'active', calendarDate(day - 7), workingDate);
-  const destination = await createCycle('합성 현장 인수인계 사이클', 'planned', calendarDate(day + 1), calendarDate(day + 7));
+  const cycle = await createCycle('합성 장비 검증 스프린트', 'active', calendarDate(day - 7), workingDate);
+  const destination = await createCycle('합성 현장 인수인계 스프린트', 'planned', calendarDate(day + 1), calendarDate(day + 7));
   const createIssue = async (title: string, status: string, assigneeId: string, startDate: string, endDate: string) =>
     json<Issue>(await writer.request.post('/api/issues', { headers, data: { projectId, cycleId: cycle.id, title, status, assigneeId, startDate, endDate } }), 201);
   const carry = await createIssue('현장 장비 배치표 후속 확인', workflow.initialStatusId, observerId, calendarDate(day + 1), calendarDate(day + 4));
@@ -45,10 +45,10 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
   try {
     await source.goto(`/#/${projectId}/planning/${cycle.id}`, { waitUntil: 'domcontentloaded', timeout });
     await expect(source.getByLabel('작업자 선택', { exact: true })).toHaveValue(ownerId, { timeout });
-    const editor = source.getByRole('region', { name: '사이클 상세', exact: true });
+    const editor = source.getByRole('region', { name: '스프린트 상세', exact: true });
     await expect(editor.getByLabel('계획 상태', { exact: true })).toHaveValue('active', { timeout });
-    await editor.getByRole('button', { name: '사이클 완료', exact: true }).click({ timeout });
-    const dialog = source.getByRole('dialog', { name: '사이클 완료', exact: true });
+    await editor.getByRole('button', { name: '스프린트 완료', exact: true }).click({ timeout });
+    const dialog = source.getByRole('dialog', { name: '스프린트 완료', exact: true });
     await dialog.getByRole('combobox', { name: '미완료 업무 이동 대상', exact: true }).selectOption({ label: `${destination.name} (계획)` }, { timeout });
     const completePath = `/api/planning-items/${cycle.id}/complete`;
     const [previewResponse] = await Promise.all([
@@ -64,7 +64,7 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
 
     const [applyResponse] = await Promise.all([
       writeResponse(source, completePath),
-      dialog.getByRole('button', { name: '사이클 완료 적용', exact: true }).click({ timeout }),
+      dialog.getByRole('button', { name: '스프린트 완료 적용', exact: true }).click({ timeout }),
     ]);
     const result = await json<CycleCompletionResult>(applyResponse);
     expect(await applyResponse.request().headerValue('origin')).toBe(origin);
@@ -76,7 +76,7 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
 
     const retrospectivePath = `/api/projects/${projectId}/cycle-completion-records/${result.recordId}/retrospective`;
     await dialog.getByRole('button', { name: '완료 기록 보기', exact: true }).click({ timeout });
-    const record = (page: Page) => page.getByRole('article', { name: '선택한 사이클 완료 기록', exact: true });
+    const record = (page: Page) => page.getByRole('article', { name: '선택한 스프린트 완료 기록', exact: true });
     const [created] = await Promise.all([
       writeResponse(source, retrospectivePath),
       record(source).getByRole('button', { name: '회고 문서 만들기', exact: true }).click({ timeout }),
@@ -95,7 +95,7 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
     const ticket = observer.getByRole('dialog', { name: carry.title, exact: true });
     await expect(ticket.getByRole('combobox', { name: '담당자', exact: true })).toHaveValue(observerId, { timeout });
     await ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click({ timeout });
-    await observer.getByRole('link', { name: '원래 사이클 완료 기록 열기', exact: true }).click({ timeout });
+    await observer.getByRole('link', { name: '원래 스프린트 완료 기록 열기', exact: true }).click({ timeout });
     const carriedWork = record(observer).getByRole('region', { name: '이월 업무', exact: true });
     await carriedWork.getByRole('button', { name: `${carry.key} 간트에서 일정 열기`, exact: true }).click({ timeout });
     const chart = observer.getByRole('region', { name: '간트 차트', exact: true });

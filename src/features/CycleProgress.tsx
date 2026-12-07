@@ -46,7 +46,7 @@ function useProgressQuery(path: string | null, key: string, actorId: string, pro
       .then(data => {
         if (controller.signal.aborted) return;
         if (data?.cycle?.id !== cycleId || data.cycle.projectId !== projectId || !Array.isArray(data.days)) {
-          throw new Error('선택한 사이클의 진행 추이를 확인할 수 없습니다.');
+          throw new Error('선택한 스프린트의 진행 추이를 확인할 수 없습니다.');
         }
         setResponse({ key, data });
       }).catch(cause => {
@@ -73,7 +73,7 @@ export function CycleProgress(props: Props) {
     <h3 id={headingId} className="m-0">
       <Button variant="ghost" className="group h-auto min-h-11 w-full justify-start gap-2 px-3 py-2 text-md font-semibold" type="button" aria-expanded={open} aria-controls={bodyId}
         onClick={() => setOpen(expanded => !expanded)}>
-        <ChartNoAxesCombined aria-hidden="true" />사이클 진행 추이<ChevronDown className="ms-auto group-aria-expanded:rotate-180" aria-hidden="true" />
+        <ChartNoAxesCombined aria-hidden="true" />스프린트 진행 추이<ChevronDown className="ms-auto group-aria-expanded:rotate-180" aria-hidden="true" />
       </Button>
     </h3>
     <div id={bodyId} hidden={!open}>
@@ -130,7 +130,7 @@ function ProgressBody({ cycle, data, projectId, actorId, openIssue }: Props) {
         <RefreshCw aria-hidden="true" />진행 추이 새로고침
       </Button>
     </div>
-    {!response && <p role="status">사이클 진행 추이를 불러오는 중입니다.</p>}
+    {!response && <p role="status">스프린트 진행 추이를 불러오는 중입니다.</p>}
     {response && 'error' in response && <p className={FORM_ERROR} role="alert">{response.error}</p>}
     {report && <>
       <div className={cn(ROW, 'justify-between')}>
@@ -138,7 +138,7 @@ function ProgressBody({ cycle, data, projectId, actorId, openIssue }: Props) {
           {report.windowStart && report.windowEnd && <p className="tabular-nums">
             <time dateTime={report.windowStart}>{report.windowStart}</time> ~ <time dateTime={report.windowEnd}>{report.windowEnd}</time> · 서울 기준
           </p>}
-          {report.completedAt && <small className="text-fg-secondary">당시 사이클 완료 <time dateTime={report.completedAt}>{formatTimestamp.format(new Date(report.completedAt))}</time></small>}
+          {report.completedAt && <small className="text-fg-secondary">당시 스프린트 완료 <time dateTime={report.completedAt}>{formatTimestamp.format(new Date(report.completedAt))}</time></small>}
         </div>
         {report.windowStart && report.windowEnd && report.lastDate &&
           (report.windowStart > report.firstDate || report.windowEnd < report.lastDate) && <nav aria-label="진행 추이 날짜 범위" className={PAGING}>
@@ -153,7 +153,7 @@ function ProgressBody({ cycle, data, projectId, actorId, openIssue }: Props) {
       {latestState && latest ? <>
         <dl className="m-0 grid grid-cols-3 gap-[7px] max-[420px]:grid-cols-2" aria-label={`${latest.date} 관측 요약`}>
           <div className={SUMMARY}><dt className="text-fg-secondary">남은 {metricLabels[metric]}</dt><dd className={VALUE}>{formatNumber.format(measurement(latestState, 'remaining', metric))}</dd></div>
-          <div className={SUMMARY}><dt className="text-fg-secondary">사이클 범위</dt><dd className={VALUE}>{formatNumber.format(measurement(latestState, 'scope', metric))}</dd></div>
+          <div className={SUMMARY}><dt className="text-fg-secondary">스프린트 범위</dt><dd className={VALUE}>{formatNumber.format(measurement(latestState, 'scope', metric))}</dd></div>
           <div className={cn(SUMMARY, 'max-[420px]:col-span-full max-[420px]:flex max-[420px]:flex-wrap max-[420px]:items-baseline max-[420px]:gap-x-1.5 max-[420px]:gap-y-0.5')}>
             <dt className="text-fg-secondary">관측 기준일</dt><dd className={cn(VALUE, 'max-[420px]:m-0')}><time dateTime={latest.date} className="text-base">{latest.date}</time></dd><small className="text-fg-secondary">{coverageLabels[latest.coverage]}</small>
           </div>
@@ -162,10 +162,10 @@ function ProgressBody({ cycle, data, projectId, actorId, openIssue }: Props) {
           입력한 추정치를 합산합니다. 추정치 미입력은 범위 {countLabel(latestState.missingScopeEstimate)}, 남은 업무 {countLabel(latestState.missingRemainingEstimate)}입니다.
         </p>}
         <ProgressChart days={reportDays} metric={metric} selected={selected?.date ?? null} />
-      </> : <p className="text-fg-secondary" role="status">{reportDays.length ? '이 기간에 관측된 업무 기록이 없습니다.' : '아직 집계할 사이클 날짜가 없습니다.'}</p>}
+      </> : <p className="text-fg-secondary" role="status">{reportDays.length ? '이 기간에 관측된 업무 기록이 없습니다.' : '아직 집계할 스프린트 날짜가 없습니다.'}</p>}
       {reportDays.length > 0 && <>
         <Table containerClassName="min-w-0 rounded-lg border border-border-subtle" className="table-fixed text-base tabular-nums [&_:is(th,td)]:[overflow-wrap:anywhere] [&_:is(th,td):nth-child(n+3)]:text-end">
-          <caption className="sr-only">날짜별 사이클 범위와 남은 {metricLabels[metric]}</caption>
+          <caption className="sr-only">날짜별 스프린트 범위와 남은 {metricLabels[metric]}</caption>
           <TableHeader className="bg-layer-1"><TableRow className="hover:bg-transparent">
             <TableHead scope="col" className={HEAD}>날짜</TableHead><TableHead scope="col" className={HEAD}>관측 상태</TableHead>
             <TableHead scope="col" className={HEAD}>범위</TableHead><TableHead scope="col" className={HEAD}>남음</TableHead>
@@ -272,10 +272,10 @@ function ProgressChart({ days, metric, selected }: { days: Day[]; metric: Metric
   }, [days, metric, selected]);
 
   return <figure className="m-0 min-w-0 rounded-lg border border-border-subtle p-2">
-    <canvas className="block h-[138px] w-full" role="img" aria-label={`${metricLabels[metric]} 사이클 범위와 남은 업무 그래프`} ref={plot} />
+    <canvas className="block h-[138px] w-full" role="img" aria-label={`${metricLabels[metric]} 스프린트 범위와 남은 업무 그래프`} ref={plot} />
     <figcaption className="mt-1 flex flex-wrap gap-x-3 gap-y-[5px]">
       <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3.5 border-t-2 border-chart-1" />남은 {metricLabels[metric]}</span>
-      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3.5 border-t-2 border-dashed border-chart-7" />사이클 범위</span>
+      <span className="inline-flex items-center gap-1"><i aria-hidden="true" className="w-3.5 border-t-2 border-dashed border-chart-7" />스프린트 범위</span>
       <small className="basis-full text-fg-secondary">미관측 구간은 선이 끊깁니다. 부분 관측 날짜는 아래 표에 표시합니다.</small>
     </figcaption>
   </figure>;

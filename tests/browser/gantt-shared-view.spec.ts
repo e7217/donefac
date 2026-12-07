@@ -201,7 +201,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     const schedule = { startDate: '2020-03-08', endDate: '2020-03-10' };
     const fixtures = [
       { title: `${prefix} 기간 경계`, releaseId: release.id, ...schedule },
-      { title: `${prefix} 다른 사이클`, releaseId: release.id, cycleId: cycle.id, ...schedule },
+      { title: `${prefix} 다른 스프린트`, releaseId: release.id, cycleId: cycle.id, ...schedule },
       // Until #9 this issue also had a target due date inside the window; overlap now has only start and end dates to read.
       { title: `${prefix} 기간 밖`, releaseId: release.id, startDate: '2020-03-26', endDate: '2020-03-27' },
       { title: `${prefix} 종료 미정`, releaseId: release.id, startDate: '2020-03-10' },
@@ -226,7 +226,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await page.getByRole('button', {name: '계획·일정 필터', exact: true}).click();
     const filter = page.getByRole('region', {name: '계획·일정 필터', exact: true});
     await filter.getByRole('combobox', {name: '릴리스 필터', exact: true}).selectOption(`plan:${release.id}`);
-    await filter.getByRole('combobox', {name: '사이클 필터', exact: true}).selectOption('none');
+    await filter.getByRole('combobox', {name: '스프린트 필터', exact: true}).selectOption('none');
     await filter.getByRole('combobox', {name: '일정 조건', exact: true}).selectOption('overlap');
     const firstDay = filter.getByLabel('조회 시작일', {exact: true});
     const lastDay = filter.getByLabel('조회 종료일', {exact: true});
@@ -273,7 +273,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     await expect(windowStart).toHaveValue('2020-03-03');
     const criteria = page.getByRole('list', {name: '간트에 적용된 계획·일정 조건'});
     await expect(criteria).toContainText(release.name);
-    await expect(criteria).toContainText('사이클 미지정');
+    await expect(criteria).toContainText('스프린트 미지정');
     await page.getByRole('button', {name: '오늘 중심', exact: true}).click();
     await expect(windowStart).not.toHaveValue('2020-03-03');
     await page.getByRole('button', {name: '보기 기간으로 이동', exact: true}).click();

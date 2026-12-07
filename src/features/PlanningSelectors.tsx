@@ -4,7 +4,7 @@ import type { PlanningKind, WorkspaceSnapshot } from '../../shared/types';
 import { planningAssignmentBlock, PLANNING_STATUS_META } from '../../shared/planning-helpers';
 import { NativeSelect } from '@/src/components/ui/native-select';
 
-export const PLAN_LABELS: Record<PlanningKind, string> = { cycle: '사이클', module: '모듈', release: '릴리스' };
+export const PLAN_LABELS: Record<PlanningKind, string> = { cycle: '스프린트', module: '모듈', release: '릴리스' };
 export const PLAN_ID_FIELDS = { cycle: 'cycleId', module: 'moduleId', release: 'releaseId' } as const;
 
 export function PlanningSelect({ data, projectId, kind, value, existingId, legacyLabel, onChange, name, ariaLabel, disabled = false, required = false }: { data: WorkspaceSnapshot; projectId: string; kind: PlanningKind; value?: string | null; existingId?: string | null; legacyLabel?: string | null; onChange?: (id: string | null) => void; name?: string; ariaLabel?: string; disabled?: boolean; required?: boolean }) {

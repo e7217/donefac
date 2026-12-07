@@ -64,10 +64,10 @@ test('cycle progress observes scope, estimates and workflow transitions, then fr
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-cycle-progress-'));
   let app = await open(dataDir);
   try {
-    const cycle = await app.plan('관측할 사이클');
-    const destination = await app.plan('이월 받을 사이클', { status: 'planned' });
+    const cycle = await app.plan('관측할 스프린트');
+    const destination = await app.plan('이월 받을 스프린트', { status: 'planned' });
     let delivery = await app.issue('할 일에서 완료할 업무', { estimate: 2 });
-    await app.issue('사이클에 넣지 않은 업무', { estimate: 99 });
+    await app.issue('스프린트에 넣지 않은 업무', { estimate: 99 });
 
     delivery = await app.update(delivery, { cycleId: cycle.id });
     delivery = await app.update(delivery, { estimate: 5 });
@@ -146,7 +146,7 @@ test('cycle progress observes scope, estimates and workflow transitions, then fr
     assert.deepEqual(restored.evidence, closed.evidence);
 
     await read<PlanningItem>(await app.call(`/planning-items/${cycle.id}`, 'PATCH', {
-      expectedVersion: restoredCycle.version, description: '완료 후 수정한 사이클',
+      expectedVersion: restoredCycle.version, description: '완료 후 수정한 스프린트',
     }));
     const edited = await read<CycleProgressReport>(await app.call(path(cycle)));
     assert.equal(edited.completedAt, null);
@@ -165,7 +165,7 @@ test('cycle progress bounds date windows and pages evidence against a revision u
   try {
     const cycle = await app.plan('긴 관측 기간', { startDate: '2026-04-15' });
     const modulePlan = await app.plan('같은 프로젝트 모듈', { kind: 'module' });
-    const foreign = await app.plan('다른 프로젝트 사이클', { projectId: 'project-team' });
+    const foreign = await app.plan('다른 프로젝트 스프린트', { projectId: 'project-team' });
     let issue = await app.issue('근거가 여러 페이지인 업무', { cycleId: cycle.id, estimate: 0 });
     for (let estimate = 1; estimate <= CYCLE_PROGRESS_EVIDENCE_LIMIT; estimate++) issue = await app.update(issue, { estimate });
 
@@ -208,7 +208,7 @@ test('cycle progress bounds date windows and pages evidence against a revision u
     assert.equal((await app.call(path(modulePlan))).status, 404);
     assert.equal((await app.call(path(foreign, projectId))).status, 404);
     const key = await read<ApiKeyCreated>(await app.call('/api-keys', 'POST', {
-      name: '사이클 진행 읽기', access: 'read', projectIds: [projectId], expiresAt: null,
+      name: '스프린트 진행 읽기', access: 'read', projectIds: [projectId], expiresAt: null,
     }, { 'X-Actor-Id': 'user-min' }), 201);
     const headers = { Authorization: `Bearer ${key.token}` };
     assert.equal((await app.call(`/v1${path(cycle)}`)).status, 401);

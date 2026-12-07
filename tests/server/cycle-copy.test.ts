@@ -113,7 +113,7 @@ test('cycle copy preserves the selected schedule and hierarchy in normal project
 test('cycle copy guards actor, source, edge, calendar and required fields against an old review', async t => {
   const { plan, issue, link, preview, apply, request, workspace } = await fixture(t);
   const source = await plan('검토 원본');
-  const other = await plan('다른 사이클');
+  const other = await plan('다른 스프린트');
   const parent = await issue('선행 업무', { cycleId: source.id });
   const child = await issue('하위 업무', { cycleId: source.id, parentId: parent.id });
   const outside = await issue('외부 업무', { cycleId: other.id });

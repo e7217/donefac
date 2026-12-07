@@ -8,22 +8,22 @@ async function read<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
   return response.json();
 }
 
-test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된 응답을 처리한다', async ({ page, request }) => {
+test('360px에서 기존 스프린트를 복제하고 변경된 원본과 유실된 응답을 처리한다', async ({ page, request }) => {
   await page.setViewportSize({ width: 360, height: 820 });
   const key = `CP${randomUUID().slice(0, 8).toUpperCase()}`;
-  const project = await read<Project>(await request.post('/api/projects', { data: { key, name: `사이클 복제 ${key}` } }), 201);
+  const project = await read<Project>(await request.post('/api/projects', { data: { key, name: `스프린트 복제 ${key}` } }), 201);
   const snapshot = async () => read<WorkspaceSnapshot>(await request.get('/api/workspace'));
   const workspace = await snapshot();
   const [owner, peer] = workspace.users;
   const initialStatus = projectWorkflow(workspace, project.id).initialStatusId;
   const source = await read<PlanningItem>(await request.post('/api/planning-items', { data: {
-    projectId: project.id, kind: 'cycle', status: 'active', name: `원본 사이클 ${key}`, ownerId: owner.id,
+    projectId: project.id, kind: 'cycle', status: 'active', name: `원본 스프린트 ${key}`, ownerId: owner.id,
     startDate: '2026-11-16', endDate: '2026-11-20', targetDate: '2026-11-23',
   } }), 201);
   const modulePlan = await read<PlanningItem>(await request.post('/api/planning-items', { data: {
     projectId: project.id, kind: 'module', name: `원본 모듈 ${key}`,
   } }), 201);
-  const targetName = `다음 검증 사이클 ${key}`;
+  const targetName = `다음 검증 스프린트 ${key}`;
 
   const createIssue = async (title: string, values: Partial<Issue>) =>
     read<Issue>(await request.post('/api/issues', { data: { projectId: project.id, cycleId: source.id, title, ...values } }), 201);
@@ -39,7 +39,7 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     ]) await read(await request.post('/api/dependencies', { data: link }), 201);
 
     await page.goto(`/#/${project.id}/planning/${source.id}`);
-    const editor = page.getByRole('region', { name: '사이클 상세', exact: true });
+    const editor = page.getByRole('region', { name: '스프린트 상세', exact: true });
     const open = editor.getByRole('button', { name: '업무와 함께 복제', exact: true });
     await expect(open).toHaveCount(1);
     const sourceName = editor.getByLabel('계획 이름', { exact: true });
@@ -52,11 +52,11 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     await membership.check();
     await open.click();
 
-    const dialog = page.getByRole('dialog', { name: '사이클 업무와 함께 복제', exact: true });
-    const name = dialog.getByLabel('새 사이클 이름', { exact: true });
+    const dialog = page.getByRole('dialog', { name: '스프린트 업무와 함께 복제', exact: true });
+    const name = dialog.getByLabel('새 스프린트 이름', { exact: true });
     const days = dialog.getByLabel('일정 이동 일수', { exact: true });
     const review = dialog.getByRole('button', { name: '복제 미리보기', exact: true });
-    const apply = dialog.getByRole('button', { name: '사이클 복제 적용', exact: true });
+    const apply = dialog.getByRole('button', { name: '스프린트 복제 적용', exact: true });
     const excluded = dialog.getByRole('checkbox', { name: `${omitted.key} ${omitted.title}`, exact: true });
     await expect(name).toBeFocused();
     await expect(name).toHaveValue(`${source.name} 복사본`);
@@ -109,7 +109,7 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     expect(stale.request().postDataJSON()).toEqual({ previewId: first.previewId });
     await expect(apply).toBeDisabled();
     await expect(review).toBeDisabled();
-    await dialog.getByRole('button', { name: '최신 사이클 및 업무 확인', exact: true }).click();
+    await dialog.getByRole('button', { name: '최신 스프린트 및 업무 확인', exact: true }).click();
     await expect(name).toHaveValue(targetName);
     await expect(days).toHaveValue('4');
     await expect(excluded).not.toBeChecked();
@@ -145,10 +145,10 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     await expect(name).toBeDisabled();
     await expect(excluded).toBeDisabled();
     await retry.click();
-    const openNew = dialog.getByRole('button', { name: '새 사이클 열기', exact: true });
+    const openNew = dialog.getByRole('button', { name: '새 스프린트 열기', exact: true });
     await expect(dialog.getByRole('alert')).toContainText('복제를 저장했습니다.');
     await expect(openNew).toBeDisabled();
-    await dialog.getByRole('button', { name: '새 사이클 정보 다시 불러오기', exact: true }).click();
+    await dialog.getByRole('button', { name: '새 스프린트 정보 다시 불러오기', exact: true }).click();
     await expect(openNew).toBeEnabled();
     expect(attempts).toBe(2);
 

@@ -405,7 +405,7 @@ export function IssueSummaryChips({ issue, data, save, statusRequest, onStatusRe
     <AssigneePicker issue={issue} data={data} save={save} variant="chip" disabled={disabled} />
     <PriorityPicker issue={issue} save={save} variant="chip" disabled={disabled} />
     <PeriodPicker key={`${issue.startDate}:${issue.endDate}`} issue={issue} save={save} disabled={disabled} />
-    <PlanningPicker issue={issue} data={data} save={save} kind="cycle" label="사이클" variant="chip" disabled={disabled} />
+    <PlanningPicker issue={issue} data={data} save={save} kind="cycle" label="스프린트" variant="chip" disabled={disabled} />
   </div>;
 }
 
@@ -468,7 +468,7 @@ export function IssuePropertiesPanel(props: IssuePropertiesPanelProps) {
     {dateRowQuiet('startDate', '시작일')}
     {dateRow('endDate', '종료일')}
     {scheduleActions && <div className="flex flex-col gap-2 py-1.5">{scheduleActions}</div>}
-    <Row label="사이클" group="cycleId" props={props}><PlanningPicker issue={issue} data={data} save={save} kind="cycle" label="사이클" variant="row" disabled={disabled} /></Row>
+    <Row label="스프린트" group="cycleId" props={props}><PlanningPicker issue={issue} data={data} save={save} kind="cycle" label="스프린트" variant="row" disabled={disabled} /></Row>
     <Row label="상위 업무" group="parentId" props={props}>
       <Picker label="상위 업무" display={parent ? `${parent.key} ${parent.title}` : '없음'} variant="row" disabled={disabled}>
         {close => <ParentEditor data={data} issue={issue} onSave={id => { close(); void save({ group: 'parentId', patch: { parentId: id } }); }} />}

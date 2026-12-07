@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentProps, type For
 import { Archive, ArrowRight, CalendarRange, Check, CircleDashed, ClipboardCheck, Copy, Layers3, LoaderCircle, PackageCheck, Plus, RefreshCw, Save, Search, SquareChartGantt, Trash2 } from 'lucide-react';
 import type { FeatureProps, Issue, PlanningItem, PlanningKind, PlanningStatus } from '../../shared/types';
 import { isCalendarDate } from '../../shared/calendar';
+import { withParticle } from '../../shared/korean-particle';
 import { planningAssignmentBlock } from '../../shared/planning-helpers';
 import { statusMeta } from '../../shared/workflow-helpers';
 import { api, dateLabel, patch, post, remove } from '../lib/api';
@@ -109,10 +110,10 @@ function ProjectPlanning(props: PlanningProps) {
   const Icon = KIND_ICONS[kind];
   return <div className="mx-auto max-w-[1600px] min-w-0 px-9 pt-8 pb-12 text-fg-primary max-[680px]:px-[17px] max-[680px]:pt-[25px] max-[680px]:pb-10">
     <div className="mb-4 flex items-center justify-end">
-      <h1 className="sr-only">사이클 · 모듈 · 릴리스</h1>
+      <h1 className="sr-only">스프린트 · 모듈 · 릴리스</h1>
       <div className="flex flex-wrap justify-end gap-2 max-[680px]:justify-start">
         {onOpenCycleBoard && <Button variant="outline" type="button" onClick={() => onOpenCycleBoard(current?.kind === 'cycle' ? current.id : undefined)}>
-          <CalendarRange aria-hidden="true" />백로그 · 사이클
+          <CalendarRange aria-hidden="true" />백로그 · 스프린트
         </Button>}
         <Button onClick={create}><Plus />{PLAN_LABELS[kind]} 만들기</Button>
       </div>
@@ -156,7 +157,7 @@ function ProjectPlanning(props: PlanningProps) {
             </button>;
           })}
           {!visible.length && <div className="flex flex-col items-center justify-center gap-[13px] px-[18px] py-[45px] text-center text-xs text-fg-tertiary">
-            <CircleDashed size={27} /><p className="m-0 leading-[1.8]">{query ? '검색 결과가 없습니다.' : `${PLAN_LABELS[kind]}을 만들어 업무를 모아보세요.`}</p>
+            <CircleDashed size={27} /><p className="m-0 leading-[1.8]">{query ? '검색 결과가 없습니다.' : `${withParticle(PLAN_LABELS[kind], '을/를')} 만들어 업무를 모아보세요.`}</p>
             <Button variant="ghost" onClick={create}><Plus />새 {PLAN_LABELS[kind]}</Button>
           </div>}
         </div>
@@ -286,7 +287,7 @@ function PlanningEditor({ data, projectId, actorId, kind, item, existingId, refr
     event.preventDefault(); if (pendingRef.current) return; pendingRef.current = true; setBusy(true); setError('');
     try {
       const saved = existingId ? await patch<PlanningItem>(`/planning-items/${existingId}`, { ...draft, expectedVersion: version }) : await post<PlanningItem>('/planning-items', { ...draft, projectId, kind });
-      setDraft(draftOf(saved)); setBaseline(draftOf(saved)); setVersion(saved.version); dirtyRef.current = false; await refresh(); notify(`${PLAN_LABELS[kind]}을 저장했습니다.`); if (!existingId) { pendingRef.current = false; onCreated(saved); }
+      setDraft(draftOf(saved)); setBaseline(draftOf(saved)); setVersion(saved.version); dirtyRef.current = false; await refresh(); notify(`${withParticle(PLAN_LABELS[kind], '을/를')} 저장했습니다.`); if (!existingId) { pendingRef.current = false; onCreated(saved); }
     } catch (err) { setError(errorMessage(err)); } finally { pendingRef.current = false; setBusy(false); }
   }
   async function reload() {
@@ -296,7 +297,7 @@ function PlanningEditor({ data, projectId, actorId, kind, item, existingId, refr
     catch (err) { setError(errorMessage(err)); } finally { pendingRef.current = false; setBusy(false); }
   }
   async function deleteItem() {
-    if (!existingId || pendingRef.current || !window.confirm(`“${draft.name}” ${PLAN_LABELS[kind]}을 삭제할까요? 저장하지 않은 변경도 사라집니다.`)) return;
+    if (!existingId || pendingRef.current || !window.confirm(`“${draft.name}” ${withParticle(PLAN_LABELS[kind], '을/를')} 삭제할까요? 저장하지 않은 변경도 사라집니다.`)) return;
     pendingRef.current = true; setBusy(true); setError('');
     try { await remove(`/planning-items/${existingId}?expectedVersion=${version}`); dirtyRef.current = false; await refresh(); pendingRef.current = false; onDeleted(); notify('계획 항목을 삭제했습니다.'); }
     catch (err) { setError(errorMessage(err)); } finally { pendingRef.current = false; setBusy(false); }
@@ -325,7 +326,7 @@ function PlanningEditor({ data, projectId, actorId, kind, item, existingId, refr
     {remoteChanged && hasUnsaved && <FormError className="mb-4">다른 작업자가 계획을 변경했습니다. 작성 중인 내용은 버전 {version} 기준으로 유지됩니다.</FormError>}
     {item && kind === 'cycle' && <div className="mb-[18px] flex flex-wrap items-center gap-x-3 gap-y-2">
       {requiresCycleCompletion && <Button ref={completionButton} type="button" disabled={cycleActionsDisabled}
-        onClick={startCompletion}><Check />사이클 완료</Button>}
+        onClick={startCompletion}><Check />스프린트 완료</Button>}
       <Button ref={copyButton} variant="outline" type="button" disabled={cycleActionsDisabled} onClick={startCopy}>
         <Copy aria-hidden="true" />업무와 함께 복제
       </Button>
@@ -377,7 +378,7 @@ function PlanningEditor({ data, projectId, actorId, kind, item, existingId, refr
         </div>
         <SearchInput aria-label="연결할 업무 검색" placeholder="업무 번호 또는 제목 검색" value={issueQuery} onChange={event => setIssueQuery(event.target.value)} />
         {dirty && <p className={MEMBERSHIP_NOTE}>계획 정보를 먼저 저장한 뒤 업무를 연결해 주세요.</p>}
-        {assignmentBlock && <p className={MEMBERSHIP_NOTE}>{assignmentBlock === 'archived' ? '보관된 항목' : '완료된 사이클'}에는 새 업무를 연결할 수 없습니다. 기존 연결은 해제할 수 있습니다.</p>}
+        {assignmentBlock && <p className={MEMBERSHIP_NOTE}>{assignmentBlock === 'archived' ? '보관된 항목' : '완료된 스프린트'}에는 새 업무를 연결할 수 없습니다. 기존 연결은 해제할 수 있습니다.</p>}
         <div className="mt-2.5 max-h-[420px] overflow-auto">{candidates.map(issue => {
           const assigned = issue[field] === existingId;
           const assignment = assignments[issue.id];

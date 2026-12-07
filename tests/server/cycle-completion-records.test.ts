@@ -15,8 +15,8 @@ const other = { ...team, id: 'other', key: 'OTHER' };
 function snapshot(values: Partial<CycleCompletionRecord> = {}): CycleCompletionRecord {
   return {
     id: 'saved', projectId: team.id,
-    cycle: { id: 'source', name: '완료 당시 사이클', version: 3, startDate: '2026-11-16', endDate: '2026-11-19', targetDate: null },
-    destination: { id: 'destination', name: '삭제한 사이클', version: 2 },
+    cycle: { id: 'source', name: '완료 당시 스프린트', version: 3, startDate: '2026-11-16', endDate: '2026-11-19', targetDate: null },
+    destination: { id: 'destination', name: '삭제한 스프린트', version: 2 },
     actorId: 'former-user', actorName: '저장한\n담당자', completedAt,
     counts: { carry: 1, done: 1, cancelled: 0 },
     issues: [
@@ -42,7 +42,7 @@ test('cycle completion backup preserves frozen history after live names, states 
   const { records } = fixture(t);
   const saved = snapshot();
   const liveSource: PlanningItem = {
-    ...saved.cycle, projectId: team.id, kind: 'cycle', name: '다시 열린 사이클', version: 9, status: 'active',
+    ...saved.cycle, projectId: team.id, kind: 'cycle', name: '다시 열린 스프린트', version: 9, status: 'active',
     description: '', ownerId: null, createdAt: completedAt, updatedAt: exportedAt,
   };
   const liveIssue = { id: 'live', projectId: team.id, key: '임시 키', title: '현재 제목', status: 'done' } as Issue;

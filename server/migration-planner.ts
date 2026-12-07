@@ -1899,7 +1899,7 @@ class Planner{
     }
   }
   private createJiraSprints(): void {
-    const selections = this.jiraPlanningSelections('jiraSprintSelections', 'JIRA_SPRINT_SELECTION_INVALID', '사이클');
+    const selections = this.jiraPlanningSelections('jiraSprintSelections', 'JIRA_SPRINT_SELECTION_INVALID', '스프린트');
     const issues = this.result.issues.flatMap(issue => {
       const entry = this.primaryById.get(issue.id);
       return entry?.pkg.dataset.source.product === 'jira'
@@ -1919,7 +1919,7 @@ class Planner{
     if (planningItems.length) {
       this.result.planningItems = [...(this.result.planningItems ?? []), ...planningItems];
       if (this.result.planningItems.length > 20_000) {
-        this.notice('JIRA_PLANNING_LIMIT', '한 번에 이관할 수 있는 사이클·릴리스 20,000개를 초과했습니다.', 'error');
+        this.notice('JIRA_PLANNING_LIMIT', '한 번에 이관할 수 있는 스프린트·릴리스 20,000개를 초과했습니다.', 'error');
       }
     }
     if (choices.length) this.result.preview.jiraSprintChoices = choices;

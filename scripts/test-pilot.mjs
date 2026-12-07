@@ -1243,12 +1243,12 @@ async function runStandardPilot() {
   };
   await verifyPrerequisite(pilot.url);
   const progressProject = await (await call(pilot.url, '/projects', { method: 'POST', status: 201,
-    body: { key: 'CYPR', name: '파일럿 사이클 진행 추이' } })).json();
+    body: { key: 'CYPR', name: '파일럿 스프린트 진행 추이' } })).json();
   const progressDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const progressCycle = await (await call(pilot.url, '/planning-items', { method: 'POST', status: 201,
-    body: { projectId: progressProject.id, kind: 'cycle', name: '파일럿 관측 사이클', status: 'active', startDate: progressDate } })).json();
+    body: { projectId: progressProject.id, kind: 'cycle', name: '파일럿 관측 스프린트', status: 'active', startDate: progressDate } })).json();
   const progressIssue = await (await call(pilot.url, '/issues', { method: 'POST', status: 201, body: {
-    projectId: progressProject.id, title: '파일럿 사이클 진행 검증 업무', cycleId: progressCycle.id,
+    projectId: progressProject.id, title: '파일럿 스프린트 진행 검증 업무', cycleId: progressCycle.id,
   } })).json();
   const progressIssuePath = `/issues/${progressIssue.id}`;
   const estimated = await (await call(pilot.url, progressIssuePath, { method: 'PATCH',

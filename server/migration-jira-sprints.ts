@@ -197,7 +197,7 @@ export function planJiraSprints(input: {
       candidates: candidates.map(({ sourceId, item }) => ({ sourceId, name: item.name })), selected: selected?.sourceId ?? null,
     });
     if (reviewed && selections[recordId] !== null && !selected) {
-      notice(recordId, 'JIRA_SPRINT_SELECTION_INVALID', '선택한 대표 사이클이 현재 업무의 연결 후보에 없습니다.', 'error');
+      notice(recordId, 'JIRA_SPRINT_SELECTION_INVALID', '선택한 대표 스프린트가 현재 업무의 연결 후보에 없습니다.', 'error');
     } else if (selected) {
       issue.cycleId = selected.item.id;
       issue.cycle = selected.item.name;
@@ -208,7 +208,7 @@ export function planJiraSprints(input: {
       continue;
     } else if (!reviewed) {
       notice(recordId, candidates.length ? 'JIRA_SPRINT_REVIEW_REQUIRED' : 'JIRA_SPRINT_LINK_UNRESOLVED', candidates.length
-        ? '현재 스프린트를 하나로 확인할 수 없습니다. 대표 사이클을 선택할 수 있습니다.'
+        ? '현재 스프린트를 하나로 확인할 수 없습니다. 대표 스프린트를 선택할 수 있습니다.'
         : '원본 스프린트와 현재 업무의 연결을 확인할 수 없어 원본을 보관합니다.');
     }
     unassigned++;

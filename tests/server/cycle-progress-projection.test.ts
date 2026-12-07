@@ -5,7 +5,7 @@ import { CYCLE_PROGRESS_EVIDENCE_LIMIT, CYCLE_PROGRESS_MAX_DAYS } from '../../sh
 import type { IssueReportEvent, PlanningItem, ReportingCoverage, ReportIssueState, StatusCategory } from '../../shared/types.js';
 
 const cycle: Pick<PlanningItem, 'id' | 'projectId' | 'name' | 'status' | 'startDate' | 'endDate' | 'createdAt'> = {
-  id: 'cycle-a', projectId: 'project-a', name: '11월 사이클', status: 'active',
+  id: 'cycle-a', projectId: 'project-a', name: '11월 스프린트', status: 'active',
   startDate: '2026-11-19', endDate: '2026-11-20', createdAt: '2026-11-18T04:00:00.000Z',
 };
 

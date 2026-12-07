@@ -109,7 +109,7 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
               <SidebarMenuSub className={iconModeSub}>
                 <SidebarMenuSubItem><NavItem icon={LayoutDashboard} label="개요" active={location.view === 'overview'} onClick={() => onNavigate('overview')}/></SidebarMenuSubItem>
                 <SidebarMenuSubItem><NavItem icon={ListTodo} label="업무" count={props.issueCount} active={group === 'work'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('work')}/></SidebarMenuSubItem>
-                <SidebarMenuSubItem><NavItem icon={CalendarRange} label="사이클" active={group === 'cycle'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('cycle')}/></SidebarMenuSubItem>
+                <SidebarMenuSubItem><NavItem icon={CalendarRange} label="스프린트" active={group === 'cycle'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('cycle')}/></SidebarMenuSubItem>
                 <SidebarMenuSubItem><NavItem icon={ClipboardList} label="업무 접수" active={location.view === 'intake'} onClick={() => onNavigate('intake')}/></SidebarMenuSubItem>
                 <SidebarMenuSubItem><NavItem icon={BookOpen} label="문서" active={group === 'docs'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('docs')}/></SidebarMenuSubItem>
                 <Collapsible asChild open={moreExpanded} onOpenChange={setMoreOpen}><SidebarMenuSubItem>

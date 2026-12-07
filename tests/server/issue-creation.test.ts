@@ -199,7 +199,7 @@ test('a failed create or receipt insert rolls back the issue and all side effect
 
 test('cycle board creates directly in both lanes and receipts are scoped by request, project and actor', async t => {
   const { call, createPlan, enableOutbox, sideEffects } = await fixture(t);
-  const planned = await createPlan('계획 사이클에서 새 업무', { status: 'planned' });
+  const planned = await createPlan('계획 스프린트에서 새 업무', { status: 'planned' });
   const relatedModule = await createPlan('유지할 별도 모듈', { kind: 'module' });
   await enableOutbox();
   const { data: key } = await call<ApiKeyCreated>('/api-keys', 'POST', { name: '보드 경로 검사용 키', access: 'write', projectIds: [projectId] }, 201);
@@ -207,7 +207,7 @@ test('cycle board creates directly in both lanes and receipts are scoped by requ
   const { data: beforeOrder } = await call<ProjectIssueOrder>(orderPath);
   const before = sideEffects();
   const input: CycleBoardCreateInput = { requestId: randomUUID(), targetCycle: cycleDestination(planned), issue: {
-    title: '계획 사이클 업무', assigneeId, moduleId: relatedModule.id, labels: ['lane-synthetic'], startDate: '2026-11-23', endDate: '2026-11-25',
+    title: '계획 스프린트 업무', assigneeId, moduleId: relatedModule.id, labels: ['lane-synthetic'], startDate: '2026-11-23', endDate: '2026-11-25',
   } };
   const path = cycleBoardCreatePath();
   await call(`/v1${path}`, 'POST', input, 403, actorId, key.token);
@@ -252,14 +252,14 @@ test('cycle board creates directly in both lanes and receipts are scoped by requ
 
 test('cycle board rejects invalid, stale and closed destinations while keeping shared issue validation', async t => {
   const { call, createPlan, sideEffects } = await fixture(t);
-  const active = await createPlan('수정할 활성 사이클');
-  const archived = await createPlan('보관된 사이클', { status: 'archived' });
-  const completed = await createPlan('완료된 사이클', { status: 'completed' });
-  const foreign = await createPlan('다른 프로젝트 사이클', { projectId: 'project-team' });
-  const relatedModule = await createPlan('사이클이 아닌 계획 항목', { kind: 'module' });
-  const deleted = await createPlan('삭제될 예정 사이클');
+  const active = await createPlan('수정할 활성 스프린트');
+  const archived = await createPlan('보관된 스프린트', { status: 'archived' });
+  const completed = await createPlan('완료된 스프린트', { status: 'completed' });
+  const foreign = await createPlan('다른 프로젝트 스프린트', { projectId: 'project-team' });
+  const relatedModule = await createPlan('스프린트가 아닌 계획 항목', { kind: 'module' });
+  const deleted = await createPlan('삭제될 예정 스프린트');
   await call(`/planning-items/${deleted.id}?expectedVersion=${deleted.version}`, 'DELETE');
-  const { data: current } = await call<PlanningItem>(`/planning-items/${active.id}`, 'PATCH', { expectedVersion: active.version, name: '수정된 활성 사이클' });
+  const { data: current } = await call<PlanningItem>(`/planning-items/${active.id}`, 'PATCH', { expectedVersion: active.version, name: '수정된 활성 스프린트' });
   const workflowPath = `/projects/${projectId}/workflow`;
   const { data: workflow } = await call<ProjectWorkflow>(workflowPath);
   await call(workflowPath, 'PATCH', {
@@ -301,7 +301,7 @@ test('cycle board rejects invalid, stale and closed destinations while keeping s
 test('cycle board creation rolls back a late receipt failure and replays the live issue after cycle completion', async t => {
   const { call, createPlan, enableOutbox, observer, sideEffects, restart } = await fixture(t);
   await enableOutbox();
-  const active = await createPlan('완료할 활성 사이클');
+  const active = await createPlan('완료할 활성 스프린트');
   const path = cycleBoardCreatePath();
   const input: CycleBoardCreateInput = { requestId: randomUUID(), targetCycle: cycleDestination(active), issue: { title: '이월될 새 업무', assigneeId } };
   const orderPath = `/projects/${projectId}/issue-order`;

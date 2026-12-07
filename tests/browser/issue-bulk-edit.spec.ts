@@ -493,7 +493,7 @@ test('360px에서 이동 전 키로 상위 업무를 찾아 일괄 지정하고 
   }
 });
 
-test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충돌 뒤 새 대상을 골라 적용한다', async ({ page, request }) => {
+test('360px에서 스프린트·모듈·릴리스를 함께 배정하고 보관 충돌 뒤 새 대상을 골라 적용한다', async ({ page, request }) => {
   test.setTimeout(95_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const { users: [actor, teammate] } = await workspace(request);
@@ -509,7 +509,7 @@ test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충
   const project = await response.json() as Project;
   const bulkPath = `/api/projects/${project.id}/issues/bulk`;
   const plans: PlanningItem[] = [], issues: Issue[] = [];
-  const kinds = [['cycle', 'cycleId', '사이클'], ['module', 'moduleId', '모듈'], ['release', 'releaseId', '릴리스']] as const;
+  const kinds = [['cycle', 'cycleId', '스프린트'], ['module', 'moduleId', '모듈'], ['release', 'releaseId', '릴리스']] as const;
 
   async function plan(kind: PlanningKind, name: string) {
     const response = await request.post('/api/planning-items', { headers, data: {
@@ -640,7 +640,7 @@ test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충
     await expect(chart.locator(`[data-issue-id="${outside.id}"]`)).toHaveCount(0);
 
     await selectTickets();
-    await select('사이클').selectOption('clear');
+    await select('스프린트').selectOption('clear');
     await select('릴리스').selectOption('clear');
     await expect(select('모듈')).toHaveValue('');
     const cleared = await review({ cycleId: null, releaseId: null });

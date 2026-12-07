@@ -27,9 +27,9 @@ export const NAV_GROUPS: Readonly<Record<NavGroupId, NavGroup>> = {
     { id: 'issues', label: '목록 · 보드' },
     { id: 'gantt', label: '간트', gantt: true },
   ] },
-  cycle: { id: 'cycle', label: '사이클', tabs: [
-    { id: 'backlog', label: '백로그 · 사이클 보드' },
-    { id: 'planning', label: '사이클 · 모듈 · 릴리스' },
+  cycle: { id: 'cycle', label: '스프린트', tabs: [
+    { id: 'backlog', label: '백로그 · 스프린트 보드' },
+    { id: 'planning', label: '스프린트 · 모듈 · 릴리스' },
   ] },
   docs: { id: 'docs', label: '문서', tabs: [
     { id: 'documents', label: '문서' },

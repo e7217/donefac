@@ -227,8 +227,8 @@ Expected: FAIL
 - Produces:
   - `export const ISSUE_PROPERTIES_COLLAPSED_KEY = 'donefac:issue-properties-collapsed'`, `export function readPropertiesCollapsed(storage: Storage | undefined): boolean`, `export function writePropertiesCollapsed(storage: Storage | undefined, collapsed: boolean): void`
   - `export interface IssuePropertiesPanelProps { issue: Issue; data: WorkspaceSnapshot; collapsed: boolean; compact: boolean; save(change: IssueFieldChange): Promise<void>; savingGroups: ReadonlySet<IssueFieldGroup>; failedGroups: ReadonlyMap<IssueFieldGroup, string>; onRetry(group: IssueFieldGroup): void; scheduleActions: ReactNode }`
-  - `export function IssuePropertiesPanel(props): JSX.Element` — 펼침: 기본 속성 10개(상태·담당자·우선순위·시작일·종료일·목표 마감일·사이클·상위 업무·라벨·참여자)와 "속성 더 보기"(유형·요청자·모듈·릴리스·예상 소요·계획 작업 시간·사용자 정의 필드)
-  - `export function IssueSummaryChips(props: Pick<IssuePropertiesPanelProps, 'issue' | 'data' | 'save'>): JSX.Element` — 상태·담당자·우선순위·기간(시작–종료)·사이클 칩, 누르면 Popover로 바로 변경
+  - `export function IssuePropertiesPanel(props): JSX.Element` — 펼침: 기본 속성 10개(상태·담당자·우선순위·시작일·종료일·목표 마감일·스프린트·상위 업무·라벨·참여자)와 "속성 더 보기"(유형·요청자·모듈·릴리스·예상 소요·계획 작업 시간·사용자 정의 필드)
+  - `export function IssueSummaryChips(props: Pick<IssuePropertiesPanelProps, 'issue' | 'data' | 'save'>): JSX.Element` — 상태·담당자·우선순위·기간(시작–종료)·스프린트 칩, 누르면 Popover로 바로 변경
 - 각 속성 값은 이름표가 있는 버튼이다(`aria-label="상태: 진행 중"` 형식). 고르는 즉시 `save`를 부른다. 날짜 변경은 기존 `schedule-save-preview` 검토를 거쳐 `dates` 그룹으로 보낸다(경고·차단이 있으면 기존 `IssueScheduleSaveReview`를 연다).
 - 상태 변경: 새 상태의 `requiredFieldsFor(...)` 중 비어 있거나 현재 숨겨진 필드가 있으면 Popover 안에 "필수 속성 입력" 단계를 보여 준다. 입력을 마치면 `typeStatus` 그룹에 status와 해당 필드를 함께 담아 한 번에 보낸다. 취소하면 아무것도 보내지 않는다.
 - 좁은 폭 기준: 오버레이 내부 폭 < 900px이면 `compact`(항상 요약 칩 + 펼치면 세로 목록). 머리줄에 "속성 접기/펴기" 버튼(`aria-expanded`, lucide `PanelRightClose`/`PanelRightOpen`)을 둔다.

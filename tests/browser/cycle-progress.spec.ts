@@ -38,20 +38,20 @@ test('모바일 백로그와 계획 상세에서 추이를 열고 날짜별 업�
 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/backlog/${cycle.id}`);
-    const panel = page.getByRole('region', { name: '사이클 진행 추이', exact: true });
-    const toggle = panel.getByRole('button', { name: '사이클 진행 추이', exact: true });
+    const panel = page.getByRole('region', { name: '스프린트 진행 추이', exact: true });
+    const toggle = panel.getByRole('button', { name: '스프린트 진행 추이', exact: true });
     await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 35_000 });
     await toggle.click();
     const issuesMetric = panel.getByRole('button', { name: '업무 수', exact: true });
     const pointsMetric = panel.getByRole('button', { name: '스토리 포인트', exact: true });
     const summary = panel.locator('dl');
     await expect(issuesMetric).toHaveAttribute('aria-pressed', 'true');
-    await expect(panel.getByRole('img', { name: '업무 수 사이클 범위와 남은 업무 그래프', exact: true })).toBeVisible();
+    await expect(panel.getByRole('img', { name: '업무 수 스프린트 범위와 남은 업무 그래프', exact: true })).toBeVisible();
     await expect(summary.locator('dd').nth(0)).toHaveText('2');
 
     await pointsMetric.click();
     await expect(pointsMetric).toHaveAttribute('aria-pressed', 'true');
-    await expect(panel.getByRole('img', { name: '스토리 포인트 사이클 범위와 남은 업무 그래프', exact: true })).toBeVisible();
+    await expect(panel.getByRole('img', { name: '스토리 포인트 스프린트 범위와 남은 업무 그래프', exact: true })).toBeVisible();
     await expect(summary.locator('dd').nth(0)).toHaveText('5');
     await expect(panel.getByText(/추정치 미입력은 범위 1건, 남은 업무 1건입니다/)).toBeVisible();
     await panel.getByRole('button', { name: `${unobservedDate} 변경 근거`, exact: true }).click();
@@ -79,9 +79,9 @@ test('모바일 백로그와 계획 상세에서 추이를 열고 날짜별 업�
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
     await page.goto(`/#/${project.id}/planning/${cycle.id}`);
-    const editor = page.getByRole('region', { name: '사이클 상세', exact: true });
-    const planningProgress = editor.getByRole('region', { name: '사이클 진행 추이', exact: true });
-    await planningProgress.getByRole('button', { name: '사이클 진행 추이', exact: true }).click();
+    const editor = page.getByRole('region', { name: '스프린트 상세', exact: true });
+    const planningProgress = editor.getByRole('region', { name: '스프린트 진행 추이', exact: true });
+    await planningProgress.getByRole('button', { name: '스프린트 진행 추이', exact: true }).click();
     await planningProgress.getByRole('button', { name: '스토리 포인트', exact: true }).click();
     await expect(planningProgress.locator('dl dd').nth(0)).toHaveText('8');
   } finally {

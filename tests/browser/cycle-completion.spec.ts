@@ -65,9 +65,9 @@ function completionResponse(page: Page, cycle: PlanningItem, preview = false) {
 
 async function openCompletion(page: Page, cycle: PlanningItem) {
   await page.goto(`/#/${cycle.projectId}/planning/${cycle.id}`);
-  const editor = page.getByRole('region', { name: '사이클 상세', exact: true });
-  const open = editor.getByRole('button', { name: '사이클 완료', exact: true });
-  const dialog = page.getByRole('dialog', { name: '사이클 완료', exact: true });
+  const editor = page.getByRole('region', { name: '스프린트 상세', exact: true });
+  const open = editor.getByRole('button', { name: '스프린트 완료', exact: true });
+  const dialog = page.getByRole('dialog', { name: '스프린트 완료', exact: true });
   const status = editor.getByLabel('계획 상태', { exact: true });
   await expect(status).toHaveValue('active');
   await expect(status.locator('option[value="completed"]:not(:disabled)')).toHaveCount(0);
@@ -75,22 +75,22 @@ async function openCompletion(page: Page, cycle: PlanningItem) {
   await expect(dialog).toBeVisible();
   return { dialog, editor, open, destination: dialog.getByRole('combobox', { name: '미완료 업무 이동 대상', exact: true }),
     preview: dialog.getByRole('button', { name: '완료 미리보기', exact: true }),
-    apply: dialog.getByRole('button', { name: '사이클 완료 적용', exact: true }) };
+    apply: dialog.getByRole('button', { name: '스프린트 완료 적용', exact: true }) };
 }
 
-test('사이클을 완료하며 미완료 업무만 다음 사이클로 옮기고 간트 날짜를 보존한다', async ({ page, request }) => {
+test('스프린트를 완료하며 미완료 업무만 다음 스프린트로 옮기고 간트 날짜를 보존한다', async ({ page, request }) => {
   const fixture = cycleFixture(request);
   try {
     const { projects: [project, other] } = await workspace(request);
-    const cycle = await fixture.plan(project.id, '완료할 사이클', 'active');
-    const destination = await fixture.plan(project.id, '다음 사이클', 'planned');
-    const archived = await fixture.plan(project.id, '보관한 사이클', 'archived');
-    const otherCycle = await fixture.plan(other.id, '다른 프로젝트 사이클', 'active');
+    const cycle = await fixture.plan(project.id, '완료할 스프린트', 'active');
+    const destination = await fixture.plan(project.id, '다음 스프린트', 'planned');
+    const archived = await fixture.plan(project.id, '보관한 스프린트', 'archived');
+    const otherCycle = await fixture.plan(other.id, '다른 프로젝트 스프린트', 'active');
     const modulePlan = await fixture.plan(project.id, '같은 프로젝트 모듈', 'planned', 'module');
     const carry = await fixture.issue(cycle, '이월할 업무', 'in_progress');
     const done = await fixture.issue(cycle, '완료된 업무', 'done');
     const cancelled = await fixture.issue(cycle, '취소된 업무', 'cancelled');
-    const existing = await fixture.issue(destination, '다음 사이클의 기존 업무', 'todo');
+    const existing = await fixture.issue(destination, '다음 스프린트의 기존 업무', 'todo');
 
     const modal = await openCompletion(page, cycle);
     for (const excluded of [cycle, archived, otherCycle, modulePlan]) {
@@ -124,7 +124,7 @@ test('사이클을 완료하며 미완료 업무만 다음 사이클로 옮기�
     const result = await completed.json() as CycleCompletionResult;
     expect(result.cycle).toMatchObject({ id: cycle.id, status: 'completed', version: cycle.version + 1,
       startDate: cycle.startDate, endDate: cycle.endDate });
-    await expect(modal.dialog.getByText('사이클을 완료했습니다.', { exact: false })).toBeVisible();
+    await expect(modal.dialog.getByText('스프린트를 완료했습니다.', { exact: false })).toBeVisible();
     await modal.dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(modal.dialog).toHaveCount(0);
     await expect(modal.editor.getByLabel('계획 상태', { exact: true })).toHaveValue('completed');
@@ -156,18 +156,18 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
   const fixture = cycleFixture(request);
   try {
     const { projects: [project] } = await workspace(request);
-    const cycle = await fixture.plan(project.id, '응답 재확인 사이클', 'active');
+    const cycle = await fixture.plan(project.id, '응답 재확인 스프린트', 'active');
     const changed = await fixture.issue(cycle, '다른 작업자가 완료할 업무', 'todo');
     const carryCandidate = await fixture.issue(cycle, '백로그로 이동할 업무', 'review');
     const carry = await read<Issue>(await request.patch(`/api/issues/${carryCandidate.id}`, {
       data: { expectedVersion: carryCandidate.version, endDate: null },
     }));
     const modal = await openCompletion(page, cycle);
-    await modal.dialog.getByRole('button', { name: '사이클 완료 닫기', exact: true }).click();
+    await modal.dialog.getByRole('button', { name: '스프린트 완료 닫기', exact: true }).click();
     await expect(modal.open).toBeFocused();
     await modal.open.click();
     expect(await modal.dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-    const backlog = modal.destination.locator('option').filter({ hasText: '백로그 (사이클 미지정)' });
+    const backlog = modal.destination.locator('option').filter({ hasText: '백로그 (스프린트 미지정)' });
     const backlogValue = await backlog.getAttribute('value');
     expect(backlogValue).not.toBeNull();
     await modal.destination.selectOption(backlogValue!);
@@ -193,7 +193,7 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
     expect(conflictedWorkspace.issues.find(issue => issue.id === carry.id)).toEqual(carry);
     expect(conflictedWorkspace.planningItems?.find(plan => plan.id === cycle.id)).toEqual(cycle);
 
-    await modal.dialog.getByRole('button', { name: '최신 사이클 확인', exact: true }).click();
+    await modal.dialog.getByRole('button', { name: '최신 스프린트 확인', exact: true }).click();
     const freshPreview = completionResponse(page, cycle, true);
     await modal.preview.click();
     const freshResponse = await freshPreview;
@@ -222,7 +222,7 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
     expect(checkedResponse.status(), await checkedResponse.text()).toBe(200);
     const checkedResult = await checkedResponse.json() as CycleCompletionResult;
     expect(attempts).toEqual([{ previewId: draft.previewId }, { previewId: draft.previewId }]);
-    await expect(modal.dialog.getByText('사이클을 완료했습니다.', { exact: false })).toBeVisible();
+    await expect(modal.dialog.getByText('스프린트를 완료했습니다.', { exact: false })).toBeVisible();
     const afterRetry = await workspace(request);
     expect(afterRetry.activities).toEqual(afterLost.activities);
     expect(afterRetry.issues.find(issue => issue.id === changed.id)).toEqual(remotelyCompleted);
@@ -232,7 +232,7 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
     const recordHash = `#/${project.id}/planning/${cycle.id}?completionRecord=${checkedResult.recordId}`;
     await modal.dialog.getByRole('button', { name: '완료 기록 보기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === recordHash);
-    const recorded = page.getByRole('article', { name: '선택한 사이클 완료 기록', exact: true });
+    const recorded = page.getByRole('article', { name: '선택한 스프린트 완료 기록', exact: true });
     const carryGroup = recorded.getByRole('region', { name: '이월 업무', exact: true });
     await expect(carryGroup.getByText('현재 일정', { exact: false })).toContainText('종료일 미정');
     await expect(recorded.getByRole('region', { name: '완료 업무', exact: true }).getByRole('button', { name: /간트|일정 입력/u })).toHaveCount(0);
@@ -251,16 +251,16 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
   } finally { await fixture.clean(); }
 });
 
-test('360px에서 사이클 완료 기록을 다시 읽고 현재 업무와 당시 기록을 확인한다', async ({ page, request }) => {
+test('360px에서 스프린트 완료 기록을 다시 읽고 현재 업무와 당시 기록을 확인한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const fixture = cycleFixture(request);
   try {
     const { projects: [project] } = await workspace(request);
-    const cycle = await fixture.plan(project.id, '기록을 남길 사이클', 'active');
-    const destination = await fixture.plan(project.id, '이월 당시 사이클', 'planned');
-    const currentCycle = await fixture.plan(project.id, '현재 배정된 사이클', 'planned');
-    const olderCycle = await fixture.plan(project.id, '기록 추가 이전의 완료 사이클', 'completed');
+    const cycle = await fixture.plan(project.id, '기록을 남길 스프린트', 'active');
+    const destination = await fixture.plan(project.id, '이월 당시 스프린트', 'planned');
+    const currentCycle = await fixture.plan(project.id, '현재 배정된 스프린트', 'planned');
+    const olderCycle = await fixture.plan(project.id, '기록 추가 이전의 완료 스프린트', 'completed');
     const carried = await fixture.issue(cycle, '이월 당시 업무 제목', 'in_progress');
     const done = await fixture.issue(cycle, '첫 완료에 남긴 업무', 'done');
     const cancelled = await fixture.issue(cycle, '취소 당시 업무 제목', 'cancelled');
@@ -303,13 +303,13 @@ test('360px에서 사이클 완료 기록을 다시 읽고 현재 업무와 당�
     expect(second.recordId).not.toBe(first.recordId);
 
     await page.reload();
-    const history = page.getByRole('region', { name: '사이클 완료 기록', exact: true });
-    const record = history.getByRole('article', { name: '선택한 사이클 완료 기록', exact: true });
+    const history = page.getByRole('region', { name: '스프린트 완료 기록', exact: true });
+    const record = history.getByRole('article', { name: '선택한 스프린트 완료 기록', exact: true });
     const records = history.getByRole('combobox', { name: '완료 기록 선택', exact: true });
-    await history.getByRole('button', { name: '사이클 완료 기록', exact: true }).click();
+    await history.getByRole('button', { name: '스프린트 완료 기록', exact: true }).click();
     await expect(records).toHaveValue(second.recordId!);
     await expect(record.getByRole('heading', { name: reopenedName, exact: true })).toBeVisible();
-    await expect(record.getByText('백로그 (사이클 미지정)', { exact: true })).toBeVisible();
+    await expect(record.getByText('백로그 (스프린트 미지정)', { exact: true })).toBeVisible();
     await expect(record.getByRole('region', { name: '이월 업무', exact: true }).getByText(recentIssue.title, { exact: true })).toBeVisible();
 
     await records.selectOption(first.recordId!);
@@ -336,8 +336,8 @@ test('360px에서 사이클 완료 기록을 다시 읽고 현재 업무와 당�
     expect((await request.delete(`/api/planning-items/${cycle.id}?expectedVersion=${second.cycle.version}`)).ok()).toBe(true);
     await page.goto(`/#/${project.id}/planning/${olderCycle.id}`);
     await page.reload();
-    await history.getByRole('button', { name: '사이클 완료 기록', exact: true }).click();
-    await expect(history.getByText('이 사이클에 저장된 완료 기록이 없습니다.', { exact: true })).toBeVisible();
+    await history.getByRole('button', { name: '스프린트 완료 기록', exact: true }).click();
+    await expect(history.getByText('이 스프린트에 저장된 완료 기록이 없습니다.', { exact: true })).toBeVisible();
     await history.getByRole('combobox', { name: '완료 기록 범위', exact: true }).selectOption('project');
     await records.selectOption(first.recordId!);
     await expect(record.getByRole('heading', { name: cycle.name, exact: true })).toBeVisible();
@@ -353,7 +353,7 @@ test('360px에서 사이클 완료 기록을 다시 읽고 현재 업무와 당�
     });
     await page.goto(`/${sourceHash}`);
     await page.reload();
-    await expect(page.getByRole('heading', { name: '사이클 완료 기록', level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '스프린트 완료 기록', level: 1, exact: true })).toBeVisible();
     await expect(record.getByRole('heading', { name: cycle.name, exact: true })).toBeVisible();
     expect(listReads).toBe(0);
     await record.getByRole('button', { name: `${carried.key} ${carried.title}`, exact: true }).click();
@@ -371,7 +371,7 @@ test('360px에서 사이클 완료 기록을 다시 읽고 현재 업무와 당�
   } finally { await fixture.clean(); }
 });
 
-test('360px에서 사이클 완료 기록을 회고 문서로 만들고 응답 유실 뒤 같은 문서를 연다', async ({ page, request }) => {
+test('360px에서 스프린트 완료 기록을 회고 문서로 만들고 응답 유실 뒤 같은 문서를 연다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const { projects: [project, otherProject], users: [actor, peer] } = await workspace(request);
@@ -379,8 +379,8 @@ test('360px에서 사이클 완료 기록을 회고 문서로 만들고 응답 �
   const headers = { 'X-Actor-Id': actor.id };
   let documentId: string | undefined;
   try {
-    const cycle = await fixture.plan(project.id, '회고를 남길 사이클', 'active');
-    const next = await fixture.plan(project.id, '회고 당시 다음 사이클', 'planned');
+    const cycle = await fixture.plan(project.id, '회고를 남길 스프린트', 'active');
+    const next = await fixture.plan(project.id, '회고 당시 다음 스프린트', 'planned');
     const done = await fixture.issue(cycle, '완료 당시 업무', 'done');
     const carried = await fixture.issue(cycle, '이월 당시 업무', 'in_progress');
     const cancelled = await fixture.issue(cycle, '취소 당시 업무', 'cancelled');
@@ -399,8 +399,8 @@ test('360px에서 사이클 완료 기록을 회고 문서로 만들고 응답 �
     expect((await request.post(path.replace(project.id, otherProject.id), { headers, data: {} })).status()).toBe(404);
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.goto(`/#/${project.id}/planning/${cycle.id}`);
-    await page.getByRole('button', { name: '사이클 완료 기록', exact: true }).click();
-    const record = page.getByRole('article', { name: '선택한 사이클 완료 기록', exact: true });
+    await page.getByRole('button', { name: '스프린트 완료 기록', exact: true }).click();
+    const record = page.getByRole('article', { name: '선택한 스프린트 완료 기록', exact: true });
     const create = record.getByRole('button', { name: '회고 문서 만들기', exact: true });
     await expect(create).toBeVisible();
     await page.route(`**${path}`, async route => {
@@ -434,8 +434,8 @@ test('360px에서 사이클 완료 기록을 회고 문서로 만들고 응답 �
 
     await record.getByRole('button', { name: '회고 문서 열기', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/documents/${documentId}$`));
-    await expect(page.getByRole('heading', { name: '다음 사이클에서 개선할 점', exact: true })).toBeVisible();
-    const source = page.getByRole('link', { name: '원래 사이클 완료 기록 열기', exact: true });
+    await expect(page.getByRole('heading', { name: '다음 스프린트에서 개선할 점', exact: true })).toBeVisible();
+    const source = page.getByRole('link', { name: '원래 스프린트 완료 기록 열기', exact: true });
     const sourceHash = `#/${project.id}/planning?completionRecord=${result.recordId}`;
     await expect(source).toHaveAttribute('href', sourceHash);
     await source.click();
@@ -446,8 +446,8 @@ test('360px에서 사이클 완료 기록을 회고 문서로 만들고 응답 �
     await page.goBack();
     await expect(page).toHaveURL(url => new URLSearchParams(url.hash.split('?')[1]).get('completionRecord') === result.recordId);
     await expect(record.getByRole('button', { name: '회고 문서 열기', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '사이클 계획으로', exact: true }).click();
-    await expect(page.getByRole('region', { name: '사이클 상세', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '스프린트 계획으로', exact: true }).click();
+    await expect(page.getByRole('region', { name: '스프린트 상세', exact: true })).toBeVisible();
 
     await read<DocPage>(await request.patch(`/api/documents/${documentId}`, {
       headers, data: { expectedVersion: saved.version, projectId: otherProject.id },
