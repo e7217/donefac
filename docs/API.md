@@ -117,7 +117,7 @@ Jira 이관 원본에서 양쪽 업무와 방향을 확인하면 응답에 `veri
 
 ### 중복 업무 종료
 
-`POST /api/issues/:id/close-as-duplicate`에 `{originalIssueId,status,expectedVersion,expectedOriginalVersion,expectedWorkflowVersion}`을 보낸다. `id`는 열린 중복 업무이며 원본 업무는 다른 프로젝트에도 있을 수 있다. `status`에는 현재 업무 유형의 워크플로에서 허용하는 `done` 또는 `cancelled` 범주의 상태 ID를 넣는다. 기존 상태 전이의 필수 입력, 열린 차단 업무, 자동 담당자와 목표 마감일 규칙을 적용한다.
+`POST /api/issues/:id/close-as-duplicate`에 `{originalIssueId,status,expectedVersion,expectedOriginalVersion,expectedWorkflowVersion}`을 보낸다. `id`는 열린 중복 업무이며 원본 업무는 다른 프로젝트에도 있을 수 있다. `status`에는 현재 업무 유형의 워크플로에서 허용하는 `done` 또는 `cancelled` 범주의 상태 ID를 넣는다. 기존 상태 전이의 필수 입력, 열린 차단 업무, 자동 담당자와 자동 종료일 규칙을 적용한다.
 
 성공 시 `200`과 `{issue,relation}`을 반환한다. 중복 업무에서 원본 업무 방향으로 관계를 저장하며 같은 Donefac 관계를 재사용한다. 두 업무와 워크플로 버전이 일치해야 한다. 직접 만든 중복 관계에 다른 원본이 이미 지정됐거나 새 연결이 순환을 만들면 `409`를 반환한다. 상태·관계·변경 이력은 함께 저장한다. 응답을 잃은 경우 최신 업무와 관계를 조회해 적용 결과를 확인한다. `/api/v1`에는 두 업무의 프로젝트를 허용하는 쓰기 키를 사용한다.
 
@@ -256,6 +256,8 @@ Jira 이관 원본에서 양쪽 업무와 방향을 확인하면 응답에 `veri
 }
 ```
 
+업무 날짜는 `startDate`와 `endDate`뿐이다. 2026-12에 목표 마감일 `dueDate`를 없앴다(#9). 업무 생성·수정 요청에 `null`이 아닌 `dueDate`를 보내면 `400`을 반환하고, `dueDate: null`은 무시한다. 서버를 시작할 때 저장된 업무에 남은 `dueDate`를 한 번 정리한다. 종료일이 비어 있으면 그 날짜를 종료일로 옮기고, 시작일보다 빠르면 종료일을 비워 둔다. 종료일이 따로 있으면 종료일을 유지한다. 종료일로 옮기거나 다른 종료일·시작일 때문에 버린 날짜는 작업자 `system`의 `목표 마감일 정리` 활동에 남기고, 종료일과 같거나 빈 값은 기록 없이 지운다. 업무 버전은 1 올리고 `updatedAt`은 유지한다. 저장된 보기의 마감일 조건·정렬과 워크플로 필수 입력 `dueDate`는 종료일 기준으로 바꾼다. 자체 백업 가져오기와 휴지통 복원에도 같은 정리를 적용하며, 백업 복원은 작업자가 `system`인 활동을 받는다.
+
 삭제할 때는 `?expectedVersion=3`처럼 전달한다. 하위 업무·문서가 있으면 삭제를 거절한다. 문서 `content`는 Tiptap JSON이며, 공동 편집 문서의 본문 교체는 편집 세대를 바꾸므로 의도한 전체 교체에만 사용한다.
 
 문서 본문 형식 6은 블록 노드 `callout`과 인라인 노드 `statusBadge`를 지원한다. `callout`은 `attrs: {variant, title}`과 하나 이상의 하위 블록을 받는다. `variant`는 `info`, `note`, `warning`, `tip`, `panel` 중 하나이고 선택 제목은 최대 300자다. `statusBadge`는 `attrs: {label, tone}`을 받는다. 표시 이름은 필수이며 최대 120자다. 색상은 `neutral`, `blue`, `green`, `amber`, `red`, `purple` 중 하나다. 이 노드가 있는 본문을 바꾸는 `PATCH`에는 해당 본문을 지원하는 `contentSchemaVersion` 6 이상을 보내야 한다. 제목과 같은 문서 속성만 바꿀 때는 생략할 수 있다. 자체 백업 형식 46은 현재 문서와 저장 이력의 두 노드를 보존한다.
@@ -362,7 +364,7 @@ Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수�
 
 ## 스프레드시트로 새 업무 등록
 
-브라우저의 `POST /api/projects/:projectId/issues/paste-preview`에 `{text}`를 보낸다. 표는 헤더가 있는 TSV 또는 UTF-8 CSV로 최대 100개 업무, 1,000개 선후행 연결, 128KiB를 처리한다. `제목`은 필수다. `설명`, `유형`, `상태`, `우선순위`, `담당자`, `시작일`, `종료일`, `목표 마감일`, `라벨`과 선후행 열을 추가할 수 있다. 빈 날짜는 미정이며 `업무 키` 열이 있는 행은 그 값을 비워 둔다.
+브라우저의 `POST /api/projects/:projectId/issues/paste-preview`에 `{text}`를 보낸다. 표는 헤더가 있는 TSV 또는 UTF-8 CSV로 최대 100개 업무, 1,000개 선후행 연결, 128KiB를 처리한다. `제목`은 필수다. `설명`, `유형`, `상태`, `우선순위`, `담당자`, `시작일`, `종료일`, `라벨`과 선후행 열을 추가할 수 있다. `목표 마감일`·`마감일`·`due` 같은 이전 열은 그 행의 종료일이 비어 있을 때만 종료일로 읽는다. 빈 날짜는 미정이며 `업무 키` 열이 있는 행은 그 값을 비워 둔다.
 
 새 업무마다 선택적으로 `임시 키`를 부여한다. `선행 업무`에는 같은 표의 `new:<임시 키>` 또는 현재 프로젝트의 기존 업무 키를 쓴다. 여러 선행 업무는 쉼표로 구분한다. 비어 있는 `연결 유형`과 `근무일 간격`은 `FS`와 `0`을 사용한다. 값 하나를 입력하면 모든 선행 업무에 적용하며, 쉼표로 목록을 입력하면 같은 위치의 선행 업무에 대응한다. CSV에서 쉼표를 포함한 셀은 큰따옴표로 감싼다. `FS`, `SS`, `FF`, `SF`와 `-3650`~`3650` 근무일을 지원한다. 뒤에 있는 행도 참조할 수 있으며 중복·자기 참조·순환·찾을 수 없는 키는 적용을 막는다.
 
@@ -377,7 +379,7 @@ Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수�
 
 ## 업무 일괄 편집
 
-브라우저의 `POST /api/projects/:projectId/issues/bulk-preview`에 `{issues:[{id,expectedVersion}],changes:{status?,priority?,assigneeId?,dueDate?,addLabels?,removeLabels?,customFields?,parentId?,cycleId?,moduleId?,releaseId?}}`를 보낸다. 같은 프로젝트의 업무 1~100개를 받는다. 상태 전이에서 담당자나 목표 마감일을 생략하면 해당 워크플로의 자동 규칙을 적용할 수 있다. 담당자를 직접 지정하거나 해제하는 경우 `assigneeId`에 팀원 ID 또는 `null`을 보낸다. `dueDate`는 `YYYY-MM-DD`로 지정하고 `null`로 해제한다.
+브라우저의 `POST /api/projects/:projectId/issues/bulk-preview`에 `{issues:[{id,expectedVersion}],changes:{status?,priority?,assigneeId?,addLabels?,removeLabels?,customFields?,parentId?,cycleId?,moduleId?,releaseId?}}`를 보낸다. 같은 프로젝트의 업무 1~100개를 받는다. 상태 전이에서 담당자를 생략하면 해당 워크플로의 자동 배정 규칙을, 종료일이 빈 업무에는 자동 종료일 규칙을 적용할 수 있다. 담당자를 직접 지정하거나 해제하는 경우 `assigneeId`에 팀원 ID 또는 `null`을 보낸다. 날짜는 일괄 편집에서 바꾸지 않으며 `changes.dueDate`는 받지 않는다.
 
 `parentId`는 같은 프로젝트의 활성 티켓 ID로 지정하고 `null`로 연결을 해제한다. 생략하면 기존 상위를 유지한다. 미리보기는 각 티켓의 `before.parentId`, `after.parentId`와 `parents.before`, `parents.after`의 키·제목을 반환한다. 검증에 막힌 행은 `after: null`과 이유를 반환한다. 상위 업무의 소속, 자체 참조와 순환, 검토한 상위 연결을 검사한다. 적용 시 근거가 달라졌으면 `409`를 반환하고 새 미리보기를 요구한다.
 
@@ -389,11 +391,11 @@ Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수�
 
 집계에서 선택한 업무의 미리보기에는 `fieldBreakdown`을 함께 보낸다. 집계에 사용한 `fieldId` 또는 `groupBy`, 선택 속성 `savedViewId`와 `comparisonBy`, 조회한 `revision`과 `bucketId`, 셀을 선택했으면 `comparisonBucketId`를 담는다. 미리보기와 적용의 같은 트랜잭션에서 현재 집계 버전과 각 대상의 소속을 확인한다. 범위나 선택이 달라지면 `409`와 `details.reason`의 `field_breakdown_stale`을 반환한다. 적용이 이미 완료된 요청의 재시도는 저장한 결과를 반환한다.
 
-응답의 `rows`는 업무별 `before`, `after`, `outcome`, `reason`을 반환하며 `changed`, `unchanged`, `blocked`에 건수를 담는다. 마감일이나 라벨 편집을 요청하면 해당 필드의 전후 값도 반환한다. 전이로 자동 지정하는 마감일도 전후 값에 포함한다. 변경할 업무가 있고 모든 업무가 검증을 통과하면 30분간 유효한 `previewId`를 반환한다. 적용 전까지 업무와 변경 이력은 유지된다.
+응답의 `rows`는 업무별 `before`, `after`, `outcome`, `reason`을 반환하며 `changed`, `unchanged`, `blocked`에 건수를 담는다. 라벨 편집을 요청하면 해당 필드의 전후 값도 반환한다. 전이로 자동 지정하는 종료일은 전후 값의 `endDate`에 포함한다. 변경할 업무가 있고 모든 업무가 검증을 통과하면 30분간 유효한 `previewId`를 반환한다. 적용 전까지 업무와 변경 이력은 유지된다.
 
 `POST /api/projects/:projectId/issues/bulk-apply`에 `{previewId}`를 보낸다. 같은 작업자와 프로젝트에서 업무·워크플로·업무 양식·배정 규칙을 다시 확인한 뒤 실제 변경이 있는 업무를 함께 저장한다. 충돌이 있으면 `409` 응답으로 전체 저장을 거절한다. 적용 응답을 받지 못하면 같은 ID를 보내 7일간 `{previewId,updated,unchanged}`를 다시 받을 수 있다. 자체 백업을 가져오면 미리보기와 재시도 기록을 초기화한다.
 
-전체 프로젝트 보드의 `POST /api/team/issues/bulk-preview`는 `{issues:[{id,projectId,expectedVersion}],changes:{priority?,assigneeId?,dueDate?,addLabels?,removeLabels?},statuses?,workflowVersions?}`를 받는다. 현재 보드에서 선택한 업무 최대 100개를 보낸다. `statuses`에는 상태를 바꿀 프로젝트별 실제 상태 ID를 넣고, `workflowVersions`에는 같은 프로젝트 키와 조회 당시 버전을 넣는다. 공통 변경만 검토할 때는 두 항목을 생략한다. 선택한 업무·프로젝트와 워크플로 버전을 대조한 뒤 `rows[].projectId`와 각 업무의 전후 값·차단 이유를 반환한다.
+전체 프로젝트 보드의 `POST /api/team/issues/bulk-preview`는 `{issues:[{id,projectId,expectedVersion}],changes:{priority?,assigneeId?,addLabels?,removeLabels?},statuses?,workflowVersions?}`를 받는다. 현재 보드에서 선택한 업무 최대 100개를 보낸다. `statuses`에는 상태를 바꿀 프로젝트별 실제 상태 ID를 넣고, `workflowVersions`에는 같은 프로젝트 키와 조회 당시 버전을 넣는다. 공통 변경만 검토할 때는 두 항목을 생략한다. 선택한 업무·프로젝트와 워크플로 버전을 대조한 뒤 `rows[].projectId`와 각 업무의 전후 값·차단 이유를 반환한다.
 
 팀 보드에서 받은 미리보기 ID는 `POST /api/team/issues/bulk-apply`에 `{previewId}`로 보낸다. 각 프로젝트의 설정과 업무 버전을 다시 확인하고, 실제 업무·이력·알림과 적용 결과를 한 트랜잭션으로 저장한다. 입력한 상태 전이가 하나라도 막히면 전체 적용을 보류한다. 적용 응답이 끊기면 같은 미리보기 ID로 결과를 다시 확인할 수 있다.
 
@@ -409,9 +411,9 @@ Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수�
 
 ## 상태 변경과 인수인계 댓글
 
-브라우저의 `POST /api/issues/:id/status-change`에 `{requestId,expectedVersion,expectedWorkflowVersion,restoreGeneration,status,assigneeId?,priority?,dueDate?,description?,customFields?,expectedIssueSchemaVersion?,comment?:{body,mentions?}}`를 보낸다. `requestId`는 저장을 시도할 때 발급한 UUID v4이며 `restoreGeneration`은 최근 워크스페이스 응답의 값이다. `comment`를 보내면 일반 업무 댓글과 같은 본문·멘션 규칙을 적용한다. `assigneeId`를 생략하면 자동 배정 규칙을 적용하며 `null`로 담당자를 해제할 수 있다. 허용된 상태 전이와 필수 값·차단 업무를 검증하고 티켓과 이력, 알림, 선택한 댓글을 함께 저장한다.
+브라우저의 `POST /api/issues/:id/status-change`에 `{requestId,expectedVersion,expectedWorkflowVersion,restoreGeneration,status,assigneeId?,priority?,endDate?,description?,customFields?,expectedIssueSchemaVersion?,comment?:{body,mentions?}}`를 보낸다. `requestId`는 저장을 시도할 때 발급한 UUID v4이며 `restoreGeneration`은 최근 워크스페이스 응답의 값이다. `comment`를 보내면 일반 업무 댓글과 같은 본문·멘션 규칙을 적용한다. `assigneeId`를 생략하면 자동 배정 규칙을 적용하며 `null`로 담당자를 해제할 수 있다. 허용된 상태 전이와 필수 값·차단 업무를 검증하고 티켓과 이력, 알림, 선택한 댓글을 함께 저장한다.
 
-`priority`는 업무 우선순위 중 하나다. `dueDate`는 유효한 `YYYY-MM-DD`와 마감일을 비우는 `null`을 받는다. 생략하면 기존 마감일과 현재 상태 전이의 자동 지정 규칙을 사용한다. 직접 보낸 값에는 워크플로의 마감일 필수 입력 규칙도 적용한다. 요청에서 지정한 우선순위와 목표 마감일은 당시 저장값으로 `receipt`에도 포함된다.
+`priority`는 업무 우선순위 중 하나다. `endDate`는 유효한 `YYYY-MM-DD`와 종료일을 비우는 `null`을 받는다. 생략하면 기존 종료일과 현재 상태 전이의 자동 종료일 규칙을 사용한다. 직접 보낸 값에는 워크플로의 종료일 필수 입력 규칙도 적용한다. 요청에서 지정한 우선순위와 종료일은 당시 저장값으로 `receipt`에도 포함된다.
 
 `description`에는 현재 설명 형식으로 작성한 본문을 보낸다. `customFields`에는 저장할 사용자 정의 필드 ID와 값만 보내며 `expectedIssueSchemaVersion`을 함께 지정한다. 최신 양식 버전과 다르면 `409`와 `schema_changed`를 반환한다. 현재 양식과 일반 업무 저장 규칙으로 값을 검증하고 기존 필드에 합친다. 설명과 필드 입력은 대상을 변경할 때와 재시도할 때 같은 요청의 일부로 확인한다.
 
@@ -435,17 +437,17 @@ Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수�
 
 상태 변경 시 같은 프로젝트의 활성 직접 하위 업무가 완료 또는 취소 분류에 속해야 한다. 열린 하위 업무가 있으면 일반 업무 저장과 보드 이동은 `422` 및 `details.reason` 값 `open_subtasks`를 반환한다. `details.issueId`와 `details.issueKey`에 열린 하위 업무 한 건을 기록한다. 프로젝트·팀 일괄 편집은 선택 업무의 최종 상태와 상위 연결을 반영해 전이 결과를 검토한다. 적용 전에 현재 하위 업무를 다시 확인하며 결과가 바뀐 미리보기는 `409`로 중단한다. GitLab은 새 이벤트에서 현재 하위 업무를 평가한다. 워크플로 설정의 관리용 상태 일괄 이관은 자체 매핑 규칙을 사용한다.
 
-## 상태별 자동 목표 마감일
+## 상태별 자동 종료일
 
-`PATCH /api/projects/:projectId/workflow`에서 상태 목록의 `defaultDueWorkdays`에 1~3,650의 정수를 지정한다. `null`은 설정을 해제하며, 속성을 생략하면 같은 상태 ID에 저장된 설정을 사용한다. `GET /api/projects/:projectId/workflow`는 설정된 상태에만 이 속성을 반환한다. 자체 백업 형식 93은 이 설정을 보존한다.
+`PATCH /api/projects/:projectId/workflow`에서 상태 목록의 `defaultDueWorkdays`에 1~3,650의 정수를 지정한다. 필드 이름은 유지하지만 목표 마감일이 아니라 비어 있는 종료일을 채운다. `null`은 설정을 해제하며, 속성을 생략하면 같은 상태 ID에 저장된 설정을 사용한다. `GET /api/projects/:projectId/workflow`는 설정된 상태에만 이 속성을 반환한다. 자체 백업 형식 93은 이 설정을 보존한다.
 
-날짜가 비어 있는 티켓이 해당 상태로 이동할 때 서울 기준 상태 변경일 다음부터 프로젝트 달력의 근무일을 센다. 날짜는 상태별 필수 입력 검사 전에 계산한다. 이미 날짜가 있거나 요청에 `dueDate`를 직접 지정하면 해당 날짜나 명시적인 `null`을 우선한다. 업무 상세·보드·업무 쓰기 API·일반 업무 일괄 편집·GitLab 자동화의 상태 전이에 적용한다. 생성·이관·프로젝트 이동은 각 작업의 입력과 원본 날짜를 사용한다.
+종료일이 비어 있는 티켓이 해당 상태로 이동할 때 서울 기준 상태 변경일 다음부터 프로젝트 달력의 근무일을 세어 종료일을 정한다. 날짜는 상태별 필수 입력 검사 전에 계산한다. 이미 종료일이 있거나 요청에 `endDate`를 직접 지정하면 해당 날짜나 명시적인 `null`을 우선한다. 계산한 날짜가 시작일보다 빠르면 지정하지 않는다. 활동에는 `종료일 자동 지정`으로 기록한다. 업무 상세·보드·업무 쓰기 API·일반 업무 일괄 편집·GitLab 자동화의 상태 전이에 적용한다. 생성·이관·프로젝트 이동은 각 작업의 입력과 원본 날짜를 사용한다.
 
 일괄 편집은 적용 전에 달력 버전과 계산된 날짜를 다시 대조한다. 달력이 바뀌거나 서울 기준일이 넘어 결과가 달라진 경우 `409`를 반환하고 새 미리보기를 요구한다. 저장된 날짜와 작업자는 티켓의 변경 이력에 기록된다.
 
 ## 티켓 저장 전 일정 검토
 
-브라우저의 `POST /api/issues/:id/schedule-save-preview`에 `{expectedVersion,startDate,endDate,dueDate,status?}`를 보낸다. 세 날짜는 `YYYY-MM-DD` 또는 `null`이다. 상태도 바꿀 때는 상태 ID를 보내면 자동 목표 마감일과 변경 후 열리는 프로젝트 간 차단 관계를 반영한다. 응답의 `changes`에 날짜 전후 값과 `warnings`에 업무 키·필요한 날짜가 표시된다. 변경할 날짜가 있고 날짜 순서가 유효하면 30분간 유효한 `previewId`를 발급한다. 종료일이 시작일보다 빠르면 `blocking`을 반환한다.
+브라우저의 `POST /api/issues/:id/schedule-save-preview`에 `{expectedVersion,startDate,endDate,status?}`를 보낸다. 두 날짜는 `YYYY-MM-DD` 또는 `null`이다. 상태도 바꿀 때는 상태 ID를 보내면 자동 종료일과 변경 후 열리는 프로젝트 간 차단 관계를 반영한다. 응답의 `changes`에 날짜 전후 값과 `warnings`에 업무 키·필요한 날짜가 표시된다. 변경할 날짜가 있고 날짜 순서가 유효하면 30분간 유효한 `previewId`를 발급한다. 종료일이 시작일보다 빠르면 `blocking`을 반환한다.
 
 검토 ID를 `schedulePreviewId`로 일반 `PATCH /api/issues/:id`에 보낸다. 서버는 같은 작업자·업무·버전·최종 날짜·상태와 현재 달력·관계를 대조한 뒤 전체 티켓 변경과 이력을 한 번에 저장한다. 일정 검토 근거가 바뀌거나 검토가 만료되면 `409`와 `details.reason`의 `schedule_preview_stale`을 반환한다. 티켓 자체가 변경된 경우 일반 저장의 버전 충돌 응답을 사용한다. 이 검토는 브라우저의 상세 편집에서 사용한다.
 
@@ -571,7 +573,7 @@ ZIP 안의 HTML 표는 셀의 범위가 격자와 일치하고 지원하는 마�
 
 `GET /api/projects/:id/decision-follow-ups`와 `/api/v1`의 같은 경로는 결정 근거가 연결된 현재 티켓을 프로젝트 기준으로 읽는다. `status`는 `open`(기본값), `closed`, `all` 중 하나다. `assigneeId`에는 팀원 ID 또는 `unassigned`를 쓴다. `q`는 최대 160 UTF-16 코드 단위의 검색어로 현재 업무 키·제목, Jira 원래 키, 프로젝트 이동 전 업무 키와 현재·고정 문서 제목을 대소문자 없이 비교한다. 이전 키로 검색해도 행의 업무에는 현재 키를 반환한다. `unscheduledOnly=1`은 계획 시작일이나 종료일 중 하나 이상이 비어 있는 업무만 포함한다. `0`과 생략은 모든 일정 상태를 포함한다. `offset`은 기본 0이며 정수 0~1,000,000을 받는다.
 
-`{projectId,generatedAt,revision,total,offset,limit,items}`에 조건을 통과한 연결을 20건씩 반환한다. `generatedAt`은 조회 시각이며 `revision`은 적용한 조건과 현재 페이지의 조회 버전이다. 목표 마감일 또는 계획 종료일이 이른 업무를 먼저 보여준다. 날짜가 없는 업무는 뒤에 두고 같은 날짜에서는 원문 저장 시각 내림차순, 연결 ID 오름차순으로 정렬한다. 각 행에는 `linkId`, 현재 `issue`와 `document`, 고정 `source`의 버전 ID·버전·당시 제목·시각·선택 위치를 제공한다. 업무의 `startDate`와 `endDate`는 각각 유효한 계획 날짜 또는 `null`이다. 기한 정보는 `deadline`과 `deadlineSource`에서 읽는다. 휴지통에서 업무나 문서를 복원하면 현재 활성 연결을 다시 조회할 수 있다.
+`{projectId,generatedAt,revision,total,offset,limit,items}`에 조건을 통과한 연결을 20건씩 반환한다. `generatedAt`은 조회 시각이며 `revision`은 적용한 조건과 현재 페이지의 조회 버전이다. 계획 종료일이 이른 업무를 먼저 보여준다. 날짜가 없는 업무는 뒤에 두고 같은 날짜에서는 원문 저장 시각 내림차순, 연결 ID 오름차순으로 정렬한다. 각 행에는 `linkId`, 현재 `issue`와 `document`, 고정 `source`의 버전 ID·버전·당시 제목·시각·선택 위치를 제공한다. 업무의 `startDate`와 `endDate`는 각각 유효한 계획 날짜 또는 `null`이다. `deadline`은 업무 종료일 또는 `null`이다. 휴지통에서 업무나 문서를 복원하면 현재 활성 연결을 다시 조회할 수 있다.
 
 `GET /api/projects/:id/decision-follow-ups/:linkId/source`와 `/api/v1`의 같은 경로는 현재 연결과 고정 저장본의 발췌를 다시 대조해 `{linkId,documentId,source}`를 반환한다. `source`의 `{revisionId,from,to,text}`를 기존 고정 원문 뷰어에 전달할 수 있다. 범위 제한 키는 업무와 원본 문서 양쪽 프로젝트를 포함해야 한다. 공통 문서는 전체 프로젝트 키로 읽는다. 목록과 합계에는 허용된 행만 포함되며, 발췌 조회에는 원문 저장본의 본문 접근 범위도 적용한다.
 
@@ -706,9 +708,9 @@ ZIP 안의 HTML 표는 셀의 범위가 격자와 일치하고 지원하는 마�
 
 최대 4,000자의 검색식에서 `AND`와 괄호를 사용할 수 있다. `project`·`status`·`issuetype`·`assignee`·`reporter`는 `=`로 비교하고, 담당자와 요청자는 `IS EMPTY`로 미지정을 확인한다. `assignee = currentUser()`와 `reporter = currentUser()`는 **현재 사용자** 조건으로 옮긴다. 미리보기는 요청한 작업자의 업무로 계산하며, 저장한 보기는 열람할 때의 작업자로 다시 계산한다. `status IN (...)`이나 상태 조건만 이어진 `OR`은 여러 상태를 고른 보기로 변환한다. `AND`로 연결된 상태 조건은 서로 겹치는 상태를 선택한다. 현재 상태를 확인할 수 없거나 겹치는 값이 없으면 오류를 표시한다. 라벨에는 `=`, `IN`, `!=`, `NOT IN`, `IS EMPTY`, `IS NOT EMPTY`를 사용할 수 있다. `labels !=`와 `labels NOT IN`은 라벨이 있는 업무에서 비교한다. 서로 다른 필드를 잇는 `OR`, 이 범위 밖의 함수와 연산자, 원본 이력과 텍스트 검색은 변환 오류로 표시한다. [JQL 필드](https://confluence.atlassian.com/jiracoreserver/advanced-searching-fields-reference-939937719.html) · [Atlassian JQL 연산자](https://confluence.atlassian.com/jiracoreserver/advanced-searching-operators-reference-939937721.html) · [Atlassian 빈 값 비교 안내](https://support.atlassian.com/jira/kb/why-my-jql-search-with-not-in-or-not-equals-operators-has-issues-missing/)
 
-`due`와 `dueDate`는 따옴표로 감싼 `YYYY-MM-DD` 또는 `YYYY/MM/DD` 날짜를 `=`, `<`, `<=`, `>`, `>=`로 비교한다. `AND`로 연결한 조건들의 공통 범위를 `filters.planning.dates`의 `{mode:'due',from?,to?}`로 반환한다. 양 끝은 포함하며 `<`와 `>`의 경계는 하루 앞뒤로 옮긴다. `IS EMPTY`와 `IS NOT EMPTY`는 각각 `{mode:'due_missing'}`과 `{mode:'due_set'}`으로 저장하며 `NULL`도 받는다. 입력 여부가 서로 충돌하거나 날짜 집합을 쓰면 변환 오류로 표시한다. [Atlassian JQL 마감일](https://confluence.atlassian.com/jirasoftwareserver101/advanced-searching-fields-reference-1455427012.html#Advancedsearching-fieldsreference-Due)
+`due`와 `dueDate`는 따옴표로 감싼 `YYYY-MM-DD` 또는 `YYYY/MM/DD` 날짜를 `=`, `<`, `<=`, `>`, `>=`로 비교한다. Donefac에는 목표 마감일이 없으므로 업무 종료일과 비교한다. `AND`로 연결한 조건들의 공통 범위를 `filters.planning.dates`의 `{mode:'end',from?,to?}`로 반환한다. 양 끝은 포함하며 `<`와 `>`의 경계는 하루 앞뒤로 옮긴다. `IS EMPTY`와 `IS NOT EMPTY`는 각각 `{mode:'end_missing'}`과 `{mode:'end_set'}`으로 저장하며 `NULL`도 받는다. 입력 여부가 서로 충돌하거나 날짜 집합을 쓰면 변환 오류로 표시한다. [Atlassian JQL Due](https://confluence.atlassian.com/jirasoftwareserver101/advanced-searching-fields-reference-1455427012.html#Advancedsearching-fieldsreference-Due)
 
-`startOfDay()`와 `endOfDay()`는 서울의 날짜 기준으로 옮긴다. 인수는 생략하거나 따옴표로 감싼 정수 일 수를 사용한다. `due < startOfDay()`는 `{mode:'due_relative',toDays:-1}`, `due >= startOfDay() AND due < endOfDay("+2d")`는 `{mode:'due_relative',fromDays:0,toDays:2}`다. 숫자 경계는 −3,650~3,650 사이로 양 끝을 포함한다. `from`·`to`를 함께 저장하면 고정 날짜 범위와 상대 범위를 모두 적용한다. 자정을 넘긴 미리보기는 다시 검토해야 한다. 주·월·연 단위 함수와 시간 단위 인수, `= endOfDay()`는 변환을 보류한다. 이 조건을 포함한 자체 백업은 형식 125를 사용한다. [Atlassian JQL 날짜 함수](https://confluence.atlassian.com/jirasoftwareserver106/advanced-searching-functions-reference-1573490874.html)
+`startOfDay()`와 `endOfDay()`는 서울의 날짜 기준으로 옮긴다. 인수는 생략하거나 따옴표로 감싼 정수 일 수를 사용한다. `due < startOfDay()`는 `{mode:'end_relative',toDays:-1}`, `due >= startOfDay() AND due < endOfDay("+2d")`는 `{mode:'end_relative',fromDays:0,toDays:2}`다. 숫자 경계는 −3,650~3,650 사이로 양 끝을 포함한다. `from`·`to`를 함께 저장하면 고정 날짜 범위와 상대 범위를 모두 적용한다. 자정을 넘긴 미리보기는 다시 검토해야 한다. 주·월·연 단위 함수와 시간 단위 인수, `= endOfDay()`는 변환을 보류한다. 이 조건을 포함한 자체 백업은 형식 125를 사용한다. [Atlassian JQL 날짜 함수](https://confluence.atlassian.com/jirasoftwareserver106/advanced-searching-functions-reference-1573490874.html)
 
 `priority`는 `=`와 `IN`을 지원하며 `AND`의 교집합을 원본 값에서 먼저 계산한다. 이관 기록으로 한 Jira 프로젝트를 확인하면 같은 패키지의 옵션과 업무에 남은 ID·이름을 대조한다. CSV에 이름만 있으면 확인한 같은 이름의 범위를 사용할 수 있다. 숫자 ID는 해당 ID가 확인된 원본 값을 선택한다. 원본 이름이 여러 ID를 가리키거나 최종 조건이 같은 Donefac 우선순위에 대응하는 원본 값 일부만 선택하면 변환 오류로 표시한다. 이관한 업무의 현재 값이 확인된 원본 매핑에서 어긋나거나 확인할 근거가 없는 업무가 선택한 우선순위에 있으면 저장을 보류한다. Jira 이관 연결이 없는 프로젝트에서는 Donefac의 우선순위 코드와 한글 이름을 사용한다. 저장한 `filters.priorities`는 이후 새 티켓도 현재 값으로 조회한다. [Atlassian JQL 우선순위](https://confluence.atlassian.com/jiracoreserver/advanced-searching-fields-reference-939937719.html#Advancedsearching-fieldsreference-Priority)
 
@@ -716,13 +718,13 @@ ZIP 안의 HTML 표는 셀의 범위가 격자와 일치하고 지원하는 마�
 
 `fixVersion`에는 `=`, `IN`, `IS EMPTY`, `IS NOT EMPTY`를 사용할 수 있다. `NULL`은 `EMPTY`와 같다. 원래 Jira 프로젝트에 속한 이름 또는 따옴표 없는 숫자 ID를 현재 릴리스 ID와 대조한다. 대표 릴리스 하나로 표현할 때 활성 이관 업무의 원본 수정 버전 집합과 같은 결과가 나오는지 확인한다. 복수 버전 중 누락된 버전 때문에 후보가 달라지거나 원본 필드가 누락된 경우 변환을 보류한다. 명확한 단일 조건과 미지정은 `filters.planning.releaseId`에 넣는다. 복수 조건은 `releaseFilter:{kind:'any',ids:[...]}`, 지정됨은 `releaseFilter:{kind:'assigned'}`로 저장한다. 복수는 같은 프로젝트의 서로 다른 릴리스 ID 2~40개를 지정하며 `releaseId`와 함께 보내면 오류다. 공유 보기에서 사용하는 릴리스는 삭제 전에 보기에서 해제한다. 새 조건을 담은 백업은 형식 126을 사용한다. [Atlassian Jira 수정 버전](https://confluence.atlassian.com/jiracoreserver/advanced-searching-fields-reference-939937719.html#Advancedsearching-fieldsreference-Fixversion)
 
-미리보기는 적용할 `filters`, 읽을 수 있는 `criteria`, 입력한 `orderBy`, 조건에 맞는 업무 `total`과 처음 20개 `issues`, 검토 `revision`을 반환한다. `due`·`dueDate`, `created`·`createdDate`, `updated`·`updatedDate`에 `ASC` 또는 `DESC`를 명시하고 정렬 필드가 서로 다르면 같은 순서의 `sort`를 반환한다. Donefac의 현재 날짜를 사용하고 비어 있는 날짜는 뒤에 표시한다. `Rank`, `priority`, 방향이 생략된 기준이나 지원하지 않는 기준이 섞인 정렬은 `requiresProjectOrderAcceptance: true`를 반환한다. [Atlassian JQL 정렬](https://support.atlassian.com/jira-software-cloud/docs/jql-keywords/) · [Atlassian Jira 우선순위 순서](https://confluence.atlassian.com/adminjiraserver/associating-priorities-with-projects-939514001.html)
+미리보기는 적용할 `filters`, 읽을 수 있는 `criteria`, 입력한 `orderBy`, 조건에 맞는 업무 `total`과 처음 20개 `issues`, 검토 `revision`을 반환한다. `due`·`dueDate`, `created`·`createdDate`, `updated`·`updatedDate`에 `ASC` 또는 `DESC`를 명시하고 정렬 필드가 서로 다르면 같은 순서의 `sort`를 반환한다. `due`·`dueDate` 정렬은 `endDate`로 바꾼다. Donefac의 현재 날짜를 사용하고 비어 있는 날짜는 뒤에 표시한다. `Rank`, `priority`, 방향이 생략된 기준이나 지원하지 않는 기준이 섞인 정렬은 `requiresProjectOrderAcceptance: true`를 반환한다. [Atlassian JQL 정렬](https://support.atlassian.com/jira-software-cloud/docs/jql-keywords/) · [Atlassian Jira 우선순위 순서](https://confluence.atlassian.com/adminjiraserver/associating-priorities-with-projects-939514001.html)
 
 `POST /api/views/jira/import`에 `{projectId,jql,name,layout,revision,acceptProjectOrder}`를 보낸다. `layout`은 `list` 또는 `board`다. `requiresProjectOrderAcceptance`가 있으면 `acceptProjectOrder:true`로 프로젝트 순서 적용을 확인한다. 변환 결과나 검토 업무가 바뀌면 `409`와 `details.code: 'stale_jira_view_preview'`를 반환한다. 성공 시 일반 공유 보기와 같은 형식으로 `filters`와 적용할 `sort`를 저장한다.
 
 ## 공유 보기의 정렬
 
-`POST /api/views`와 `PATCH /api/views/:id`의 `sort`에 `{field,direction}` 배열을 우선순위 순으로 보낸다. `field`는 `dueDate`, `priority`, `startDate`, `endDate`, `createdAt`, `updatedAt`, `key`, `title` 중 하나이며 같은 필드를 두 번 지정할 수 없다. `direction`은 `asc` 또는 `desc`다. 날짜가 비어 있는 업무는 두 방향 모두 뒤에 배치한다. 우선순위는 `asc`일 때 낮음부터 긴급까지 정렬한다. 모든 정렬 값이 같으면 프로젝트 순서를 사용한다.
+`POST /api/views`와 `PATCH /api/views/:id`의 `sort`에 `{field,direction}` 배열을 우선순위 순으로 보낸다. `field`는 `priority`, `startDate`, `endDate`, `createdAt`, `updatedAt`, `key`, `title` 중 하나이며 같은 필드를 두 번 지정할 수 없다. 이전 `dueDate` 정렬은 `endDate`로 바꾸고, 이미 `endDate`가 있으면 뺀다. `direction`은 `asc` 또는 `desc`다. 날짜가 비어 있는 업무는 두 방향 모두 뒤에 배치한다. 우선순위는 `asc`일 때 낮음부터 긴급까지 정렬한다. 모든 정렬 값이 같으면 프로젝트 순서를 사용한다.
 
 수정할 때 `sort`를 생략하면 저장값을 유지하고 `null` 또는 `[]`를 보내면 프로젝트 순서를 사용한다. 정렬 기준을 포함한 자체 백업은 형식 106을 사용한다. 목록, 보드의 각 그룹, 간트, 문서의 실시간 업무 목록과 업무 현황에서 이 순서를 사용한다.
 
@@ -1118,7 +1120,6 @@ Jira REST 업무 응답과 별도로 저장한 댓글(`comments`)·작업 시간
 
 오프라인 리허설 `review`에서 검토에 연결한 Confluence XML ZIP을 선택하면 옵션 조회와 매핑 불러오기의 `options.confluenceReviews`에 해당 검토의 범위·판정·건수와 공간 권한 수동 검토 표시가 포함된다. 형식 2와 3은 각 검토의 `coverage`를 제공한다. 형식 3의 확인 ID를 같은 ZIP의 현재 페이지 목록과 대조한 집계는 `options.confluenceReviewCoverage`에서 `{packageId,archivePages,permissionCheckedPages}` 배열로 제공한다. 같은 페이지는 한 번 집계한다. 원본 페이지 ID는 비공개 검토 파일에서 읽는다.
 | `GET /api/issues/:id/jira-status-history?offset=0&limit=50` | 현재 티켓의 이관된 Jira 상태 변경과 각 변경의 원본 기록 ID |
-| `GET` · `POST /api/issues/:id/jira-deadline-recovery` | 현재 티켓의 보존 Jira 마감일 검토와 확인한 날짜 복구 |
 | `GET /api/issues/:id/relations` | 이관한 관계와 팀에서 직접 만든 업무 관계 |
 | `GET /api/attachments/:id/versions` · `GET /api/attachment-versions/:id/download` | 첨부 버전 목록·파일 |
 
@@ -1192,7 +1193,7 @@ Confluence 저장 본문의 승인된 이름 참조는 `×`, `±`, `°`, `²` �
 
 ### 이미 이관한 Jira 업무에 원본 변경분 반영
 
-위 설정에 `appendTo.refreshExisting: true`를 지정하면 같은 프로젝트에 연결된 기존 티켓도 검토한다. 새 패키지의 실제 수정 시각이 직전 원본 기록보다 늦을 때 제목·설명·유형·상태·우선순위·담당자·요청자·라벨·시작일·종료일·마감일·예상 작업량·계획 작업 시간·상위 업무 중 확인 가능한 값을 비교한다. 원본에서 생략한 필드나 Donefac에서 별도로 편집한 필드는 현재 값이 유지된다. 사용자·상태·유형을 반영할 때는 검토한 매핑을 사용한다.
+위 설정에 `appendTo.refreshExisting: true`를 지정하면 같은 프로젝트에 연결된 기존 티켓도 검토한다. 새 패키지의 실제 수정 시각이 직전 원본 기록보다 늦을 때 제목·설명·유형·상태·우선순위·담당자·요청자·라벨·시작일·종료일·예상 작업량·계획 작업 시간·상위 업무 중 확인 가능한 값을 비교한다. 원본에서 생략한 필드나 Donefac에서 별도로 편집한 필드는 현재 값이 유지된다. 사용자·상태·유형을 반영할 때는 검토한 매핑을 사용한다.
 
 `preview.issueRefresh`는 Donefac 업무 키, 원래 Jira 업무 키와 각 필드의 현재 값·원본 값·반영 여부를 보여준다. `updatedIssues`, `updatedFields`, `conflictingFields`, `skippedIssueUpdates`에서 반영·충돌·건너뛴 업무 건수를 확인한다. 한 요청은 기존 티켓 1,000개와 비교에 쓰는 데이터 64MiB까지 지원한다. 워크플로 전이와 필수 필드를 검증하고, 적용 전 티켓이 수정되면 새 미리보기가 필요하다. 새 티켓 추가와 기존 티켓 갱신은 하나의 이관으로 적용할 수 있다. 형식 39 자체 백업은 변경분 이관 설정과 필드별 비교 기준을 보존한다.
 
@@ -1205,14 +1206,6 @@ Jira의 원래 추정치가 정확히 정수 분으로 변환되면 새 업무�
 `issueRefresh[].fields`의 `parentId`는 두 상위 업무의 키와 제목 또는 최상위를 표시한다. 상위 업무가 확인되는 REST·검색 CSV·RSS XML·관리자 XML 자료를 사용한다. 생략한 필드나 모호한 연결은 현재 값을 보존한다. 같은 원본 프로젝트에서 확인한 기존 업무 또는 이번 적용에서 생성할 업무로 이동할 수 있다. 최종 트리의 순환과 관련 업무의 버전을 확인한다. 형식 100 백업은 상위 업무 비교 기준을 보존한다.
 
 Jira Software의 `Epic Link` 유형이 확인된 REST와 RSS XML, 관리자 XML의 `jira_gh_epic_story`에서 같은 Jira 프로젝트의 에픽을 상위 업무 후보로 읽는다. REST `fields.parent`와 확인한 `Epic Link`의 `null`은 마지막으로 적용한 상위 연결과 근거가 일치할 때만 최상위 이동을 검토한다. 원래 Epic Link 값은 원본에 보관하며 확인한 전용 필드에는 별도 사용자 정의 필드 매핑이 필요 없다. [Jira Epic Link 필드](https://support.atlassian.com/jira/kb/translating-jira-agile-custom-fields/) · [Jira 에픽 링크의 원본 방향](https://support.atlassian.com/jira/kb/reindexing-jira-server-data-center-causes-a-nullpointer-error/)
-
-### 보존 원본의 Jira 마감일 복구
-
-브라우저의 `GET /api/issues/:id/jira-deadline-recovery`는 `{review}`를 반환한다. 최초 이관된 Jira REST 업무와 `YYYY-MM-DD` 원본 마감일, 당시 비어 있던 저장 기준을 확인한다. 후속 이관에서 업무를 갱신하지 않고 보관한 원본도 같은 Jira 인스턴스·프로젝트·업무를 확인해 비교한다. 다른 원본 근거와 모순되거나 대상 연결이 불명확하면 `review`는 `null`이다. 비교에는 관련 원본 200개와 메타데이터 4MiB까지 사용한다.
-
-검토에는 `sourceImportId`, `sourceRecordId`, `sourceKey`, `sourceDueDate`, `currentDueDate`, `issueVersion`, `status`, `revision`이 들어 있다. `ready`는 현재 값이 비어 있고 해당 마감일에 후속 수정 이력이 없음을 확인한 경우다. `current-value`는 저장한 날짜가 있는 경우다. `local-change`는 마감일을 편집한 이력이 있었던 경우다. `history-unverified`는 마감일 편집 유무를 확인할 수 없는 경우다.
-
-`POST /api/issues/:id/jira-deadline-recovery`에 `ready` 상태의 `{revision}`을 보낸다. 같은 트랜잭션에서 원본과 티켓 버전을 다시 대조하고, 일치하면 업무의 목표 마감일과 일반 업무 변경 이력을 저장한다. 응답은 `{issue}`다. 확인 상태가 바뀌면 `409`를 반환한다. 응답을 받지 못하면 다시 조회해 현재 날짜와 원본을 확인할 수 있다.
 
 ### 이미 이관한 Jira 업무에 사용자 정의 필드 변경분 반영
 
@@ -1362,7 +1355,7 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 최초 요청은 `201`과 보관본(`ReportSnapshot`)을 반환한다. 같은 작업자가 같은 요청 ID로 동일한 제목과 조회 조건을 다시 보내면 `200`과 저장한 당시의 보관본을 받는다. 이후 업무와 문서의 편집은 보관본에 반영되지 않는다. 이미 사용한 ID의 입력이나 작업자가 달라지면 `409`다. 연결 문서가 다른 프로젝트로 이동했거나 휴지통에 있거나 자체 백업 복원으로 생성 기록이 무효화되면 재시도는 `409`로 응답한다. 남아 있는 보관본은 상세 경로에서 조회할 수 있다.
 
-보고서는 요청 시점의 상태·마감과 기간 중 사건을 분리한다. 조회 기간은 현지 시작일 자정부터 종료일 다음 날 경계 직전까지 1~92일이다. 마감은 명시한 마감일을 우선하며 없으면 일정 종료일을 사용한다. 마감 임박은 조회 시점의 현지 오늘부터 7일 뒤까지다. 기간별 유형·담당자 필터는 각 변경의 당시 값으로 적용한다. 업무 행은 현재 또는 기간 내 관측 조건에 해당하는 최대 5,000개까지 조회할 수 있다.
+보고서는 요청 시점의 상태·기한과 기간 중 사건을 분리한다. 조회 기간은 현지 시작일 자정부터 종료일 다음 날 경계 직전까지 1~92일이다. 기한은 업무 종료일이다. 종료 임박(`dueSoon`)은 조회 시점의 현지 오늘부터 7일 뒤까지이고, 종료일이 지난 업무는 `overdue`로 집계한다. 이전에 기록한 보고서 이벤트에 남은 `dueDate`는 비교하지 않는다. 기간별 유형·담당자 필터는 각 변경의 당시 값으로 적용한다. 업무 행은 현재 또는 기간 내 관측 조건에 해당하는 최대 5,000개까지 조회할 수 있다.
 
 완료 업무 수는 적어도 한 번 완료 상태로 이동한 고유 업무 수다. 완료 전이에서 해당 업무 수를 뺀 값이 재완료 수다. 재개는 완료에서 진행 가능한 상태로 이동한 횟수다. 워크플로 상태 정의 변경과 기존·이관 업무의 수집 기준점은 별도로 기록한다. 소요 시간은 실제로 관측한 진행 또는 검토 시작부터 완료 전이까지의 경과 시간이며 표본 수와 함께 표시한다. 관측 구간별 날짜 마감 시점 상태를 계산하고, 마감 시점의 데이터가 없으면 상태가 `null`이다.
 
@@ -1425,7 +1418,7 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 선행 업무의 날짜도 바꾸려면 `anchorChange: {id,expectedVersion,startDate,endDate}`를 함께 보낸다. `id`와 내부 `expectedVersion`은 선택한 관계의 선행 업무에 해당한다. 날짜는 `YYYY-MM-DD` 또는 `null`을 사용한다. 입력한 날짜를 고정하고, 선행 업무로 들어오는 연결과 선행 업무부터 이어지는 모든 프로젝트 내부 연결·열린 Donefac 차단 및 선택한 Jira 관계를 검사한다. 이 경우 선행 업무를 포함해 최대 1,000개를 계산한다. 날짜가 바뀐 선행 업무는 후행 업무와 함께 `changes`에 들어간다. 선행 업무 버전이 바뀌면 미리보기와 적용은 `409` 및 `details.reason: "stale_team_follow_up_source"`와 현재 `currentVersion`, `startDate`, `endDate`를 반환한다.
 
-미리보기의 `teamFollowUp`에는 선택한 관계 ID·버전, 양쪽 업무 ID와 계산에 사용할 `sourceEndDate`가 포함된다. 배열 요청에서는 이 필드가 선택한 첫 관계를 가리키고, `relations`에 전체 선택의 `{relationId,expectedVersion,targetIssueId}`가 들어간다. `sourceSchedule`은 서버에 저장된 선행 업무의 `version`, `startDate`, `endDate`를 제공한다. `changes`는 각 업무의 `projectId`와 날짜 전후 값을, `warnings`는 마감 초과 등을, `blocking`은 적용 전에 해결할 항목을 표시한다. 저장은 모든 선택 관계의 버전과 현재 대상, 관련 업무의 소속·버전, 참여 프로젝트의 달력·워크플로·양식 및 현재 연결을 다시 검사한다.
+미리보기의 `teamFollowUp`에는 선택한 관계 ID·버전, 양쪽 업무 ID와 계산에 사용할 `sourceEndDate`가 포함된다. 배열 요청에서는 이 필드가 선택한 첫 관계를 가리키고, `relations`에 전체 선택의 `{relationId,expectedVersion,targetIssueId}`가 들어간다. `sourceSchedule`은 서버에 저장된 선행 업무의 `version`, `startDate`, `endDate`를 제공한다. `changes`는 각 업무의 `projectId`와 날짜 전후 값을, `warnings`는 일정 경고를, `blocking`은 적용 전에 해결할 항목을 표시한다. 저장은 모든 선택 관계의 버전과 현재 대상, 관련 업무의 소속·버전, 참여 프로젝트의 달력·워크플로·양식 및 현재 연결을 다시 검사한다.
 
 선택한 차단 관계가 사라졌거나 바뀌어 다시 선택해야 할 때 `details.reason`은 `stale_team_follow_up_relations`다. 없는 관계의 미리보기는 `404`, 달라진 관계나 적용 시 재검토는 `409`를 반환한다.
 
@@ -1441,11 +1434,11 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 {
   "projectId": "project-id",
   "issues": [{"id": "issue-id", "expectedVersion": 3}],
-  "changes": {"endDate": "2026-12-11", "dueDate": null}
+  "changes": {"endDate": "2026-12-11"}
 }
 ```
 
-공통으로 바꿀 `startDate`, `endDate`, `dueDate`를 `changes`에 지정한다. `null`은 날짜를 지우고 문자열은 유효한 YYYY-MM-DD 날짜를 지정한다. 예시에서는 각 시작일을 유지하고 종료일을 지정하며 목표 마감일을 지운다.
+공통으로 바꿀 `startDate`, `endDate`를 `changes`에 지정한다. `null`은 날짜를 지우고 문자열은 유효한 YYYY-MM-DD 날짜를 지정한다. 다른 필드는 받지 않는다. 예시에서는 각 시작일을 유지하고 종료일을 지정한다.
 
 선택한 업무별로 `dates`에 `{issue:{id,expectedVersion},changes}`를 추가할 수 있다. 업무 ID와 버전은 `issues`의 값과 같아야 하며 업무마다 한 건을 지정한다. 개별 `changes`에 지정한 필드가 해당 업무의 공통 날짜보다 우선한다. 개별 변경이 있으면 공통 `changes`는 `{}`로 보낼 수 있다.
 
@@ -1453,7 +1446,7 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 간트의 날짜 칸에 붙여넣은 여러 행도 브라우저에서 현재 업무 ID와 선택한 날짜를 `dates`로 변환해 같은 경로로 검토한다. 선택하지 않은 날짜 항목은 생략한다.
 
-미리보기의 `changes`에는 변경할 업무의 시작·종료일과 `fromDue`·`toDue`가 포함된다. 업무가 없거나 버전이 달라지거나 날짜 검증에 실패하면 해당 업무를 `errors`에 표시한다. 프로젝트 ID를 명시한 요청은 소속이 다른 업무도 오류로 처리한다. 오류가 있거나 변경할 업무가 없으면 `previewId`는 `null`이다. 각 프로젝트의 달력으로 계산한 선후행 경고를 함께 표시한다.
+미리보기의 `changes`에는 변경할 업무의 시작·종료일 전후 값이 포함된다. 업무가 없거나 버전이 달라지거나 날짜 검증에 실패하면 해당 업무를 `errors`에 표시한다. 프로젝트 ID를 명시한 요청은 소속이 다른 업무도 오류로 처리한다. 오류가 있거나 변경할 업무가 없으면 `previewId`는 `null`이다. 각 프로젝트의 달력으로 계산한 선후행 경고를 함께 표시한다.
 
 `rescheduleSuccessors: true`를 보내면 각 프로젝트에서 변경한 시작일·종료일을 기준으로 직접·간접 후행 업무를 계산한다. 변경한 날짜를 고정하고 후행의 근무일 기간을 보존한다. 조정한 업무 ID는 `followUpIssueIds`에 포함되며 그 업무와 검토된 연결도 적용 시 검증한다. 변경할 업무는 합계 1,000개까지다.
 
@@ -1465,17 +1458,17 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 브라우저의 `POST /api/schedule/paste-preview`에 `{projectId, text, rescheduleSuccessors?, includeTeamBlockers?, sheetChoices?}`를 보낸다. 한 프로젝트로 좁히려면 `projectId`에 해당 ID를 보내고 전체 프로젝트에서 찾으려면 명시적으로 `null`을 보낸다. 두 업무 키 열은 대소문자를 구분하지 않는다. 조회 범위에서 현재 키가 하나면 우선 사용한다. 현재 키가 없으면 확인된 이전 키와 일치하는 업무가 하나일 때 적용 대상으로 삼는다. 현재 키가 중복되거나 이전 키로 여러 업무가 일치하면 오류를 반환한다. 선후행 연결의 양쪽 업무는 같은 프로젝트에 있어야 한다.
 
-`text`는 헤더가 있는 TSV 또는 CSV다. `key`(`업무 키`)와 `startDate`(`시작일`), `endDate`(`종료일`), `dueDate`(`목표 마감일`), `predecessor`(`선행 업무`) 중 한 열 이상이 필요하다. 빈 날짜 값은 유지하고 `-`는 지운다. 선행 업무 키가 있으면 `dependency type`(`연결 유형`)과 `lag days`(`근무일 간격`)도 사용할 수 있다. 유형 `-`는 지정한 관계를 해제한다. 빈 유형과 간격은 기존 값을 사용하며 새 연결의 기본값은 `FS`·`0`이다. 다른 헤더가 명시된 열은 무시한다. 최대 500행, UTF-8 128KiB를 처리한다.
+`text`는 헤더가 있는 TSV 또는 CSV다. `key`(`업무 키`)와 `startDate`(`시작일`), `endDate`(`종료일`), `predecessor`(`선행 업무`) 중 한 열 이상이 필요하다. 이전 `dueDate`(`목표 마감일`) 열은 표에 종료일 열이 없을 때만 종료일로 읽고, 종료일 열이 있으면 무시한다. 빈 날짜 값은 유지하고 `-`는 지운다. 선행 업무 키가 있으면 `dependency type`(`연결 유형`)과 `lag days`(`근무일 간격`)도 사용할 수 있다. 유형 `-`는 지정한 관계를 해제한다. 빈 유형과 간격은 기존 값을 사용하며 새 연결의 기본값은 `FS`·`0`이다. 다른 헤더가 명시된 열은 무시한다. 최대 500행, UTF-8 128KiB를 처리한다.
 
 간트에서 받은 TSV의 `내보낸 기준`(`exported baseline`)은 당시 업무와 선행 연결의 식별자·값을 담는다. 이 열을 함께 보내면 내보낸 값 그대로인 날짜·연결 유형·간격은 현재 값을 유지한다. 같은 칸의 현재 값과 입력이 둘 다 당시 값에서 다르게 바뀌면 `sheetConflicts`에 `{id,line,key,label,original,current,input}`을 반환한다. 미선택 칸의 `errors`에는 세 값과 `sheetConflictId`가 들어간다. 같은 텍스트를 보내면서 `sheetChoices`에서 해당 ID를 `current` 또는 `input`에 연결해 미리보기를 다시 만든다. 제출한 ID가 최신 비교와 일치하지 않으면 미리보기 발급을 보류한다. 수정 요청의 연결이 해제 또는 교체되었거나 해제하려는 연결이 다른 작업자에 의해 바뀐 경우는 연결 자체를 확인해야 한다. 새 행이나 기존 형식에서 기준 값이 비어 있으면 일반 입력 규칙을 사용한다.
 
-같은 후행 업무 키를 서로 다른 선행 업무 행에 반복할 수 있다. 후행·선행 쌍마다 한 행을 쓰고, 선행 업무가 비어 있는 행은 후행 업무별 하나까지 허용한다. 날짜는 여러 행에 나눠 입력할 수 있다. 현재 키와 이전 키가 같은 업무를 가리켜도 중복과 날짜 충돌을 업무 ID로 검사한다. 시작일·종료일·목표 마감일을 합친 뒤 범위와 워크플로를 검사하므로 `changes`에는 업무당 날짜 변경이 최대 한 건 들어간다.
+같은 후행 업무 키를 서로 다른 선행 업무 행에 반복할 수 있다. 후행·선행 쌍마다 한 행을 쓰고, 선행 업무가 비어 있는 행은 후행 업무별 하나까지 허용한다. 날짜는 여러 행에 나눠 입력할 수 있다. 현재 키와 이전 키가 같은 업무를 가리켜도 중복과 날짜 충돌을 업무 ID로 검사한다. 시작일·종료일을 합친 뒤 범위와 워크플로를 검사하므로 `changes`에는 업무당 날짜 변경이 최대 한 건 들어간다.
 
-응답의 `changes`는 업무별 현재·제안 일정이며, 목표 마감일이 바뀌는 업무에는 `fromDue`와 `toDue`를 포함한다. `dependencyChanges`는 행 번호와 선행·후행 업무의 키·제목, 변경 전후의 `{type,lagDays}`를 담는다. 새 연결의 `before` 또는 해제하는 연결의 `after`는 `null`이다. 전체 프로젝트 응답에는 `projectIds`가 포함되고 날짜와 연결 변경 항목마다 해당 `projectId`가 들어간다. `warnings`는 프로젝트별 달력으로 계산한 선후행 날짜 조건 경고이며 `errors`는 적용을 막는 진단이다. `unchanged`는 날짜와 연결이 모두 바뀌지 않는 행 수다. 오류 없이 변경이 있는 경우에만 `previewId`와 `expiresAt`을 발급한다.
+응답의 `changes`는 업무별 현재·제안 일정이다. `dependencyChanges`는 행 번호와 선행·후행 업무의 키·제목, 변경 전후의 `{type,lagDays}`를 담는다. 새 연결의 `before` 또는 해제하는 연결의 `after`는 `null`이다. 전체 프로젝트 응답에는 `projectIds`가 포함되고 날짜와 연결 변경 항목마다 해당 `projectId`가 들어간다. `warnings`는 프로젝트별 달력으로 계산한 선후행 날짜 조건 경고이며 `errors`는 적용을 막는 진단이다. `unchanged`는 날짜와 연결이 모두 바뀌지 않는 행 수다. 오류 없이 변경이 있는 경우에만 `previewId`와 `expiresAt`을 발급한다.
 
 `keyMappings`가 있으면 이전 키로 찾은 업무와 이전 키보다 우선한 현재 키를 `{inputKey,issueId,key,title,projectId,source}`로 돌려준다. `source`는 `jira`, `move`, `current` 중 하나다. 다른 업무의 이전 키와 겹쳐 현재 키를 우선한 경우 `currentKeyConflict: true`가 함께 들어간다. `retainedDependencies`는 검토한 행 중 유형·간격을 그대로 유지할 기존 연결을 담는다.
 
-`rescheduleSuccessors: true`는 입력에서 시작일·종료일이 실제로 바뀐 업무의 제안 기간을 고정하고, 새 연결이나 유형·간격 변경을 포함한 각 프로젝트의 최종 연결을 기준으로 후행을 계산한다. 조정한 업무 ID를 `followUpIssueIds`로 돌려준다. 목표 마감일 입력은 후행 조정 결과와 함께 저장하며 전체 날짜 변경은 최대 1,000개 업무다. 필요한 날짜를 계산할 수 없거나 고정 일정이 새 조건과 충돌하면 `errors`와 `previewId: null`을 반환한다. 계산 범위에 속한 후행과 연결된 선행 업무도 적용 직전 검증한다. 옵션이 없거나 `false`이면 입력한 날짜와 연결의 기존 검토 방식을 사용한다.
+`rescheduleSuccessors: true`는 입력에서 시작일·종료일이 실제로 바뀐 업무의 제안 기간을 고정하고, 새 연결이나 유형·간격 변경을 포함한 각 프로젝트의 최종 연결을 기준으로 후행을 계산한다. 조정한 업무 ID를 `followUpIssueIds`로 돌려준다. 전체 날짜 변경은 최대 1,000개 업무다. 필요한 날짜를 계산할 수 없거나 고정 일정이 새 조건과 충돌하면 `errors`와 `previewId: null`을 반환한다. 계산 범위에 속한 후행과 연결된 선행 업무도 적용 직전 검증한다. 옵션이 없거나 `false`이면 입력한 날짜와 연결의 기존 검토 방식을 사용한다.
 
 `includeTeamBlockers: true`는 `rescheduleSuccessors: true`와 함께 요청한다. 두 옵션 중 프로젝트 간 차단 포함만 보내면 `400`을 반환한다. 붙여넣기로 제안한 같은 프로젝트의 최종 연결과 저장된 열린 프로젝트 간 차단을 함께 계산한다. 연결 추가나 유형·간격 변경의 후행 업무에서 후속 검토를 시작하므로 날짜 입력이 없는 표도 사용할 수 있다. 해제한 연결은 최종 그래프에서 빠지고 별도의 후행 검토를 시작하지 않는다. 미리보기의 `changes[].projectId`는 각 업무의 소속을 표시한다. 검토한 업무·연결·달력과 프로젝트 규칙을 적용 직전에 대조하고 달라진 경우 `409`로 새 미리보기를 요구한다.
 
@@ -1483,15 +1476,15 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 ## 간트 업무의 날짜와 연결 함께 편집
 
-`POST /api/schedule/row-edit/preview`는 `{projectId,issue:{id,expectedVersion},changes?,relatedDates?,relatedDateEdits?,dependencies?,rescheduleSuccessors?,includeTeamBlockers?,reviewIncomingTeamBlockers?}`를 받는다. `changes`는 `startDate`, `endDate`, `dueDate` 중 바꿀 항목을 보낸다. 날짜는 `YYYY-MM-DD`로 지정하며 `null`로 비운다. `dependencies`에는 같은 기준 업무의 연결 작업을 최대 100건까지 보낸다. 기존 단일 작업용 `dependency`도 쓸 수 있으며 두 필드 중 하나를 선택한다. 각 작업의 `relatedIssue`는 `{id,expectedVersion}`으로 지정하며 기준 업무와 같은 프로젝트에 있어야 한다.
+`POST /api/schedule/row-edit/preview`는 `{projectId,issue:{id,expectedVersion},changes?,relatedDates?,relatedDateEdits?,dependencies?,rescheduleSuccessors?,includeTeamBlockers?,reviewIncomingTeamBlockers?}`를 받는다. `changes`는 `startDate`, `endDate` 중 바꿀 항목을 보낸다. 날짜는 `YYYY-MM-DD`로 지정하며 `null`로 비운다. `dependencies`에는 같은 기준 업무의 연결 작업을 최대 100건까지 보낸다. 기존 단일 작업용 `dependency`도 쓸 수 있으며 두 필드 중 하나를 선택한다. 각 작업의 `relatedIssue`는 `{id,expectedVersion}`으로 지정하며 기준 업무와 같은 프로젝트에 있어야 한다.
 
 연결 추가는 `{action:'add',relatedIssue,direction,type,lagDays}`를 사용한다. `direction`이 `predecessor`이면 `relatedIssue`가 기준 업무의 선행 업무이며, `successor`이면 후행 업무다. 기존 연결의 유형·간격 변경은 `{action:'update',id,expectedVersion,relatedIssue,type,lagDays,reverse?}`를 사용하고, 해제는 `{action:'remove',id,expectedVersion,relatedIssue}`를 사용한다. `reverse:true`는 같은 연결 ID의 방향을 바꾼다. 미리보기에는 제안한 방향과 `beforeDirection`에 기존 방향을 표시한다. 유형은 `FS`, `SS`, `FF`, `SF`를 지원하며 간격은 -3,650~3,650의 정수 근무일이다. 같은 연결이나 같은 방향의 업무 쌍에 대한 작업은 한 건만 지정한다. 순환 검사는 모든 추가·수정·해제를 적용한 상태를 기준으로 한다.
 
 상대 업무의 날짜는 `relatedDateEdits` 배열 또는 단건용 `relatedDates`로 보낸다. 한 요청에서 둘 중 하나를 사용하고 각각 `{issue:{id,expectedVersion},changes}`를 지정한다. 같은 프로젝트의 상대 업무를 최대 99개까지 고른다. 각 상대 업무에는 기준 업무와 다른 고유 ID를 지정하고, 최종 그래프에 기준 업무와의 선후행 연결을 유지한다. 연결 경고는 선택한 모든 업무의 제안 날짜를 사용한다.
 
-날짜를 바꾸면서 `rescheduleSuccessors: true`를 보내면 기준 업무와 선택한 연결 업무의 입력 날짜를 고정하고 연결 변경 후의 선후행 관계로 후행 일정을 계산한다. 날짜 입력 없이 연결만 바꿀 때는 추가·수정한 연결의 후행 업무부터 계산한다. 바뀌는 직접·간접 후행 업무도 `changes`에 포함된다. 모든 조건을 이미 충족하는 후행 업무는 날짜를 유지한다. 종료일이 목표 마감일을 넘으면 `warnings`에 표시하고, 필요한 날짜나 기존 근무일 기간을 계산할 수 없거나 고정 일정과 충돌하면 `errors`에 표시한다. 적용은 날짜가 바뀌지 않는 후행 업무 및 별도 선행 업무에 대한 변경도 검사한다. 생략하거나 `false`를 보내면 직접 지정한 날짜와 연결만 검토한다.
+날짜를 바꾸면서 `rescheduleSuccessors: true`를 보내면 기준 업무와 선택한 연결 업무의 입력 날짜를 고정하고 연결 변경 후의 선후행 관계로 후행 일정을 계산한다. 날짜 입력 없이 연결만 바꿀 때는 추가·수정한 연결의 후행 업무부터 계산한다. 바뀌는 직접·간접 후행 업무도 `changes`에 포함된다. 모든 조건을 이미 충족하는 후행 업무는 날짜를 유지한다. 필요한 날짜나 기존 근무일 기간을 계산할 수 없거나 고정 일정과 충돌하면 `errors`에 표시한다. 적용은 날짜가 바뀌지 않는 후행 업무 및 별도 선행 업무에 대한 변경도 검사한다. 생략하거나 `false`를 보내면 직접 지정한 날짜와 연결만 검토한다.
 
-`includeTeamBlockers: true`를 보내려면 `rescheduleSuccessors: true`도 필요하다. 함께 보내지 않으면 `400`을 반환하며, 후행 검토만 요청한 경우 같은 프로젝트 범위에서 계산한다. 두 옵션을 켜면 실제로 바꾼 시작일·종료일과 추가·수정할 연결의 후행 업무를 기준으로 열린 Donefac·확인된 Jira 차단과 최종 프로젝트 내부 연결을 함께 검토한다. 검토에 입력한 시작일·종료일은 저장값과 같아도 고정하며 함께 지정한 목표 마감일을 보존한다. 해제할 연결은 최종 그래프에서 제거한다. 연결 해제만 요청하면 관계 변경만 검토한다. 프로젝트 간 차단은 후행 프로젝트 달력의 완료 후 시작(FS)·0근무일로 계산한다. 응답의 `changes[].projectId`는 변경할 업무의 소속을 표시하고, 자동으로 조정한 업무는 `followUpIssueIds`에 기록한다. 적용 전에 도달한 업무·들어오는 선행·관계·프로젝트 규칙을 다시 확인하며 상태, 달력 또는 관계가 바뀌면 `409`를 반환한다.
+`includeTeamBlockers: true`를 보내려면 `rescheduleSuccessors: true`도 필요하다. 함께 보내지 않으면 `400`을 반환하며, 후행 검토만 요청한 경우 같은 프로젝트 범위에서 계산한다. 두 옵션을 켜면 실제로 바꾼 시작일·종료일과 추가·수정할 연결의 후행 업무를 기준으로 열린 Donefac·확인된 Jira 차단과 최종 프로젝트 내부 연결을 함께 검토한다. 검토에 입력한 시작일·종료일은 저장값과 같아도 고정한다. 해제할 연결은 최종 그래프에서 제거한다. 연결 해제만 요청하면 관계 변경만 검토한다. 프로젝트 간 차단은 후행 프로젝트 달력의 완료 후 시작(FS)·0근무일로 계산한다. 응답의 `changes[].projectId`는 변경할 업무의 소속을 표시하고, 자동으로 조정한 업무는 `followUpIssueIds`에 기록한다. 적용 전에 도달한 업무·들어오는 선행·관계·프로젝트 규칙을 다시 확인하며 상태, 달력 또는 관계가 바뀌면 `409`를 반환한다.
 
 날짜 제안으로 시작일 또는 종료일을 바꿀 때는 `reviewIncomingTeamBlockers: true`를 보낸다. 서버는 일반 날짜 변경의 차단 경고와 함께 시작일 또는 종료일을 바꾼 각 입력 업무로 들어오는 열린 프로젝트 간 차단 관계를 검증한다. 프로젝트 달력으로 FS·0근무일 조건을 확인하며, 선행 조건 충돌은 `errors`, 필요한 날짜가 미정인 관계는 `warnings`에 표시한다. 적용 시 선행 업무 버전과 관계의 방향·출처·버전을 비교한다. 확인한 관계가 없어도 새 관계가 생기면 적용은 `409`를 반환한다.
 
@@ -1660,7 +1653,7 @@ Jira 원본 이관 미리보기와 영수증에는 `worklogs` 및 `archivedWorkl
 
 `cycleId`, `moduleId`, `releaseId`를 생략하면 해당 계획의 조건을 적용하지 않는다. `null`은 해당 종류의 계획에 연결되지 않은 업무를 뜻한다. ID는 같은 프로젝트의 같은 종류 계획을 가리킨다. 보관된 계획도 계속 사용할 수 있다. 계획을 삭제하려면 해당 ID를 사용하는 보기를 수정하거나 삭제해야 한다.
 
-`dates.mode`가 `planned`이면 유효한 시작·종료일을 모두 가진 업무이고 `needs_dates`이면 날짜 확인이 필요한 업무다. `overlap`은 유효한 계획 기간이 지정 범위와 겹치는 업무를 조회하고 `due`는 목표 마감일을 조회한다. 두 범위 모드에는 YYYY-MM-DD 형식의 `from`·`to` 중 최소 하나를 보내고, 두 경계를 보낸 경우 `from`이 `to`보다 늦을 수 없다. 경계 날짜를 포함한다. `due_set`과 `due_missing`은 유효한 목표 마감일이 있거나 없는 업무를 각각 고르며 경계 값을 생략한다. 보기 수정 요청에서 `filters.planning`이 빠지면 저장된 계획 조건을 유지한다. 조건을 지우려면 빈 객체를 보낸다. 마감일 입력 여부 조건은 자체 백업 형식 124에서 복원한다.
+`dates.mode`가 `planned`이면 유효한 시작·종료일을 모두 가진 업무이고 `needs_dates`이면 날짜 확인이 필요한 업무다. `overlap`은 유효한 계획 기간이 지정 범위와 겹치는 업무를 조회하고 `end`는 종료일을 조회한다. `end_relative`는 오늘 기준 일수로 종료일을 조회한다. 두 범위 모드에는 YYYY-MM-DD 형식의 `from`·`to` 중 최소 하나를 보내고, 두 경계를 보낸 경우 `from`이 `to`보다 늦을 수 없다. 경계 날짜를 포함한다. `end_set`과 `end_missing`은 유효한 종료일이 있거나 없는 업무를 각각 고르며 경계 값을 생략한다. 이전 이름 `due`, `due_relative`, `due_set`, `due_missing`도 입력으로 받아 새 이름으로 저장한다. 보기 수정 요청에서 `filters.planning`이 빠지면 저장된 계획 조건을 유지한다. 조건을 지우려면 빈 객체를 보낸다. 종료일 입력 여부 조건은 자체 백업 형식 124에서 복원한다.
 
 ## 공유 보기의 GitLab 조건
 
@@ -1778,11 +1771,11 @@ Jira 원본 이관 미리보기와 영수증에는 `worklogs` 및 `archivedWorkl
 
 `targetId`는 URL 경로 한 구간으로 인코딩한다. 공동 편집의 저장 알림은 버전 기록을 만들 때 발송한다. 개별 구독과 프로젝트·공간 구독이 겹치면 같은 변경에 알림 한 건을 저장한다. 자체 백업 형식 29는 범위 구독과 `issue-created`·`document-created`를 보존한다.
 
-## 담당 업무 마감 알림
+## 담당 업무 종료일 알림
 
 `GET /api/notifications/deadline-reminders`는 `X-Actor-Id`로 선택한 팀원의 `daysBefore`, `onDueDate`, `overdue`, `version`을 반환한다. 저장 전 기본값은 `0`, `false`, `false`, `null`이다. 같은 경로로 `PUT`할 때 `daysBefore`에 0~14의 정수, `onDueDate`와 `overdue`에 불리언, `expectedVersion`에 직전에 읽은 버전을 보낸다. 최초 저장의 `expectedVersion`은 `null`이다. 성공하면 새 버전을 반환하고 이전 버전으로 저장하면 `409`를 반환한다. 두 경로는 브라우저 API로 제공하며 응답을 캐시에 저장하지 않는다.
 
-앱 알림함은 마감 전·당일·초과를 각각 `issue-deadline-upcoming`, `issue-deadline-today`, `issue-deadline-overdue`로 반환한다. 이 세 종류의 `actorId`는 `null`이며 `detail`은 목표 마감일 또는 계획 종료일과 `YYYY-MM-DD` 날짜를 담는다. 자체 백업 형식 70은 `deadlineReminderPreferences`, 발송 기록과 읽음 시각을 보존한다. 자체 백업을 복원하면 설정의 편집 버전이 갱신된다.
+앱 알림함은 종료일 임박·당일·지남을 각각 `issue-deadline-upcoming`, `issue-deadline-today`, `issue-deadline-overdue`로 반환한다. 이 세 종류의 `actorId`는 `null`이며 `detail`은 `종료일 YYYY-MM-DD` 형식이다. 이름의 `onDueDate`와 `deadline`은 유지하며 업무 종료일(`endDate`)을 기준으로 한다. 자체 백업 형식 70은 `deadlineReminderPreferences`, 발송 기록과 읽음 시각을 보존한다. 자체 백업을 복원하면 설정의 편집 버전이 갱신된다.
 
 ## 팀원 시간 배정
 
@@ -1812,8 +1805,8 @@ Jira 원본 이관 미리보기와 영수증에는 `worklogs` 및 `archivedWorkl
 
 브라우저의 `GET /api/team-overview`는 선택 항목 `projectId`, `memberId`, `date`를 받는다. `date` 기본값은 서울의 오늘 날짜다. 프로젝트를 선택하면 해당 프로젝트만 조회하며, 전체 프로젝트 범위에서는 팀 공통 문서의 검토도 포함한다.
 
-`totals`와 `projects`는 프로젝트 워크플로에서 열린 업무의 마감 초과·오늘부터 7일 이내·일정 미정·미배정 수를 반환한다. `deadlines`에는 목표 마감일이나 계획 종료일이 해당하는 업무가 표시된다. `reviews`는 현재 검토 대기의 고정 저장본 메타데이터, `gitlab`은 기준일을 포함한 최근 7일의 저장된 티켓 연결, `reservations`는 기준일과 겹치는 확정 시간 배정이다. 한 요청에서 같은 저장 시점의 상태를 읽는다.
+`totals`와 `projects`는 프로젝트 워크플로에서 열린 업무의 종료일 지남·오늘부터 7일 이내 종료·일정 미정·미배정 수를 반환한다. `deadlines`에는 종료일이 해당하는 업무가 표시되며 `deadline`은 종료일이다. `reviews`는 현재 검토 대기의 고정 저장본 메타데이터, `gitlab`은 기준일을 포함한 최근 7일의 저장된 티켓 연결, `reservations`는 기준일과 겹치는 확정 시간 배정이다. 한 요청에서 같은 저장 시점의 상태를 읽는다.
 
 `memberId`는 업무와 GitLab에서 담당자 또는 협력자, 검토에서는 검토자, 시간 배정에서는 배정된 팀원과 대조한다. 각 목록은 `total`, `offset`, `limit`, `items`를 포함한다. `deadlineOffset`, `reviewOffset`, `gitlabOffset`, `reservationOffset`은 각각 기본값 0, 한 번에 10건을 반환한다.
 
-`issueMetric`을 지정하면 응답에 `issueQueue`를 추가한다. `open`은 열린 업무, `overdue`는 기준일 전 마감, `dueSoon`은 기준일 포함 7일 이내 마감, `unscheduled`는 시작일 또는 종료일 미정, `unassigned`는 담당자 미지정이다. 선택한 지표의 `total`은 같은 응답의 집계값과 같다. `issueOffset`은 `issueMetric`과 함께 사용하며 기본값은 0이다. 목록은 10개씩 반환하고 마감일·우선순위·업무 키 순으로 정렬한다. 마감일이 비어 있는 업무는 날짜가 있는 업무 뒤에 표시한다. 각 업무에는 현재 상태, 담당자, 우선순위, 시작일·종료일과 적용한 마감일 정보가 포함된다.
+`issueMetric`을 지정하면 응답에 `issueQueue`를 추가한다. `open`은 열린 업무, `overdue`는 종료일이 기준일 전, `dueSoon`은 종료일이 기준일 포함 7일 이내, `unscheduled`는 시작일 또는 종료일 미정, `unassigned`는 담당자 미지정이다. 선택한 지표의 `total`은 같은 응답의 집계값과 같다. `issueOffset`은 `issueMetric`과 함께 사용하며 기본값은 0이다. 목록은 10개씩 반환하고 종료일·우선순위·업무 키 순으로 정렬한다. 종료일이 비어 있는 업무는 날짜가 있는 업무 뒤에 표시한다. 각 업무에는 현재 상태, 담당자, 우선순위, 시작일·종료일이 포함된다.
