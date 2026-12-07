@@ -23,7 +23,7 @@ function issue(id: string, startDate: string | null, endDate: string | null, sta
   return {
     id, key: `ANALYSIS-${id}`, projectId, title: `${id} 업무`, description: '', type: '작업', status,
     priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [],
-    startDate, endDate, dueDate: null, estimate: null, cycle: null, module: null, release: null,
+    startDate, endDate, estimate: null, cycle: null, module: null, release: null,
     version: 1, createdAt: '2026-11-19T00:00:00Z', updatedAt: '2026-11-19T00:00:00Z', completedAt: null,
   };
 }

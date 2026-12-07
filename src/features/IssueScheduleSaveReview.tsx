@@ -51,7 +51,6 @@ export function IssueScheduleSaveReview({ preview, issues, issueId, busy, staleM
   const dates = change ? [
     { label: '시작일', from: change.fromStart, to: change.toStart },
     { label: '종료일', from: change.fromEnd, to: change.toEnd },
-    { label: '목표 마감일', from: change.fromDue ?? null, to: change.toDue ?? null },
   ].filter(({ from, to }) => from !== to) : [];
   const warnings = [...new Set([...preview.warnings, ...(preview.teamBlockerWarnings ?? [])])];
   const relatedNames = new Map(issues.filter(issue => issue.id !== issueId).map(issue => [issue.key, issue.title]));

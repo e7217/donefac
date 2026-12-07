@@ -13,7 +13,7 @@ import { MAX_SCHEDULE_BULK_LINK_ISSUES, MAX_SCHEDULE_ROW_DEPENDENCY_EDITS, type 
 const reviewPath = '/schedule/row-edit/preview';
 const applyPath = '/schedule/row-edit/apply';
 const versionOf = ({ id, version }: Issue) => ({ id, expectedVersion: version });
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const pair = (state: WorkspaceSnapshot, predecessor: Issue, successor: Issue) => state.dependencies.find(link =>
   link.predecessorId === predecessor.id && link.successorId === successor.id);
 
@@ -48,7 +48,7 @@ async function fixture(t: TestContext) {
   return {
     call, dir, project,
     issue: (title: string, projectId = project.id, schedule: Partial<ReturnType<typeof dates>> = {}) => call<Issue>('/issues', 201, 'POST', {
-      title, projectId, startDate: '2026-11-23', endDate: '2026-11-24', dueDate: '2026-11-27', ...schedule,
+      title, projectId, startDate: '2026-11-23', endDate: '2026-11-24', ...schedule,
     }),
     link: (predecessor: Issue, successor: Issue) => call<Dependency>('/dependencies', 201, 'POST', {
       predecessorId: predecessor.id, successorId: successor.id,
@@ -137,7 +137,7 @@ test('multi-link row edit projects reversal, update and insertion together, roll
   const oldRule = await f.link(updated, anchor);
   const before = await f.workspace();
   const preview = await f.review({
-    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25', dueDate: null },
+    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25' },
     dependencies: [add(reverse, 'predecessor', 'SS'), update(oldRule, updated, 'FF', 2), remove(oldDirection, reverse), add(added, 'successor', 'SF', 1)],
   });
   assert.deepEqual(preview.errors, []);
@@ -164,7 +164,7 @@ test('multi-link row edit projects reversal, update and insertion together, roll
   assert.equal(applied.dependencyChanges, 4);
   assert.equal(applied.updated.length, 1);
   assert.equal(applied.updated[0].version, anchor.version + 1);
-  assert.deepEqual(dates(applied.updated[0]), { startDate: anchor.startDate, endDate: '2026-11-25', dueDate: null });
+  assert.deepEqual(dates(applied.updated[0]), { startDate: anchor.startDate, endDate: '2026-11-25' });
   assert.deepEqual(await f.apply(preview.previewId), applied);
   const current = await f.workspace();
   assert.equal(pair(current, updated, anchor)?.id, oldRule.id);
@@ -191,7 +191,7 @@ test('multi-link row diagnostics preserve input positions and reject duplicate t
   const candidate = await f.issue('새 연결');
   const foreign = await f.issue('다른 프로젝트', 'project-neo');
   const link = await f.link(existing, anchor);
-  const base = { projectId: f.project.id, issue: versionOf(anchor), changes: { dueDate: null } };
+  const base = { projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25' } };
   const one = add(candidate, 'predecessor', 'SS');
   const before = await f.workspace();
   for (const invalid of [
@@ -227,7 +227,7 @@ test('multi-link apply rechecks every reviewed endpoint and a late cycle outside
   await f.link(target, firstMiddle);
   await f.link(secondMiddle, anchor);
   const body = {
-    projectId: f.project.id, issue: versionOf(anchor), changes: { dueDate: null },
+    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25' },
     dependencies: [add(target, 'successor', 'FF'), add(another, 'predecessor', 'SS')],
   };
   const stale = await f.review(body);
@@ -248,10 +248,10 @@ test('multi-link apply rechecks every reviewed endpoint and a late cycle outside
 
 test('row rescheduling uses added, removed and edited links for one atomic transitive apply and undo', async t => {
   const f = await fixture(t);
-  const issue = (title: string, startDate: string, endDate: string, dueDate: string | null = null) =>
-    f.issue(title, f.project.id, { startDate, endDate, dueDate });
+  const issue = (title: string, startDate: string, endDate: string) =>
+    f.issue(title, f.project.id, { startDate, endDate });
   const anchor = await f.issue('기준 업무');
-  const direct = await issue('연결 규칙을 바꿀 후행', '2026-11-25', '2026-11-26', '2026-11-27');
+  const direct = await issue('연결 규칙을 바꿀 후행', '2026-11-25', '2026-11-26');
   const downstream = await issue('간접 후행', '2026-11-27', '2026-11-27');
   const detached = await issue('연결을 해제할 업무', '2026-11-25', '2026-11-25');
   const newSuccessor = await issue('새로 연결할 업무', '2026-11-23', '2026-11-23');
@@ -263,7 +263,7 @@ test('row rescheduling uses added, removed and edited links for one atomic trans
   await f.link(anchor, later);
   await f.link(anchor, laterPartial);
   const body = {
-    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-26', dueDate: null },
+    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-26' },
     dependencies: [update(original, direct, 'FS', 1), remove(removed, detached), add(newSuccessor, 'successor', 'FS')],
   };
   const before = await f.workspace();
@@ -274,16 +274,14 @@ test('row rescheduling uses added, removed and edited links for one atomic trans
   assert.deepEqual(preview.errors, []);
   assert.ok(preview.previewId);
   const expectedDates = new Map([
-    [anchor.id, { startDate: '2026-11-23', endDate: '2026-11-26', dueDate: null }],
-    [direct.id, { startDate: '2026-11-30', endDate: '2026-12-01', dueDate: direct.dueDate }],
-    [downstream.id, { startDate: '2026-12-02', endDate: '2026-12-02', dueDate: null }],
-    [newSuccessor.id, { startDate: '2026-11-27', endDate: '2026-11-27', dueDate: null }],
+    [anchor.id, { startDate: '2026-11-23', endDate: '2026-11-26' }],
+    [direct.id, { startDate: '2026-11-30', endDate: '2026-12-01' }],
+    [downstream.id, { startDate: '2026-12-02', endDate: '2026-12-02' }],
+    [newSuccessor.id, { startDate: '2026-11-27', endDate: '2026-11-27' }],
   ]);
   assert.deepEqual(new Map(preview.changes.map(change => [change.id, [change.toStart, change.toEnd]])),
     new Map([...expectedDates].map(([id, { startDate, endDate }]) => [id, [startDate, endDate]])));
-  assert.equal(preview.changes.find(change => change.id === anchor.id)?.toDue, null);
-  const dueWarning = preview.warnings.find(warning => warning.includes(direct.key) && warning.includes('목표 마감일'));
-  assert.ok(dueWarning);
+  assert.ok(!preview.warnings.some(warning => warning.includes('목표 마감일')));
   assert.equal(preview.dependencyChanges?.length, 3);
   assert.deepEqual(await f.workspace(), before);
 
@@ -301,7 +299,7 @@ test('row rescheduling uses added, removed and edited links for one atomic trans
   const applied = await f.apply(preview.previewId);
   assert.equal(applied.dependencyChanges, 3);
   assert.deepEqual(new Map(applied.updated.map(value => [value.id, dates(value)])), expectedDates);
-  assert.ok(applied.warnings.includes(dueWarning));
+  assert.deepEqual(applied.warnings, preview.warnings);
   assert.deepEqual(await f.apply(preview.previewId), applied);
   const after = await f.workspace();
   assert.deepEqual(after.issues.find(value => value.id === detached.id), detached);

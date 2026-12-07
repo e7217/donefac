@@ -46,10 +46,10 @@ test('blocker draft preserves the reviewed scope, counts, display facts and caus
     counts: { open: 5, affected: 4, reasons: { issue_block: 2, schedule_conflict: 3, gitlab: 1 } }, total: 2,
     items: [
       row(target, {
-        deadline: { source: 'dueDate', value: '2026-11-30' }, blockers: { total: 6, items: causes },
+        deadline: '2026-11-30', blockers: { total: 6, items: causes },
         scheduleConflicts: { total: 7, items: conflicts }, gitlab: { blockedMergeRequests: 2, failedPipelines: 1, manualPipelines: 3 },
       }),
-      row(next, { deadline: { source: 'endDate', value: '2026-12-01' }, blockers: { total: 1, items: [causes[0]] } }),
+      row(next, { deadline: '2026-12-01', blockers: { total: 1, items: [causes[0]] } }),
     ],
   });
   const before = structuredClone(captured);
@@ -64,7 +64,7 @@ test('blocker draft preserves the reviewed scope, counts, display facts and caus
   assert.match(prose, /미완료 업무 5개 · 차단된 업무 4개/);
   assert.match(prose, /업무 차단 2개 · 간트 일정 충돌 3개 · GitLab 조치 1개/);
   assert.match(prose, /선택한 조건에 해당하는 업무 2개 중 2개를 기록했습니다/);
-  assert.match(prose, /TEAM-7 · 대상 <검토> & 확정\n상태 검토 중 · 담당자 이지현 · 우선순위 높음 · 목표 마감일 2026-11-30/);
+  assert.match(prose, /TEAM-7 · 대상 <검토> & 확정\n상태 검토 중 · 담당자 이지현 · 우선순위 높음 · 종료일 2026-11-30/);
   assert.match(prose, /TEAM-8 · 업무 TEAM-8\n상태 할 일 · 담당자 미지정 · 우선순위 높음 · 종료일 2026-12-01/);
   assert.match(prose, /업무 차단 6건[\s\S]*OTHER-2 · 업무 OTHER-2[^\n]*Jira 이관 관계[\s\S]*예시 외 3건/);
   assert.match(prose, /간트 일정 충돌 7건[\s\S]*완료 후 완료 \(FF\) · \+2근무일 · 종료일 2026-11-25 · 2026-11-28부터 가능[\s\S]*예시 외 4건/);

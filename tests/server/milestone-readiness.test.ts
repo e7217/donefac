@@ -10,8 +10,7 @@ const now = '2026-11-24T00:00:00.000Z';
 function issue(number: number, changed: Partial<Issue> = {}): Issue {
   return {
     id: String(number), key: `MILE-${number}`, projectId, title: `업무 ${number}`, description: '', type: 'task', status: 'todo',
-    priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
-    dueDate: null, estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: now, updatedAt: now,
+    priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: now, updatedAt: now,
     completedAt: null, ...changed,
   };
 }
@@ -25,17 +24,17 @@ function milestone(issueIds: string[], changed: Partial<Milestone> = {}): Milest
 
 const indexIssues = (issues: Issue[]) => new Map(issues.map(value => [value.id, value]));
 
-test('milestone readiness uses saved plan end dates and the issue workflow categories independently of target due dates', () => {
+test('milestone readiness uses saved plan end dates and the issue workflow categories', () => {
   const verified = { id: 'verified', label: '검증 완료', color: '#00aa00', category: 'done' } as const;
   const withdrawn = { id: 'withdrawn', label: '중단', color: '#aaaaaa', category: 'cancelled' } as const;
   const workflow = defaultWorkflow(projectId);
   workflow.statuses.push(verified, withdrawn);
   const issues = [
-    issue(10, { endDate: '2026-12-07', dueDate: '2026-11-30' }),
+    issue(10, { endDate: '2026-12-07' }),
     issue(2, { endDate: '2026-12-07' }),
     issue(3, { endDate: '2026-12-02' }),
-    issue(4, { startDate: '2026-11-20', dueDate: '2026-12-06' }),
-    issue(5, { endDate: '2026-12-01', dueDate: '2026-12-16' }),
+    issue(4, { startDate: '2026-11-20' }),
+    issue(5, { endDate: '2026-12-01' }),
     issue(6, { endDate: '2026-11-28' }),
     issue(7, { status: verified.id, endDate: '2026-12-16' }),
     issue(8, { status: withdrawn.id }),

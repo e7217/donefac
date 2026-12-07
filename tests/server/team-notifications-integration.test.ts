@@ -728,35 +728,36 @@ test('notification history and read state survive restart and schema 15 restore,
   assert.ok((await expectStatus(f.call<WorkspaceSnapshot>('/workspace'))).issues.some(value => value.id === received.id));
 });
 
-test('deadline postponement uses the effective date and native backup preserves risk details and read state', async t => {
+test('deadline postponement uses the end date and native backup preserves risk details and read state', async t => {
   const f = await fixture(t);
-  let ticket = await issue(f, reviewer, '마감 변경 확인 업무', [reviewer, collaborator, editor]);
+  let ticket = await issue(f, reviewer, '종료일 변경 확인 업무', [reviewer, collaborator, editor]);
   const path = `/issues/${ticket.id}`;
   const issueSubscription = subscriptionPath('issue', ticket.id);
   const projectSubscription = subscriptionPath('project', ticket.projectId);
   for (const actor of [reviewer, collaborator, editor]) await checkSubscription(f, issueSubscription, actor, true);
   for (const actor of [reviewer, other, editor]) await checkSubscription(f, projectSubscription, actor, true);
-  const patch = async (changes: Partial<Pick<Issue, 'dueDate' | 'endDate' | 'status'>>) => {
+  const patch = async (changes: Partial<Pick<Issue, 'startDate' | 'endDate' | 'status'>>) => {
     ticket = await expectStatus(f.call<Issue>(path, 'PATCH', { expectedVersion: ticket.version, ...changes }));
   };
 
-  await patch({ dueDate: '2026-11-20', endDate: '2026-11-22' });
-  await patch({ endDate: '2026-11-25' });
-  await patch({ dueDate: '2026-11-19' });
-  await patch({ dueDate: '2026-11-19' });
+  // Setting a first end date, moving it earlier or keeping it, and changing only the start date are not postponements.
+  await patch({ endDate: '2026-11-22' });
+  await patch({ endDate: '2026-11-19' });
+  await patch({ endDate: '2026-11-19' });
+  await patch({ startDate: '2026-11-10' });
   assert.deepEqual(await riskInbox(f, reviewer), []);
 
-  await patch({ dueDate: '2026-11-21' });
-  await patch({ dueDate: null });
+  await patch({ endDate: '2026-11-21' });
+  await patch({ endDate: '2026-11-25' });
   await patch({ endDate: null });
   await patch({ endDate: '2026-11-26' });
-  await patch({ dueDate: '2026-11-26' });
-  await patch({ status: 'done', endDate: '2026-11-28', dueDate: null });
+  await patch({ endDate: '2026-11-24' });
+  await patch({ status: 'done', endDate: '2026-11-28' });
   await patch({ endDate: '2026-11-30' });
 
   const expectedDetails = [
-    '목표 마감일 2026-11-21 → 계획 종료일 2026-11-25',
-    '목표 마감일 2026-11-19 → 목표 마감일 2026-11-21',
+    '종료일 2026-11-21 → 종료일 2026-11-25',
+    '종료일 2026-11-19 → 종료일 2026-11-21',
   ];
   const recipients = [reviewer, collaborator, other];
   for (const recipientId of recipients) {

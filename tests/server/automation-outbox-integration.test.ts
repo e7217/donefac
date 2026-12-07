@@ -527,7 +527,7 @@ test('pipeline rule preview and edits preserve independent source and ref filter
 
 test('preview and webhook honor the same required-field workflow without creating mutation events',async()=>{
   const f=await fixture();try{
-    await configure(f);assert.equal((await f.call('/issues/issue-1','PATCH',{expectedVersion:f.observer.get<Issue>('issues','issue-1')!.version,dueDate:null})).status,200);await endpoint(f);const workflow=(await f.call('/projects/project-neo/workflow')).data;workflow.transitions.find((edge:any)=>edge.from==='in_progress'&&edge.to==='done').requiredFields=['dueDate'];assert.equal((await f.call('/projects/project-neo/workflow','PATCH',{...workflow,expectedVersion:workflow.version})).status,200);
+    await configure(f);assert.equal((await f.call('/issues/issue-1','PATCH',{expectedVersion:f.observer.get<Issue>('issues','issue-1')!.version,endDate:null})).status,200);await endpoint(f);const workflow=(await f.call('/projects/project-neo/workflow')).data;workflow.transitions.find((edge:any)=>edge.from==='in_progress'&&edge.to==='done').requiredFields=['endDate'];assert.equal((await f.call('/projects/project-neo/workflow','PATCH',{...workflow,expectedVersion:workflow.version})).status,200);
     const saved=await rule(f);const preview=await f.call('/automation/preview','POST',{rule:saved,issueIds:['issue-1'],sample:{trigger:'merge_request.merged',gitlabProjectId:42,branch:'feature/NEO-1'}});assert.equal(preview.status,200);assert.equal(preview.data.outcomes[0].outcome,'blocked');assert.equal((await f.call('/automation-runs')).data.length,0);
     const before=f.observer.get<Issue>('issues','issue-1')!;assert.equal((await hook(f)).status,200);assert.deepEqual(f.observer.get('issues','issue-1'),before);assert.equal((await f.call('/automation-runs')).data[0].outcome,'blocked');assert.equal((await f.call('/webhook-deliveries')).data.length,0);
     const path='/issues/issue-1/automation-runs';
@@ -540,7 +540,7 @@ test('preview and webhook honor the same required-field workflow without creatin
       ['병합 후 완료','merge_request.merged','101']);
     assert.equal((await f.call(`${path}?before=${blocked.id}&before=${blocked.id}`)).status,400);
     assert.equal((await f.call('/issues/missing/automation-runs')).status,404);
-    assert.equal((await f.call('/issues/issue-1','PATCH',{expectedVersion:before.version,status:'done',dueDate:'2030-02-01'},{'X-Actor-Id':'user-jun'})).status,200);
+    assert.equal((await f.call('/issues/issue-1','PATCH',{expectedVersion:before.version,status:'done',endDate:'2030-02-01'},{'X-Actor-Id':'user-jun'})).status,200);
     const resolved=(await f.call<IssueAutomationRunPage>(path)).data;
     assert.equal(resolved.latestBlockedRunId,null);
     assert.deepEqual(resolved.items,[blocked]);

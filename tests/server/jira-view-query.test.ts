@@ -23,8 +23,7 @@ const now = '2026-11-20T00:00:00Z';
 function issue(extra: Partial<Issue>): Issue {
   return {
     id: 'issue', projectId: project.id, key: 'TEAM-1', title: '업무', description: '', type: 'bug', status: 'review',
-    priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
-    dueDate: null, estimate: null, cycle: null, module: null, release: null, createdAt: now, updatedAt: now,
+    priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null, createdAt: now, updatedAt: now,
     completedAt: null, version: 1, ...extra,
   };
 }
@@ -338,24 +337,26 @@ test('empty assignees and explicitly empty reporters remain distinct from unknow
   assert.deepEqual(examples.filter(match('assignee IS NULL')), [absent, unset, member]);
 });
 
-test('literal Jira deadlines use only due dates and intersect exact inclusive calendar bounds', () => {
+test('literal Jira deadlines filter end dates and intersect exact inclusive calendar bounds', () => {
   const jql = 'project = OLD AND ("dueDate" > "2024/02/28" AND due < \'2024-03-02\') AND (status = review OR status = done)';
   const translated = translateJiraViewQuery(jql, {
     ...context, prepareSourceAliases: fields => { assert.deepEqual(fields, ['status']); return undefined; },
   });
   assert.deepEqual(translated.filters, {
-    ...noFilters, statusIds: ['done', 'review'], planning: { dates: { mode: 'due', from: '2024-02-29', to: '2024-03-01' } },
+    ...noFilters, statusIds: ['done', 'review'], planning: { dates: { mode: 'end', from: '2024-02-29', to: '2024-03-01' } },
   });
   assert.deepEqual(translated.criteria.find(item => item.field === 'due'), {
-    field: 'due', label: '목표 마감일 · 2024-02-29 ~ 2024-03-01',
+    field: 'due', label: '종료일(Jira 기한) · 2024-02-29 ~ 2024-03-01',
   });
   const matches = match(jql);
-  assert.equal(matches(issue({ dueDate: '2024-02-29' })), true);
-  assert.equal(matches(issue({ dueDate: '2024-03-01', status: 'done' })), true);
-  assert.equal(matches(issue({ dueDate: '2024-02-28' })), false);
-  assert.equal(matches(issue({ dueDate: '2024-03-02' })), false);
-  assert.equal(matches(issue({ dueDate: '2024-03-01', status: 'todo' })), false);
-  assert.equal(matches(issue({ startDate: '2024-02-29', endDate: '2024-03-01' })), false);
+  assert.equal(matches(issue({ endDate: '2024-02-29' })), true);
+  assert.equal(matches(issue({ endDate: '2024-03-01', status: 'done' })), true);
+  assert.equal(matches(issue({ startDate: '2024-02-01', endDate: '2024-03-01' })), true);
+  assert.equal(matches(issue({ endDate: '2024-02-28' })), false);
+  assert.equal(matches(issue({ endDate: '2024-03-02' })), false);
+  assert.equal(matches(issue({ endDate: '2024-03-01', status: 'todo' })), false);
+  assert.equal(matches(issue({ startDate: '2024-02-29', endDate: '2024-03-02' })), false);
+  assert.equal(matches(issue({ startDate: '2024-02-29' })), false);
 
   for (const [input, expected] of [
     ['due = "2024-02-29" AND due <= "2024-12-31"', { from: '2024-02-29', to: '2024-02-29' }],
@@ -364,17 +365,19 @@ test('literal Jira deadlines use only due dates and intersect exact inclusive ca
     ['due < "2024-03-01"', { to: '2024-02-29' }],
     ['due > "2024-12-31"', { from: '2025-01-01' }],
   ] as const) {
-    assert.deepEqual(translateJiraViewQuery(input, context).filters.planning?.dates, { mode: 'due', ...expected });
+    assert.deepEqual(translateJiraViewQuery(input, context).filters.planning?.dates, { mode: 'end', ...expected });
   }
 });
 
-test('Jira deadline presence matches due dates independently of planning dates', () => {
-  const plannedWithoutDeadline = issue({ startDate: '2024-02-29', endDate: '2024-03-01' });
-  const deadlineWithoutPlan = issue({ dueDate: '2024-02-29' });
-  const examples = [plannedWithoutDeadline, deadlineWithoutPlan];
-  assert.deepEqual(translateJiraViewQuery('due IS EMPTY', context).filters.planning?.dates, { mode: 'due_missing' });
-  assert.deepEqual(examples.filter(match('due IS EMPTY')), [plannedWithoutDeadline]);
-  assert.deepEqual(examples.filter(match('due IS NOT NULL')), [deadlineWithoutPlan]);
+test('Jira deadline presence matches end dates regardless of start dates', () => {
+  const startOnly = issue({ startDate: '2024-02-29' });
+  const endOnly = issue({ endDate: '2024-02-29' });
+  const planned = issue({ startDate: '2024-02-01', endDate: '2024-03-01' });
+  const examples = [startOnly, endOnly, planned];
+  assert.deepEqual(translateJiraViewQuery('due IS EMPTY', context).filters.planning?.dates, { mode: 'end_missing' });
+  assert.deepEqual(translateJiraViewQuery('duedate IS NOT NULL', context).filters.planning?.dates, { mode: 'end_set' });
+  assert.deepEqual(examples.filter(match('due IS EMPTY')), [startOnly]);
+  assert.deepEqual(examples.filter(match('due IS NOT NULL')), [endOnly, planned]);
 });
 
 test('unrepresentable, ambiguous and impossible Jira deadline expressions fail with a JQL position', () => {
@@ -403,7 +406,7 @@ test('JQL sort descriptors are parsed separately from the saved view filters', (
 test('only complete explicit Jira date order maps to a saved sort', () => {
   const dated = translateJiraViewQuery('ORDER BY "dueDate" ASC, updatedDate dEsC, created asc', context);
   assert.deepEqual(dated.sort, [
-    { field: 'dueDate', direction: 'asc' }, { field: 'updatedAt', direction: 'desc' }, { field: 'createdAt', direction: 'asc' },
+    { field: 'endDate', direction: 'asc' }, { field: 'updatedAt', direction: 'desc' }, { field: 'createdAt', direction: 'asc' },
   ]);
   assert.equal(dated.requiresProjectOrderAcceptance, undefined);
   for (const order of ['Rank ASC', 'Rank DESC', 'priority DESC', 'due', 'due ASC, rank ASC', 'due ASC, duedate DESC', 'created DESC, updated']) {

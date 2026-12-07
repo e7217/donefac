@@ -74,7 +74,7 @@ export function IssueListCard({ data, attrs, actorId, openIssue, limit = DOCUMEN
 }) {
   const project = data.projects.find(item => item.id === attrs.projectId);
   const savedView = data.savedViews?.find(item => item.projectId === attrs.projectId && item.id === attrs.savedViewId);
-  const viewDate = useIssueViewDate(savedView?.filters.planning?.dates?.mode === 'due_relative');
+  const viewDate = useIssueViewDate(savedView?.filters.planning?.dates?.mode === 'end_relative');
   const unavailable = !project ? '프로젝트를 찾을 수 없습니다.' : attrs.savedViewId && !savedView ? '공유 보기를 찾을 수 없습니다.' : '';
   const label = !unavailable && project ? `${project.name} · ${savedView?.name ?? '전체 업무'}` : attrs.label || '업무 목록';
   const listId = useId();

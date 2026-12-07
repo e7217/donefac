@@ -12,7 +12,7 @@ import { WorkflowService } from '../../server/workflows.js';
 const initial = '2026-11-19T00:00:00.000Z', tomorrow = '2026-11-20T00:00:00.000Z', restoredAt = '2026-11-21T00:00:00.000Z';
 const invalid = (error: unknown) => error instanceof ReportingLedgerError && error.status === 400;
 function issue(id: string, changes: Partial<Issue> = {}): Issue {
-  return { id, projectId: 'p', key: `SYN-${id}`, title: `합성 업무 ${id}`, description: '', type: '작업', status: 'todo', priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: '2020-01-01T00:00:00.000Z', updatedAt: initial, completedAt: null, ...changes };
+  return { id, projectId: 'p', key: `SYN-${id}`, title: `합성 업무 ${id}`, description: '', type: '작업', status: 'todo', priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: '2020-01-01T00:00:00.000Z', updatedAt: initial, completedAt: null, ...changes };
 }
 function fixture(seed = true) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-reporting-ledger-')), store = new Store(dir);

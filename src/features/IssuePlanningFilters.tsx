@@ -19,13 +19,13 @@ type Selections = Pick<IssueViewPlanningFilter, 'cycleId' | 'moduleId' | 'releas
 type DateMode = keyof typeof ISSUE_FILTER_DATE_LABELS;
 type Draft = Selections & { mode: DateMode; from: string; to: string; fromDays: string; toDays: string };
 
-const hasDateRange = (mode: DateMode) => mode === 'overlap' || mode === 'due';
+const hasDateRange = (mode: DateMode) => mode === 'overlap' || mode === 'end';
 const choice = (id: string | null | undefined) => id === undefined ? 'all' : id === null ? 'none' : `plan:${id}`;
 
 function fromFilter(value: IssueViewPlanningFilter | undefined): Draft {
   const dates = value?.dates;
-  const relative = dates?.mode === 'due_relative' ? dates : undefined;
-  const range = dates?.mode === 'overlap' || dates?.mode === 'due' ? dates : relative;
+  const relative = dates?.mode === 'end_relative' ? dates : undefined;
+  const range = dates?.mode === 'overlap' || dates?.mode === 'end' ? dates : relative;
   return {
     cycleId: value?.cycleId, moduleId: value?.moduleId, releaseId: value?.releaseId, releaseFilter: value?.releaseFilter,
     mode: dates?.mode ?? 'all', from: range?.from ?? '', to: range?.to ?? '',
@@ -41,7 +41,7 @@ function equalDraft(a: Draft, b: Draft): boolean {
     if (a.releaseFilter.ids.length !== ids.length || !a.releaseFilter.ids.every(id => ids.includes(id))) return false;
   }
   const equalRange = a.from === b.from && a.to === b.to;
-  if (a.mode === 'due_relative') return equalRange && a.fromDays === b.fromDays && a.toDays === b.toDays;
+  if (a.mode === 'end_relative') return equalRange && a.fromDays === b.fromDays && a.toDays === b.toDays;
   return !hasDateRange(a.mode) || equalRange;
 }
 
@@ -55,7 +55,7 @@ function dayOffset(value: string): number | undefined {
 function datesFromDraft({ mode, from, to, fromDays, toDays }: Draft) {
   if (mode === 'all') return undefined;
   const range = { ...(from ? { from } : {}), ...(to ? { to } : {}) };
-  if (mode === 'due_relative') {
+  if (mode === 'end_relative') {
     const start = dayOffset(fromDays);
     const end = dayOffset(toDays);
     return { mode, ...range, ...(start === undefined ? {} : { fromDays: start }), ...(end === undefined ? {} : { toDays: end }) };
@@ -220,7 +220,7 @@ export function IssuePlanningFilters({ projectId, planningItems, value, onApply 
             <label className={gridLabel}>조회 종료일<Input type="date" value={draft.to} aria-describedby={`${panelId}-range`}
               onChange={event => update({ to: event.target.value })} /></label>
           </>}
-          {draft.mode === 'due_relative' && <>
+          {draft.mode === 'end_relative' && <>
             <label className={gridLabel}>오늘 기준 시작 일수<Input value={draft.fromDays} aria-describedby={`${panelId}-relative`}
               onChange={event => update({ fromDays: event.target.value })} /></label>
             <label className={gridLabel}>오늘 기준 종료 일수<Input value={draft.toDays} aria-describedby={`${panelId}-relative`}
@@ -232,7 +232,7 @@ export function IssuePlanningFilters({ projectId, planningItems, value, onApply 
           </>}
         </div>
         {hasDateRange(draft.mode) && <p id={`${panelId}-range`} className={hint}>날짜는 하나 이상 입력하세요. 입력한 날짜도 범위에 포함합니다.</p>}
-        {draft.mode === 'due_relative' && <p id={`${panelId}-relative`} className={hint}>
+        {draft.mode === 'end_relative' && <p id={`${panelId}-relative`} className={hint}>
           서울 기준으로 0은 오늘, 음수는 이전, 양수는 이후입니다. 일수를 하나 이상 입력하세요. 고정 날짜를 입력하면 두 범위에 모두 해당하는 업무를 표시합니다.
         </p>}
         {draft.mode === 'needs_dates' && <p className={hint}>계획 시작일과 종료일을 확인해야 하는 업무를 표시합니다.</p>}

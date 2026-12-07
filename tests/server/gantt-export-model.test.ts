@@ -17,7 +17,7 @@ function issue(key: string, fields: Partial<Issue> = {}): Issue {
   return {
     id: `internal-issue-${key}`, key, projectId: project.id, title: key, description: '출력하지 않을 업무 본문',
     type: '작업', status: 'backlog', priority: 'medium', assigneeId: user.id, collaboratorIds: [], parentId: null,
-    labels: [], startDate: null, endDate: null, dueDate: null, estimate: null, cycle: null, module: null, release: null,
+    labels: [], startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null,
     customFields: { field: '출력하지 않을 사용자 정의 값' }, version: 1, createdAt: capturedAt, updatedAt: capturedAt,
     completedAt: null, ...fields,
   };
@@ -35,7 +35,7 @@ const milestone: Milestone = {
 };
 
 test('Gantt export retains chart order, full dates and baseline references for visible rows only', () => {
-  const predecessor = issue('TEAM-2', { title: '선행 업무', startDate: '2026-11-10', endDate: '2026-11-19', dueDate: '2026-11-30' });
+  const predecessor = issue('TEAM-2', { title: '선행 업무', startDate: '2026-11-10', endDate: '2026-11-19' });
   const successor = issue('TEAM-1', { title: '후행 업무', startDate: '2026-11-18', status: 'todo', assigneeId: null });
   const hidden = issue('TEAM-3', { title: '필터로 가려진 업무' });
   const historical = { issueId: 'internal-deleted-issue', key: 'TEAM-5', title: '삭제된 기준선 업무', startDate: '2026-11-23', endDate: null, sourceVersion: 1 };
@@ -70,7 +70,7 @@ test('Gantt export retains chart order, full dates and baseline references for v
   assert.equal(report.rows[0].kindLabel, '릴리스');
   assert.equal(report.rows[1].endDate, null);
   assert.equal(report.rows[2].startDate, '2026-11-10');
-  assert.equal(report.rows[2].targetDate, '2026-11-30');
+  assert.equal(report.rows[2].targetDate, null);
   assert.equal(report.rows[2].status, '준비 단계');
   assert.equal(report.rows[2].assignee, user.name);
   assert.deepEqual(report.rows[2].baseline, { startDate: '2026-11-09', endDate: '2026-11-17', targetDate: null });

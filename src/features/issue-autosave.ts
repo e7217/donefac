@@ -4,7 +4,7 @@ import { ApiError } from '../lib/api';
 export type IssueFieldGroup = 'title' | 'body' | 'typeStatus' | 'priority' | 'assigneeId' | 'reporterId' | 'collaboratorIds' |
   'dates' | 'estimate' | 'plannedEffortMinutes' | 'parentId' | 'cycleId' | 'moduleId' | 'releaseId' | 'labels' | `custom:${string}`;
 
-/** `body` carries {description, descriptionFormat}; `typeStatus` {type?, status?, customFields?}; `dates` {startDate?, endDate?, dueDate?, schedulePreviewId?}. */
+/** `body` carries {description, descriptionFormat}; `typeStatus` {type?, status?, customFields?}; `dates` {startDate?, endDate?, schedulePreviewId?}. */
 export interface IssueFieldChange { group: IssueFieldGroup; patch: Record<string, unknown> }
 
 export interface IssueSaveQueue {
@@ -38,7 +38,7 @@ export function changedGroups(base: Issue, latest: Issue): Set<IssueFieldGroup> 
   if (differs('assigneeId')) groups.add('assigneeId');
   if (differs('reporterId')) groups.add('reporterId');
   if (!sameValue(sortedList(base.collaboratorIds), sortedList(latest.collaboratorIds))) groups.add('collaboratorIds');
-  if (differs('startDate', 'endDate', 'dueDate')) groups.add('dates');
+  if (differs('startDate', 'endDate')) groups.add('dates');
   if (differs('estimate')) groups.add('estimate');
   if (differs('plannedEffortMinutes')) groups.add('plannedEffortMinutes');
   if (differs('parentId')) groups.add('parentId');

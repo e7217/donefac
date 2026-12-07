@@ -164,7 +164,7 @@ export class IssuePasteService {
     const rows: Prepared[] = [];
     const errors: IssuePastePreview['errors'] = [];
     for (const row of input) {
-      const { line, title, description, type, status, priority, assignee, startDate, endDate, dueDate, labels, localKey } = row;
+      const { line, title, description, type, status, priority, assignee, startDate, endDate, labels, localKey } = row;
       try {
         const issue = this.hooks.prepare({
           projectId, title,
@@ -173,7 +173,7 @@ export class IssuePasteService {
           ...(status && { status: resolveId(status, workflow.statuses, '상태', option => option.label) }),
           ...(priority && { priority: resolveId(normalized(priority), priorities, '우선순위', option => option.label) }),
           ...(assignee && { assigneeId: resolveAssignee(assignee, users) }),
-          startDate, endDate, dueDate,
+          startDate, endDate,
           ...(labels && { labels }),
         });
         rows.push({
@@ -181,7 +181,7 @@ export class IssuePasteService {
           review: {
             line, title: issue.title, description: issue.description, type: issue.type, status: issue.status,
             priority: issue.priority, assigneeId: issue.assigneeId, startDate: issue.startDate,
-            endDate: issue.endDate, dueDate: issue.dueDate, labels: issue.labels,
+            endDate: issue.endDate, labels: issue.labels,
             typeName: typeNames.get(issue.type) ?? issue.type, statusLabel: statusLabels.get(issue.status) ?? issue.status,
             assigneeLabel: issue.assigneeId ? assigneeLabels.get(issue.assigneeId) ?? issue.assigneeId : null,
             ...(localKey ? { temporaryKey: localKey } : {}),

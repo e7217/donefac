@@ -8,7 +8,7 @@ const timestamp = '2026-11-21T00:00:00.000Z';
 function issue(id: string, fields: Partial<Issue> = {}): Issue {
   return {
     id, key: id, projectId: 'project', title: id, description: '', type: '작업', status: 'todo', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
     estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: timestamp, updatedAt: timestamp,
     completedAt: null, ...fields,
   };

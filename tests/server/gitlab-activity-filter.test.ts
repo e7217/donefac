@@ -11,7 +11,7 @@ const now = '2026-11-24T00:00:00.000Z';
 const repository = 'https://git.example.test/team/service';
 const issue: Issue = {
   id: 'first', projectId: 'team', key: 'TS-21', title: '로그인 상태', description: '', type: '작업', status: 'todo', priority: 'medium',
-  assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+  assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
   cycle: null, module: null, release: null, createdAt: now, updatedAt: now, completedAt: null, version: 1,
 };
 const data = { issues: [issue], issueAliases: { first: [{ key: 'JIRA-21', source: 'jira' as const }] } };

@@ -125,7 +125,7 @@ test('cycle completion follows workflow categories and carries live tickets with
     assert.equal(updated.status, 200, JSON.stringify(updated.data));
     const parent = await issue(app, '자체 완료 상태', { cycleId: source.id });
     const carried = await issue(app, '다음 사이클로 이동', { cycleId: source.id, parentId: parent.id,
-      moduleId: developmentModule.id, startDate: '2026-11-10', endDate: '2026-11-12', dueDate: '2026-11-13', plannedEffortMinutes: 180 });
+      moduleId: developmentModule.id, startDate: '2026-11-10', endDate: '2026-11-12', plannedEffortMinutes: 180 });
     const abandoned = await issue(app, '자체 취소 상태', { cycleId: source.id });
     const existing = await issue(app, '이미 다음 사이클', { cycleId: destination.id });
     const trashed = await issue(app, '휴지통 업무', { cycleId: source.id });

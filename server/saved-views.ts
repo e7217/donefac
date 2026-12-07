@@ -203,7 +203,7 @@ export class SavedViewService {
     const { criteria, orderBy, requiresProjectOrderAcceptance } = translated;
     const actorId = hooks.actor(request);
     const viewerId = issueViewUsesCurrentUser(filters) ? hooks.viewer(request) ?? null : undefined;
-    const matchDate = filters.planning?.dates?.mode === 'due_relative' ? issueViewToday() : undefined;
+    const matchDate = filters.planning?.dates?.mode === 'end_relative' ? issueViewToday() : undefined;
     const matches = createIssueViewMatcher(filters, { users }, schema, viewerId ?? undefined, matchDate);
     const rows = this.store.db.prepare('SELECT json FROM issues WHERE project_id=? ORDER BY rowid').all(projectId) as { json: string }[];
     const matchingIssues = orderIssueView(rows.map(row => JSON.parse(row.json) as Issue).filter(matches), hooks.issueOrder(projectId), sort);

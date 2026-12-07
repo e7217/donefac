@@ -18,7 +18,7 @@ const terminal = (issue: Issue) => issue.status === 'done';
 function issue(id: string, projectId: string, startDate: string | null, endDate: string | null, status = 'todo'): Issue {
   return {
     id, projectId, key: id, title: id, type: 'task', status, description: '', priority: 'medium', assigneeId: null,
-    collaboratorIds: [], parentId: null, labels: [], startDate, endDate, dueDate: null, estimate: null,
+    collaboratorIds: [], parentId: null, labels: [], startDate, endDate, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt: mon, updatedAt: mon, completedAt: null,
   };
 }
@@ -34,7 +34,7 @@ function edge(predecessor: Issue, successor: Issue, type: Dependency['type'] = '
 test('multiple fixed roots converge once using each receiving calendar and incoming stored endpoint', () => {
   const a = issue('FIRST-1', 'first', mon, mon);
   const b = issue('SECOND-1', 'second', tue, tue);
-  const convergence = { ...issue('RECV-1', 'receiving', mon, tue), dueDate: fri };
+  const convergence = issue('RECV-1', 'receiving', mon, tue);
   const downstream = issue('END-1', 'last', thu, fri);
   const outside = issue('STORED-1', 'outside', nextWed, null, 'done');
   const unrelated = issue('UNRELATED-1', 'receiving', thu, fri);
@@ -54,7 +54,7 @@ test('multiple fixed roots converge once using each receiving calendar and incom
   assert.deepEqual(result.changes.map(({ id, toStart, toEnd }) => [id, toStart, toEnd]), [
     [a.id, mon, tue], [b.id, tue, wed], [convergence.id, fri, nextMon], [downstream.id, nextWed, nextThu],
   ]);
-  assert.deepEqual(result.warnings, [`${convergence.key} · 조정한 종료일 ${nextMon}이 목표 마감일 ${fri} 이후입니다.`]);
+  assert.deepEqual(result.warnings, []);
   assert.deepEqual({ issues, dependencies, changes }, original);
 });
 

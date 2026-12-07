@@ -766,11 +766,11 @@ function ReportBody({
       <div className={STAT_GRID}>
         <Stat label="현재 업무" value={report.current.total} />
         <Stat label="진행 중" value={report.current.state.in_progress} />
-        <Stat label="기한 초과" value={report.current.overdue} />
-        <Stat label="다가오는 기한" value={report.current.dueSoon} detail="오늘부터 7일 후까지" />
+        <Stat label="종료일 지남" value={report.current.overdue} />
+        <Stat label="다가오는 종료일" value={report.current.dueSoon} detail="오늘부터 7일 후까지" />
       </div>
       <p className={METHOD}>
-        기한 초과·다가오는 기한은 미완료 업무의 목표 마감일을 우선하며, 없으면 종료일을 사용합니다.
+        종료일 지남·다가오는 종료일은 미완료 업무의 종료일로 셉니다.
       </p>
       <div className={INLINE_LIST} aria-label="현재 상태 분포">
         {CATEGORIES.map((category) => (

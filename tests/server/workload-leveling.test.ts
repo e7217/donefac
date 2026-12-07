@@ -30,7 +30,7 @@ function issue(id: string, fields: Partial<Issue> = {}): Issue {
   return {
     id, key: `LEVEL-${id}`, projectId, title: id, description: '', type: '작업', status: 'todo',
     priority: 'low', assigneeId: assignee, collaboratorIds: [], parentId: null, labels: [],
-    startDate: monday, endDate: monday, dueDate: null, plannedEffortMinutes: 10, estimate: null,
+    startDate: monday, endDate: monday, plannedEffortMinutes: 10, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt: timestamp, updatedAt: timestamp, completedAt: null,
     ...fields,
   };
@@ -57,7 +57,7 @@ test('leveling postpones the lower-priority issue while preserving its workdays,
   };
   const capacity = { ...base.capacity, exceptions: [{ userId: assignee, date: tuesday, availableMinutes: 0 }] };
   const high = issue('high', { priority: 'urgent', startDate: friday, endDate: friday, plannedEffortMinutes: 8 });
-  const low = issue('low', { startDate: friday, endDate: saturday, plannedEffortMinutes: 11, dueDate: thursday });
+  const low = issue('low', { startDate: friday, endDate: saturday, plannedEffortMinutes: 11 });
   const input = { ...base, startDate: friday, calendar, capacity, issues: [high, low] };
   const plan = levelProjectWorkload(input);
   assert.deepEqual(plan.before, { overloadedCells: 1, excessMinutes: 4, completionDate: saturday });
@@ -118,17 +118,18 @@ test('leveling preserves other loads while reconsidering earlier candidates afte
   assert.equal(plan.after.excessMinutes, 0);
 });
 
-test('leveling leaves deadlines and partially in-range work fixed, returns partial improvements and avoids shifting residual overload', () => {
+test('leveling leaves unselected and partially in-range work fixed, returns partial improvements and avoids shifting residual overload', () => {
   const movable = issue('movable');
   const fixed = issue('partially-in-range', { startDate: friday, plannedEffortMinutes: 20 });
-  const deadline = issue('deadline', { assigneeId: 'another', dueDate: monday });
-  const mustStay = issue('same-day', { assigneeId: 'another', dueDate: monday });
+  const pinned = issue('pinned', { assigneeId: 'another' });
+  const mustStay = issue('same-day', { assigneeId: 'another' });
   const finished = issue('finished', { assigneeId: 'another', plannedEffortMinutes: 100, status: 'done' });
-  const report = levelProjectWorkload({ ...base, userIds: [assignee, 'another'], issues: [fixed, movable, deadline, mustStay, finished] });
+  const report = levelProjectWorkload({ ...base, userIds: [assignee, 'another'], issues: [fixed, movable, pinned, mustStay, finished],
+    issueIds: [fixed.id, movable.id, finished.id] });
   assert.deepEqual(report.changes.map(change => [change.id, change.toStart]), [[movable.id, tuesday]]);
   assert.equal(report.before.excessMinutes, 20);
   assert.equal(report.after.excessMinutes, 10);
-  assert.deepEqual(report.remaining, [{ userId: 'another', date: monday, excessMinutes: 10, issueIds: [deadline.id, mustStay.id] }]);
+  assert.deepEqual(report.remaining, [{ userId: 'another', date: monday, excessMinutes: 10, issueIds: [pinned.id, mustStay.id] }]);
   const indivisible = issue('too-large', { endDate: tuesday, plannedEffortMinutes: 11 });
   const blocked = levelProjectWorkload({ ...base, capacity: { ...base.capacity, defaultDailyMinutes: 5 }, issues: [indivisible] });
   assert.deepEqual(blocked.changes, []);

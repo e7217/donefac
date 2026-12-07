@@ -45,7 +45,7 @@ async function fixture(t: TestContext) {
     call, dir, project,
     issue: (title: string, projectId = project.id, dates: Partial<Pick<Issue, 'startDate' | 'endDate'>> = {}) =>
       call<Issue>('/issues', 201, 'POST', {
-        title, projectId, startDate: '2026-11-19', endDate: '2026-11-20', dueDate: '2026-11-27', ...dates,
+        title, projectId, startDate: '2026-11-19', endDate: '2026-11-20', ...dates,
       }),
     link: (predecessor: Issue, successor: Issue, type: Dependency['type'] = 'FS', lagDays = 0) => call<Dependency>('/dependencies', 201, 'POST', {
       predecessorId: predecessor.id, successorId: successor.id, type, lagDays,
@@ -73,7 +73,7 @@ test('mixed ordered chain projects dates for new and existing links and atomical
   const retained = await f.link(second, third, 'SS', -1);
   const outsideLink = await f.link(first, outside);
   const body: ScheduleBulkChainInput = { ...chain(f.project.id, [first, second, third]), type: 'FS', lagDays: 0, dates: [
-    { issue: reference(first), changes: { endDate: '2026-11-25', dueDate: null } },
+    { issue: reference(first), changes: { endDate: '2026-11-25' } },
     { issue: reference(second), changes: { startDate: '2026-11-27' } },
   ] };
   const before = await f.workspace();
@@ -81,9 +81,9 @@ test('mixed ordered chain projects dates for new and existing links and atomical
   assert.ok(linkOnly.warnings.some(warning => warning.includes(`${first.key} → ${second.key} · 날짜 미정`)));
   const mixed = await f.review(body);
   assert.ok(mixed.previewId, JSON.stringify(mixed.errors));
-  assert.deepEqual(mixed.changes.map(change => [change.id, change.fromStart, change.toStart, change.fromEnd, change.toEnd, change.fromDue, change.toDue]), [
-    [first.id, first.startDate, first.startDate, null, '2026-11-25', first.dueDate, null],
-    [second.id, null, '2026-11-27', second.endDate, second.endDate, undefined, undefined],
+  assert.deepEqual(mixed.changes.map(change => [change.id, change.fromStart, change.toStart, change.fromEnd, change.toEnd]), [
+    [first.id, first.startDate, first.startDate, null, '2026-11-25'],
+    [second.id, null, '2026-11-27', second.endDate, second.endDate],
   ]);
   assert.deepEqual(mixed.dependencyChanges?.map(change => [change.predecessorKey, change.successorKey]), [[first.key, second.key]]);
   assert.deepEqual(mixed.retainedDependencies?.map(change => [change.predecessorKey, change.successorKey, change.after]), [
@@ -107,8 +107,8 @@ test('mixed ordered chain projects dates for new and existing links and atomical
     assert.deepEqual(retried, saved);
     assert.equal(saved.dependencyChanges, 1);
     assert.deepEqual(saved.warnings, mixed.warnings);
-    assert.deepEqual(saved.updated.map(({ id, startDate, endDate, dueDate }) => [id, startDate, endDate, dueDate]), [
-      [first.id, first.startDate, '2026-11-25', null], [second.id, '2026-11-27', second.endDate, second.dueDate],
+    assert.deepEqual(saved.updated.map(({ id, startDate, endDate }) => [id, startDate, endDate]), [
+      [first.id, first.startDate, '2026-11-25'], [second.id, '2026-11-27', second.endDate],
     ]);
     assert.equal(db.prepare('SELECT COUNT(*) AS count FROM schedule_undos').get()?.count, 1);
     const applied = await f.workspace();
@@ -119,8 +119,8 @@ test('mixed ordered chain projects dates for new and existing links and atomical
 
     const undo = await f.call<SchedulePasteApplyResult>(undoPath, 200, 'POST', { undoId: saved.undoId });
     assert.equal(undo.dependencyChanges, 1);
-    assert.deepEqual(undo.updated.map(({ id, startDate, endDate, dueDate }) => [id, startDate, endDate, dueDate]),
-      [first, second].map(({ id, startDate, endDate, dueDate }) => [id, startDate, endDate, dueDate]));
+    assert.deepEqual(undo.updated.map(({ id, startDate, endDate }) => [id, startDate, endDate]),
+      [first, second].map(({ id, startDate, endDate }) => [id, startDate, endDate]));
     assert.deepEqual((await f.workspace()).dependencies, before.dependencies);
     assert.deepEqual(await f.apply(mixed.previewId), saved);
   } finally { db.close(); }
@@ -218,7 +218,7 @@ test('mixed ordered chain rejects unmatched, invalid, stale or cyclic date and r
 test('bulk chain follow-up keeps actual input dates fixed and guards unchanged downstream links before one reversible write', async t => {
   const f = await fixture(t);
   const first = await f.issue('날짜를 직접 바꾼 선행');
-  const second = await f.issue('마감일만 직접 바꾼 후행');
+  const second = await f.issue('시작일을 그대로 보낸 후행');
   const third = await f.issue('기존 연결의 후행');
   const hidden = await f.issue('선택 범위 밖의 후행');
   const stable = await f.issue('일정이 충분히 늦은 후행', f.project.id, { startDate: '2026-12-10', endDate: '2026-12-11' });
@@ -228,7 +228,7 @@ test('bulk chain follow-up keeps actual input dates fixed and guards unchanged d
   await f.link(hidden, stable);
   const body: ScheduleBulkChainInput = { ...chain(f.project.id, [first, second, third]), type: 'FS', lagDays: 0, dates: [
     { issue: reference(first), changes: { endDate: '2026-11-24' } },
-    { issue: reference(second), changes: { startDate: second.startDate, dueDate: '2026-11-25' } },
+    { issue: reference(second), changes: { startDate: second.startDate } },
   ] };
   for (const rescheduleSuccessors of ['true', null]) {
     await f.call(previewPath, 400, 'POST', { ...body, rescheduleSuccessors });
@@ -244,20 +244,18 @@ test('bulk chain follow-up keeps actual input dates fixed and guards unchanged d
   const optIn = { ...body, rescheduleSuccessors: true };
   const preview = await f.review(optIn);
   const expected = new Map([
-    [first.id, [first.startDate, '2026-11-24', first.dueDate]],
-    [second.id, ['2026-11-25', '2026-11-26', '2026-11-25']],
-    [third.id, ['2026-11-27', '2026-11-30', third.dueDate]],
-    [hidden.id, ['2026-12-01', '2026-12-02', hidden.dueDate]],
+    [first.id, [first.startDate, '2026-11-24']],
+    [second.id, ['2026-11-25', '2026-11-26']],
+    [third.id, ['2026-11-27', '2026-11-30']],
+    [hidden.id, ['2026-12-01', '2026-12-02']],
   ]);
-  const original = new Map(before.issues.map(issue => [issue.id, issue]));
-  const dateRows = ({ changes }: SchedulePastePreview) => new Map(changes.map(({ id, toStart, toEnd, toDue }) =>
-    [id, [toStart, toEnd, toDue === undefined ? original.get(id)?.dueDate : toDue]]));
+  const dateRows = ({ changes }: SchedulePastePreview) => new Map(changes.map(({ id, toStart, toEnd }) => [id, [toStart, toEnd]]));
   assert.ok(preview.previewId, JSON.stringify(preview.errors));
   assert.deepEqual(dateRows(preview), expected);
   assert.deepEqual(new Set(preview.followUpIssueIds), new Set([second.id, third.id, hidden.id]));
   assert.equal(preview.dependencyChanges?.length, 1);
   assert.deepEqual(preview.retainedDependencies?.map(item => item.after), [{ type: 'FS', lagDays: 0 }]);
-  assert.ok(preview.warnings.some(warning => warning.includes(second.key) && warning.includes('목표 마감일')));
+  assert.ok(!preview.warnings.some(warning => warning.includes('목표 마감일')));
   assert.ok(!preview.warnings.some(warning => warning.includes(`${first.key} → ${second.key}`)));
   assert.deepEqual(await f.workspace(), before);
 
@@ -279,7 +277,7 @@ test('bulk chain follow-up keeps actual input dates fixed and guards unchanged d
     assert.equal(database.prepare('SELECT count(*) AS count FROM schedule_undos').get()?.count, 0);
     database.exec('DROP TRIGGER fail_follow_up_chain_link');
 
-    const dateValues = ({ id, startDate, endDate, dueDate }: Issue) => [id, [startDate, endDate, dueDate]] as const;
+    const dateValues = ({ id, startDate, endDate }: Issue) => [id, [startDate, endDate]] as const;
     const applied = await f.apply(fresh.previewId);
     assert.equal(applied.dependencyChanges, 1);
     assert.deepEqual(new Map(applied.updated.map(dateValues)), expected);
@@ -302,7 +300,7 @@ test('common and ordered bulk links can review cross-project successors with inc
   const receiving = await f.call<Project>('/projects', 201, 'POST', { key: 'BULKDEST', name: '후행 프로젝트' });
   const anchor = await f.issue('날짜 초안이 있는 기준 업무');
   const first = await f.issue('첫 선택 업무');
-  const second = await f.issue('마감일만 바꿀 선택 업무');
+  const second = await f.issue('날짜 초안 없이 밀릴 선택 업무');
   const shared = await f.issue('두 선행을 공유하는 다른 프로젝트 업무', receiving.id, { startDate: '2026-11-23', endDate: '2026-11-24' });
   const stable = await f.issue('일정이 충분히 늦은 후행 업무', receiving.id, { startDate: '2026-12-10', endDate: '2026-12-11' });
   for (const source of [first, second]) {
@@ -317,7 +315,6 @@ test('common and ordered bulk links can review cross-project successors with inc
   ] });
   const settings = { rescheduleSuccessors: true, includeTeamBlockers: true, dates: [
     { issue: reference(anchor), changes: { endDate: '2026-11-24' } },
-    { issue: reference(second), changes: { dueDate: '2026-11-25' } },
   ] };
   const common: ScheduleBulkLinkInput = { ...input(anchor, [first, second]), operation: 'add', type: 'FS', lagDays: 0, ...settings };
   const ordered: ScheduleBulkChainInput = { ...chain(f.project.id, [anchor, first, second]), type: 'FS', lagDays: 0, ...settings };
@@ -343,17 +340,16 @@ test('common and ordered bulk links can review cross-project successors with inc
   const latest = await f.review(ordered);
   assert.ok(latest.previewId, JSON.stringify(latest.errors));
   const initialById = new Map(initial.issues.map(issue => [issue.id, issue]));
-  const previewDates = new Map(latest.changes.map(({ id, toStart, toEnd, toDue }) =>
-    [id, [toStart, toEnd, toDue === undefined ? initialById.get(id)?.dueDate : toDue]]));
-  const expected = new Map([[anchor.id, ['2026-11-19', '2026-11-24', anchor.dueDate]],
-    [first.id, ['2026-11-25', '2026-11-26', first.dueDate]], [second.id, ['2026-11-27', '2026-11-30', '2026-11-25']],
-    [shared.id, ['2026-12-02', '2026-12-03', shared.dueDate]]]);
+  const previewDates = new Map(latest.changes.map(({ id, toStart, toEnd }) => [id, [toStart, toEnd]]));
+  const expected = new Map([[anchor.id, ['2026-11-19', '2026-11-24']],
+    [first.id, ['2026-11-25', '2026-11-26']], [second.id, ['2026-11-27', '2026-11-30']],
+    [shared.id, ['2026-12-02', '2026-12-03']]]);
   assert.deepEqual(previewDates, expected);
   assert.ok(latest.changes.every(change => change.projectId === initialById.get(change.id)?.projectId));
-  assert.ok(latest.warnings.some(warning => warning.includes(second.key) && warning.includes('마감일 2026-11-25')));
+  assert.ok(!latest.warnings.some(warning => warning.includes('마감일')));
   const result = await f.apply(latest.previewId);
   assert.equal(result.dependencyChanges, 2);
-  const storedDates = (issues: Issue[]) => new Map(issues.map(({ id, startDate, endDate, dueDate }) => [id, [startDate, endDate, dueDate]]));
+  const storedDates = (issues: Issue[]) => new Map(issues.map(({ id, startDate, endDate }) => [id, [startDate, endDate]]));
   assert.deepEqual(storedDates(result.updated), expected);
   assert.deepEqual(await f.apply(latest.previewId), result);
   const undo = await f.call<SchedulePasteApplyResult>(undoPath, 200, 'POST', { undoId: result.undoId });

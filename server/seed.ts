@@ -30,7 +30,7 @@ export function seed(s: Store) {
         type: i === 0 ? '큰틀' : i === 4 ? '버그' : i === 10 ? '기획' : '작업', status: statuses[i], priority: i === 4 ? 'urgent' : i % 3 === 0 ? 'high' : 'medium',
         assigneeId: users[i % 4].id, collaboratorIds: i === 0 ? [users[1].id] : [], parentId: i === 1 || i === 3 ? 'issue-1' : null,
         labels: i < 8 ? ['플랫폼', i % 2 ? '백엔드' : '프론트엔드'] : ['팀 도구'],
-        startDate: i === 7 ? null : date(-8 + i), endDate: i === 7 ? null : date(-4 + i), dueDate: date(12 + i),
+        startDate: i === 7 ? null : date(-8 + i), endDate: i === 7 ? null : date(-4 + i),
         estimate: i % 3 + 2, cycle: i === 7 ? null : '11월 2차', module: i < 8 ? '장비 연결' : '업무 기반', release: '0.1',
         version: 1, createdAt: now, updatedAt: now, completedAt: statuses[i] === 'done' ? now : null,
       }; s.put('issues', issue);

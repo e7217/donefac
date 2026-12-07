@@ -30,7 +30,7 @@ import { cn } from '@/src/lib/utils';
 import { candidateAlias, candidateButton } from './GanttBulkLinksDialog';
 import { ScheduleDialog, scheduleDialog as sd } from './ScheduleDialog';
 
-type DateSnapshot = Pick<Issue, 'version' | 'startDate' | 'endDate' | 'dueDate'>;
+type DateSnapshot = Pick<Issue, 'version' | 'startDate' | 'endDate'>;
 type RelatedDateDraft = { source: DateSnapshot; changes: ScheduleBulkDateChanges };
 type Props = Pick<FeatureProps, 'actorId' | 'notify' | 'refresh'> & {
   issue: Issue;
@@ -95,7 +95,6 @@ export const GANTT_ROW_SCHEDULE_DRAFT = 'gantt-row-schedule-edit';
 const dates = [
   { field: 'startDate', label: '시작일', from: 'fromStart', to: 'toStart' },
   { field: 'endDate', label: '종료일', from: 'fromEnd', to: 'toEnd' },
-  { field: 'dueDate', label: '목표 마감일', from: 'fromDue', to: 'toDue' },
 ] as const;
 const scheduleEndpoints = ['startDate', 'endDate'] as const;
 const maxRelatedDates = MAX_SCHEDULE_BULK_LINK_ISSUES - 1;
@@ -228,7 +227,7 @@ export function GanttRowScheduleEdit({
   const datesChanged = initialDateDraft === undefined ? Object.keys(editedDates).length > 0
     : dates.some(({ field }) => editedDates[field] !== initialDates?.[field]);
   const changes: ScheduleBulkDateChanges = {};
-  const nextDates = { startDate: anchor.startDate, endDate: anchor.endDate, dueDate: anchor.dueDate, ...editedDates };
+  const nextDates = { startDate: anchor.startDate, endDate: anchor.endDate, ...editedDates };
   const transferredDatesStale = initialDateDraft !== undefined && anchor.version !== initialDateDraft.version;
   for (const { field } of dates) {
     const value = nextDates[field];

@@ -13,10 +13,12 @@ const FIELD_LABELS = {
   projectId: '프로젝트', key: '업무 키', title: '제목', description: '설명', descriptionFormat: '설명 서식',
   type: '유형', status: '상태', priority: '우선순위', assigneeId: '담당자', reporterId: '요청자',
   collaboratorIds: '참여자', parentId: '상위 업무', labels: '라벨', startDate: '시작일', endDate: '종료일',
-  dueDate: '목표 마감일', estimate: '예상 소요 (포인트)', plannedEffortMinutes: '계획 작업 시간 (분)',
+  estimate: '예상 소요 (포인트)', plannedEffortMinutes: '계획 작업 시간 (분)',
   cycleId: '사이클', moduleId: '모듈', releaseId: '릴리스',
 } satisfies Record<Exclude<IssueChangeHistoryField, `custom:${string}`>, string>;
 const PLAN_FIELDS = { cycleId: 'cycle', moduleId: 'module', releaseId: 'release' } as const;
+/** Fields that older history entries may still name although issues no longer have them (#9 removed `dueDate`). */
+const LEGACY_FIELDS = new Set(['dueDate']);
 const STANDARD_FIELDS = Object.entries(FIELD_LABELS) as [keyof typeof FIELD_LABELS, string][];
 const CUSTOM_FIELD = /^custom:[a-z][a-z0-9_-]{0,47}$/u;
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u;
@@ -90,12 +92,12 @@ function parseValue(value: unknown): IssueChangeHistoryValue {
 }
 
 function parseChanges(value: unknown): Change[] {
-  if (!Array.isArray(value) || !value.length || value.length > STANDARD_FIELDS.length + 200) invalidBackup();
+  if (!Array.isArray(value) || !value.length || value.length > STANDARD_FIELDS.length + LEGACY_FIELDS.size + 200) invalidBackup();
   const used = new Set<string>();
   return value.map(item => {
     const { field, label, before, after, ...rest } = record(item);
     if (Object.keys(rest).length || typeof field !== 'string' ||
-        (!Object.hasOwn(FIELD_LABELS, field) && !CUSTOM_FIELD.test(field)) || used.has(field) ||
+        (!Object.hasOwn(FIELD_LABELS, field) && !LEGACY_FIELDS.has(field) && !CUSTOM_FIELD.test(field)) || used.has(field) ||
         typeof label !== 'string' || !label.trim() || label.length > 120) invalidBackup();
     used.add(field);
     const prior = parseValue(before), next = parseValue(after);

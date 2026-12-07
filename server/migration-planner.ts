@@ -562,8 +562,11 @@ function jiraFieldDigests(values: JiraMigrationIssueValues): JiraMigrationIssueF
 }
 
 const jiraCalendarFields = {
-  startDate: ['startDate', 'Start date', 'Start'], endDate: ['endDate', 'End date', 'End'], dueDate: ['dueDate', 'due', 'duedate'],
+  startDate: ['startDate', 'Start date', 'Start'], endDate: ['endDate', 'End date', 'End'],
 } as const;
+/** Jira due date names. Donefac has no target due date since #9, so a due date fills only an empty end date. */
+const jiraDueDateFields = ['dueDate', 'due', 'duedate'] as const;
+const emptyJiraDate = (value: unknown) => value === undefined || value === null || value === '';
 
 export function jiraAssignee(row: LegacyRecord): string {
   return row.references.find(reference => reference.kind === 'identity' && reference.relation === 'assignee')?.sourceId ||
@@ -590,7 +593,10 @@ function jiraSnapshotValue(row: LegacyRecord, names: readonly string[]): unknown
 
 function jiraCalendarValue(row: LegacyRecord, field: keyof typeof jiraCalendarFields): unknown {
   const standard = jiraSnapshotValue(row, jiraCalendarFields[field]);
-  return standard === undefined && field !== 'dueDate' ? projectedJiraDate(row, field) : standard;
+  const value = standard === undefined ? projectedJiraDate(row, field) : standard;
+  if (field !== 'endDate' || !emptyJiraDate(value)) return value;
+  const due = jiraSnapshotValue(row, jiraDueDateFields);
+  return emptyJiraDate(due) ? value : due;
 }
 
 function jiraLabels(row: LegacyRecord): unknown {
@@ -635,7 +641,7 @@ export function jiraSourceFieldHashes(field: JiraMigrationIssueField, row: Legac
         const raw = jiraLabels(row);
         return jiraLabelValues(raw)?.sort() ?? raw;
       }
-      case 'startDate': case 'endDate': case 'dueDate': {
+      case 'startDate': case 'endDate': {
         const value = jiraCalendarValue(row, field);
         if (value === '') return null;
         const observed = row.metadata.jiraSnapshotFields;
@@ -915,7 +921,9 @@ class Planner{
     const labels = sourceField(record, 'labels') ?? record.metadata.labels;
     values.labels = [...new Set((Array.isArray(labels) ? labels : typeof labels === 'string' ? labels.split(/[;,]/) : []).map(value => string(value)))];
     for (const [field, names] of Object.entries(jiraCalendarFields) as [keyof typeof jiraCalendarFields, readonly string[]][]) {
-      const raw = scalar(sourceField(record, ...names));
+      const own = scalar(sourceField(record, ...names));
+      const raw = field === 'endDate' && emptyJiraDate(own) && !emptyJiraDate(scalar(sourceField(record, ...jiraDueDateFields)))
+        ? scalar(sourceField(record, ...jiraDueDateFields)) : own;
       if (raw === undefined || raw === null || raw === '') values[field] = null;
       else {
         const date = sourceCalendarDate(string(raw), configuration.timezone);
@@ -1017,16 +1025,16 @@ class Planner{
       if (labels) values.labels = labels;
       else unavailable('라벨');
     }
-    for (const field of [...jiraScheduleEndpoints, 'dueDate'] as const) {
+    for (const field of jiraScheduleEndpoints) {
       const raw = jiraCalendarValue(row, field);
       if (raw === undefined && !explicit.includes(field)) continue;
       if (raw === undefined || raw === null || raw === '') values[field] = null;
       else {
-        const projected = field !== 'dueDate' && jiraSnapshotValue(row, jiraCalendarFields[field]) === undefined;
+        const projected = jiraSnapshotValue(row, jiraCalendarFields[field]) === undefined;
         const date = projected && !previous ? this.parseProjectedJiraDate(entry, field, raw, 'warning') :
           sourceCalendarDate(projected ? string(raw).trim() : string(raw), configuration.timezone);
         if (date) values[field] = date;
-        else if (!projected) unavailable(field === 'dueDate' ? '마감일' : jiraScheduleLabels[field]);
+        else if (!projected) unavailable(jiraScheduleLabels[field]);
       }
     }
     const rawEstimate = jiraSnapshotValue(row, ['estimate']);
@@ -2321,11 +2329,19 @@ class Planner{
         const reporterId = typeof reporter === 'string' ? this.mappedAuthor(entry, reporter) ?? undefined : reporter;
         const labelsRaw=sourceField(row,'labels')??row.metadata.labels,labels=(Array.isArray(labelsRaw)?labelsRaw:typeof labelsRaw==='string'?labelsRaw.split(/[;,]/):[]).map(value=>string(value));if(labels.some(label=>label.length>60))this.notice('LABEL_LIMIT','원본 라벨이 현재60자 제한을 넘습니다.','error',entry);
         const start = this.initialJiraScheduleDate(entry, 'startDate');
-        const end = this.initialJiraScheduleDate(entry, 'endDate');
-        const due = this.issueDate(jiraCalendarValue(row, 'dueDate'), entry);
+        const scheduledEnd = this.initialJiraScheduleDate(entry, 'endDate');
+        const rawDue = jiraSnapshotValue(row, jiraDueDateFields);
+        const due = emptyJiraDate(rawDue) ? null : this.issueDate(rawDue, entry);
+        // A Jira due date fills only an empty end date and never one before the start date. The original stays in the source record.
+        const end = scheduledEnd ?? (due && !(start && start > due) ? due : null);
+        if (due && end !== due) {
+          this.notice('JIRA_DUE_DATE_NOT_APPLIED', scheduledEnd
+            ? `Jira 기한 ${due}은 종료일 ${scheduledEnd}이 있어 옮기지 않고 원본으로 보관합니다.`
+            : `Jira 기한 ${due}이 시작일보다 빨라 종료일로 옮기지 않고 원본으로 보관합니다.`, 'warning', entry, true);
+        }
         if (start && end && start > end) this.notice('ISSUE_DATE_RANGE','시작일이 종료일보다 늦습니다.','error',entry);
         const rawEstimate=sourceField(row,'estimate'),estimate=rawEstimate===undefined||rawEstimate===null||rawEstimate===''?null:Number(rawEstimate);if(estimate!==null&&(!Number.isFinite(estimate)||estimate<0||estimate>100000))this.notice('ESTIMATE_ARCHIVED','예상 작업량의 단위/범위를 현재 숫자로 옮기지 않고 원본으로 보관합니다.','warning',entry,true);
-        const issue:Issue={id,key:`${project.key}-${number}`,projectId:project.id,title,description:'',type:typeId,status:stateId,priority:priority??'medium',assigneeId:typeof mappedAssignee==='string'?mappedAssignee:null,collaboratorIds:[],parentId:null,labels:[...new Set(labels)],startDate:start,endDate:end,dueDate:due,estimate:estimate!==null&&Number.isFinite(estimate)&&estimate>=0&&estimate<=100000?estimate:null,cycle:null,module:null,release:null,cycleId:null,moduleId:null,releaseId:null,customFields:{},version:1,createdAt,updatedAt,completedAt:category==='done'?(this.time(jiraCompletionTime(row),entry,false)||updatedAt):null};this.result.issues.push(issue);this.issueById.set(id,issue);this.primaryById.set(id,entry);this.bindings.set(entry.key,{type:'issue',id,projectId:project.id});
+        const issue:Issue={id,key:`${project.key}-${number}`,projectId:project.id,title,description:'',type:typeId,status:stateId,priority:priority??'medium',assigneeId:typeof mappedAssignee==='string'?mappedAssignee:null,collaboratorIds:[],parentId:null,labels:[...new Set(labels)],startDate:start,endDate:end,estimate:estimate!==null&&Number.isFinite(estimate)&&estimate>=0&&estimate<=100000?estimate:null,cycle:null,module:null,release:null,cycleId:null,moduleId:null,releaseId:null,customFields:{},version:1,createdAt,updatedAt,completedAt:category==='done'?(this.time(jiraCompletionTime(row),entry,false)||updatedAt):null};this.result.issues.push(issue);this.issueById.set(id,issue);this.primaryById.set(id,entry);this.bindings.set(entry.key,{type:'issue',id,projectId:project.id});
         if (reporterId !== undefined) issue.reporterId = reporterId;
         if (entry.pkg.dataset.source.product === 'jira') {
           const plannedEffortMinutes = this.jiraPlannedEffort(entry);

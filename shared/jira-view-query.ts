@@ -2,7 +2,7 @@ import { calendarDate, calendarDay, isCalendarDate, MAX_CALENDAR_DATE, MIN_CALEN
 import { MAX_FIELD_FILTER_RULES } from './issue-field-filter.js';
 import {
   ISSUE_VIEW_LABEL_FILTER_LIMIT, ISSUE_VIEW_LABEL_MAX_LENGTH, ISSUE_VIEW_RELEASE_LIMIT, ISSUE_VIEW_STATUS_LIMIT,
-  isIssueViewRelativeDueDay, issuePriorityLabelFilterLabels, issueViewStatusCriteria, parseIssueViewLabelFilter, parseIssueViewPriorities,
+  isIssueViewRelativeEndDay, issuePriorityLabelFilterLabels, issueViewStatusCriteria, parseIssueViewLabelFilter, parseIssueViewPriorities,
 } from './issue-view.js';
 import { JIRA_SAVED_VIEW_QUERY_LIMIT, PRIORITY, type IssueFieldFilter, type IssueTypeDefinition, type IssueViewLabelFilter, type IssueViewPlanningFilter, type IssueViewSortRule, type JiraSavedViewPreview, type Priority, type Project, type User, type WorkflowStatus } from './types.js';
 
@@ -94,7 +94,7 @@ const reservedWords = new Set([
 const dueOperators = ['=', '<', '<=', '>', '>='];
 const fieldLabels: Record<Field, string> = {
   project: '프로젝트', status: '상태', type: '이슈 유형', assignee: '담당자', reporter: '요청자', priority: '우선순위',
-  labels: '라벨', due: '목표 마감일', component: 'Jira 컴포넌트', fixVersion: 'Jira 수정 버전',
+  labels: '라벨', due: '종료일(Jira 기한)', component: 'Jira 컴포넌트', fixVersion: 'Jira 수정 버전',
 };
 const disjunctionMessage = 'OR는 상태 조건끼리 또는 컴포넌트 조건끼리 연결할 수 있습니다. 다른 조건과 AND로 연결할 때는 OR 조건을 괄호로 묶어 주세요.';
 const priorities = (Object.keys(PRIORITY) as Priority[]).map(id => ({ id, label: PRIORITY[id] }));
@@ -297,20 +297,20 @@ class QueryParser {
     if (this.consume('is')) {
       const presence = this.consume('not') ? 'set' : 'empty';
       if (!this.consume('empty') && !this.consume('null')) {
-        throw new JiraViewQueryError('목표 마감일이 비어 있는지 확인하려면 EMPTY 또는 NULL을 사용해 주세요.', this.current().offset);
+        throw new JiraViewQueryError('종료일(Jira 기한)이 비어 있는지 확인하려면 EMPTY 또는 NULL을 사용해 주세요.', this.current().offset);
       }
       return { ...clause, presence };
     }
     const operator = this.current();
     if (operator.kind !== 'symbol' || !dueOperators.includes(operator.value)) {
-      throw new JiraViewQueryError('목표 마감일에는 =, <, <=, >, >=, IS, IS NOT을 사용할 수 있습니다.', operator.offset);
+      throw new JiraViewQueryError('종료일(Jira 기한)에는 =, <, <=, >, >=, IS, IS NOT을 사용할 수 있습니다.', operator.offset);
     }
     this.index++;
     const dateFunction = this.current();
     if ((isBare(dateFunction, 'startofday') || isBare(dateFunction, 'endofday')) && isBare(this.tokens[this.index + 1], '(')) {
       return this.relativeDueClause(clause, operator.value, dateFunction);
     }
-    const dateMessage = '목표 마감일은 따옴표로 감싼 유효한 YYYY-MM-DD 또는 YYYY/MM/DD 날짜여야 합니다.';
+    const dateMessage = '종료일(Jira 기한)은 따옴표로 감싼 유효한 YYYY-MM-DD 또는 YYYY/MM/DD 날짜여야 합니다.';
     const value = this.literal(dateMessage);
     const date = value.value.replace(/^(\d{4})\/(\d{2})\/(\d{2})$/u, '$1-$2-$3');
     if (value.kind !== 'quoted' || !isCalendarDate(date)) throw new JiraViewQueryError(dateMessage, value.offset);
@@ -326,7 +326,7 @@ class QueryParser {
         if (date !== MIN_CALENDAR_DATE) return { ...clause, to: calendarDate(calendarDay(date) - 1) };
         break;
     }
-    throw new JiraViewQueryError('목표 마감일 조건에 일치할 수 있는 날짜가 없습니다.', value.offset);
+    throw new JiraViewQueryError('종료일(Jira 기한) 조건에 일치할 수 있는 날짜가 없습니다.', value.offset);
   }
 
   private relativeDueClause(clause: DueClause, operator: string, dateFunction: Token): DueClause {
@@ -335,15 +335,15 @@ class QueryParser {
     if (!this.consume(')')) {
       const value = this.current();
       if (value.kind !== 'quoted' || !/^[+-]?\d+d?$/u.test(value.value)) {
-        throw new JiraViewQueryError('목표 마감일 함수에는 따옴표로 감싼 정수 일 수를 입력해 주세요. 예를 들어 "+2d"를 사용할 수 있습니다.', value.offset);
+        throw new JiraViewQueryError('종료일(Jira 기한) 함수에는 따옴표로 감싼 정수 일 수를 입력해 주세요. 예를 들어 "+2d"를 사용할 수 있습니다.', value.offset);
       }
       days = Number(value.value.replace(/d$/u, ''));
       this.index++;
-      this.expect(')', '목표 마감일 함수에 닫는 괄호가 필요합니다.');
+      this.expect(')', '종료일(Jira 기한) 함수에 닫는 괄호가 필요합니다.');
     }
-    if (!isIssueViewRelativeDueDay(days)) throw new JiraViewQueryError('목표 마감일의 상대 일 수가 지원 범위를 벗어났습니다.', dateFunction.offset);
+    if (!isIssueViewRelativeEndDay(days)) throw new JiraViewQueryError('종료일(Jira 기한)의 상대 일 수가 지원 범위를 벗어났습니다.', dateFunction.offset);
 
-    // A stored due date has day precision. End of day is after that date's midnight.
+    // A stored end date has day precision. End of day is after that date's midnight.
     const endOfDay = isBare(dateFunction, 'endofday');
     if (operator === '=' && endOfDay) {
       throw new JiraViewQueryError('종료 시각과 같은 날짜를 비교하려면 startOfDay()를 사용해 주세요.', dateFunction.offset);
@@ -352,8 +352,8 @@ class QueryParser {
       ? days + Number(endOfDay || operator === '>') : undefined;
     const toDays = operator === '=' || operator === '<=' || operator === '<'
       ? days - Number(!endOfDay && operator === '<') : undefined;
-    if ((fromDays !== undefined && !isIssueViewRelativeDueDay(fromDays)) || (toDays !== undefined && !isIssueViewRelativeDueDay(toDays))) {
-      throw new JiraViewQueryError('목표 마감일의 상대 일 수가 지원 범위를 벗어났습니다.', dateFunction.offset);
+    if ((fromDays !== undefined && !isIssueViewRelativeEndDay(fromDays)) || (toDays !== undefined && !isIssueViewRelativeEndDay(toDays))) {
+      throw new JiraViewQueryError('종료일(Jira 기한)의 상대 일 수가 지원 범위를 벗어났습니다.', dateFunction.offset);
     }
     return { ...clause, ...(fromDays === undefined ? {} : { fromDays }), ...(toDays === undefined ? {} : { toDays }) };
   }
@@ -387,7 +387,7 @@ function translateOrderBy(orderBy: Translation['orderBy']): Pick<Translation, 's
   const sort: IssueViewSortRule[] = [];
   for (const { field, direction } of orderBy) {
     const name = field.toLowerCase();
-    const target = name === 'due' || name === 'duedate' ? 'dueDate'
+    const target = name === 'due' || name === 'duedate' ? 'endDate'
       : name === 'created' || name === 'createddate' ? 'createdAt'
         : name === 'updated' || name === 'updateddate' ? 'updatedAt' : undefined;
     // Jira has field-specific defaults and an administrator-defined priority order. Original ranks are also unavailable.
@@ -524,7 +524,7 @@ function dueFilter(clauses: readonly DueClause[]) {
   let presence: DueClause['presence'];
   for (const clause of clauses) {
     if (clause.presence && presence && clause.presence !== presence) {
-      throw new JiraViewQueryError('목표 마감일 입력 여부 조건이 서로 충돌합니다.', clause.offset);
+      throw new JiraViewQueryError('종료일(Jira 기한) 입력 여부 조건이 서로 충돌합니다.', clause.offset);
     }
     presence = clause.presence ?? presence;
     if (clause.from && (!from || from < clause.from)) from = clause.from;
@@ -533,19 +533,19 @@ function dueFilter(clauses: readonly DueClause[]) {
     if (clause.toDays !== undefined) toDays = Math.min(toDays ?? Infinity, clause.toDays);
     if ((presence === 'empty' && (from || to || fromDays !== undefined || toDays !== undefined)) ||
         (from && to && from > to) || (fromDays !== undefined && toDays !== undefined && fromDays > toDays)) {
-      throw new JiraViewQueryError('목표 마감일 조건에 공통으로 일치할 수 있는 날짜가 없습니다.', clause.offset);
+      throw new JiraViewQueryError('종료일(Jira 기한) 조건에 공통으로 일치할 수 있는 날짜가 없습니다.', clause.offset);
     }
   }
   if (fromDays !== undefined || toDays !== undefined) {
     const dateLabels = [fromDays === undefined ? undefined : `${fromDays}일부터`, toDays === undefined ? undefined : `${toDays}일까지`,
       from ? `${from}부터` : undefined, to ? `${to}까지` : undefined];
-    return { dates: { mode: 'due_relative' as const, ...(fromDays === undefined ? {} : { fromDays }), ...(toDays === undefined ? {} : { toDays }),
+    return { dates: { mode: 'end_relative' as const, ...(fromDays === undefined ? {} : { fromDays }), ...(toDays === undefined ? {} : { toDays }),
       ...(from ? { from } : {}), ...(to ? { to } : {}) }, label: `${fieldLabels.due} · 서울 오늘 기준 ${dateLabels.filter(Boolean).join(' · ')}` };
   }
-  if (!from && !to) return presence === 'empty' ? { dates: { mode: 'due_missing' as const }, label: '목표 마감일 없음' }
-    : { dates: { mode: 'due_set' as const }, label: '목표 마감일 있음' };
+  if (!from && !to) return presence === 'empty' ? { dates: { mode: 'end_missing' as const }, label: '종료일 없음' }
+    : { dates: { mode: 'end_set' as const }, label: '종료일 있음' };
   const range = from && to ? `${from} ~ ${to}` : from ? `${from}부터` : `${to}까지`;
-  return { dates: { mode: 'due' as const, ...(from ? { from } : {}), ...(to ? { to } : {}) }, label: `${fieldLabels.due} · ${range}` };
+  return { dates: { mode: 'end' as const, ...(from ? { from } : {}), ...(to ? { to } : {}) }, label: `${fieldLabels.due} · ${range}` };
 }
 
 function checkLabel(value: Token): string {

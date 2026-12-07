@@ -76,7 +76,7 @@ type BlockedReview = { state: 'available'; issue: ScheduledIssue; calendar: Work
   { state: 'missing' | 'moved' | 'project_missing' | 'failed' };
 type CycleReview = { state: 'available'; cycle: CycleBoardCycle } | { state: 'missing' | 'closed' | 'failed' };
 type ScheduleDates = Record<ScheduleDependencyEndpoint, string>;
-type CloneDates = ScheduleDates & { dueDate: string };
+type CloneDates = ScheduleDates;
 
 const scheduleCreation = {
   predecessor: {
@@ -244,7 +244,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
   const [parentReview, setParentReview] = useState<ParentReview | null>(null);
   const [reviewedClone, setReviewedClone] = useState(cloneIssue);
   const [cloneReview, setCloneReview] = useState<CloneReview | null>(null);
-  const [cloneDates, setCloneDates] = useState<CloneDates>({ startDate: '', endDate: '', dueDate: '' });
+  const [cloneDates, setCloneDates] = useState<CloneDates>({ startDate: '', endDate: '' });
   const [reviewedSchedule, setReviewedSchedule] = useState<ReviewedSchedule | null>(() => scheduleLink
     ? { ...scheduleLink, calendar: calendarFor(data, scheduleLink.issue.projectId) } : null);
   const [scheduleReview, setScheduleReview] = useState<ScheduleReview | null>(null);
@@ -475,7 +475,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
       ...(appliedTemplate ? { templateId: appliedTemplate.id, expectedTemplateVersion: appliedTemplate.version } : {}),
       type: selectedType, status: selectedStatus, priority: form.get('priority'), assigneeId: form.get('assigneeId') || null,
       ...(reporterId !== undefined ? { reporterId } : {}),
-      startDate: form.get('startDate') || null, endDate: form.get('endDate') || null, dueDate: form.get('dueDate') || null,
+      startDate: form.get('startDate') || null, endDate: form.get('endDate') || null,
       estimate: form.get('estimate') ? Number(form.get('estimate')) : null,
       plannedEffortMinutes: form.get('plannedEffortMinutes') ? Number(form.get('plannedEffortMinutes')) : null,
       labels,
@@ -598,7 +598,6 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
     setCloneDates({
       startDate: reviewedClone.startDate ?? '',
       endDate: reviewedClone.endDate ?? '',
-      dueDate: reviewedClone.dueDate ?? '',
     });
   }
 
@@ -1040,7 +1039,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
                 users={data.users} onChange={value => setReporterId(value === actorId ? undefined : value)} /></label>
             </div>
             {!scheduleMode && !blockedMode && dateRangePicker}
-            {reviewedClone && <div><Button type="button" variant="outline" disabled={needsCloneReview || !(reviewedClone.startDate || reviewedClone.endDate || reviewedClone.dueDate)}
+            {reviewedClone && <div><Button type="button" variant="outline" disabled={needsCloneReview || !(reviewedClone.startDate || reviewedClone.endDate)}
               onClick={copyCloneDates}>원본 일정 복사</Button></div>}
             <CustomFields data={data} projectId={selectedProject} issueType={selectedType} status={selectedStatus} values={formValues} onChange={next => {
               dirtyRef.current = true;
@@ -1054,14 +1053,9 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
               }
             }} disabled={fieldsLocked} requiredFields={required} />
             {required.length > 0 && <p className={issueSectionEmpty}>필수 속성: {requiredFieldLabels(data, selectedProject, required).join(', ')}</p>}
-            <details open={cloneMode || required.some(field => ['dueDate', 'estimate', 'labels', 'collaboratorIds', 'cycle', 'module', 'release'].includes(field) || (field === 'parentId' && !childMode))}>
+            <details open={cloneMode || required.some(field => ['estimate', 'labels', 'collaboratorIds', 'cycle', 'module', 'release'].includes(field) || (field === 'parentId' && !childMode))}>
               <summary className="mb-4 cursor-pointer text-sm font-semibold text-fg-secondary">추가 속성</summary>
               <div className={issueFormGrid}>
-                <label className={issueFormLabel}>목표 마감일<Input type="date" name="dueDate" value={cloneMode ? cloneDates.dueDate : undefined}
-                  onChange={event => {
-                    const dueDate = event.target.value;
-                    if (cloneMode) setCloneDates(previous => ({ ...previous, dueDate }));
-                  }} /></label>
                 <label className={issueFormLabel}>예상 소요 (포인트)<Input type="number" name="estimate" min="0" step={cloneMode ? 'any' : '0.5'} defaultValue={cloneIssue?.estimate ?? undefined} /></label>
                 <label className={issueFormLabel}>계획 작업 시간 (분)<Input type="number" name="plannedEffortMinutes" min={0} max={MAX_PLANNED_EFFORT_MINUTES} step={1} defaultValue={cloneIssue?.plannedEffortMinutes ?? undefined} /></label>
                 <label className={issueFormLabel}>라벨{cloneMode

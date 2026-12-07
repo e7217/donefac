@@ -118,7 +118,8 @@ test('typed Jira schedule dates enter native planning and survive partial REST r
   const initialIssue = await issue();
   assert.equal(initialIssue.startDate, '2025-03-10');
   assert.equal(initialIssue.endDate, '2025-03-14');
-  assert.equal(initialIssue.dueDate, '2025-03-28');
+  // The Jira due date is not used when Jira already supplies an end date.
+  assert.equal(Object.hasOwn(initialIssue, 'dueDate'), false);
   const schema = await f.call<ProjectIssueSchema>(`/projects/${projectId}/issue-schema`);
   assert.deepEqual(schema.fields.map(field => field.name).sort(), ['Baseline end date', 'Baseline start date']);
   assert.deepEqual(Object.fromEntries(schema.fields.map(field => [field.name, initialIssue.customFields?.[field.id]])), {
@@ -176,7 +177,7 @@ test('typed Jira schedule dates enter native planning and survive partial REST r
   assert.equal(cleared.version, local.version + 1);
   assert.equal(cleared.startDate, null);
   assert.equal(cleared.endDate, '2025-03-20');
-  assert.equal(cleared.dueDate, '2025-03-28');
+  assert.equal(Object.hasOwn(cleared, 'dueDate'), false);
 
   const explicit = await review('explicit-standard-start', '2025-03-05T00:00:00Z', {
     startDate: '2025-03-11', customfield_42101: '2025-03-12',

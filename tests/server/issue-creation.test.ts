@@ -97,7 +97,7 @@ test('ordinary ticket retries allocate one issue, key, audit, notification and o
   assert.equal(workspace.activities.filter(value => value.resourceId === issue.id && value.action === '티켓 생성').length, 1);
 
   for (const changed of [
-    { ...first, title: '다른 업무' }, { ...first, dueDate: null }, { ...first, projectId: 'project-team' },
+    { ...first, title: '다른 업무' }, { ...first, endDate: null }, { ...first, projectId: 'project-team' },
     { ...first, clientData: { nested: [null, { code: '1', selected: false }] } },
   ]) {
     const { data } = await call<Failure>('/issues', 'POST', changed, 409);
@@ -136,7 +136,7 @@ test('a GitLab follow-up binds verified saved evidence, workflow and one atomic 
   const workflowPath = `/projects/${projectId}/workflow`;
   const { data: workflow } = await call<ProjectWorkflow>(workflowPath);
   await call(workflowPath, 'PATCH', { ...workflow, expectedVersion: workflow.version,
-    fieldRules: [...workflow.fieldRules, { issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['dueDate'] }] });
+    fieldRules: [...workflow.fieldRules, { issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['endDate'] }] });
   const before = sideEffects();
   assert.equal((await call<Failure>(path, 'POST', input, 409)).data.details.reason, 'gitlab_follow_up_changed');
   const reviewed = (await call<GitlabFollowUpPreview>(path)).data;
@@ -144,7 +144,7 @@ test('a GitLab follow-up binds verified saved evidence, workflow and one atomic 
   assert.notEqual(reviewed.revision, preview.revision);
   const ready = { ...input, expectedRevision: reviewed.revision };
   await call(path, 'POST', ready, 422);
-  const current = { ...ready, issue: { ...ready.issue, dueDate: '2026-11-30' } };
+  const current = { ...ready, issue: { ...ready.issue, endDate: '2026-11-30' } };
   await call(path, 'POST', { ...current, issue: { ...current.issue, projectId: 'project-team' } }, 400);
   assert.deepEqual(sideEffects(), before);
   observer.exec("CREATE TRIGGER fail_gitlab_follow_up BEFORE INSERT ON issue_creation_requests BEGIN SELECT RAISE(ABORT,'synthetic GitLab follow-up failure'); END");
@@ -159,7 +159,7 @@ test('a GitLab follow-up binds verified saved evidence, workflow and one atomic 
   assert.deepEqual(replies.map(reply => reply.status).sort(), [200, 201]);
   const [{ data: created }, { data: replayed }] = replies;
   assert.deepEqual(created, replayed);
-  assert.deepEqual([created.assigneeId, created.priority, created.dueDate], [assigneeId, 'high', '2026-11-30']);
+  assert.deepEqual([created.assigneeId, created.priority, created.endDate], [assigneeId, 'high', '2026-11-30']);
   assert.equal(created.description, `검토한 상세 메모\n\nGitLab 파이프라인 #700 · 실패\n원본 업무 ${source.key}\n<${href}>`);
   const [relation] = (await call<IssueRelation[]>(`/issues/${created.id}/relations`)).data;
   assert.equal(relation.type, 'related');

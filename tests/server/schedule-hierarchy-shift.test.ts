@@ -12,8 +12,8 @@ const actor = 'user-min';
 const peer = 'user-seo';
 const previewPath = '/schedule/manual-preview';
 const applyPath = '/schedule/manual-apply';
-const beforeDates = { startDate: '2026-11-20', endDate: '2026-11-20', dueDate: '2026-11-26' };
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const beforeDates = { startDate: '2026-11-20', endDate: '2026-11-20' };
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const hierarchyShift = ({ id, version }: Issue, workingDays = true) => ({ hierarchy: { id, expectedVersion: version }, days: 1, workingDays });
 
 async function fixture(t: TestContext) {
@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
     call, project,
     state: () => call<WorkspaceSnapshot>('/workspace', 200),
     async restart() { await server.close(); server = await start(); },
-    issue: (title: string, fields: Partial<Pick<Issue, 'parentId' | 'projectId' | 'status' | 'startDate' | 'endDate' | 'dueDate'>> = {}) =>
+    issue: (title: string, fields: Partial<Pick<Issue, 'parentId' | 'projectId' | 'status' | 'startDate' | 'endDate'>> = {}) =>
       call<Issue>('/issues', 201, 'POST', { title, projectId: project.id, ...beforeDates, ...fields }),
     edit: (issue: Issue, fields: Partial<Pick<Issue, 'parentId' | 'title' | 'startDate' | 'endDate'>> = {}) =>
       call<Issue>(`/issues/${issue.id}`, 200, 'PATCH', { expectedVersion: issue.version, ...fields }, peer),
@@ -65,7 +65,7 @@ async function fixture(t: TestContext) {
   };
 }
 
-test('anchored hierarchy shifts eligible dates together across all depths and preserves deadlines, skipped rows and replay', async t => {
+test('anchored hierarchy shifts eligible dates together across all depths and preserves skipped rows and replay', async t => {
   const f = await fixture(t);
   const tail = await f.issue('선택 밖의 선행 업무', { startDate: '2026-11-23', endDate: '2026-11-23' });
   const anchor = await f.issue('상위 업무');
@@ -104,7 +104,7 @@ test('anchored hierarchy shifts eligible dates together across all depths and pr
   assert.deepEqual(replayed, applied);
   assert.deepEqual(applied.warnings, preview.warnings);
   assert.deepEqual(new Map(applied.updated.map(issue => [issue.id, [issue.version, dates(issue)]])), new Map(changedIssues.map(issue => [
-    issue.id, [issue.version + 1, { startDate: issue.startDate && '2026-11-21', endDate: '2026-11-21', dueDate: issue.dueDate }],
+    issue.id, [issue.version + 1, { startDate: issue.startDate && '2026-11-21', endDate: '2026-11-21' }],
   ])));
   const written = await f.state();
   for (const issue of [closed, cancelled, undated, tail, foreign]) {

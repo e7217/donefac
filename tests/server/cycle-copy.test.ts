@@ -60,7 +60,7 @@ test('cycle copy preserves the selected schedule and hierarchy in normal project
     startDate: '2026-12-01', endDate: '2026-12-03', targetDate: '2026-12-04' });
   const first = await issue('릴리스 준비', { cycleId: cycle.id, status: 'done', description: '**검증**', descriptionFormat: 'markdown',
     priority: 'high', assigneeId: 'user-min', collaboratorIds: ['user-seo'], labels: ['릴리스'], estimate: 2, plannedEffortMinutes: 90,
-    startDate: '2026-12-01', endDate: '2026-12-02', dueDate: '2026-12-03' });
+    startDate: '2026-12-01', endDate: '2026-12-02' });
   const second = await issue('배포 점검', { cycleId: cycle.id, parentId: first.id, startDate: '2026-12-02', endDate: '2026-12-03' });
   const outside = await issue('복제 범위 바깥', { cycleId: cycle.id });
   const third = await issue('후속 공지', { cycleId: cycle.id, parentId: outside.id });
@@ -74,11 +74,11 @@ test('cycle copy preserves the selected schedule and hierarchy in normal project
   assert.deepEqual(overview.errors, []);
   assert.deepEqual(overview.cycle, { name: '반복 배포 새 계획', ownerId: 'user-min',
     startDate: '2026-12-08', endDate: '2026-12-10', targetDate: '2026-12-11' });
-  assert.deepEqual(overview.rows.map(({ sourceIssueId, parentKey, statusId, startDate, endDate, dueDate }) =>
-    [sourceIssueId, parentKey, statusId, startDate, endDate, dueDate]), [
-    [first.id, null, workflow.initialStatusId, '2026-12-08', '2026-12-09', '2026-12-10'],
-    [second.id, first.key, workflow.initialStatusId, '2026-12-09', '2026-12-10', null],
-    [third.id, null, workflow.initialStatusId, null, null, null],
+  assert.deepEqual(overview.rows.map(({ sourceIssueId, parentKey, statusId, startDate, endDate }) =>
+    [sourceIssueId, parentKey, statusId, startDate, endDate]), [
+    [first.id, null, workflow.initialStatusId, '2026-12-08', '2026-12-09'],
+    [second.id, first.key, workflow.initialStatusId, '2026-12-09', '2026-12-10'],
+    [third.id, null, workflow.initialStatusId, null, null],
   ]);
   assert.deepEqual(overview.omitted, { parents: 1, dependencies: 2 });
   assert.equal(overview.dependencies.length, 1);
@@ -146,12 +146,12 @@ test('cycle copy guards actor, source, edge, calendar and required fields agains
   const valid = await proposed();
   assert.ok(valid.previewId, JSON.stringify(valid.errors));
   await request(workflowPath, 'PATCH', { ...requiredCycle, expectedVersion: requiredCycle.version,
-    fieldRules: [{ issueType: '*', statusId: requiredCycle.initialStatusId, requiredFields: ['cycle', 'dueDate'] }] });
+    fieldRules: [{ issueType: '*', statusId: requiredCycle.initialStatusId, requiredFields: ['cycle', 'endDate'] }] });
   await stale(valid);
   const invalid = await proposed();
   assert.equal(invalid.previewId, null);
   assert.deepEqual(invalid.errors.map(row => row.key), [parent.key, child.key]);
-  assert.ok(invalid.errors.every(row => /마감/u.test(row.message)), JSON.stringify(invalid.errors));
+  assert.ok(invalid.errors.every(row => /종료일/u.test(row.message)), JSON.stringify(invalid.errors));
   assert.ok(!(await workspace()).planningItems?.some(row => row.name === '검토한 복제'));
 });
 

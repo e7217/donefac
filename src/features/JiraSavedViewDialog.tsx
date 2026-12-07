@@ -232,7 +232,7 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
         <Textarea id={queryId} ref={queryInput} rows={4} spellCheck={false} className="max-h-[210px] min-h-[92px] font-mono"
           aria-invalid={queryTooLong || undefined} aria-describedby={queryTooLong ? `${queryErrorId} ${queryHintId}` : queryHintId}
           value={query} onChange={event => changeQuery(event.currentTarget.value)} disabled={locked} />
-        <p id={queryHintId} className="text-xs text-fg-tertiary">기한 초과는 <code>due &lt; startOfDay()</code>로 찾습니다. 이관한 릴리스는 <code>fixVersion</code>에서 원래 이름이나 ID를 사용합니다.</p>
+        <p id={queryHintId} className="text-xs text-fg-tertiary">종료일 지남은 <code>due &lt; startOfDay()</code>로 찾습니다. Jira 기한(<code>due</code>)은 Donefac 종료일로 비교합니다. 이관한 릴리스는 <code>fixVersion</code>에서 원래 이름이나 ID를 사용합니다.</p>
         {queryTooLong && <p id={queryErrorId} className={errorBox} role="alert">
           Jira 검색식은 최대 {JIRA_SAVED_VIEW_QUERY_LIMIT.toLocaleString('ko-KR')}자까지 검토할 수 있습니다. 검색식을 줄여 주세요.
         </p>}
@@ -256,7 +256,7 @@ export function JiraSavedViewDialog({ actorId, project, notify, currentLayout, i
             <p><code>ORDER BY {review.orderBy.map(({ field, direction }) => [field, direction?.toUpperCase()].filter(Boolean).join(' ')).join(', ')}</code></p>
             {review.sort?.length ? <>
               <p>저장할 정렬 · {review.sort.map(({ field, direction }) => `${ISSUE_VIEW_SORT_LABELS[field]} ${direction === 'asc' ? '오름차순' : '내림차순'}`).join(', ')}</p>
-              <p>현재 Donefac 업무 값으로 정렬합니다. {review.sort.some(({ field }) => field === 'dueDate') && '목표 마감일이 비어 있으면 뒤에 표시합니다.'}</p>
+              <p>현재 Donefac 업무 값으로 정렬합니다. {review.sort.some(({ field }) => field === 'endDate') && '종료일이 비어 있으면 뒤에 표시합니다.'}</p>
             </> : null}
             {requiresProjectOrder && <>
               <p>공유 보기에서는 대상 프로젝트에 저장된 업무 순서를 사용합니다.</p>

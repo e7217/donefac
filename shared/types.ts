@@ -18,7 +18,8 @@ export interface ReportIssueState {
   assigneeId: string | null;
   startDate: string | null;
   endDate: string | null;
-  dueDate: string | null;
+  /** Kept only in report events recorded before #9 removed the target due date. Not compared or reported. */
+  dueDate?: string | null;
   cycleId?: string | null;
   estimate?: number | null;
 }
@@ -176,7 +177,7 @@ export type DeliveryBlockerGitlabEvidence = {
 export interface DeliveryBlockerRow {
   issue: DeliveryBlockerIssue;
   priority: Priority;
-  deadline: { value: string; source: 'dueDate' | 'endDate' } | null;
+  deadline: string | null;
   blockers: { total: number; items: DeliveryBlockerCause[] };
   scheduleConflicts: { total: number; items: DeliveryScheduleConflict[] };
   gitlab: { blockedMergeRequests: number; failedPipelines: number; manualPipelines: number };
@@ -330,7 +331,7 @@ export interface MigrationAppendConfiguration {
   refreshAttachments?: true;
   refreshRelations?: true;
 }
-export const JIRA_MIGRATION_ISSUE_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'assigneeId', 'reporterId', 'labels', 'startDate', 'endDate', 'dueDate', 'estimate', 'plannedEffortMinutes', 'parentId'] as const;
+export const JIRA_MIGRATION_ISSUE_FIELDS = ['title', 'description', 'type', 'status', 'priority', 'assigneeId', 'reporterId', 'labels', 'startDate', 'endDate', 'estimate', 'plannedEffortMinutes', 'parentId'] as const;
 export type JiraMigrationIssueField = typeof JIRA_MIGRATION_ISSUE_FIELDS[number];
 export type JiraMigrationIssueValues = Partial<Pick<Issue, JiraMigrationIssueField>> & {
   descriptionFormat?: IssueDescriptionFormat;
@@ -366,16 +367,6 @@ export interface JiraMigrationCommentReview {
   reason: string;
   before?: string;
   after?: string;
-}
-export interface JiraDeadlineRecoveryReview {
-  sourceImportId: string;
-  sourceRecordId: string;
-  sourceKey: string;
-  sourceDueDate: string;
-  currentDueDate: string | null;
-  issueVersion: number;
-  status: 'ready' | 'current-value' | 'local-change' | 'history-unverified';
-  revision: string;
 }
 export interface MigrationPageAppendTarget {
   projectId: string; key: string; name: string; instanceKey: string; sourceSpaceId: string; sourceSpaceKey?: string;
@@ -850,7 +841,7 @@ export interface CycleCopyPreview {
   previewId: string | null;
   expiresAt: string | null;
   cycle: Pick<PlanningItem, 'name' | 'ownerId' | 'startDate' | 'endDate' | 'targetDate'>;
-  rows: (Pick<Issue, 'key' | 'title' | 'assigneeId' | 'startDate' | 'endDate' | 'dueDate'> & {
+  rows: (Pick<Issue, 'key' | 'title' | 'assigneeId' | 'startDate' | 'endDate'> & {
     sourceIssueId: string;
     parentKey: string | null;
     statusId: string;
@@ -985,7 +976,7 @@ export interface Issue {
   type: string; status: IssueStatus; priority: Priority; assigneeId: string | null;
   reporterId?: string | null;
   collaboratorIds: string[]; parentId: string | null; labels: string[];
-  startDate: string | null; endDate: string | null; dueDate: string | null;
+  startDate: string | null; endDate: string | null;
   estimate: number | null; cycle: string | null; module: string | null; release: string | null;
   plannedEffortMinutes?: number | null;
   cycleId?: string | null; moduleId?: string | null; releaseId?: string | null;
@@ -996,7 +987,7 @@ export interface IssueSearchAlias { key: string; source: 'jira' | 'move' }
 export interface IssueKeyMatch { issue: Issue; matchedAliases: IssueSearchAlias[] }
 export type IssueChangeHistoryField = keyof Pick<Issue,
   'projectId' | 'key' | 'title' | 'description' | 'descriptionFormat' | 'type' | 'status' | 'priority' |
-  'assigneeId' | 'reporterId' | 'collaboratorIds' | 'parentId' | 'labels' | 'startDate' | 'endDate' | 'dueDate' |
+  'assigneeId' | 'reporterId' | 'collaboratorIds' | 'parentId' | 'labels' | 'startDate' | 'endDate' |
   'estimate' | 'plannedEffortMinutes' | 'cycleId' | 'moduleId' | 'releaseId'
 > | `custom:${string}`;
 export interface IssueChangeHistoryValue {
@@ -1083,7 +1074,7 @@ export interface IssuePasteDependencyPreview {
   warning?: string;
 }
 export interface IssuePastePreviewRow extends Pick<Issue,
-  'title' | 'description' | 'type' | 'status' | 'priority' | 'assigneeId' | 'startDate' | 'endDate' | 'dueDate' | 'labels'
+  'title' | 'description' | 'type' | 'status' | 'priority' | 'assigneeId' | 'startDate' | 'endDate' | 'labels'
 > {
   line: number;
   typeName: string;
@@ -1109,8 +1100,8 @@ export interface WorkflowStatusMigrationPreviewInput {
 }
 type IssueBulkEditPlanningField = 'cycleId' | 'moduleId' | 'releaseId';
 export type IssueBulkEditValues = Pick<Issue, 'status' | 'priority' | 'assigneeId'> &
-  Partial<Pick<Issue, 'dueDate' | 'parentId' | IssueBulkEditPlanningField | 'labels' | 'customFields'>>;
-export type IssueBulkEditChanges = Partial<Pick<Issue, 'status' | 'priority' | 'assigneeId' | 'dueDate' | 'parentId' | IssueBulkEditPlanningField>> & {
+  Partial<Pick<Issue, 'endDate' | 'parentId' | IssueBulkEditPlanningField | 'labels' | 'customFields'>>;
+export type IssueBulkEditChanges = Partial<Pick<Issue, 'status' | 'priority' | 'assigneeId' | 'parentId' | IssueBulkEditPlanningField>> & {
   addLabels?: string[];
   removeLabels?: string[];
   customFields?: Record<string, CustomFieldValue>;
@@ -1220,15 +1211,13 @@ export interface TeamOverviewDeadline {
   statusLabel: string;
   statusColor: string;
   deadline: string;
-  deadlineSource: 'dueDate' | 'endDate';
   timing: 'overdue' | 'today' | 'soon';
 }
-export interface TeamOverviewIssueQueueItem extends Omit<TeamOverviewDeadline, 'deadline' | 'deadlineSource' | 'timing'> {
+export interface TeamOverviewIssueQueueItem extends Omit<TeamOverviewDeadline, 'deadline' | 'timing'> {
   startDate: string | null;
   endDate: string | null;
   priority: Priority;
   deadline: TeamOverviewDeadline['deadline'] | null;
-  deadlineSource: TeamOverviewDeadline['deadlineSource'] | null;
   timing: TeamOverviewDeadline['timing'] | 'later' | null;
 }
 export interface TeamOverviewGitlabActivity {
@@ -1410,7 +1399,6 @@ export interface DecisionFollowUpItem {
     statusColor: string;
     statusCategory: StatusCategory;
     deadline: string | null;
-    deadlineSource: 'dueDate' | 'endDate' | null;
   };
   document: Pick<DocPage, 'id' | 'projectId' | 'title'>;
   source: Omit<DocumentDecisionSource, 'text'> & { version: number; title: string; createdAt: string };
@@ -1489,7 +1477,7 @@ export interface IssueStatusChangeRequest {
   status: Issue['status'];
   assigneeId?: Issue['assigneeId'];
   priority?: Issue['priority'];
-  dueDate?: Issue['dueDate'];
+  endDate?: Issue['endDate'];
   description?: Issue['description'];
   customFields?: NonNullable<Issue['customFields']>;
   expectedIssueSchemaVersion?: number;
@@ -1503,7 +1491,7 @@ export interface IssueStatusChangeReceipt {
   status: Issue['status'];
   assigneeId: Issue['assigneeId'];
   priority?: Issue['priority'];
-  dueDate?: Issue['dueDate'];
+  endDate?: Issue['endDate'];
   commentId: string | null;
 }
 export interface IssueStatusChangeResult {
@@ -2139,7 +2127,7 @@ export interface WebhookDelivery {
   status: 'pending' | 'delivering' | 'succeeded' | 'failed' | 'cancelled'; attempts: number; nextAttemptAt: string | null;
   lastAttemptAt: string | null; httpStatus: number | null; lastError: string | null; version: number; createdAt: string; updatedAt: string;
 }
-export type IssueRequiredField = 'title' | 'description' | 'assigneeId' | 'collaboratorIds' | 'startDate' | 'endDate' | 'dueDate' | 'estimate' | 'labels' | 'parentId' | 'cycle' | 'module' | 'release' | `custom:${string}`;
+export type IssueRequiredField = 'title' | 'description' | 'assigneeId' | 'collaboratorIds' | 'startDate' | 'endDate' | 'estimate' | 'labels' | 'parentId' | 'cycle' | 'module' | 'release' | `custom:${string}`;
 export interface WorkflowTransition {
   from: string;
   to: string;
@@ -2153,9 +2141,9 @@ export interface ProjectWorkflow { id: string; projectId: string; version: numbe
 export type IssueFieldOperator = 'is_set' | 'is_empty' | 'equals' | 'not_equals' | 'contains' | 'gte' | 'lte' | 'includes' | 'excludes';
 export interface IssueFieldRule { fieldId: string; operator: IssueFieldOperator; value?: string | number | boolean }
 export interface IssueFieldFilter { match: 'all' | 'any'; rules: IssueFieldRule[] }
-export type IssueViewDateFilter = { mode: 'planned' | 'needs_dates' | 'due_set' | 'due_missing' }
-  | { mode: 'overlap' | 'due'; from?: string; to?: string }
-  | { mode: 'due_relative'; fromDays?: number; toDays?: number; from?: string; to?: string };
+export type IssueViewDateFilter = { mode: 'planned' | 'needs_dates' | 'end_set' | 'end_missing' }
+  | { mode: 'overlap' | 'end'; from?: string; to?: string }
+  | { mode: 'end_relative'; fromDays?: number; toDays?: number; from?: string; to?: string };
 export type IssueViewReleaseFilter = { kind: 'assigned' } | { kind: 'any'; ids: string[] };
 export interface IssueViewPlanningFilter {
   cycleId?: string | null;
@@ -2180,7 +2168,7 @@ export interface IssueViewLabelFilter {
 export type IssueViewAssigneeFilter = { kind: 'current-user' };
 export type IssueViewReporterFilter = { kind: 'member'; memberId: string } | { kind: 'unset' } | { kind: 'unknown' } | { kind: 'current-user' };
 
-export type IssueViewSortField = 'dueDate' | 'startDate' | 'endDate' | 'priority' | 'createdAt' | 'updatedAt' | 'key' | 'title';
+export type IssueViewSortField = 'startDate' | 'endDate' | 'priority' | 'createdAt' | 'updatedAt' | 'key' | 'title';
 export interface IssueViewSortRule { field: IssueViewSortField; direction: 'asc' | 'desc' }
 
 export interface SavedViewState {
@@ -2355,8 +2343,6 @@ export interface ScheduleChange {
   fromEnd: string | null;
   toStart: string | null;
   toEnd: string | null;
-  fromDue?: string | null;
-  toDue?: string | null;
 }
 export interface ScheduleHierarchySkip {
   id: string;
@@ -2531,7 +2517,7 @@ export interface ScheduleUndoResult {
   duplicate?: boolean;
 }
 export const MAX_SCHEDULE_BULK_DATE_ISSUES = 100;
-export type ScheduleBulkDateChanges = Partial<Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>>;
+export type ScheduleBulkDateChanges = Partial<Pick<Issue, 'startDate' | 'endDate'>>;
 export interface ScheduleBulkDateInput {
   projectId: string | null;
   issues: { id: string; expectedVersion: number }[];

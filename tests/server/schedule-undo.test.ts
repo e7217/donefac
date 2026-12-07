@@ -58,7 +58,7 @@ async function fixture(t: TestContext) {
       return (await call<{ undo: ScheduleUndoInfo | null }>(`${undoPath}/latest?${query}`, 200, 'GET', undefined, actorId)).undo;
     },
     issue: (title: string, projectId = project.id) => call<Issue>('/issues', 201, 'POST', {
-      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20', dueDate: '2026-11-27',
+      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20',
     }),
     shift: (issue: Issue, day: string, scope?: string, status = 200) => call<SchedulePasteApplyResult>('/schedule/apply', status, 'POST', {
       changes: [{ ...expected(issue), startDate: day, endDate: day }],
@@ -76,7 +76,7 @@ test('ticket undo is scoped to its guarded anchor, survives restart and replays 
   const scope = `issue:${anchor.id}`;
   const initial = await f.workspace();
   const preview = await f.call<SchedulePastePreview>('/schedule/row-edit/preview', 200, 'POST', {
-    projectId: f.project.id, issue: expected(anchor), changes: { endDate: '2026-11-24', dueDate: null },
+    projectId: f.project.id, issue: expected(anchor), changes: { endDate: '2026-11-24' },
     dependencies: [{ action: 'add', relatedIssue: expected(successor), direction: 'successor', type: 'SS', lagDays: 2 }],
     rescheduleSuccessors: true,
   });
@@ -101,8 +101,8 @@ test('ticket undo is scoped to its guarded anchor, survives restart and replays 
   await f.undo(applied.undoId, 409, `project:${f.project.id}`);
   const confirmed = await f.undo(applied.undoId, 200, scope);
   assert.equal(confirmed.dependencyChanges, 1);
-  assert.deepEqual(confirmed.updated.map(({ id, startDate, endDate, dueDate }) => [id, startDate, endDate, dueDate]),
-    [anchor, successor].map(issue => [issue.id, issue.startDate, issue.endDate, issue.dueDate]));
+  assert.deepEqual(confirmed.updated.map(({ id, startDate, endDate }) => [id, startDate, endDate]),
+    [anchor, successor].map(issue => [issue.id, issue.startDate, issue.endDate]));
   assert.equal(await f.latest('issue', anchor.id), null);
   const restored = await f.workspace();
   assert.ok(!restored.dependencies.some(link => link.successorId === successor.id));
@@ -249,7 +249,7 @@ test('cross-project follow-up undo belongs to the source ticket and actor, with 
     await f.undo(applied.undoId, 409, scope, otherActor);
 
     const undone = await f.undo(applied.undoId, 200, scope);
-    const dates = ({ id, startDate, endDate, dueDate }: Issue) => [id, startDate, endDate, dueDate];
+    const dates = ({ id, startDate, endDate }: Issue) => [id, startDate, endDate];
     assert.deepEqual(undone.updated.map(dates).sort(), toRestore.map(dates).sort());
     assert.equal(await f.latest('issue', source.id), null);
     const restored = await f.workspace();

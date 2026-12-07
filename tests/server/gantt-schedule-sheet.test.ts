@@ -8,7 +8,7 @@ const stamp = '2026-11-21T00:00:00Z';
 const makeIssue = (key: string, fields: Partial<Issue> = {}): Issue => ({
   id: `issue:${key}`, projectId: 'team', key, title: '=UNEXPORTED()', description: '내용',
   type: '작업', status: 'todo', priority: 'medium', assigneeId: null, collaboratorIds: [],
-  parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+  parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
   cycle: null, module: null, release: null, version: 1, createdAt: stamp, updatedAt: stamp,
   completedAt: null, ...fields,
 });
@@ -30,32 +30,32 @@ function sheetError(result: ReturnType<typeof buildGanttScheduleSheet>) {
 test('schedule sheet roundtrips saved dates and sorted inbound dependencies for selected successors', () => {
   const hidden = makeIssue('TEAM-2');
   const quoted = makeIssue('TEAM-10"old');
-  const successor = makeIssue('TEAM-14', { startDate: '2026-11-23', dueDate: '2026-11-30' });
+  const successor = makeIssue('TEAM-14', { startDate: '2026-11-23', endDate: '2026-11-30' });
   const unscheduled = makeIssue('TEAM-1');
   const projects = [hidden, quoted, successor, unscheduled];
   const links = [dependency(quoted, successor, 'SF', 0), dependency(hidden, successor, 'FF', -2), dependency(unscheduled, hidden, 'SS', 3)];
   const selected = [successor, unscheduled];
   const exported = sheetText(buildGanttScheduleSheet(selected, projects, links));
-  assert.equal(exported.split('\r\n').map(line => line.split('\t').slice(0, 7).join('\t')).join('\r\n'), [
-    '\uFEFF업무 키\t시작일\t종료일\t목표 마감일\t선행 업무\t연결 유형\t근무일 간격',
-    'TEAM-14\t2026-11-23\t\t2026-11-30\tTEAM-2\tFF\t-2',
-    'TEAM-14\t\t\t\t"TEAM-10""old"\tSF\t0',
-    'TEAM-1\t\t\t\t\t\t',
+  assert.equal(exported.split('\r\n').map(line => line.split('\t').slice(0, 6).join('\t')).join('\r\n'), [
+    '\uFEFF업무 키\t시작일\t종료일\t선행 업무\t연결 유형\t근무일 간격',
+    'TEAM-14\t2026-11-23\t2026-11-30\tTEAM-2\tFF\t-2',
+    'TEAM-14\t\t\t"TEAM-10""old"\tSF\t0',
+    'TEAM-1\t\t\t\t\t',
     '',
   ].join('\r\n'));
   assert.equal(sheetText(buildGanttScheduleSheet(selected, projects.toReversed(), links.toReversed())), exported);
   assert.match(exported.split('\r\n')[0], /\t내보낸 기준$/u);
   assert.deepEqual(parseSchedulePaste(exported), {
     rows: [
-      { line: 2, key: 'TEAM-14', startDate: '2026-11-23', endDate: undefined, dueDate: '2026-11-30',
+      { line: 2, key: 'TEAM-14', startDate: '2026-11-23', endDate: '2026-11-30',
         dependency: { predecessorKey: 'TEAM-2', type: 'FF', lagDays: -2 },
-        baseline: { issueId: successor.id, startDate: '2026-11-23', endDate: null, dueDate: '2026-11-30',
+        baseline: { issueId: successor.id, startDate: '2026-11-23', endDate: '2026-11-30',
           dependency: { id: links[1].id, predecessorId: hidden.id, predecessorKey: hidden.key, type: 'FF', lagDays: -2 } } },
       { line: 3, key: 'TEAM-14', startDate: undefined, endDate: undefined, dependency: { predecessorKey: 'TEAM-10"OLD', type: 'SF', lagDays: 0 },
-        baseline: { issueId: successor.id, startDate: '2026-11-23', endDate: null, dueDate: '2026-11-30',
+        baseline: { issueId: successor.id, startDate: '2026-11-23', endDate: '2026-11-30',
           dependency: { id: links[0].id, predecessorId: quoted.id, predecessorKey: 'TEAM-10"OLD', type: 'SF', lagDays: 0 } } },
       { line: 4, key: 'TEAM-1', startDate: undefined, endDate: undefined,
-        baseline: { issueId: unscheduled.id, startDate: null, endDate: null, dueDate: null, dependency: null } },
+        baseline: { issueId: unscheduled.id, startDate: null, endDate: null, dependency: null } },
     ],
     errors: [],
   });
@@ -73,8 +73,8 @@ test('schedule sheet fails explicitly for ambiguous keys, invalid dates or links
   assert.match(sheetError(buildGanttScheduleSheet([unsafe], [unsafe], [])), /업무의 키/);
   const duplicateKey = makeIssue('team-1');
   assert.match(sheetError(buildGanttScheduleSheet([first], [...projects, duplicateKey], [])), /업무의 키/);
-  const invalidDeadline = makeIssue('TEAM-3', { dueDate: '2026-11-31' });
-  assert.match(sheetError(buildGanttScheduleSheet([invalidDeadline], [invalidDeadline], [])), /업무의 날짜/);
+  const invalidEnd = makeIssue('TEAM-3', { endDate: '2026-11-31' });
+  assert.match(sheetError(buildGanttScheduleSheet([invalidEnd], [invalidEnd], [])), /업무의 날짜/);
   for (const links of [
     [dependency(other, first, 'FS', 0)], [dependency(first, first, 'FS', 0)],
     [{ ...link, lagDays: 3651 }], [link, { ...link, id: 'duplicate' }],
@@ -86,7 +86,7 @@ test('schedule sheet fails explicitly for ambiguous keys, invalid dates or links
 test('team schedule sheet roundtrips several projects and filter-hidden predecessors in their own projects', () => {
   const first = makeIssue('TEAM-1', { endDate: '2026-11-23' });
   const firstPredecessor = makeIssue('TEAM-8');
-  const second = makeIssue('OPS-1', { projectId: 'ops', startDate: '2026-11-24', dueDate: '2026-11-30' });
+  const second = makeIssue('OPS-1', { projectId: 'ops', startDate: '2026-11-24', endDate: '2026-11-30' });
   const secondPredecessor = makeIssue('OPS-8', { projectId: 'ops' });
   const unrelated = makeIssue('OPS-9', { projectId: 'ops' });
   const selected = [second, first];
@@ -97,13 +97,13 @@ test('team schedule sheet roundtrips several projects and filter-hidden predeces
   assert.equal(exported, sheetText(buildTeamGanttScheduleSheet(selected, issues.toReversed(), links.toReversed())));
   assert.deepEqual(parseSchedulePaste(exported), {
     rows: [
-      { line: 2, key: 'OPS-1', startDate: '2026-11-24', endDate: undefined, dueDate: '2026-11-30',
+      { line: 2, key: 'OPS-1', startDate: '2026-11-24', endDate: '2026-11-30',
         dependency: { predecessorKey: 'OPS-8', type: 'SS', lagDays: 2 },
-        baseline: { issueId: second.id, startDate: '2026-11-24', endDate: null, dueDate: '2026-11-30',
+        baseline: { issueId: second.id, startDate: '2026-11-24', endDate: '2026-11-30',
           dependency: { id: links[1].id, predecessorId: secondPredecessor.id, predecessorKey: secondPredecessor.key, type: 'SS', lagDays: 2 } } },
       { line: 3, key: 'TEAM-1', startDate: undefined, endDate: '2026-11-23',
         dependency: { predecessorKey: 'TEAM-8', type: 'FF', lagDays: -1 },
-        baseline: { issueId: first.id, startDate: null, endDate: '2026-11-23', dueDate: null,
+        baseline: { issueId: first.id, startDate: null, endDate: '2026-11-23',
           dependency: { id: links[0].id, predecessorId: firstPredecessor.id, predecessorKey: firstPredecessor.key, type: 'FF', lagDays: -1 } } },
     ],
     errors: [],

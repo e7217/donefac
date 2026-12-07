@@ -24,7 +24,7 @@ export type IssueStatusEdit = { issue: Issue; current: WorkflowStatus; choices: 
 type Recovery = 'conflict' | 'verify' | 'refresh';
 type PropertyDraft<Value> = { base: Value; value: Value };
 type CustomDraft = PropertyDraft<CustomFieldValue> & { label: string; kind: CustomFieldDefinition['kind'] };
-type DueDateDraft = { base: Issue['dueDate']; mode: 'set' | 'clear'; date: string };
+type EndDateDraft = { base: Issue['endDate']; mode: 'set' | 'clear'; date: string };
 
 const STALE = '업무, 워크플로 또는 업무 양식이 변경되었습니다. 최신 상태를 불러온 뒤 다시 선택해 주세요.';
 const REFRESH = '변경 사항을 저장했습니다. 화면에 반영하려면 최신 업무를 불러와 주세요.';
@@ -83,7 +83,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
     schemaVersion: projectIssueSchema(latest, originalEdit.issue.projectId).version }));
   const { edit, restoreGeneration, schemaVersion } = review;
   const errorId = useId();
-  const dueDateHintId = useId();
+  const endDateHintId = useId();
   const commentId = useId();
   const statusField = useRef<HTMLSelectElement>(null);
   const assigneeField = useRef<HTMLSelectElement>(null);
@@ -94,7 +94,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
   const [selected, setSelected] = useState(edit.choices.length === 1 ? edit.choices[0].id : '');
   const [assignee, setAssignee] = useState<PropertyDraft<Issue['assigneeId']>>();
   const [priority, setPriority] = useState<PropertyDraft<Issue['priority']>>();
-  const [dueDate, setDueDate] = useState<DueDateDraft>();
+  const [endDate, setEndDate] = useState<EndDateDraft>();
   const [description, setDescription] = useState<PropertyDraft<string>>();
   const [customFields, setCustomFields] = useState<Record<string, CustomDraft>>({});
   const [reportedRequired, setReportedRequired] = useState<string[]>([]);
@@ -127,26 +127,26 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
   const descriptionConflict = propertyConflict(description, edit.issue.description);
   const priorityValue = priority?.value ?? edit.issue.priority;
   const priorityConflict = propertyConflict(priority, edit.issue.priority);
-  const savedDueDate = edit.issue.dueDate;
-  const dueDateValue = dueDate ? (dueDate.mode === 'set' ? dueDate.date : null) : savedDueDate;
-  const automaticDueDays = !dueDate && savedDueDate === null ? edit.choices.find(status => status.id === selected)?.defaultDueWorkdays : null;
-  const missingDueDate = required.has('dueDate') && !dueDateValue && automaticDueDays == null;
-  const invalidDueDate = dueDate?.mode === 'set' && !isCalendarDate(dueDate.date);
-  const dueDateConflict = propertyConflict(dueDate && { base: dueDate.base, value: dueDateValue }, savedDueDate);
-  const dueDateHint = missingDueDate ? '이 상태는 목표 마감일이 필요합니다.' :
-    automaticDueDays != null ? `프로젝트 달력으로 ${automaticDueDays}근무일 뒤의 날짜를 지정합니다.` :
-      dueDate ? `현재 목표 마감일 ${savedDueDate ?? '미지정'}` : '';
-  const incompleteProperties = missingDescription || missingDueDate || invalidDueDate ||
+  const savedEndDate = edit.issue.endDate;
+  const endDateValue = endDate ? (endDate.mode === 'set' ? endDate.date : null) : savedEndDate;
+  const automaticEndDays = !endDate && savedEndDate === null ? edit.choices.find(status => status.id === selected)?.defaultDueWorkdays : null;
+  const missingEndDate = required.has('endDate') && !endDateValue && automaticEndDays == null;
+  const invalidEndDate = endDate?.mode === 'set' && !isCalendarDate(endDate.date);
+  const endDateConflict = propertyConflict(endDate && { base: endDate.base, value: endDateValue }, savedEndDate);
+  const endDateHint = missingEndDate ? '이 상태는 종료일이 필요합니다.' :
+    automaticEndDays != null ? `프로젝트 달력으로 ${automaticEndDays}근무일 뒤의 날짜를 지정합니다.` :
+      endDate ? `현재 종료일 ${savedEndDate ?? '미지정'}` : '';
+  const incompleteProperties = missingDescription || missingEndDate || invalidEndDate ||
     propertyFields.some(field => customRequired(field) && !hasCustomValue(customValue(field)));
   const assigneeConflict = propertyConflict(assignee, edit.issue.assigneeId);
-  const unresolvedProperties = assigneeConflict || descriptionConflict || priorityConflict || dueDateConflict || unavailable.length > 0 ||
+  const unresolvedProperties = assigneeConflict || descriptionConflict || priorityConflict || endDateConflict || unavailable.length > 0 ||
     propertyFields.some(field => propertyConflict(customFields[field.id], storedCustom(field.id)));
-  const hasPropertiesDraft = Boolean(assignee || priority || dueDate || description || Object.keys(customFields).length);
+  const hasPropertiesDraft = Boolean(assignee || priority || endDate || description || Object.keys(customFields).length);
   const assigneeId = assignee?.value;
   const assigneeUnavailable = typeof assigneeId === 'string' && !latest.users.some(user => user.id === assigneeId);
   const assigneeOption = assigneeId === undefined ? '' : assigneeId === null ? UNASSIGNED : `${USER_OPTION}${assigneeId}`;
   const hasCommentDraft = Boolean(comment.body.trim());
-  const unknownResult = hasCommentDraft ? UNKNOWN_HANDOFF : (priority || dueDate) ? '상태와 업무 속성의 변경 결과를 확인하지 못했습니다.' :
+  const unknownResult = hasCommentDraft ? UNKNOWN_HANDOFF : (priority || endDate) ? '상태와 업무 속성의 변경 결과를 확인하지 못했습니다.' :
     `${assigneeId === undefined ? '상태' : '상태와 담당자'} 변경 결과를 확인하지 못했습니다.`;
   const discardPrompt = recovery === 'refresh' ? null : recovery === 'verify' ? `${unknownResult} 닫을까요?` :
     hasPropertiesDraft && hasCommentDraft ? '작성 중인 업무 변경과 인수인계 댓글을 버리고 닫을까요?' :
@@ -219,8 +219,8 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
     clearValidation();
   }
 
-  function changeDueDate(mode: DueDateDraft['mode'] | '', date = dueDate?.date ?? savedDueDate ?? '', useLatest = false) {
-    setDueDate(mode ? { base: useLatest || !dueDate ? savedDueDate : dueDate.base, mode, date } : undefined);
+  function changeEndDate(mode: EndDateDraft['mode'] | '', date = endDate?.date ?? savedEndDate ?? '', useLatest = false) {
+    setEndDate(mode ? { base: useLatest || !endDate ? savedEndDate : endDate.base, mode, date } : undefined);
     clearValidation();
   }
 
@@ -270,7 +270,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
     setAssigneeRequired(missingAssignee);
     if (cause.status === 422) setReportedRequired(requiredFields);
     setShowDetails(cause.status === 422 && (!requiredFields.length || requiredFields.some(field =>
-      !['assigneeId', 'description', 'dueDate'].includes(field) && !applicable.some(definition => field === `custom:${definition.id}`))));
+      !['assigneeId', 'description', 'endDate'].includes(field) && !applicable.some(definition => field === `custom:${definition.id}`))));
   }
 
   async function applyStatusChange(attempt: StatusChangeAttempt) {
@@ -284,7 +284,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
       saveStatusChangeAttempt(attempt, 'confirmed');
       setComment(emptyCommentDraft());
       setPriority(undefined);
-      setDueDate(undefined);
+      setEndDate(undefined);
       setDescription(undefined);
       setCustomFields({});
       setCommentSaved(withComment);
@@ -353,7 +353,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
         input: { requestId: newRequestId(), restoreGeneration, expectedVersion: edit.issue.version,
         expectedWorkflowVersion: edit.workflowVersion, status: selected, ...(assigneeId === undefined ? {} : { assigneeId }),
         ...(priority && priorityValue !== edit.issue.priority ? { priority: priorityValue } : {}),
-        ...(dueDate ? { dueDate: dueDateValue } : {}),
+        ...(endDate ? { endDate: endDateValue } : {}),
         ...(description && descriptionValue !== edit.issue.description ? { description: descriptionValue } : {}),
         ...(Object.keys(changes).length ? { customFields: changes, expectedIssueSchemaVersion: schemaVersion } : {}),
         ...(note.body ? { comment: note } : {}) } };
@@ -419,7 +419,7 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
         {assignee && assigneeConflict && <PropertyConflict label="담당자" saved={assigneeName(edit.issue.assigneeId)} disabled={fieldsDisabled}
           onUseSaved={() => changeAssignee(edit.issue.assigneeId, true)} onUseInput={() => changeAssignee(assignee.value, true)} />}
         <fieldset className={propertyGroup} disabled={fieldsDisabled}>
-          <legend className={groupLegend}>우선순위와 목표 마감일</legend>
+          <legend className={groupLegend}>우선순위와 종료일</legend>
           <label className={fieldLabel}>우선순위
             <NativeSelect wrapperClassName="w-full" value={priorityValue} onChange={event => changePriority(event.currentTarget.value as Issue['priority'])}>
               {Object.entries(PRIORITY).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -427,22 +427,22 @@ export function IssueStatusDialog({ edit: originalEdit, actorId, latest, refresh
           </label>
           {priorityConflict && <PropertyConflict label="우선순위" saved={PRIORITY[edit.issue.priority]}
             onUseSaved={() => changePriority(edit.issue.priority)} onUseInput={() => changePriority(priorityValue, true)} />}
-          <label className={fieldLabel}>목표 마감일 처리
-            <NativeSelect wrapperClassName="w-full" value={dueDate?.mode ?? ''}
-              aria-invalid={missingDueDate || undefined} aria-describedby={dueDateHint ? dueDateHintId : undefined}
-              onChange={event => changeDueDate(event.currentTarget.value as DueDateDraft['mode'] | '')}>
-              <option value="">{savedDueDate ? `${savedDueDate} 유지` : '현재 값과 자동 지정 규칙 적용'}</option>
+          <label className={fieldLabel}>종료일 처리
+            <NativeSelect wrapperClassName="w-full" value={endDate?.mode ?? ''}
+              aria-invalid={missingEndDate || undefined} aria-describedby={endDateHint ? endDateHintId : undefined}
+              onChange={event => changeEndDate(event.currentTarget.value as EndDateDraft['mode'] | '')}>
+              <option value="">{savedEndDate ? `${savedEndDate} 유지` : '현재 값과 자동 지정 규칙 적용'}</option>
               <option value="set">날짜 지정</option>
-              <option value="clear">마감일 비우기</option>
+              <option value="clear">종료일 비우기</option>
             </NativeSelect>
           </label>
-          {dueDate?.mode === 'set' && <label className={fieldLabel}>목표 마감일
-            <Input type="date" min={MIN_CALENDAR_DATE} max={MAX_CALENDAR_DATE} required value={dueDate.date}
-              onChange={event => changeDueDate('set', event.currentTarget.value)} />
+          {endDate?.mode === 'set' && <label className={fieldLabel}>종료일
+            <Input type="date" min={edit.issue.startDate ?? MIN_CALENDAR_DATE} max={MAX_CALENDAR_DATE} required value={endDate.date}
+              onChange={event => changeEndDate('set', event.currentTarget.value)} />
           </label>}
-          {dueDateHint && <p id={dueDateHintId} role="status">{dueDateHint}</p>}
-          {dueDateConflict && <PropertyConflict label="목표 마감일" saved={savedDueDate ?? '미지정'}
-            onUseSaved={() => changeDueDate('')} onUseInput={() => { if (dueDate) changeDueDate(dueDate.mode, dueDate.date, true); }} />}
+          {endDateHint && <p id={endDateHintId} role="status">{endDateHint}</p>}
+          {endDateConflict && <PropertyConflict label="종료일" saved={savedEndDate ?? '미지정'}
+            onUseSaved={() => changeEndDate('')} onUseInput={() => { if (endDate) changeEndDate(endDate.mode, endDate.date, true); }} />}
         </fieldset>
         {(description || missingDescription || propertyFields.length > 0 || unavailable.length > 0) &&
           <fieldset className={propertyGroup} disabled={fieldsDisabled}>

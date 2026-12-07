@@ -68,37 +68,39 @@ test('saved view validation rejects invalid filters and duplicate project names 
 test('saved views keep field priority, use rank for ties and restore native sort rules without affecting project ranks', async () => {
   const f = await fixture();
   try {
-    const sort: IssueViewSortRule[] = [{ field: 'dueDate', direction: 'desc' }, { field: 'priority', direction: 'desc' }];
+    const sort: IssueViewSortRule[] = [{ field: 'endDate', direction: 'desc' }, { field: 'priority', direction: 'desc' }];
     const native = await f.request('/views', 'POST', definition);
     assert.equal(native.status, 201);
     assert.equal(Object.hasOwn(native.data, 'sort'), false);
-    const sorted = await f.request('/views', 'POST', { ...definition, name: '마감일과 우선순위', sort });
+    // A legacy client's target due date sort is stored as the end date sort.
+    const sorted = await f.request('/views', 'POST', { ...definition, name: '종료일과 우선순위',
+      sort: [{ field: 'dueDate', direction: 'desc' }, { field: 'priority', direction: 'desc' }] });
     assert.equal(sorted.status, 201);
     assert.deepEqual(sorted.data.sort, sort);
     const path = `/views/${sorted.data.id}`;
     const list = `/views?projectId=${definition.projectId}`;
     const loadView = async (): Promise<SavedView> => ((await f.request(list)).data as SavedView[]).find(view => view.id === sorted.data.id)!;
-    const renamed = await f.request(path, 'PATCH', { expectedVersion: sorted.data.version, name: '마감일 먼저' });
+    const renamed = await f.request(path, 'PATCH', { expectedVersion: sorted.data.version, name: '종료일 먼저' });
     assert.equal(renamed.status, 200);
     assert.deepEqual(renamed.data.sort, sort);
-    for (const invalid of [true, { field: 'dueDate', direction: 'asc' }, [null], [{ field: 'unknown', direction: 'asc' }],
-      [{ field: 'dueDate', direction: 'ASC' }], [{ field: 'dueDate', direction: 'asc', extra: true }], [sort[0], sort[0]]]) {
+    for (const invalid of [true, { field: 'endDate', direction: 'asc' }, [null], [{ field: 'unknown', direction: 'asc' }],
+      [{ field: 'endDate', direction: 'ASC' }], [{ field: 'endDate', direction: 'asc', extra: true }], [sort[0], sort[0]]]) {
       assert.equal((await f.request(path, 'PATCH', { expectedVersion: renamed.data.version, sort: invalid })).status, 400);
     }
     assert.deepEqual(await loadView(), renamed.data);
 
     const workspace = (await f.request('/workspace')).data as WorkspaceSnapshot;
     const template = workspace.issues.find(issue => issue.projectId === definition.projectId)!;
-    const issue = (id: string, key: string, dueDate: Issue['dueDate'], priority: Priority): Issue => ({ ...template, id, key, dueDate, priority });
+    const issue = (id: string, key: string, endDate: Issue['endDate'], priority: Priority): Issue => ({ ...template, id, key, endDate, priority });
     const late = issue('late', 'NEO-10', '2027-01-02', 'low');
     const early = issue('early', 'NEO-3', '2027-01-01', 'urgent');
-    const urgentFirst = issue('urgent-first', 'NEO-22', late.dueDate, 'urgent');
-    const urgentSecond = issue('urgent-second', 'NEO-2', late.dueDate, 'urgent');
+    const urgentFirst = issue('urgent-first', 'NEO-22', late.endDate, 'urgent');
+    const urgentSecond = issue('urgent-second', 'NEO-2', late.endDate, 'urgent');
     const undated = issue('undated', 'NEO-4', null, 'urgent');
     const original = [urgentSecond, late, undated, early, urgentFirst];
     const rank = { projectId: template.projectId, issueIds: ['undated', 'urgent-first', 'early'], version: '1' };
     assert.deepEqual(orderIssueView(original, rank, sort), [urgentFirst, urgentSecond, late, early, undated]);
-    assert.deepEqual(orderIssueView(original, rank, [{ field: 'dueDate', direction: 'asc' }]), [early, urgentFirst, urgentSecond, late, undated]);
+    assert.deepEqual(orderIssueView(original, rank, [{ field: 'endDate', direction: 'asc' }]), [early, urgentFirst, urgentSecond, late, undated]);
     assert.deepEqual(orderIssueView(original, rank, [{ field: 'key', direction: 'asc' }]), [urgentSecond, early, undated, late, urgentFirst]);
     assert.deepEqual(orderIssueView(original, rank), [undated, urgentFirst, early, urgentSecond, late]);
     assert.equal(original[0], urgentSecond);
@@ -350,8 +352,8 @@ test('shared planning filters validate exact project and kind, allow archived pl
     const planning = {cycleId: cycle.id, moduleId: null, releaseId: release.id, dates: {mode: 'overlap', from: '2024-02-29', to: '2024-03-01'}};
     const filters = {...definition.filters, planning};
     for (const invalid of [null, [], {sprintId: cycle.id}, {cycleId: 'unknown'}, {cycleId: foreign.id}, {cycleId: release.id},
-      {dates: {mode: 'overlap'}}, {dates: {mode: 'due', from: '2025-02-29'}},
-      {dates: {mode: 'due', from: '2026-02-02', to: '2026-02-01'}}, {dates: {mode: 'planned', from: '2026-01-01'}}]) {
+      {dates: {mode: 'overlap'}}, {dates: {mode: 'end', from: '2025-02-29'}},
+      {dates: {mode: 'end', from: '2026-02-02', to: '2026-02-01'}}, {dates: {mode: 'planned', from: '2026-01-01'}}]) {
       const rejected = await f.request('/views', 'POST', {...definition, filters: {...filters, planning: invalid}});
       assert.equal(rejected.status, 400, JSON.stringify(rejected.data));
     }

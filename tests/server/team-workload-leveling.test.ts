@@ -28,7 +28,7 @@ function issue(id: string, projectId: string, fields: Partial<Issue> = {}): Issu
   return {
     id, key: `${projectId}-${id}`, projectId, title: id, description: '', type: '작업', status: 'todo',
     priority: 'low', assigneeId: assignee, collaboratorIds: [], parentId: null, labels: [],
-    startDate: monday, endDate: monday, dueDate: null, plannedEffortMinutes: 60, estimate: null,
+    startDate: monday, endDate: monday, plannedEffortMinutes: 60, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt: timestamp, updatedAt: timestamp, completedAt: null,
     ...fields,
   };
@@ -50,7 +50,7 @@ function allocations(input: Parameters<typeof levelTeamWorkload>[0], changes: Re
 }
 
 test('team leveling uses project workdays and personal capacity overrides on team days off', () => {
-  const moving = issue('move', 'a', { startDate: friday, endDate: saturday, dueDate: monday, plannedEffortMinutes: 51 });
+  const moving = issue('move', 'a', { startDate: friday, endDate: saturday, plannedEffortMinutes: 51 });
   const fixedFriday = issue('fixed-friday', 'b', { startDate: friday, endDate: friday, plannedEffortMinutes: 80 });
   const fixedMonday = issue('fixed-monday', 'b', { plannedEffortMinutes: 70 });
   const input = {
@@ -67,8 +67,9 @@ test('team leveling uses project workdays and personal capacity overrides on tea
   assert.deepEqual(projected.rows[0].days.slice(0, 4).map(cell => [cell.scheduledMinutes, cell.availableMinutes]),
     [[80, 100], [26, 30], [0, 0], [95, 100]]);
   const noOverride = levelTeamWorkload({ ...input, capacity: base.capacity });
-  assert.deepEqual(noOverride.changes, []);
-  assert.equal(noOverride.after.excessMinutes, 31);
+  assert.deepEqual(noOverride.changes.map(change => [change.id, change.toStart, change.toEnd]), [[moving.id, monday, tuesday]]);
+  assert.deepEqual(noOverride.before, { overloadedCells: 2, excessMinutes: 31, completionDate: monday });
+  assert.deepEqual(noOverride.after, { overloadedCells: 0, excessMinutes: 0, completionDate: tuesday });
 });
 
 test('projects outside the movable selection still occupy shared daily capacity', () => {

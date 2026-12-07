@@ -32,9 +32,9 @@ type Offsets = Partial<Record<SectionKey, number>>;
 type LoadResult = { requestKey: string; snapshot: Props['data']; data: TeamOverviewResult | null; error: string };
 
 const metricLabels = {
-  open: '열린 업무', overdue: '마감 초과', dueSoon: '오늘부터 7일 이내', unscheduled: '일정 미정', unassigned: '미배정',
+  open: '열린 업무', overdue: '종료일 지남', dueSoon: '오늘부터 7일 이내', unscheduled: '일정 미정', unassigned: '미배정',
 } satisfies Record<TeamOverviewIssueMetric, string>;
-const timingLabels = { overdue: '마감 초과', today: '오늘 마감', soon: '7일 이내', later: '마감 예정' };
+const timingLabels = { overdue: '종료일 지남', today: '오늘 종료', soon: '7일 이내', later: '종료 예정' };
 const issueSectionId = 'team-overview-issue-results';
 const offsetKeys = { reviews: 'reviewOffset', gitlab: 'gitlabOffset', reservations: 'reservationOffset' } as const;
 const formatCount = (count: number) => count.toLocaleString('ko-KR');
@@ -198,9 +198,9 @@ function OverviewContent({ data, filters, openIssue, openPublication, openProjec
         </span>
         <span className={cn(SIDE, 'data-[timing=overdue]:text-warning-fg', isQueueItem && 'max-w-[48%] [overflow-wrap:anywhere]')} data-timing={issue.timing ?? undefined}>
           {issue.deadline && issue.timing
-            ? <><span>{timingLabels[issue.timing]} · {issue.deadlineSource === 'dueDate' ? '목표 마감일' : '계획 종료일'}</span>
+            ? <><span>{timingLabels[issue.timing]} · 종료일</span>
                 <time dateTime={issue.deadline}>{issue.deadline}</time></>
-            : <span>마감일 미정</span>}
+            : <span>종료일 미정</span>}
           {missingLabel && <span>{missingLabel}</span>}
         </span>
         <ChevronRight size={15} aria-hidden="true" className="flex-none text-fg-tertiary" />
@@ -242,9 +242,9 @@ function OverviewContent({ data, filters, openIssue, openPublication, openProjec
               onPage={offset => onFiltersChange({ ...filters, issueOffset: offset || undefined })}
               empty={busy ? '업무 목록을 불러오는 중입니다.' : loaded?.error ? '업무 목록을 불러오지 못했습니다.' : '조건에 맞는 열린 업무가 없습니다.'}
               renderItem={issueRow} />
-          : <Section id={issueSectionId} title="마감 확인" icon={<CalendarDays size={18} aria-hidden="true" />} page={result.deadlines}
+          : <Section id={issueSectionId} title="종료일 확인" icon={<CalendarDays size={18} aria-hidden="true" />} page={result.deadlines}
               busy={busy} onPage={offset => onFiltersChange({ ...filters, deadlineOffset: offset || undefined })}
-              empty="마감이 지났거나 7일 이내인 열린 업무가 없습니다."
+              empty="종료일이 지났거나 7일 이내인 열린 업무가 없습니다."
               renderItem={issueRow} />}
 
         <Section title="검토 대기 문서" icon={<ClipboardCheck size={18} aria-hidden="true" />} page={result.reviews}
@@ -314,7 +314,7 @@ function OverviewContent({ data, filters, openIssue, openPublication, openProjec
           {result.projects.map(project => <article className={cn(ROW, 'border-t border-border-subtle max-[680px]:flex-wrap')} key={project.projectId} aria-label={projectName(project.projectId)}>
             <div className={cn(ROW_MAIN, 'max-[680px]:basis-full')}>
               <Button variant="link" size="xs" className="h-auto justify-self-start p-0 text-left text-xs text-fg-tertiary hover:text-brand-fg" type="button" onClick={() => openProject(project.projectId, 'overview')}>{projectName(project.projectId)}</Button>
-              <span className={DETAIL}>열린 업무 {formatCount(project.open)}건 · 마감 초과 {formatCount(project.overdue)}건 · 일정 미정 {formatCount(project.unscheduled)}건</span>
+              <span className={DETAIL}>열린 업무 {formatCount(project.open)}건 · 종료일 지남 {formatCount(project.overdue)}건 · 일정 미정 {formatCount(project.unscheduled)}건</span>
             </div>
             <div className="flex flex-none flex-wrap gap-[7px] max-[680px]:flex-1">
               <Button variant="outline" type="button" onClick={() => openProject(project.projectId, 'gantt')}><SquareChartGantt aria-hidden="true" />간트 열기</Button>

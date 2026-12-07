@@ -16,7 +16,7 @@ const legacy = LEGACY_PRODUCT_ID;
 function issue(id: string): Issue {
   return {
     id, key: id, projectId: 'team', title: `업무 ${id}`, description: '', type: 'task', status: 'todo', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
     estimate: null, cycle: null, module: null, release: null, createdAt: timestamp, updatedAt: timestamp,
     completedAt: null, version: 1,
   };

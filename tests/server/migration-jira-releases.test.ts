@@ -149,7 +149,7 @@ test('Jira release links and choices survive native restore and reviewed append 
   const jql = 'fixVersion IN (4301, "과거 배포") AND due IS EMPTY';
   const viewInput = { projectId, jql, name: '릴리스 공유 보기', layout: 'list', acceptProjectOrder: false };
   const viewReview = await reviewView(jql);
-  assert.deepEqual(viewReview.filters.planning, { releaseFilter: { kind: 'any', ids: [release.id, historical.id].sort() }, dates: { mode: 'due_missing' } });
+  assert.deepEqual(viewReview.filters.planning, { releaseFilter: { kind: 'any', ids: [release.id, historical.id].sort() }, dates: { mode: 'end_missing' } });
   assert.equal(viewReview.total, 3);
   const existing = await issue('한 버전 업무');
   await f.call(`/issues/${existing.id}`, 'PATCH', { expectedVersion: existing.version, releaseId: historical.id }, 422);

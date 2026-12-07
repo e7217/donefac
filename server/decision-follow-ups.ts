@@ -43,7 +43,6 @@ type Row = {
   issueTitle: string;
   issueStatus: string;
   assigneeId: string | null;
-  dueDate: string | null;
   startDate: string | null;
   endDate: string | null;
   documentId: string;
@@ -197,7 +196,7 @@ function listDecisions({ store, workflow }: Dependencies, projectId: string | nu
     const rows = store.db.prepare(`SELECT l.id AS linkId, i.id AS issueId, i.project_id AS issueProjectId,
       json_extract(i.json,'$.key') AS issueKey, json_extract(i.json,'$.title') AS issueTitle,
       json_extract(i.json,'$.status') AS issueStatus, i.assignee_id AS assigneeId,
-      json_extract(i.json,'$.dueDate') AS dueDate, json_extract(i.json,'$.startDate') AS startDate, json_extract(i.json,'$.endDate') AS endDate,
+      json_extract(i.json,'$.startDate') AS startDate, json_extract(i.json,'$.endDate') AS endDate,
       d.id AS documentId, d.project_id AS documentProjectId, json_extract(d.json,'$.title') AS documentTitle,
       r.id AS revisionId, json_extract(r.json,'$.version') AS version, json_extract(r.json,'$.title') AS sourceTitle,
       json_extract(r.json,'$.createdAt') AS createdAt, json_extract(l.json,'$.documentSource.from') AS sourceFrom,
@@ -235,7 +234,7 @@ function listDecisions({ store, workflow }: Dependencies, projectId: string | nu
         issue: {
           id: row.issueId, projectId: issueProjectId, key: row.issueKey, title: row.issueTitle, status: row.issueStatus,
           statusLabel: status.label, statusColor: status.color, statusCategory: status.category,
-          assigneeId: row.assigneeId, startDate, endDate, deadline: deadline?.value ?? null, deadlineSource: deadline?.source ?? null,
+          assigneeId: row.assigneeId, startDate, endDate, deadline,
         },
         document: { id: row.documentId, projectId: row.documentProjectId, title: row.documentTitle },
         source: { revisionId: row.revisionId, version: row.version, title: row.sourceTitle, createdAt: row.createdAt,

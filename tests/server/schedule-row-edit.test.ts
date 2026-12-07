@@ -18,7 +18,7 @@ const undoPath = '/schedule/undo';
 const actor = 'user-yun';
 const otherActor = 'user-seo';
 const versionOf = ({ id, version }: Issue) => ({ id, expectedVersion: version });
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const linkFields = ({ type, lagDays }: Dependency) => ({ type, lagDays });
 const handoff = (source: Issue, target: Issue) => `프로젝트 간 차단 관계 ${source.key} → ${target.key} · `;
 function assertHandoffConflict(preview: Pick<SchedulePreview, 'warnings' | 'teamBlockerWarnings'>, source: Issue, target: Issue, date: string) {
@@ -61,9 +61,9 @@ async function fixture(t: TestContext) {
   return {
     call, request, dir, project,
     async restart() { await stop(); running = await start(); },
-    issue(title: string, fields: Partial<Pick<Issue, 'projectId' | 'startDate' | 'endDate' | 'dueDate'>> = {}) {
+    issue(title: string, fields: Partial<Pick<Issue, 'projectId' | 'startDate' | 'endDate'>> = {}) {
       return call<Issue>('/issues', 201, 'POST', {
-        projectId: project.id, title, startDate: '2026-11-23', endDate: '2026-11-24', dueDate: '2026-11-27', ...fields,
+        projectId: project.id, title, startDate: '2026-11-23', endDate: '2026-11-24', ...fields,
       });
     },
     link(predecessor: Issue, successor: Issue) {
@@ -96,7 +96,7 @@ test('row edit previews and writes dates plus one successor link and recovers a 
   const anchor = await f.issue('행 편집할 업무');
   const related = await f.issue('후행 업무', { startDate: '2026-11-24', endDate: '2026-11-26' });
   const input: ScheduleRowEditInput = {
-    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25', dueDate: null },
+    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-25' },
     dependency: { action: 'add', relatedIssue: versionOf(related), direction: 'successor', type: 'FS', lagDays: 1 },
   };
   const before = await f.workspace();
@@ -105,8 +105,8 @@ test('row edit previews and writes dates plus one successor link and recovers a 
   assert.equal(review.unchanged, 0);
   assert.deepEqual(review.changes, [{
     id: anchor.id, key: anchor.key, title: anchor.title, version: anchor.version,
-    fromStart: anchor.startDate, fromEnd: anchor.endDate, fromDue: anchor.dueDate,
-    toStart: anchor.startDate, toEnd: '2026-11-25', toDue: null,
+    fromStart: anchor.startDate, fromEnd: anchor.endDate,
+    toStart: anchor.startDate, toEnd: '2026-11-25',
   }]);
   assert.deepEqual(review.dependencyChanges, [{
     line: 1, predecessorKey: anchor.key, predecessorTitle: anchor.title,
@@ -139,7 +139,7 @@ test('row edit previews and writes dates plus one successor link and recovers a 
   assert.equal(replay.updated.length, 1);
   assert.equal(replay.updated[0].id, anchor.id);
   assert.equal(replay.updated[0].version, anchor.version + 1);
-  assert.deepEqual(dates(replay.updated[0]), { startDate: anchor.startDate, endDate: '2026-11-25', dueDate: null });
+  assert.deepEqual(dates(replay.updated[0]), { startDate: anchor.startDate, endDate: '2026-11-25' });
   assert.deepEqual(await f.apply(previewId), replay);
   assert.deepEqual(await f.workspace(), applied);
 
@@ -160,7 +160,7 @@ test('row edit stores both projected dates and the new dependency in one retriab
   const successor = await f.issue('후행 날짜 편집', { startDate: '2026-11-25', endDate: '2026-11-26' });
   const input: ScheduleRowEditInput = {
     projectId: f.project.id, issue: versionOf(successor), changes: { startDate: '2026-11-30', endDate: '2026-12-01' },
-    relatedDates: { issue: versionOf(predecessor), changes: { endDate: '2026-11-27', dueDate: null } },
+    relatedDates: { issue: versionOf(predecessor), changes: { endDate: '2026-11-27' } },
     dependency: { action: 'add', relatedIssue: versionOf(predecessor), direction: 'predecessor', type: 'FS', lagDays: 0 },
   };
   const before = await f.workspace();
@@ -168,13 +168,11 @@ test('row edit stores both projected dates and the new dependency in one retriab
   assert.ok(conflict.warnings.some(warning => warning.includes(`${predecessor.key} → ${successor.key}`) && warning.includes('2026-11-30')));
   const preview = await f.review(input);
   const previewId = reviewId(preview);
-  assert.deepEqual(preview.changes.map(({ id, fromStart, toStart, fromEnd, toEnd, fromDue, toDue }) => ({
-    id, fromStart, toStart, fromEnd, toEnd, fromDue, toDue,
+  assert.deepEqual(preview.changes.map(({ id, fromStart, toStart, fromEnd, toEnd }) => ({
+    id, fromStart, toStart, fromEnd, toEnd,
   })), [
-    { id: successor.id, fromStart: successor.startDate, toStart: '2026-11-30', fromEnd: successor.endDate, toEnd: '2026-12-01',
-      fromDue: successor.dueDate, toDue: successor.dueDate },
-    { id: predecessor.id, fromStart: predecessor.startDate, toStart: predecessor.startDate, fromEnd: predecessor.endDate, toEnd: '2026-11-27',
-      fromDue: predecessor.dueDate, toDue: null },
+    { id: successor.id, fromStart: successor.startDate, toStart: '2026-11-30', fromEnd: successor.endDate, toEnd: '2026-12-01' },
+    { id: predecessor.id, fromStart: predecessor.startDate, toStart: predecessor.startDate, fromEnd: predecessor.endDate, toEnd: '2026-11-27' },
   ]);
   assert.ok(!preview.warnings.some(warning => warning.includes(`${predecessor.key} → ${successor.key}`)));
 
@@ -194,8 +192,8 @@ test('row edit stores both projected dates and the new dependency in one retriab
     { id: successor.id, version: successor.version + 1 }, { id: predecessor.id, version: predecessor.version + 1 },
   ]);
   assert.deepEqual(applied.updated.map(dates), [
-    { startDate: '2026-11-30', endDate: '2026-12-01', dueDate: successor.dueDate },
-    { startDate: predecessor.startDate, endDate: '2026-11-27', dueDate: null },
+    { startDate: '2026-11-30', endDate: '2026-12-01' },
+    { startDate: predecessor.startDate, endDate: '2026-11-27' },
   ]);
   assert.equal(applied.dependencyChanges, 1);
   assert.deepEqual(linkFields(findLink(await f.workspace(), predecessor, successor)!), { type: 'FS', lagDays: 0 });
@@ -263,7 +261,7 @@ test('row edit preserves both explicit schedules while rescheduling successors o
   await f.link(anchor, downstream);
   const input: ScheduleRowEditInput = {
     projectId: f.project.id, issue: versionOf(anchor), changes: { startDate: '2026-11-27', endDate: '2026-11-30' },
-    relatedDates: { issue: versionOf(peer), changes: { endDate: '2026-11-26', dueDate: '2026-11-30' } },
+    relatedDates: { issue: versionOf(peer), changes: { endDate: '2026-11-26' } },
     dependency: { action: 'add', relatedIssue: versionOf(peer), direction: 'predecessor', type: 'FS', lagDays: 0 },
     rescheduleSuccessors: true,
   };
@@ -273,13 +271,13 @@ test('row edit preserves both explicit schedules while rescheduling successors o
 
   const preview = await f.review(input);
   const previewId = reviewId(preview);
-  const dateChanges = (changes: SchedulePastePreview['changes']) => new Map(changes.map(({ id, toStart, toEnd, toDue }) =>
-    [id, { startDate: toStart, endDate: toEnd, dueDate: toDue }]));
+  const dateChanges = (changes: SchedulePastePreview['changes']) => new Map(changes.map(({ id, toStart, toEnd }) =>
+    [id, { startDate: toStart, endDate: toEnd }]));
   assert.deepEqual(dateChanges(preview.changes), new Map([
-    [anchor.id, { startDate: '2026-11-27', endDate: '2026-11-30', dueDate: anchor.dueDate }],
-    [peer.id, { startDate: peer.startDate, endDate: '2026-11-26', dueDate: '2026-11-30' }],
-    [branch.id, { startDate: '2026-11-27', endDate: '2026-11-27', dueDate: branch.dueDate }],
-    [downstream.id, { startDate: '2026-12-01', endDate: '2026-12-01', dueDate: downstream.dueDate }],
+    [anchor.id, { startDate: '2026-11-27', endDate: '2026-11-30' }],
+    [peer.id, { startDate: peer.startDate, endDate: '2026-11-26' }],
+    [branch.id, { startDate: '2026-11-27', endDate: '2026-11-27' }],
+    [downstream.id, { startDate: '2026-12-01', endDate: '2026-12-01' }],
   ]));
   const applied = await f.apply(previewId);
   assert.deepEqual(new Map(applied.updated.map(issue => [issue.id, dates(issue)])), dateChanges(preview.changes));
@@ -446,13 +444,11 @@ test('a quick link can retime cross-project successors and keep the row undo sco
   reviewId(local);
   assert.deepEqual(local.followUpIssueIds, [relay.id]);
   assertHandoffConflict(local, relay, target, '2026-11-27');
-  const mixed = await f.review({ ...input, changes: { endDate: '2026-11-25' },
-    relatedDates: { issue: versionOf(relay), changes: { dueDate: '2026-11-26' } },
-  });
+  const mixed = await f.review({ ...input, changes: { endDate: '2026-11-25' } });
   reviewId(mixed);
-  assert.deepEqual(mixed.changes.slice(0, 2).map(({ id, toStart, toEnd, toDue, projectId }) => [id, toStart, toEnd, toDue, projectId]), [
-    [predecessor.id, predecessor.startDate, '2026-11-25', predecessor.dueDate, f.project.id],
-    [relay.id, '2026-11-26', '2026-11-27', '2026-11-26', f.project.id],
+  assert.deepEqual(mixed.changes.slice(0, 2).map(({ id, toStart, toEnd, projectId }) => [id, toStart, toEnd, projectId]), [
+    [predecessor.id, predecessor.startDate, '2026-11-25', f.project.id],
+    [relay.id, '2026-11-26', '2026-11-27', f.project.id],
   ]);
   const old = reviewId(await f.review(input));
   assert.deepEqual(await f.workspace(), before);
@@ -755,9 +751,9 @@ test('ordinary date proposals report hidden cross-project blockers and preserve 
   }));
   assert.deepEqual(await f.workspace(), before);
 
-  const dueOnly = await f.review({ ...scope, issue: versionOf(target), changes: { dueDate: '2026-12-04' } });
-  assert.ok(reviewId(dueOnly));
-  assert.deepEqual(dueOnly.teamBlockerWarnings ?? [], []);
+  const endOnly = await f.review({ ...scope, issue: versionOf(target), changes: { endDate: '2026-12-04' } });
+  assert.ok(reviewId(endOnly));
+  assert.deepEqual(endOnly.teamBlockerWarnings ?? [], []);
   const applied = await f.call<SchedulePasteApplyResult>('/schedule/paste-apply', 200, 'POST', { previewId: pasted.previewId });
   assert.deepEqual(applied.warnings, pasted.warnings);
   assert.deepEqual(applied.updated.map(issue => [issue.id, issue.startDate, issue.endDate]), [[target.id, changes.startDate, target.endDate]]);
@@ -867,7 +863,7 @@ test('row edit rolls back a failed dependency insert and rejects undo when its a
   const anchor = await f.issue('롤백 검증할 업무');
   const related = await f.issue('추가할 선행 업무');
   const previewId = reviewId(await f.review({
-    projectId: f.project.id, issue: versionOf(anchor), changes: { dueDate: '2026-11-26' },
+    projectId: f.project.id, issue: versionOf(anchor), changes: { endDate: '2026-11-26' },
     dependency: { action: 'add', relatedIssue: versionOf(related), direction: 'predecessor', type: 'FF', lagDays: 0 },
   }));
   const before = await f.workspace();
@@ -889,5 +885,5 @@ test('row edit rolls back a failed dependency insert and rejects undo when its a
   const beforeUndo = await f.workspace();
   await f.undo(applied.undoId, 409);
   assert.deepEqual(await f.workspace(), beforeUndo);
-  assert.equal(beforeUndo.issues.find(issue => issue.id === anchor.id)?.dueDate, '2026-11-26');
+  assert.equal(beforeUndo.issues.find(issue => issue.id === anchor.id)?.endDate, '2026-11-26');
 });

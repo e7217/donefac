@@ -8,10 +8,10 @@ export const ISSUE_FILTER_DATE_LABELS = {
   planned: '일정 입력 완료',
   needs_dates: '일정 미정',
   overlap: '계획 기간 겹침',
-  due: '목표 마감일 범위',
-  due_relative: '오늘 기준 목표 마감일',
-  due_set: '목표 마감일 있음',
-  due_missing: '목표 마감일 없음',
+  end: '종료일 범위',
+  end_relative: '오늘 기준 종료일',
+  end_set: '종료일 있음',
+  end_missing: '종료일 없음',
 } as const;
 
 function dayLabel(days: number): string {
@@ -52,13 +52,13 @@ export function issuePlanningFilterLabels(filter: IssueViewPlanningFilter | unde
   }
   const dates = filter.dates;
   if (!dates) return labels;
-  if (dates.mode === 'due_relative') {
+  if (dates.mode === 'end_relative') {
     const range = rangeLabel(dates.fromDays === undefined ? undefined : dayLabel(dates.fromDays),
       dates.toDays === undefined ? undefined : dayLabel(dates.toDays));
     const fixed = rangeLabel(dates.from, dates.to);
-    labels.push(`목표 마감일 · ${range} (서울 기준)${fixed ? ` · 고정 ${fixed}` : ''}`);
-  } else if (dates.mode === 'overlap' || dates.mode === 'due') {
-    const label = dates.mode === 'due' ? '목표 마감일' : ISSUE_FILTER_DATE_LABELS.overlap;
+    labels.push(`종료일 · ${range} (서울 기준)${fixed ? ` · 고정 ${fixed}` : ''}`);
+  } else if (dates.mode === 'overlap' || dates.mode === 'end') {
+    const label = dates.mode === 'end' ? '종료일' : ISSUE_FILTER_DATE_LABELS.overlap;
     const range = dates.from && dates.to ? `${dates.from} ~ ${dates.to}` : dates.from ? `${dates.from}부터` : `${dates.to}까지`;
     labels.push(`${label} · ${range}`);
   } else {

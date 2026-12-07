@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { IssueReportEvent, ReportIssueState, ReportQuery, ReportingCoverage, ReportingLedgerData, StatusCategory } from '../../shared/types.js';
 import { aggregateProjectReport, parseReportQuery, ReportingMetricsError } from '../../server/reporting-metrics.js';
 const state = (issueId: string, category: StatusCategory, fields: Partial<ReportIssueState> = {}): ReportIssueState => ({
-  issueId, projectId: 'p', key: `P-${issueId}`, title: issueId, type: 'task', statusId: category, statusLabel: category, category, assigneeId: 'alice', startDate: null, endDate: null, dueDate: null, ...fields
+  issueId, projectId: 'p', key: `P-${issueId}`, title: issueId, type: 'task', statusId: category, statusLabel: category, category, assigneeId: 'alice', startDate: null, endDate: null, ...fields
 });
 const epoch = (id = 'e', startedAt = '2026-11-01T00:00:00Z', endedAt: string | null = null): ReportingCoverage => ({
   id, startedAt, endedAt, reason: id === 'e' ? 'initial' : 'restore'
@@ -196,8 +196,9 @@ test('historical type/assignee/title and deletion-before state determine period 
   assert.equal(bob.period.deleted, 0);
   assert.equal(bob.issues[0].issue.title, '현재 Bob 제목');
 });
-test('current totals/deadlines use generated local today, dueDate first, endDate fallback and only open states in inclusive7-day window', () => {
-  const current = [state('overdue', 'todo', { dueDate: '2026-11-02' }), state('fallback', 'review', { endDate: '2026-11-02' }), state('priority', 'todo', { dueDate: '2026-11-10', endDate: '2026-11-01' }), state('today', 'in_progress', { dueDate: '2026-11-03' }), state('day7', 'todo', { dueDate: '2026-11-10' }), state('day8', 'todo', { dueDate: '2026-11-11' }), state('done', 'done', { dueDate: '2026-11-01' }), state('cancelled', 'cancelled', { dueDate: '2026-11-01' }), state('other', 'todo', { projectId: 'other', dueDate: '2026-11-01' })];
+test('current totals/deadlines use generated local today, the end date and only open states in inclusive7-day window', () => {
+  // `legacy` carries a pre-#9 ledger due date that must not decide the deadline any more.
+  const current = [state('overdue', 'todo', { endDate: '2026-11-02' }), state('review', 'review', { startDate: '2026-10-30', endDate: '2026-11-02' }), state('legacy', 'todo', { dueDate: '2026-11-01', endDate: '2026-11-10' }), state('today', 'in_progress', { endDate: '2026-11-03' }), state('day7', 'todo', { endDate: '2026-11-10' }), state('day8', 'todo', { endDate: '2026-11-11' }), state('done', 'done', { endDate: '2026-11-01' }), state('cancelled', 'cancelled', { endDate: '2026-11-01' }), state('other', 'todo', { projectId: 'other', endDate: '2026-11-01' })];
   const value = report({ coverage: [], events: [] }, current, query({ timeZone: 'Asia/Seoul' }), '2026-11-02T16:00:00Z');
   assert.equal(value.current.total, 8);
   assert.equal(value.current.overdue, 2);

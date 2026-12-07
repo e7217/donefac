@@ -20,7 +20,7 @@ const issueKeys = new Intl.Collator('ko', { numeric: true });
 function compareRows(left: DocumentLinkedWorkItem, right: DocumentLinkedWorkItem): number {
   if (left.closed !== right.closed) return left.closed ? 1 : -1;
   if (left.deadline && right.deadline) {
-    const byDeadline = left.deadline.value.localeCompare(right.deadline.value);
+    const byDeadline = left.deadline.localeCompare(right.deadline);
     if (byDeadline) return byDeadline;
   } else if (left.deadline || right.deadline) {
     return left.deadline ? -1 : 1;

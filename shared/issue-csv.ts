@@ -5,7 +5,7 @@ import { projectStatuses } from './workflow-helpers.js';
 
 type IssueCsvData = Pick<WorkspaceSnapshot, 'issueSchemas' | 'workflows' | 'projects' | 'users' | 'planningItems'>;
 
-const headers = ['업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자', '시작일', '종료일', '목표 마감일', '라벨', '사이클', '모듈', '릴리스'];
+const headers = ['업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자', '시작일', '종료일', '라벨', '사이클', '모듈', '릴리스'];
 const spreadsheetPrefix = /^\p{Cc}|^[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]*[=+\-@＝＋－＠−]/u;
 
 function csvRow(cells: readonly string[]): string {
@@ -36,7 +36,7 @@ export function formatIssueCsv(data: IssueCsvData, issues: readonly Issue[]): st
       issue.key, projectNames.get(issue.projectId) ?? '', issue.title,
       labels.types.get(issue.type) ?? '알 수 없는 유형', labels.statuses.get(issue.status) ?? '알 수 없는 상태',
       PRIORITY[issue.priority], issue.assigneeId ? assigneeNames.get(issue.assigneeId) ?? '' : '',
-      issue.startDate ?? '', issue.endDate ?? '', issue.dueDate ?? '', issue.labels.join(', '),
+      issue.startDate ?? '', issue.endDate ?? '', issue.labels.join(', '),
       issuePlanningLabel(labels, issue, 'cycle'), issuePlanningLabel(labels, issue, 'module'), issuePlanningLabel(labels, issue, 'release'),
     ]);
   });

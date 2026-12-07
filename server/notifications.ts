@@ -47,7 +47,8 @@ type DeadlineKind = typeof ISSUE_DEADLINE_REMINDER_KINDS[number];
 type NewDeadlineReminder = Pick<TeamNotification, 'recipientId' | 'targetId' | 'targetLabel' | 'createdAt'> & {
   kind: DeadlineKind;
   projectId: string;
-  deadline: { value: string; source: 'dueDate' | 'endDate' };
+  /** The issue end date. */
+  deadline: string;
 };
 type StoredNotification = Omit<TeamNotification, 'detail' | 'commentId' | 'archivedAt'> & {
   detail: string | null; commentId: string | null; archivedAt: string | null;
@@ -121,7 +122,7 @@ function restoreRow(value: unknown, users: Set<string>, comments?: ReadonlyMap<s
     }
   }
   if (deadlineReminder) {
-    const date = /^(?:목표 마감일|계획 종료일) (\d{4}-\d{2}-\d{2})$/u.exec(detail ?? '')?.[1];
+    const date = /^(?:목표 마감일|계획 종료일|종료일) (\d{4}-\d{2}-\d{2})$/u.exec(detail ?? '')?.[1];
     if (!isCalendarDate(date) || row.id !== reminderId(row.kind, row.recipientId, row.targetId, date)) {
       throw new TeamNotificationError('기한 알림의 날짜와 식별자를 확인해 주세요.');
     }
@@ -179,12 +180,12 @@ export class NotificationsService {
   /** A delivered reminder is also its persisted receipt, including in native backups. */
   notifyDeadline(input: NewDeadlineReminder): void {
     const { kind, recipientId, projectId, targetId, targetLabel, deadline, createdAt } = input;
-    if (!DEADLINE_KINDS.has(kind) || !isCalendarDate(deadline.value)) {
+    if (!DEADLINE_KINDS.has(kind) || !isCalendarDate(deadline)) {
       throw new TeamNotificationError('업무 기한 알림의 종류와 날짜를 확인해 주세요.');
     }
-    const detail = `${deadline.source === 'dueDate' ? '목표 마감일' : '계획 종료일'} ${deadline.value}`;
+    const detail = `종료일 ${deadline}`;
     this.store.db.prepare(`${INSERT} ON CONFLICT(id) DO NOTHING`).run(
-      reminderId(kind, recipientId, targetId, deadline.value), recipientId, null, kind, projectId, targetId,
+      reminderId(kind, recipientId, targetId, deadline), recipientId, null, kind, projectId, targetId,
       targetLabel.slice(0, LABEL_LIMIT), createdAt, null, detail, null, null,
     );
   }

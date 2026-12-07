@@ -23,11 +23,11 @@ const muted = 'text-sm text-fg-secondary tabular-nums';
 
 const groupLabels: Record<MyWorkGroupId, string> = {
   ...STATUS_CATEGORY_LABELS,
-  overdue: '마감 초과',
-  today: '오늘 마감',
+  overdue: '종료일 지남',
+  today: '오늘 종료',
   'next-seven-days': '7일 이내',
   later: '이후',
-  undated: '기한 없음',
+  undated: '종료일 없음',
   closed: '완료·취소',
 };
 const pageSize = 20;
@@ -186,7 +186,7 @@ export function MyWork({ data, actorId, openIssue, notify, refresh, onOpenIssueF
         <label className={filterLabel}>
           묶는 기준
           <NativeSelect wrapperClassName="w-full" className="font-normal" value={grouping} disabled={bulk.locked} onChange={event => setGrouping(event.target.value as MyWorkGrouping)}>
-            <option value="deadline">마감 기준</option>
+            <option value="deadline">종료일 기준</option>
             <option value="status">상태 기준</option>
           </NativeSelect>
         </label>
@@ -263,7 +263,7 @@ function WorkGroup({ id, items, size, page, lastPage, setPage, openIssue, status
                 <span className="inline-flex size-[7px] shrink-0 rounded-full" style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}
               </span>
               <span className={`${rowMeta} max-[760px]:col-span-2 max-[760px]:col-start-2`}>
-                {date ? <><span>{date.source === 'dueDate' ? '목표 마감일' : '계획 종료일'}</span> <time dateTime={date.value} className="block text-fg-primary tabular-nums max-[760px]:inline">{date.value}</time></> : '기한 없음'}
+                {date ? <><span>종료일</span> <time dateTime={date} className="block text-fg-primary tabular-nums max-[760px]:inline">{date}</time></> : '종료일 없음'}
               </span>
               <ChevronRight className="text-fg-tertiary max-[760px]:col-start-3 max-[760px]:row-start-1" size={16} aria-hidden="true" />
             </button>

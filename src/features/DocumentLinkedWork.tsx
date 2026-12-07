@@ -128,7 +128,7 @@ export function DocumentLinkedWork({ data, document, openIssue, onOpenIssueForRe
           {projectName && issue.projectId !== document.projectId && <span>{projectName}</span>}
           <span className="docs-linked-issue-status"><i style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}</span>
           <span>{assigneeName || '담당자 미지정'}</span>
-          <span>{deadline ? <>{deadline.source === 'dueDate' ? '목표 마감일' : '계획 종료일'} <time dateTime={deadline.value}>{deadline.value}</time></> : '기한 없음'}</span>
+          <span>{deadline ? <>종료일 <time dateTime={deadline}>{deadline}</time></> : '종료일 없음'}</span>
         </span>
       </button>
       {onOpenIssueSchedule && <Button variant="ghost" size="sm" className="mt-1 max-[560px]:h-11" type="button"

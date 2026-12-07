@@ -96,7 +96,7 @@ test('a project intake request is separate from the backlog and creates one ordi
   conflict('request_reused')((await request<{ details?: { reason?: string } }>(path, 'POST', payload, 409)).data);
 
   const review = await decision(item, await acceptFields({ title: '빌드 확인 도구 추가', description: '검토 후 다듬은 작업 설명',
-    type: '작업', status: 'in_progress', priority: 'high', assigneeId: reviewer, dueDate: '2027-04-09' }));
+    type: '작업', status: 'in_progress', priority: 'high', assigneeId: reviewer, endDate: '2027-04-09' }));
   const applied = (await request<IssueIntakeResult>(`${path}/${item.id}/decision`, 'POST', review)).data;
   assert.equal(applied.duplicate, false);
   assert.deepEqual(applied.item, { ...item, status: 'accepted', version: 2, updatedAt: applied.item.updatedAt,
@@ -110,7 +110,7 @@ test('a project intake request is separate from the backlog and creates one ordi
   assert.equal(issue.assigneeId, reviewer);
   assert.equal(issue.title, '빌드 확인 도구 추가');
   assert.equal(issue.priority, 'high');
-  assert.equal(issue.dueDate, '2027-04-09');
+  assert.equal(issue.endDate, '2027-04-09');
   assert.equal(saved.activities.filter(value => value.resourceId === issue.id && value.action === '티켓 생성').length, 1);
   assert.equal(saved.activities.filter(value => value.resourceId === project && value.action === '접수 업무 등록').length, 1);
   assert.deepEqual((await request<IssueIntakeRequest>(`${path}/${item.id}`)).data, applied.item);
@@ -174,7 +174,7 @@ test('intake reviews guard current workflow, required dates, duplicate scope and
   const old = await decision(item, await acceptFields({}));
   const current = await workflow();
   await request(workflowPath, 'PATCH', { ...current, expectedVersion: current.version,
-    fieldRules: [{ issueType: '*', statusId: current.initialStatusId, requiredFields: ['dueDate'] }] });
+    fieldRules: [{ issueType: '*', statusId: current.initialStatusId, requiredFields: ['endDate'] }] });
   await readConflict(old, 'stale_workflow');
   await request(route, 'POST', await decision(item, await acceptFields({})), 422);
   await request(route, 'POST', await decision(item, { decision: 'reject', reason: ' ' }), 400);

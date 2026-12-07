@@ -7,7 +7,7 @@ import { DEPENDENCY_LABELS, isDependencyLag } from '../../shared/schedule-depend
 import { MAX_SCHEDULE_BLOCKER_LINKS, MAX_SCHEDULE_BULK_LINK_ISSUES } from '../../shared/types';
 import type {
   Dependency, FeatureProps, Issue, Project, ScheduleBlockerLinkInput, ScheduleBulkDateChanges, ScheduleBulkDateInput,
-  ScheduleBulkChainInput, ScheduleBulkLinkAction, ScheduleBulkLinkDateEdit, ScheduleBulkLinkInput, ScheduleChange, SchedulePasteApplyResult,
+  ScheduleBulkChainInput, ScheduleBulkLinkAction, ScheduleBulkLinkDateEdit, ScheduleBulkLinkInput, SchedulePasteApplyResult,
   SchedulePasteDependencyChange, SchedulePasteDependencyPair, SchedulePastePreview, ScheduleSheetChoices, ScheduleUndoScope, TeamScheduleBlocker, WorkspaceSnapshot,
 } from '../../shared/types';
 import { issueSearchAliasLabel } from '../../shared/workspace-search';
@@ -77,7 +77,7 @@ type Review = {
   reviewedDateDrafts?: readonly ScheduleBulkLinkDateEdit[];
 };
 type DateDraftChoices = Partial<Record<BulkLinkDateField, { saved: string | null; choice: BulkLinkDateChoice }>>;
-type DateField = 'startDate' | 'endDate' | 'dueDate';
+type DateField = 'startDate' | 'endDate';
 type DateAction = 'keep' | 'set' | 'clear' | 'workdays';
 type DateEntry = { action: DateAction; value: string };
 type DateDraft = Record<DateField, DateEntry>;
@@ -90,7 +90,6 @@ const PAGE_SIZE = 50;
 const bulkFields: { field: DateField; label: string }[] = [
   { field: 'startDate', label: '시작일' },
   { field: 'endDate', label: '종료일' },
-  { field: 'dueDate', label: '목표 마감일' },
 ];
 const keepDate: DateEntry = { action: 'keep', value: '' };
 const defaultLinkRule: BulkLinkRule = { type: 'FS', lagDays: '0' };
@@ -109,7 +108,6 @@ const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : '일정 요청을 완료하지 못했습니다.';
 const hasChanges = (result: SchedulePastePreview) =>
   result.changes.length > 0 || Boolean(result.dependencyChanges?.length);
-const hasDueDateChange = (change: ScheduleChange) => change.fromDue !== undefined || change.toDue !== undefined;
 const pairKey = (sourceId: string, targetId: string) => JSON.stringify([sourceId, targetId]);
 
 function isDefiniteApplyRejection(cause: unknown, preserveUnknownResult: boolean, recovering: boolean) {
@@ -162,7 +160,7 @@ function ProjectScheduleEditDialog({
   const [sheetChoices, setSheetChoices] = useState<ScheduleSheetChoices>({});
   const [rescheduleSuccessors, setRescheduleSuccessors] = useState(false);
   const [includeTeamBlockers, setIncludeTeamBlockers] = useState(false);
-  const [dates, setDates] = useState<DateDraft>({ startDate: keepDate, endDate: keepDate, dueDate: keepDate });
+  const [dates, setDates] = useState<DateDraft>({ startDate: keepDate, endDate: keepDate });
   const [workingDays, setWorkingDays] = useState('3');
   const [link, setLink] = useState<BulkLinkDraft>(defaultLink);
   const [linkOperation, setLinkOperation] = useState<BulkLinkOperation>('add');
@@ -886,7 +884,7 @@ function ProjectScheduleEditDialog({
                           <option value="keep">유지</option>
                           <option value="set">지정</option>
                           <option value="clear">삭제</option>
-                          {field !== 'dueDate' && <option value="workdays" disabled={durationEndpoint !== null && durationEndpoint !== field}>근무일로 계산</option>}
+                          <option value="workdays" disabled={durationEndpoint !== null && durationEndpoint !== field}>근무일로 계산</option>
                         </NativeSelect>
                         {entry.action === 'set' && (
                           <Input type="date" className={cn('mt-1.5 max-[440px]:m-0', bf.control)} aria-label={`${label} 값`}
@@ -920,12 +918,12 @@ function ProjectScheduleEditDialog({
                   aria-describedby="schedule-paste-help"
                   value={text}
                   onChange={(event) => updateText(event.target.value)}
-                  placeholder={'key\tstartDate\tendDate\tdueDate\nPROJ-123\t2026-12-01\t2026-12-05\t2026-12-08'}
+                  placeholder={'key\tstartDate\tendDate\nPROJ-123\t2026-12-01\t2026-12-05'}
                   spellCheck={false}
                   rows={8}
                 />
                 <p id="schedule-paste-help" className="my-2.5 text-sm text-fg-secondary">
-                  시작일, 종료일, 목표 마감일은 YYYY-MM-DD로 입력하세요. 날짜 칸에 <code>-</code>를 입력하면 삭제되고,
+                  시작일, 종료일은 YYYY-MM-DD로 입력하세요. 날짜 칸에 <code>-</code>를 입력하면 삭제되고,
                   빈 칸은 기존 날짜를 유지합니다.
                   업무 키와 선행 업무는 현재 키, Jira 원래 키 또는 이동 전 키로 입력하세요.
                   선행 업무가 여러 개면 후행 업무 키를 연결마다 한 행씩 적으세요.
@@ -937,12 +935,12 @@ function ProjectScheduleEditDialog({
                   <summary className="cursor-pointer font-semibold">입력 예시 보기</summary>
                   <p>스프레드시트에서 헤더를 포함해 복사한 표는 탭으로 구분됩니다.</p>
                   <pre aria-label="TSV 일정 예시">
-                    {'업무 키\t시작일\t종료일\t목표 마감일\t선행 업무\nPROJ-123\t2026-12-01\t2026-12-04\t2026-12-08\t\nPROJ-124\t2026-12-07\t2026-12-08\t-\tPROJ-123'}
-                    {isTeamPaste && '\nOTHER-201\t2026-12-07\t2026-12-11\t2026-12-14\t'}
+                    {'업무 키\t시작일\t종료일\t선행 업무\nPROJ-123\t2026-12-01\t2026-12-04\t\nPROJ-124\t2026-12-07\t2026-12-08\tPROJ-123'}
+                    {isTeamPaste && '\nOTHER-201\t2026-12-07\t2026-12-11\t'}
                   </pre>
                   <p>쉼표로 구분한 CSV도 사용할 수 있습니다.</p>
                   <pre aria-label="CSV 일정 예시">
-                    {'key,startDate,endDate,dueDate\nPROJ-123,2026-12-01,2026-12-05,2026-12-08\nPROJ-124,,,-'}
+                    {'key,startDate,endDate\nPROJ-123,2026-12-01,2026-12-05\nPROJ-124,,-'}
                   </pre>
                   <p>
                     업무 키는 후행 업무를 가리킵니다. 같은 업무의 날짜는 서로 다른 행에 적을 수
@@ -1239,7 +1237,6 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
 }) {
   const [offset, setOffset] = useState(0);
   const start = Math.min(offset, Math.max(0, Math.floor((changes.length - 1) / PAGE_SIZE) * PAGE_SIZE));
-  const showDueDate = !bulk && changes.some(hasDueDateChange);
   const head = bulk ? `${tableHead} whitespace-normal max-[440px]:px-1 max-[440px]:py-2 max-[440px]:text-sm` : tableHead;
   const cell = bulk ? `${tableCell} max-[440px]:px-1 max-[440px]:py-2 max-[440px]:text-sm` : tableCell;
   return (
@@ -1257,7 +1254,6 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
                   <TableHead className={head} scope="col">변경 시작일</TableHead>
                   <TableHead className={head} scope="col">현재 종료일</TableHead>
                   <TableHead className={head} scope="col">변경 종료일</TableHead>
-                  {showDueDate && <TableHead className={head} scope="col">목표 마감일</TableHead>}
                 </>
               )}
             </TableRow>
@@ -1275,9 +1271,6 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
                   <>
                     <DateChangeCell className={cell} before={change.fromStart} after={change.toStart} />
                     <DateChangeCell className={cell} before={change.fromEnd} after={change.toEnd} />
-                    {hasDueDateChange(change)
-                      ? <DateChangeCell className={cell} before={change.fromDue ?? null} after={change.toDue ?? null} />
-                      : <TableCell className={cell}>유지</TableCell>}
                   </>
                 ) : (
                   <>
@@ -1285,8 +1278,6 @@ function ChangeTable({ changes, bulk, projects, teamProjects, followUpIssues, la
                     <TableCell className={cell}><DateResult before={change.fromStart} after={change.toStart} /></TableCell>
                     <TableCell className={cell}>{change.fromEnd || '미정'}</TableCell>
                     <TableCell className={cell}><DateResult before={change.fromEnd} after={change.toEnd} /></TableCell>
-                    {showDueDate && (hasDueDateChange(change)
-                      ? <DateChangeCell className={cell} before={change.fromDue ?? null} after={change.toDue ?? null} /> : <TableCell className={cell} />)}
                   </>
                 )}
               </TableRow>

@@ -348,7 +348,7 @@ function currentJiraFieldDigest(field: JiraPrimaryField, payload: Record<string,
       if (value !== null && !(typeof value === 'string' && value.length) && !(field === 'reporterId' && value === undefined)) return null;
       if (field === 'assigneeId' && storedAssigneeId !== undefined && value !== storedAssigneeId) return null;
       return jiraFieldDigest(field, value as Issue[typeof field]);
-    case 'startDate': case 'endDate': case 'dueDate':
+    case 'startDate': case 'endDate':
       return value === null || isCalendarDate(value) ? jiraFieldDigest(field, value) : null;
     case 'estimate': case 'plannedEffortMinutes':
       if (value === undefined && field === 'plannedEffortMinutes') return jiraFieldDigest(field, value);

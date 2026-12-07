@@ -20,26 +20,30 @@ function plan(id: string, kind: PlanningItem['kind'], extra: Partial<PlanningIte
 
 function issue(extra: Partial<Issue> = {}): Issue {
   return { id: 'issue', projectId, key: 'TS-1', title: '릴리스 검토', description: '', type: '작업', status: 'todo', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
     cycle: null, module: null, release: null, createdAt: now, updatedAt: now, completedAt: null, version: 1, ...extra };
 }
 
 const matcher = (criteria: Partial<SavedViewState['filters']> = {}) => createIssueViewMatcher({ ...defaultFilters, ...criteria }, { users: [] }, schema);
 
-test('rolling deadline filters intersect fixed bounds and use Seoul civil dates', () => {
-  const planning = parseIssueViewPlanningFilter({ dates: { mode: 'due_relative', fromDays: -1, toDays: 1, from: '2024-02-29' } }, projectId, []);
+test('rolling end date filters intersect fixed bounds and use Seoul civil dates', () => {
+  const planning = parseIssueViewPlanningFilter({ dates: { mode: 'end_relative', fromDays: -1, toDays: 1, from: '2024-02-29' } }, projectId, []);
+  // Views saved before #9 used the target due date mode name; they now read the end date.
+  assert.deepEqual(parseIssueViewPlanningFilter({ dates: { mode: 'due_relative', fromDays: -1, toDays: 1, from: '2024-02-29' } }, projectId, []), planning);
+  assert.deepEqual(parseIssueViewPlanningFilter({ dates: { mode: 'due_set' } }, projectId, []), { dates: { mode: 'end_set' } });
+  assert.deepEqual(parseIssueViewPlanningFilter({ dates: { mode: 'due_missing' } }, projectId, []), { dates: { mode: 'end_missing' } });
   const before = issueViewToday(new Date('2024-02-29T14:59:59Z'));
   const after = issueViewToday(new Date('2024-02-29T15:00:00Z'));
   assert.deepEqual([before, after], ['2024-02-29', '2024-03-01']);
   const matches = (date: string) => createIssueViewMatcher({ ...defaultFilters, planning }, { users: [] }, schema, undefined, date);
   const tickets = ['2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02', null]
-    .map(dueDate => issue({ dueDate, startDate: '2024-02-29', endDate: '2024-03-01' }));
+    .map(endDate => issue({ endDate, startDate: '2024-02-01' }));
   assert.deepEqual(tickets.filter(matches(before)), [tickets[1], tickets[2]]);
   assert.deepEqual(tickets.filter(matches(after)), [tickets[1], tickets[2], tickets[3]]);
   for (const dates of [
-    { mode: 'due_relative', from: '2024-02-29' }, { mode: 'due_relative', fromDays: '0' },
-    { mode: 'due_relative', fromDays: 0.5 }, { mode: 'due_relative', toDays: 3651 },
-    { mode: 'due_relative', fromDays: 1, toDays: 0 }, { mode: 'due_set', toDays: 0 },
+    { mode: 'end_relative', from: '2024-02-29' }, { mode: 'end_relative', fromDays: '0' },
+    { mode: 'end_relative', fromDays: 0.5 }, { mode: 'end_relative', toDays: 3651 },
+    { mode: 'end_relative', fromDays: 1, toDays: 0 }, { mode: 'end_set', toDays: 0 }, { mode: 'due_relative', fromDays: 1, toDays: 0 },
   ]) assert.throws(() => parseIssueViewPlanningFilter({ dates }, projectId, []), IssueViewPlanningFilterError);
 });
 
@@ -138,15 +142,16 @@ test('planning filter canonicalizes omitted input and validates selector scope, 
   assert.equal(parse({}), undefined);
   assert.deepEqual(parse({moduleId: null, cycleId: 'prior-cycle', dates: {mode:'overlap', from: '2028-02-29'}}),
     {cycleId: 'prior-cycle', moduleId: null, dates: {mode: 'overlap', from: '2028-02-29'}});
-  assert.deepEqual(parse({dates: {mode: 'due', to: '2026-11-20'}}), {dates: {mode: 'due', to: '2026-11-20'}});
+  assert.deepEqual(parse({dates: {mode: 'end', to: '2026-11-20'}}), {dates: {mode: 'end', to: '2026-11-20'}});
+  assert.deepEqual(parse({dates: {mode: 'due', to: '2026-11-20'}}), {dates: {mode: 'end', to: '2026-11-20'}});
   assert.deepEqual(parse({dates: {mode: 'planned'}}), {dates: {mode: 'planned'}});
   for (const value of [
     null, [], {unknown: true}, {cycleId: undefined}, {cycleId: ''}, {cycleId: 2}, {cycleId: 'missing'},
     {cycleId: 'other-cycle'}, {cycleId: 'team-module'}, {get cycleId() { throw new Error('unexpected getter'); }},
-    {dates: null}, {dates: {}}, {dates: {mode: 'unknown'}}, {dates: {mode: 'due'}}, {dates: {mode: 'planned', to: '2026-11-20'}},
+    {dates: null}, {dates: {}}, {dates: {mode: 'unknown'}}, {dates: {mode: 'end'}}, {dates: {mode: 'due'}}, {dates: {mode: 'planned', to: '2026-11-20'}},
     {dates: {mode: 'needs_dates', from: null}}, {dates: {mode: 'overlap', start: '2026-11-20'}},
-    {dates: {mode: 'overlap', from: '2026-02-29'}}, {dates: {mode: 'due', from: '2026-11-2'}},
-    {dates: {mode: 'due', from: null, to: '2026-11-20'}}, {dates: {mode: 'due', from: '2026-11-22', to: '2026-11-21'}},
+    {dates: {mode: 'overlap', from: '2026-02-29'}}, {dates: {mode: 'end', from: '2026-11-2'}},
+    {dates: {mode: 'end', from: null, to: '2026-11-20'}}, {dates: {mode: 'end', from: '2026-11-22', to: '2026-11-21'}},
   ]) assert.throws(() => parse(value), IssueViewPlanningFilterError);
 });
 
@@ -161,11 +166,11 @@ test('view matches every plan selector and the existing issue filters without re
   assert.equal(matcher({planning:{cycleId: null}})(issue()), true);
 });
 
-test('schedule completeness, overlap and actual due windows count inclusive calendar boundaries', () => {
-  const complete = issue({startDate:'2026-11-14', endDate:'2026-11-17', dueDate:'2026-11-20'});
-  const missing = issue({startDate:'2026-11-15', dueDate:'2026-11-18'});
+test('schedule completeness, overlap and end date windows count inclusive calendar boundaries', () => {
+  const complete = issue({startDate:'2026-11-14', endDate:'2026-11-17'});
+  const missing = issue({startDate:'2026-11-15'});
   const reversed = issue({startDate:'2026-11-27', endDate:'2026-11-26'});
-  const invalid = issue({startDate:'2026-11-15', endDate:'2026-11-31', dueDate:'2026-11-31'});
+  const invalid = issue({startDate:'2026-11-15', endDate:'2026-11-31'});
   const planned = matcher({planning:{dates:{mode:'planned'}}});
   const needsDates = matcher({planning:{dates:{mode:'needs_dates'}}});
   assert.equal(planned(complete), true);
@@ -183,10 +188,13 @@ test('schedule completeness, overlap and actual due windows count inclusive cale
   assert.equal(matcher({planning:{dates:{mode:'overlap', to:'2026-11-14'}}})(complete), true);
   assert.equal(matcher({planning:{dates:{mode:'overlap', from:'2026-11-18'}}})(complete), false);
 
-  const due = matcher({planning:{dates:{mode:'due', from:'2026-11-18', to:'2026-11-20'}}});
-  assert.equal(due(complete), true);
-  assert.equal(due(missing), true);
-  assert.equal(due(issue({endDate:'2026-11-20'})), false);
-  assert.equal(due(invalid), false);
-  assert.equal(matcher({planning:{dates:{mode:'due', to:'2026-11-18'}}})(complete), false);
+  const end = matcher({planning:{dates:{mode:'end', from:'2026-11-17', to:'2026-11-20'}}});
+  assert.equal(end(complete), true);
+  assert.equal(end(missing), false);
+  assert.equal(end(issue({endDate:'2026-11-20'})), true);
+  assert.equal(end(issue({endDate:'2026-11-21'})), false);
+  assert.equal(end(invalid), false);
+  assert.equal(matcher({planning:{dates:{mode:'end', to:'2026-11-16'}}})(complete), false);
+  assert.equal(matcher({planning:{dates:{mode:'end_set'}}})(missing), false);
+  assert.equal(matcher({planning:{dates:{mode:'end_missing'}}})(missing), true);
 });

@@ -15,7 +15,7 @@ const filters = { query: '', status: 'all', assigneeId: 'all', type: 'all' };
 function issue(id: string): Issue {
   return {
     id, projectId: 'team', key: 'TS-1', title: 'Compare results', description: '', type: '작업', status: 'todo', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
     cycle: null, module: null, release: null, createdAt: now, updatedAt: now, completedAt: null, version: 1,
   };
 }

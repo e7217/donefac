@@ -389,7 +389,8 @@ function applyStandaloneHistory(context: Context): void {
 const csvSnapshotFields = new Map<string, JiraMigrationIssueField>([
   ['description', 'description'], ['assignee', 'assigneeId'], ['labels', 'labels'],
   ['start date', 'startDate'], ['start', 'startDate'], ['end date', 'endDate'], ['end', 'endDate'],
-  ['due date', 'dueDate'], ['due', 'dueDate'], ['estimate', 'estimate'],
+  // Jira due dates fill an empty Donefac end date (#9).
+  ['due date', 'endDate'], ['due', 'endDate'], ['estimate', 'estimate'],
 ]);
 
 const jiraTimeTrackingFields = ['timeoriginalestimate', 'timeestimate', 'timespent'] as const;

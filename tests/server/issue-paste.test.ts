@@ -80,16 +80,19 @@ test('issue paste reviews ordinary fields without side effects and applies the s
   const input = [
     '제목,설명,유형,상태,우선순위,담당자,시작일,종료일,목표 마감일,라벨',
     '"간트 준비, 1단계","첫 줄\r\n두 번째 줄",개선,진행 중,높음,MINSU@EXAMPLE.TEST,2026-12-01,2026-12-04,2026-12-09,"검토,회의,검토"',
-    '실행 완료,,작업,done,LOW,김민수,2026-12-05,,,',
+    '실행 완료,,작업,done,LOW,김민수,2026-12-05,,2026-12-08,',
   ].join('\r\n');
   const proposal = await preview(input);
   assert.ok(proposal.previewId);
   assert.deepEqual(proposal.errors, []);
   assert.deepEqual(proposal.rows.map(row => row.line), [2, 4]);
+  // A legacy target due date column fills only an empty end date.
+  assert.equal(proposal.rows[1].endDate, '2026-12-08');
+  assert.ok(proposal.rows.every(row => !Object.hasOwn(row, 'dueDate')));
   assert.deepEqual(proposal.rows[0], {
     line: 2, title: '간트 준비, 1단계', description: '첫 줄\r\n두 번째 줄', type: '개선',
     status: 'in_progress', priority: 'high', assigneeId, startDate: '2026-12-01', endDate: '2026-12-04',
-    dueDate: '2026-12-09', labels: ['검토', '회의'],
+    labels: ['검토', '회의'],
     typeName: '개선', statusLabel: '진행 중', assigneeLabel: '김민수',
   });
   assert.deepEqual(counts(), before);
@@ -106,7 +109,7 @@ test('issue paste reviews ordinary fields without side effects and applies the s
   assert.deepEqual([first.key, second.key], [`NEO-${before[0]}`, `NEO-${before[0] + 1}`]);
   assert.deepEqual([first.reporterId, second.reporterId], [actorId, actorId]);
   assert.equal(first.endDate, '2026-12-04');
-  assert.equal(second.endDate, null);
+  assert.equal(second.endDate, '2026-12-08');
   assert.equal(second.assigneeId, assigneeId);
   assert.equal(second.completedAt, second.createdAt);
   assert.equal(first.completedAt, null);
@@ -150,7 +153,7 @@ test('issue paste blocks inconsistent dates, ambiguous assignees and changed wor
   const { result: workflow } = await request<ProjectWorkflow>(workflowPath);
   await request(workflowPath, 'PATCH', {
     ...workflow, expectedVersion: workflow.version,
-    fieldRules: [{ issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['dueDate'] }],
+    fieldRules: [{ issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['endDate'] }],
   });
   const beforeStale = counts();
   const conflict = await apply<Conflict>(verified.previewId, 409);
@@ -158,7 +161,7 @@ test('issue paste blocks inconsistent dates, ambiguous assignees and changed wor
   const after = await preview(basic);
   assert.equal(after.previewId, null);
   assert.deepEqual(after.errors.map(error => error.line), [2, 3]);
-  assert.match(after.errors[0].message, /마감일/);
+  assert.match(after.errors[0].message, /종료일/);
   assert.deepEqual(counts(), beforeStale);
 });
 

@@ -262,7 +262,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
                     onChange={event => { setDays(event.target.value); setReview(null); setError(''); }} />
                 </label>
               </div>
-              <p className={NOTE}>시작일, 종료일, 목표일과 업무 마감일을 같은 일수만큼 옮깁니다. 주말과 공휴일도 셉니다.</p>
+              <p className={NOTE}>시작일, 종료일, 목표일과 업무 일정을 같은 일수만큼 옮깁니다. 주말과 공휴일도 셉니다.</p>
               <section className="my-[15px] rounded-lg border border-border-subtle px-3 py-2.5" aria-label="복제할 업무 선택">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                   <strong>복제할 업무 {issues.length}/{members.length}건</strong>
@@ -317,7 +317,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
               <ul className={PREVIEW_LIST}>{preview.rows.map(row => <li key={row.sourceIssueId} className={PREVIEW_ITEM}>
                 <strong><small className="issue-key text-sm">{row.key}</small> {row.title}</strong>
                 <p>{statusMeta(data, projectId, row.statusId).label} · 담당자 {person(row.assigneeId)}{row.parentKey && ` · 상위 업무 ${row.parentKey}`}</p>
-                <p>시작 {date(row.startDate)} · 종료 {date(row.endDate)} · 마감 {date(row.dueDate)}</p>
+                <p>시작 {date(row.startDate)} · 종료 {date(row.endDate)}</p>
               </li>)}</ul>
             </section>
             <section aria-label="새 의존성">

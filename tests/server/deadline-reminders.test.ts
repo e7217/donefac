@@ -30,25 +30,24 @@ function fixture(t: TestContext) {
 }
 
 function saveIssue(store: Store, id: string, fields: {
-  dueDate?: string | null; endDate?: string | null; assigneeId?: string | null; status?: string;
+  endDate?: string | null; assigneeId?: string | null; status?: string;
 }) {
   store.put('issues', {
-    id, key: `DEAD-${id}`, title: '업무', projectId: 'project', parentId: null, assigneeId: 'assignee',
-    dueDate: null, endDate: null, status: 'todo', collaboratorIds: ['assignee'], ...fields,
+    id, key: `DEAD-${id}`, title: '업무', projectId: 'project', parentId: null, assigneeId: 'assignee', endDate: null, status: 'todo', collaboratorIds: ['assignee'], ...fields,
   });
 }
 
-test('deadline stages use Seoul dates and the active assignee’s effective deadline', t => {
+test('deadline stages use Seoul dates and the active assignee’s end date', t => {
   const { store, notifications, reminders, time } = fixture(t);
-  saveIssue(store, 'goal', { dueDate: '2026-11-22', endDate: '2026-11-20' });
+  saveIssue(store, 'goal', { endDate: '2026-11-22' });
   saveIssue(store, 'planned', { endDate: '2026-11-21' });
-  saveIssue(store, 'late', { dueDate: '2026-11-20' });
-  saveIssue(store, 'future', { dueDate: '2026-11-24' });
-  saveIssue(store, 'done', { dueDate: '2026-11-21', status: 'finalized' });
-  saveIssue(store, 'cancelled', { dueDate: '2026-11-21', status: 'abandoned' });
+  saveIssue(store, 'late', { endDate: '2026-11-20' });
+  saveIssue(store, 'future', { endDate: '2026-11-24' });
+  saveIssue(store, 'done', { endDate: '2026-11-21', status: 'finalized' });
+  saveIssue(store, 'cancelled', { endDate: '2026-11-21', status: 'abandoned' });
   saveIssue(store, 'undated', {});
-  saveIssue(store, 'collaborator-only', { dueDate: '2026-11-21', assigneeId: 'teammate' });
-  saveIssue(store, 'unassigned', { dueDate: '2026-11-21', assigneeId: null });
+  saveIssue(store, 'collaborator-only', { endDate: '2026-11-21', assigneeId: 'teammate' });
+  saveIssue(store, 'unassigned', { endDate: '2026-11-21', assigneeId: null });
 
   assert.deepEqual(reminders.get('assignee'), { daysBefore: 0, onDueDate: false, overdue: false, version: null });
   reminders.sweep();
@@ -58,9 +57,9 @@ test('deadline stages use Seoul dates and the active assignee’s effective dead
   reminders.sweep();
   assert.deepEqual(notifications.all().map(({ targetId, kind, detail, actorId, recipientId, createdAt }) =>
     [targetId, kind, detail, actorId, recipientId, createdAt]), [
-    ['goal', 'issue-deadline-upcoming', '목표 마감일 2026-11-22', null, 'assignee', initialTime],
-    ['planned', 'issue-deadline-today', '계획 종료일 2026-11-21', null, 'assignee', initialTime],
-    ['late', 'issue-deadline-overdue', '목표 마감일 2026-11-20', null, 'assignee', initialTime],
+    ['goal', 'issue-deadline-upcoming', '종료일 2026-11-22', null, 'assignee', initialTime],
+    ['planned', 'issue-deadline-today', '종료일 2026-11-21', null, 'assignee', initialTime],
+    ['late', 'issue-deadline-overdue', '종료일 2026-11-20', null, 'assignee', initialTime],
   ]);
 
   time.current = '2026-11-21T15:00:00.000Z';
@@ -72,17 +71,17 @@ test('deadline stages use Seoul dates and the active assignee’s effective dead
   saveIssue(store, 'goal', { endDate: '2026-11-22' });
   reminders.sweep();
   assert.equal(notifications.all().length, 5);
-  saveIssue(store, 'goal', { dueDate: '2026-11-23' });
+  saveIssue(store, 'goal', { endDate: '2026-11-23' });
   reminders.sweep();
   const newDeadline = notifications.all().at(-1)!;
   assert.equal(newDeadline.kind, 'issue-deadline-upcoming');
-  assert.equal(newDeadline.detail, '목표 마감일 2026-11-23');
+  assert.equal(newDeadline.detail, '종료일 2026-11-23');
   assert.equal(notifications.count('teammate'), 0);
 });
 
 test('reminder preferences validate revisions and roll back when immediate delivery fails', t => {
   const { store, reminders, notifications } = fixture(t);
-  saveIssue(store, 'today', { dueDate: '2026-11-21' });
+  saveIssue(store, 'today', { endDate: '2026-11-21' });
   for (const invalid of [
     { ...preferences, daysBefore: 15 }, { ...preferences, daysBefore: -1 },
     { ...preferences, daysBefore: 1.5 }, { ...preferences, onDueDate: 1 },
@@ -107,14 +106,14 @@ test('reminder preferences validate revisions and roll back when immediate deliv
 
   const disabled = reminders.update('assignee', { daysBefore: 0, onDueDate: false, overdue: false, expectedVersion: saved.version });
   assert.ok(disabled.version && disabled.version !== saved.version);
-  saveIssue(store, 'other-today', { dueDate: '2026-11-21' });
+  saveIssue(store, 'other-today', { endDate: '2026-11-21' });
   reminders.sweep();
   assert.equal(notifications.count('assignee'), 1);
 });
 
 test('deadline reminder receipts and read state survive reopening and native restore', t => {
   const { dir, store, reminders, notifications, createReminders } = fixture(t);
-  saveIssue(store, 'same-day', { dueDate: '2026-11-21' });
+  saveIssue(store, 'same-day', { endDate: '2026-11-21' });
   const settings = reminders.update('assignee', preferences);
   notifications.notify({
     recipientIds: ['assignee'], actorId: 'teammate', kind: 'issue-assigned', projectId: 'project',
@@ -144,7 +143,7 @@ test('deadline reminder receipts and read state survive reopening and native res
     const [reminder, humanNotice] = receiptBackup;
     for (const invalid of [
       [{ ...reminder, actorId: 'teammate' }, humanNotice], [reminder, { ...humanNotice, actorId: null }],
-      [{ ...reminder, id: 'bad-receipt' }, humanNotice], [{ ...reminder, detail: '목표 마감일 2026-02-30' }, humanNotice],
+      [{ ...reminder, id: 'bad-receipt' }, humanNotice], [{ ...reminder, detail: '종료일 2026-02-30' }, humanNotice],
     ]) {
       assert.throws(() => reopenedStore.transaction(() => reopenedNotifications.restore(invalid, users)), TeamNotificationError);
       assert.deepEqual(reopenedNotifications.all(), receiptBackup);

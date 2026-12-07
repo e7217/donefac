@@ -69,9 +69,7 @@ import { TimeReservations } from './TimeReservations';
 import { PROJECT_CAPACITY_DRAFT, TEAM_CAPACITY_DRAFT } from './WorkloadCapacityEditor';
 import { GanttDependencyModal, type DependencyInput, type DependencyPrefill, type RelatedIssueDirection } from './GanttDependencyModal';
 import { GanttDependencyFindings, type GanttDependencyFinding, type GanttTeamBlockerFinding } from './GanttDependencyFindings';
-import { GanttDeadlines } from './GanttDeadlines';
 import { GanttMonthCalendar } from './GanttMonthCalendar';
-import { classifyGanttDeadline, GANTT_DEADLINE_LABELS, type GanttDeadline } from './gantt-deadline';
 import { GanttDependencyFocusLabel, GanttDependencyFocusPanel } from './GanttDependencyFocus';
 import { GanttHierarchyFocusLabel, GanttHierarchyFocusPanel, GanttHierarchySpan } from './GanttHierarchyFocus';
 import { GanttTeamBlockers } from './GanttTeamBlockers';
@@ -85,7 +83,6 @@ import { issueReporterFilterLabel, IssueReporterSelect } from './IssueReporterSe
 import { ganttDateDraftKey, readGanttDateDrafts, writeGanttDateDrafts, type GanttIssueDateDrafts, type StoredGanttDateDraft } from './gantt-date-draft-storage';
 import './issues.css';
 import './gantt.css';
-import './gantt-deadline-markers.css';
 
 type ApplyResult = { undoId: string; updated: Issue[]; warnings?: string[] };
 type ScheduleDatePair = Pick<Issue, 'startDate' | 'endDate'>;
@@ -230,7 +227,6 @@ const BAR_EDGE_INSET = 2;
 const MAX_TIMELINE_DAYS = 180;
 const ANALYSIS_PANEL_ID = 'gantt-schedule-analysis';
 const FINDINGS_PANEL_ID = 'gantt-dependency-findings';
-const DEADLINES_PANEL_ID = 'gantt-issue-deadlines';
 const MONTH_CALENDAR_PANEL_ID = 'gantt-month-calendar';
 const TEAM_BLOCKERS_PANEL_ID = 'gantt-team-blockers';
 const TIME_RESERVATIONS_DRAFT = 'time-reservations';
@@ -379,7 +375,6 @@ function ProjectGantt(props: GanttProps) {
   const [reservationsOpen, setReservationsOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
   const [findingsOpen, setFindingsOpen] = useState(false);
-  const [deadlinesOpen, setDeadlinesOpen] = useState(false);
   const [monthCalendarDate, setMonthCalendarDate] = useState<string | null>(timelineLink?.calendarDate ?? null);
   const lastCalendarDate = useRef(timelineLink?.calendarDate);
   const [teamBlockersOpen, setTeamBlockersOpen] = useState(false);
@@ -448,7 +443,6 @@ function ProjectGantt(props: GanttProps) {
   const createTrigger = useRef<HTMLButtonElement>(null);
   const restoreCreateFocus = useRef<GanttIssueCreation | null>(null);
   const findingsTrigger = useRef<HTMLButtonElement>(null);
-  const deadlinesTrigger = useRef<HTMLButtonElement>(null);
   const monthCalendarTrigger = useRef<HTMLButtonElement>(null);
   const teamBlockersTrigger = useRef<HTMLButtonElement>(null);
   const linkPickerTrigger = useRef<HTMLButtonElement>(null);
@@ -1023,7 +1017,7 @@ function ProjectGantt(props: GanttProps) {
   const sharedViews = useMemo(() => allProjects ? [] : (data.savedViews ?? []).filter(view => view.projectId === projectId)
     .sort((a, b) => a.name.localeCompare(b.name, 'ko')), [allProjects, data.savedViews, projectId]);
   const sharedView = data.savedViews?.find(view => view.id === ganttViewId && view.projectId === projectId);
-  const viewDate = useIssueViewDate(sharedView?.filters.planning?.dates?.mode === 'due_relative');
+  const viewDate = useIssueViewDate(sharedView?.filters.planning?.dates?.mode === 'end_relative');
   const matchSharedView = useMemo(() => sharedView
     ? createIssueViewMatcher(sharedView.filters, data, projectIssueSchema(data, projectId), props.actorId, viewDate) : null,
   [data, sharedView, projectId, props.actorId, viewDate]);
@@ -1190,7 +1184,7 @@ function ProjectGantt(props: GanttProps) {
   const extent = (() => {
     const today = dayNumber(todayDate());
     const extentIssues = hierarchyTrace?.issues ?? (allProjects && dependencyTrace ? dependencyTrace.issues : scopedIssues);
-    const dates = [...extentIssues.flatMap(value => [value.startDate, value.endDate, value.dueDate]), ...planningRows.flatMap(value => [value.startDate, value.endDate, value.targetDate]), ...milestones.map(value => value.date), ...(baseline?.issues.flatMap(value => [value.startDate, value.endDate]) || []), ...(baseline?.milestones.map(value => value.date) || [])];
+    const dates = [...extentIssues.flatMap(value => [value.startDate, value.endDate]), ...planningRows.flatMap(value => [value.startDate, value.endDate, value.targetDate]), ...milestones.map(value => value.date), ...(baseline?.issues.flatMap(value => [value.startDate, value.endDate]) || []), ...(baseline?.milestones.map(value => value.date) || [])];
     let first = today - 7;
     let last = today + 35;
     for (const date of dates) {
@@ -1311,16 +1305,7 @@ function ProjectGantt(props: GanttProps) {
   const ordinaryTeamBlockerView = canShowTeamBlockers && !chartProjectFilter && !scheduleFocus;
   const datePickerRow = datePicker ? issueRows.get(datePicker.issue.id) : undefined;
   const activeDatePicker = datePickerRow ? datePicker : null;
-  const deadlineActionsDisabled = busy || Boolean(activeDatePicker || linkPicker || issueOverlayOpen || drag);
   const monthCalendarDisabled = busy || scheduleEditorOpen || Boolean(issueOverlayOpen);
-  const issueDeadlines = new Map<string, GanttDeadline>();
-  let lateDeadlineCount = 0;
-  for (const issue of issues) {
-    const deadline = classifyGanttDeadline(issue);
-    if (!deadline) continue;
-    issueDeadlines.set(issue.id, deadline);
-    if (deadline.kind === 'late') lateDeadlineCount++;
-  }
   function focusPickedDay(day: number) {
     const scroll = scrollRef.current;
     if (!scroll || !datePickerRow) return;
@@ -1633,19 +1618,6 @@ function ProjectGantt(props: GanttProps) {
   function locateAnalysisIssue(issueId: string) {
     const row = issueRows.get(issueId);
     if (row?.issue.startDate) locateTimelineDate(row.issue.startDate, row.index);
-  }
-  function locateDeadline(issue: Issue) {
-    const row = issueRows.get(issue.id), deadline = issueDeadlines.get(issue.id);
-    if (deadlineActionsDisabled || !row || !deadline) return;
-    locateTimelineDate(deadline.dueDate, row.index, true);
-    requestAnimationFrame(() => {
-      scrollRef.current?.querySelector<HTMLElement>(`[data-issue-id="${CSS.escape(issue.id)}"] .gantt-deadline-marker`)
-        ?.focus({ preventScroll: true });
-    });
-  }
-  function closeDeadlines() {
-    setDeadlinesOpen(false);
-    deadlinesTrigger.current?.focus({ preventScroll: true });
   }
   function closeMonthCalendar() {
     setMonthCalendarDate(null);
@@ -2211,15 +2183,14 @@ function ProjectGantt(props: GanttProps) {
     });
   }
   function closeRowScheduleEdit(updated?: readonly Issue[]) {
-    const { opener, focusDate, focusFallback, issue } = rowScheduleEdit ?? {};
+    const { opener, focusFallback, issue } = rowScheduleEdit ?? {};
     setRowScheduleEdit(null);
     if (updated && focusAfterCompletingMissingRows(updated)) return;
     pendingScheduleFocus.current = () => {
       const rowEdit = issue && scrollRef.current?.querySelector<HTMLButtonElement>(
         `[data-issue-id="${CSS.escape(issue.id)}"] .gantt-row-schedule-trigger`,
       );
-      const fallback = focusDate === 'dueDate' && deadlinesOpen ? deadlinesTrigger.current : rowEdit;
-      const target = [opener, focusFallback, fallback, scrollRef.current].find(element => element?.isConnected &&
+      const target = [opener, focusFallback, rowEdit, scrollRef.current].find(element => element?.isConnected &&
         !element.closest('[inert]') && !element.matches(':disabled'));
       target?.focus({ preventScroll: true });
     };
@@ -2513,7 +2484,7 @@ function ProjectGantt(props: GanttProps) {
       if (createOpen.date) {
         const visible = (!chartProjectFilter || issue.projectId === chartProjectFilter) &&
           chartRows(query, hideDone, planningScope, [issue]).rows.some(row => row.id === issue.id);
-        const onSelectedDate = [issue.startDate, issue.endDate, issue.dueDate].includes(createOpen.date);
+        const onSelectedDate = [issue.startDate, issue.endDate].includes(createOpen.date);
         const location = !visible ? ' 새 업무는 현재 간트 필터의 범위 밖에 있습니다.'
           : !onSelectedDate ? ' 저장한 날짜를 월간 일정에서 선택해 확인하세요.' : '';
         notify(`${issue.key} 업무를 추가했습니다.${location}`);
@@ -2761,15 +2732,6 @@ function ProjectGantt(props: GanttProps) {
         onClick={toggleMonthCalendar}>
         <CalendarDays size={15} aria-hidden="true" />월간 일정
       </Button>
-      <Button ref={deadlinesTrigger} variant="outline" type="button" aria-label="목표 마감일 검토" aria-expanded={deadlinesOpen}
-        aria-controls={deadlinesOpen ? DEADLINES_PANEL_ID : undefined} aria-describedby="gantt-deadline-summary"
-        data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} disabled={deadlineActionsDisabled}
-        onClick={() => deadlinesOpen ? closeDeadlines() : setDeadlinesOpen(true)}>
-        <CalendarClock size={15} aria-hidden="true" />목표 마감일 검토
-        {lateDeadlineCount > 0 && <span className="gantt-findings-count" aria-hidden="true">{lateDeadlineCount}</span>}
-      </Button>
-      <span id="gantt-deadline-summary" hidden>목표 마감일 {issueDeadlines.size}건, 계획 종료일 초과 {lateDeadlineCount}건</span>
-      {Object.entries(GANTT_DEADLINE_LABELS).map(([kind, label]) => <span key={kind} id={`gantt-deadline-label-${kind}`} hidden>{label}</span>)}
       {canShowTeamBlockers && <Button ref={teamBlockersTrigger} variant="outline" type="button" aria-expanded={teamBlockersOpen}
         aria-controls={teamBlockersOpen ? TEAM_BLOCKERS_PANEL_ID : undefined} data-gantt-focus-control="" onPointerDown={keepInlineDateFocus}
         disabled={busy || issueOverlayOpen} onClick={() => teamBlockersOpen ? closeTeamBlockers() : setTeamBlockersOpen(true)}>
@@ -2867,9 +2829,6 @@ function ProjectGantt(props: GanttProps) {
       milestone={reviewedMilestone} project={reviewedMilestone && projectsById.get(reviewedMilestone.projectId)}
       issues={data.issues} workflows={data.workflows} busy={busy || Boolean(issueOverlayOpen)} onClose={closeMilestoneReview}
       onLocateIssue={id => onLocateIssueDate(id, 'endDate')} onOpenIssue={openMilestoneIssue} />}
-    {deadlinesOpen && <GanttDeadlines id={DEADLINES_PANEL_ID} issues={issues} disabled={deadlineActionsDisabled}
-      onClose={closeDeadlines} onLocate={locateDeadline} onEdit={(issue, opener) => openRowScheduleEdit(issue, opener, { focusDate: 'dueDate' })}
-      onPointerDown={keepInlineDateFocus} />}
     {teamBlockersOpen && canShowTeamBlockers && <GanttTeamBlockers key={`${draftEpoch}:${teamBlockerListRevision}`} id={TEAM_BLOCKERS_PANEL_ID} data={data}
       visibleIssueIds={new Set(issueRows.keys())} selectedIssueIds={selectedIssues.map(issue => issue.id)}
       busy={busy || Boolean(issueOverlayOpen || linkPicker || teamBlockerEdit)} openIssue={openIssue} onLocateIssueDate={onLocateIssueDate}
@@ -2980,7 +2939,7 @@ function ProjectGantt(props: GanttProps) {
           <DropdownMenuItem className="data-[disabled]:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled} title="저장된 일정으로 내려받기"
             onSelect={downloadGantt}><ArrowDownToLine aria-hidden="true" />간트 HTML 내려받기</DropdownMenuItem>
           {sheetScope && <DropdownMenuItem className="data-[disabled]:pointer-events-auto" data-gantt-export="true" disabled={exportDisabled || !sheetIssues.length}
-            title={`${selectedIssues.length ? '선택한' : '표시된'} 업무의 저장된 일정, 목표 마감일, 선행 연결`} onSelect={downloadScheduleSheet}>
+            title={`${selectedIssues.length ? '선택한' : '표시된'} 업무의 저장된 일정, 선행 연결`} onSelect={downloadScheduleSheet}>
             <ArrowDownToLine aria-hidden="true" />일정 편집용 TSV 내려받기
           </DropdownMenuItem>}
         </DropdownMenuContent>
@@ -3067,9 +3026,6 @@ function ProjectGantt(props: GanttProps) {
         const hierarchySpan = hierarchyRole === 'anchor' ? hierarchyTrace?.span : null;
         const rowDatePicker = activeDatePicker?.issue.id === issue.id ? activeDatePicker : null;
         const fixedOrFirst = rowDatePicker && (rowDatePicker.firstDate ?? rowDatePicker.fixedEdge?.date);
-        const deadline = issueDeadlines.get(issue.id);
-        const deadlineX = deadline && !outside(deadline.dueDate) ? (dayNumber(deadline.dueDate) - range.start + .5) * dayWidth : null;
-        const deadlineLabel = deadline && `${issue.key} 목표 마감일 ${deadline.dueDate}`;
         const matchedAliasLabel = matchingIssueSearchAliases(data, issue.id, aliasQuery).map(issueSearchAliasLabel).join(' · ');
         return <div data-issue-id={issue.id} data-focused-issue={isFocused || undefined} data-dependency-focus-row={traceRole} data-hierarchy-focus-row={hierarchyRole}
           className={`gantt-row ${selected.has(issue.id) ? 'is-selected' : ''}${linkPicker ? ' gantt-link-pick-row' : ''}${isSource ? ' gantt-link-source-row' : ''}`} key={issue.id}>
@@ -3105,12 +3061,6 @@ function ProjectGantt(props: GanttProps) {
                   {user && <span className="sr-only"> · 담당 {user.name}</span>}</span>
                 {user && <span className="issue-avatar" style={{ background: readableFill(user.color) }} title={user.name} aria-hidden="true">{user.name.slice(0, 1)}</span>}
               </button>
-              {deadline && !linkPicker && <button type="button" className="gantt-row-deadline" data-gantt-deadline={deadline.kind}
-                aria-label={`${issue.key} 목표 마감일 수정`} title={`${deadlineLabel} · ${GANTT_DEADLINE_LABELS[deadline.kind]}`}
-                data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} disabled={deadlineActionsDisabled}
-                onClick={event => openRowScheduleEdit(issue, event.currentTarget, { focusDate: 'dueDate' })}>
-                <span>{deadline.dueDate.slice(5)}</span><span>{deadline.kind === 'late' ? '초과' : deadline.kind === 'missing' ? '종료 미정' : '마감'}</span>
-              </button>}
               <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} disabled={busy || Boolean(linkPicker)}
                 childSchedule={{ label: `${issue.key} 하위 업무 일정 보기`, disabled: Boolean(scheduleFocus),
                   onOpen: opener => openScheduleFocus('hierarchy', issue, opener), onPointerDown: keepInlineDateFocus }} />
@@ -3148,9 +3098,6 @@ function ProjectGantt(props: GanttProps) {
           </div>}
           {linkPicker && <GanttLinkEndpoints issueKey={issue.key} step={linkStep} startPosition={startPosition} endPosition={endPosition}
             timelineWidth={timelineWidth} canPick={endpoint => canPickLinkEndpoint(issue, endpoint)} onPick={endpoint => pickLink(issue.id, endpoint, true)} />}
-          {deadline && deadlineX !== null && !linkPicker && !activeDatePicker && <span className="gantt-deadline-marker"
-            data-gantt-deadline={deadline.kind} data-gantt-focus-control="" style={{ left: deadlineX }} role="img"
-            aria-label={deadlineLabel || undefined} aria-describedby={`gantt-deadline-label-${deadline.kind}`} tabIndex={-1} />}
         </div></div>;
       })}
       {historicalIssues.map(captured => <div key={`historical:${captured.issueId}`} className="gantt-row gantt-history-row" data-baseline-issue-id={captured.issueId}><div className="gantt-left"><span /><div className="gantt-history-name"><small>{captured.key} · 삭제된 업무 기록</small><strong>{captured.title}</strong></div><button className="gantt-history-date" disabled={!captured.startDate} onClick={() => captured.startDate && showDate(captured.startDate)}>{captured.startDate || '미정'}</button><button className="gantt-history-date" disabled={!captured.endDate} onClick={() => captured.endDate && showDate(captured.endDate)}>{captured.endDate || '미정'}</button></div><div className="gantt-row-timeline" style={{ width: timelineWidth }}>{captured.startDate && captured.endDate && <div className="gantt-baseline-bar is-historical" role="img" aria-label={`${captured.key} 삭제된 업무 기준선 ${captured.startDate} ~ ${captured.endDate}`} style={capturedStyle(captured.startDate, captured.endDate)} />}</div></div>)}
@@ -3660,7 +3607,7 @@ function InlineIssueForm({ data, projectId, chooseProject, actorId, projects, us
       projectId: selectedProject, title: title.trim(), type, status: initialStatus, assigneeId: assigneeId || null,
       ...(reporterId !== undefined ? { reporterId } : {}),
       startDate: startDate || null, endDate: endDate || null, description: form.get('description') || '',
-      collaboratorIds: form.getAll('collaboratorIds'), dueDate: form.get('dueDate') || null,
+      collaboratorIds: form.getAll('collaboratorIds'),
       estimate: form.get('estimate') ? Number(form.get('estimate')) : null,
       plannedEffortMinutes: form.get('plannedEffortMinutes') ? Number(form.get('plannedEffortMinutes')) : null,
       labels: String(form.get('labels') || '').split(',').map(value => value.trim()).filter(Boolean),
@@ -3739,7 +3686,7 @@ function InlineIssueForm({ data, projectId, chooseProject, actorId, projects, us
       </label>)}</div>
       <CustomFields data={data} projectId={selectedProject} issueType={type} status={initialStatus} values={customFields} onChange={next => { noteChange(); setValuesByProject(previous => ({ ...previous, [selectedProject]: next })); }} requiredFields={required} labelPrefix="추가할 업무 " />
       {required.length > 0 && <p className="issue-section-empty">기본 상태의 필수 속성: {requiredFieldLabels(data, selectedProject, required).join(', ')}</p>}
-      {extraFields.length > 0 && <div className="issue-form-grid">{extraFields.map(field=><label key={field} className="issue-form-label">{REQUIRED_FIELD_LABELS[field]}{field === 'description' ? <Textarea name={field} aria-label={`추가할 업무 ${REQUIRED_FIELD_LABELS[field]}`} rows={3}/> : field === 'parentId' ? <NativeSelect wrapperClassName="w-full" name={field} aria-label="추가할 업무 상위 업무"><NativeSelectOption value="">없음</NativeSelectOption>{data.issues.filter(issue=>issue.projectId===selectedProject).map(issue=><NativeSelectOption key={issue.id} value={issue.id}>{issue.key} · {issue.title}</NativeSelectOption>)}</NativeSelect> : field === 'collaboratorIds' ? <NativeSelect wrapperClassName="w-full" name={field} aria-label="추가할 업무 참여자" multiple>{users.map(user=><NativeSelectOption key={user.id} value={user.id}>{user.name}</NativeSelectOption>)}</NativeSelect> : <Input name={field} aria-label={`추가할 업무 ${REQUIRED_FIELD_LABELS[field]}`} type={field === 'dueDate'?'date':field==='estimate'?'number':'text'} min={field==='estimate'?0:undefined} step={field==='estimate'?'0.5':undefined} placeholder={field==='labels'?'쉼표로 구분':undefined}/>}</label>)}</div>}
+      {extraFields.length > 0 && <div className="issue-form-grid">{extraFields.map(field=><label key={field} className="issue-form-label">{REQUIRED_FIELD_LABELS[field]}{field === 'description' ? <Textarea name={field} aria-label={`추가할 업무 ${REQUIRED_FIELD_LABELS[field]}`} rows={3}/> : field === 'parentId' ? <NativeSelect wrapperClassName="w-full" name={field} aria-label="추가할 업무 상위 업무"><NativeSelectOption value="">없음</NativeSelectOption>{data.issues.filter(issue=>issue.projectId===selectedProject).map(issue=><NativeSelectOption key={issue.id} value={issue.id}>{issue.key} · {issue.title}</NativeSelectOption>)}</NativeSelect> : field === 'collaboratorIds' ? <NativeSelect wrapperClassName="w-full" name={field} aria-label="추가할 업무 참여자" multiple>{users.map(user=><NativeSelectOption key={user.id} value={user.id}>{user.name}</NativeSelectOption>)}</NativeSelect> : <Input name={field} aria-label={`추가할 업무 ${REQUIRED_FIELD_LABELS[field]}`} type={field==='estimate'?'number':'text'} min={field==='estimate'?0:undefined} step={field==='estimate'?'0.5':undefined} placeholder={field==='labels'?'쉼표로 구분':undefined}/>}</label>)}</div>}
     </fieldset>
     {error && <div className="mt-3 rounded-md border border-danger-border bg-danger-subtle px-3 py-2.5 text-sm leading-[1.65] text-danger-fg" role="alert">{error}</div>}
     <div className="gantt-inline-create-footer">

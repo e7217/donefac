@@ -72,17 +72,17 @@ async function fixture(t: TestContext) {
   return { expectStatus, readWorkflow, saveWorkflow, setReviewDeadline, setCalendar, createIssue, update, readIssue, preview };
 }
 
-test('transition deadlines use the Seoul day and project workday exceptions before required-field validation', async t => {
+test('automatic transition end dates use the Seoul day and project workday exceptions before required-field validation', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-20T16:30:00.000Z') });
   const f = await fixture(t);
-  const workflow = await f.setReviewDeadline(2, ['dueDate', 'description']);
+  const workflow = await f.setReviewDeadline(2, ['endDate', 'description']);
   await f.setCalendar([1, 3, 4, 5], [
     { date: '2026-11-21', isWorking: true, label: '상태를 바꾼 서울 토요일' },
     { date: '2026-11-23', isWorking: false, label: '프로젝트 휴무' },
     { date: '2026-11-24', isWorking: true, label: '화요일 추가 근무' },
   ]);
-  const original = await f.createIssue('자동으로 검토 마감일 지정', { startDate: '2026-11-23', endDate: '2026-11-26' });
-  assert.equal(original.dueDate, null);
+  const original = await f.createIssue('자동으로 검토 종료일 지정', { startDate: '2026-11-23' });
+  assert.equal(original.endDate, null);
   const failed = await f.expectStatus<{ details: { requiredFields: string[] } }>(422, `/issues/${original.id}`, 'PATCH', {
     expectedVersion: original.version, status: 'review',
   });
@@ -96,20 +96,20 @@ test('transition deadlines use the Seoul day and project workday exceptions befo
     expectedVersion: original.version, expectedWorkflowVersion: workflow.version, status: 'review', description: '검토 근거',
   }, { Authorization: `Bearer ${token}` });
   assert.equal(second.status, 'review');
-  assert.equal(second.dueDate, '2026-11-25');
+  assert.equal(second.endDate, '2026-11-25');
   assert.equal(second.startDate, original.startDate);
-  assert.equal(second.endDate, original.endDate);
+  assert.equal(Object.hasOwn(second, 'dueDate'), false);
 
   const history = await f.expectStatus<IssueChangeHistoryPage>(200, `/issues/${original.id}/change-history`);
   const entry = history.entries.find(item => item.issueVersion === second.version);
   assert.equal(entry?.origin, 'user');
   assert.equal(entry?.actorId, actorId);
-  const deadline = entry?.changes.find(change => change.field === 'dueDate');
+  const deadline = entry?.changes.find(change => change.field === 'endDate');
   assert.equal(deadline?.before.value, null);
   assert.equal(deadline?.after.value, '2026-11-25');
 });
 
-test('manual dates, same-state edits, initial creation and administrative status migration keep their deadline semantics', async t => {
+test('manual end dates, same-state edits, initial creation, late start dates and administrative status migration keep their end date semantics', async t => {
   const f = await fixture(t);
   const configured = await f.setReviewDeadline(1);
   const workflow = await f.saveWorkflow({ ...configured, initialStatusId: 'review', statuses: [
@@ -117,23 +117,28 @@ test('manual dates, same-state edits, initial creation and administrative status
   ] });
   const created = await f.createIssue('검토 상태에서 새로 만든 업무');
   assert.equal(created.status, 'review');
-  assert.equal(created.dueDate, null);
+  assert.equal(created.endDate, null);
   const unchanged = await f.update(created, { status: 'review', title: '같은 상태에서 수정' });
-  assert.equal(unchanged.dueDate, null);
+  assert.equal(unchanged.endDate, null);
 
-  const dueDate = '2026-12-07';
-  const dated = await f.createIssue('이미 마감일이 있는 업무', { status: 'todo', dueDate });
-  assert.equal((await f.update(dated, { status: 'review' })).dueDate, dueDate);
-  const explicit = await f.createIssue('상태와 수동 마감일을 함께 수정', { status: 'todo' });
-  assert.equal((await f.update(explicit, { status: 'review', dueDate })).dueDate, dueDate);
-  const clear = await f.createIssue('상태를 바꾸며 날짜를 지운 업무', { status: 'todo', dueDate });
-  const cleared = await f.update(clear, { status: 'review', dueDate: null });
+  const endDate = '2099-12-07';
+  const dated = await f.createIssue('이미 종료일이 있는 업무', { status: 'todo', endDate });
+  assert.equal((await f.update(dated, { status: 'review' })).endDate, endDate);
+  const explicit = await f.createIssue('상태와 수동 종료일을 함께 수정', { status: 'todo' });
+  assert.equal((await f.update(explicit, { status: 'review', endDate })).endDate, endDate);
+  const clear = await f.createIssue('상태를 바꾸며 종료일을 지운 업무', { status: 'todo', endDate });
+  const cleared = await f.update(clear, { status: 'review', endDate: null });
   assert.equal(cleared.status, 'review');
-  assert.equal(cleared.dueDate, null);
-  const explicitBlank = await f.createIssue('빈 날짜를 명시한 전이', { status: 'todo' });
-  assert.equal((await f.update(explicitBlank, { status: 'review', dueDate: null })).dueDate, null);
+  assert.equal(cleared.endDate, null);
+  const explicitBlank = await f.createIssue('빈 종료일을 명시한 전이', { status: 'todo' });
+  assert.equal((await f.update(explicitBlank, { status: 'review', endDate: null })).endDate, null);
+  const lateStart = await f.createIssue('자동 종료일보다 늦게 시작하는 업무', { status: 'todo', startDate: '2099-01-04' });
+  const lateMoved = await f.update(lateStart, { status: 'review' });
+  assert.equal(lateMoved.status, 'review');
+  assert.equal(lateMoved.startDate, '2099-01-04');
+  assert.equal(lateMoved.endDate, null);
 
-  const migrated = await f.createIssue('마감일 미정인 이전 상태 업무', { status: 'retired_review' });
+  const migrated = await f.createIssue('종료일 미정인 이전 상태 업무', { status: 'retired_review' });
   const preview = await f.expectStatus<IssueBulkEditPreview>(200, `${workflowPath}/status-migration-preview`, 'POST', {
     fromStatusId: 'retired_review', toStatusId: 'review', expectedWorkflowVersion: workflow.version,
   });
@@ -141,42 +146,42 @@ test('manual dates, same-state edits, initial creation and administrative status
   await f.expectStatus(200, `${workflowPath}/status-migration-apply`, 'POST', { previewId: preview.previewId });
   const after = await f.readIssue(migrated.id);
   assert.equal(after?.status, 'review');
-  assert.equal(after?.dueDate, null);
+  assert.equal(after?.endDate, null);
 });
 
-test('bulk status preview shows the derived due date and protects the reviewed result across Seoul midnight and calendar edits', async t => {
+test('bulk status preview shows the derived end date and protects the reviewed result across Seoul midnight and calendar edits', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-22T14:59:59.000Z') });
   const f = await fixture(t);
   await f.setReviewDeadline(2);
   const ticket = await f.createIssue('일괄 검토 전이');
   const initial = await f.preview([ticket], { status: 'review' });
   assert.ok(initial.previewId);
-  assert.equal(initial.rows[0].before.dueDate, null);
-  assert.equal(initial.rows[0].after?.dueDate, '2026-11-24');
+  assert.equal(initial.rows[0].before.endDate, null);
+  assert.equal(initial.rows[0].after?.endDate, '2026-11-24');
   assert.deepEqual(await f.readIssue(ticket.id), ticket);
 
   t.mock.timers.setTime(Date.parse('2026-11-22T15:00:00.000Z'));
   await f.expectStatus(409, `${bulkPath}-apply`, 'POST', { previewId: initial.previewId });
   const beforeCalendarEdit = await f.preview([ticket], { status: 'review' });
   assert.ok(beforeCalendarEdit.previewId);
-  assert.equal(beforeCalendarEdit.rows[0].after?.dueDate, '2026-11-25');
+  assert.equal(beforeCalendarEdit.rows[0].after?.endDate, '2026-11-25');
 
   await f.setCalendar([1, 2, 3, 4, 5], [{ date: '2026-11-25', isWorking: false, label: '검토 기한의 휴무' }]);
   await f.expectStatus(409, `${bulkPath}-apply`, 'POST', { previewId: beforeCalendarEdit.previewId });
   assert.deepEqual(await f.readIssue(ticket.id), ticket);
   const current = await f.preview([ticket], { status: 'review' });
   assert.ok(current.previewId);
-  assert.equal(current.rows[0].after?.dueDate, '2026-11-26');
+  assert.equal(current.rows[0].after?.endDate, '2026-11-26');
   const apply = () => f.expectStatus<IssueBulkEditResult>(200, `${bulkPath}-apply`, 'POST', { previewId: current.previewId });
   const saved = await apply();
   assert.deepEqual(await apply(), saved);
-  assert.equal((await f.readIssue(ticket.id))?.dueDate, '2026-11-26');
+  assert.equal((await f.readIssue(ticket.id))?.endDate, '2026-11-26');
 });
 
-test('assignment preview and GitLab automation share automatic due date validation and audit', async t => {
+test('assignment preview and GitLab automation share automatic end date validation and audit', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-23T02:00:00.000Z') });
   const f = await fixture(t);
-  await f.setReviewDeadline(1, ['dueDate']);
+  await f.setReviewDeadline(1, ['endDate']);
   await f.expectStatus(200, '/integrations/gitlab', 'PATCH', {
     expectedVersion: 1, baseUrl: 'http://gitlab.synthetic.test', projectIds: [42], webhookSecret: 'synthetic-deadline-secret',
   });
@@ -205,12 +210,12 @@ test('assignment preview and GitLab automation share automatic due date validati
   }, { 'X-Gitlab-Token': 'synthetic-deadline-secret' });
   const moved = await f.readIssue(issue.id);
   assert.equal(moved?.status, 'review');
-  assert.equal(moved?.dueDate, '2026-11-24');
+  assert.equal(moved?.endDate, '2026-11-24');
   const history = await f.expectStatus<IssueChangeHistoryPage>(200, `/issues/${issue.id}/change-history`);
   const change = history.entries.find(item => item.issueVersion === moved?.version);
   assert.equal(change?.origin, 'automation');
   assert.equal(change?.actorId, actorId);
-  assert.equal(change?.changes.find(field => field.field === 'dueDate')?.after.value, moved?.dueDate);
+  assert.equal(change?.changes.find(field => field.field === 'endDate')?.after.value, moved?.endDate);
 });
 
 test('workflow deadline settings validate and preserve old clients and native format 92 backups', async t => {

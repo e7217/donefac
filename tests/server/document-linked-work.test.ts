@@ -20,7 +20,7 @@ function issue(key: string, extra: Partial<Issue> = {}): Issue {
   return {
     id: `issue-${key}`, key, projectId: project.id, title: key, description: '', type: '작업', status: 'checking',
     priority: 'medium', assigneeId: assignee.id, collaboratorIds: [], parentId: null, labels: [], startDate: null,
-    endDate: null, dueDate: null, estimate: null, cycle: null, module: null, release: null, version: 1,
+    endDate: null, estimate: null, cycle: null, module: null, release: null, version: 1,
     createdAt, updatedAt: createdAt, completedAt: null, ...extra,
   };
 }
@@ -37,7 +37,7 @@ function page(id: string, content: RichContent[]): DocPage {
 }
 
 test('keeps only active work linked to the document and reads evidence independently of link kind', () => {
-  const open = issue('TEAM-1', { dueDate: '2026-11-29', endDate: '2026-11-18' });
+  const open = issue('TEAM-1', { startDate: '2026-11-18', endDate: '2026-11-29' });
   const done = issue('TEAM-2', { status: 'released', assigneeId: null });
   const cancelled = issue('TEAM-3', { status: 'dropped', assigneeId: 'deleted-member', endDate: '2026-11-19' });
   const other = issue('TEAM-4');
@@ -53,23 +53,23 @@ test('keeps only active work linked to the document and reads evidence independe
   assert.deepEqual(result.counts, { open: 1, closed: 2, evidence: 2 });
   assert.deepEqual(result.rows.map(row => row.link), [followUp, cancelledLink, existing]);
   assert.deepEqual(result.rows.map(row => [row.issue.id, row.closed, row.status.label, row.assigneeName, row.deadline]), [
-    [open.id, false, '검증 중', assignee.name, { value: '2026-11-29', source: 'dueDate' }],
-    [cancelled.id, true, '철회됨', null, { value: '2026-11-19', source: 'endDate' }],
+    [open.id, false, '검증 중', assignee.name, '2026-11-29'],
+    [cancelled.id, true, '철회됨', null, '2026-11-19'],
     [done.id, true, '배포됨', null, null],
   ]);
   assert.ok(result.rows.every(row => row.projectName === project.name));
   assert.deepEqual(buildDocumentLinkedWork(data, 'unlinked-page'), { rows: [], counts: { open: 0, closed: 0, evidence: 0 } });
 });
 
-test('orders open work before closed work and breaks deadline ties by natural key and issue ID', () => {
+test('orders open work before closed work and breaks end date ties by natural key and issue ID', () => {
   const tied = '2026-12-02';
   const issues = [
     issue('TEAM-1', { projectId: 'missing-project', status: 'unlisted', assigneeId: 'missing-member' }),
-    issue('TEAM-10', { dueDate: tied }),
-    issue('TEAM-2', { id: 'issue-z', dueDate: tied }),
+    issue('TEAM-10', { endDate: tied }),
+    issue('TEAM-2', { id: 'issue-z', endDate: tied }),
     issue('TEAM-2', { id: 'issue-a', endDate: tied }),
-    issue('TEAM-8', { dueDate: '2026-12-01' }),
-    issue('TEAM-9', { dueDate: '2026-11-01', status: 'released' }),
+    issue('TEAM-8', { endDate: '2026-12-01' }),
+    issue('TEAM-9', { endDate: '2026-11-01', status: 'released' }),
   ];
   const data = { documents: [page(documentId, [])], issues, projects: [project], users: [assignee], workflows,
     resourceLinks: issues.map(item => link(item.id)) };
@@ -85,7 +85,7 @@ test('orders open work before closed work and breaks deadline ties by natural ke
 });
 
 test('merges only direct saved body references with real links and counts each active issue once', () => {
-  const linked = issue('TEAM-1', { dueDate: '2026-11-28' });
+  const linked = issue('TEAM-1', { endDate: '2026-11-28' });
   const referenced = issue('TEAM-2', { endDate: '2026-11-27' });
   const closed = issue('TEAM-3', { status: 'released' });
   const included = issue('TEAM-4');
@@ -107,5 +107,5 @@ test('merges only direct saved body references with real links and counts each a
   assert.deepEqual(result.rows.map(({ issue, referenceCount, link }) => [issue.id, referenceCount, link]),
     [[referenced.id, 1, undefined], [linked.id, 2, realLink], [closed.id, 1, undefined]]);
   assert.equal(result.rows[0].assigneeName, assignee.name);
-  assert.deepEqual(result.rows[0].deadline, { value: referenced.endDate, source: 'endDate' });
+  assert.equal(result.rows[0].deadline, referenced.endDate);
 });
