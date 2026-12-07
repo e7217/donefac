@@ -22,6 +22,7 @@ import { Input } from '@/src/components/ui/input';
 import { NativeSelect } from '@/src/components/ui/native-select';
 import { Toggle } from '@/src/components/ui/toggle';
 import { cn } from '@/src/lib/utils';
+import './row-quick-actions.css';
 
 export type CycleBoardFilters = { query?: string; statusId?: string; assigneeId?: string | null };
 
@@ -524,49 +525,50 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
               return <li key={issue.id} className={ROW} data-issue-id={issue.id} data-cycle-board-card={issue.id}
                 data-drop-position={inDrop} data-bulk-selected={selected || undefined} draggable={writable}
                 onDragStart={event => dragStart(event, issue)} onDragEnd={clearDrag}>
-                <div className="min-w-0">
-                  <button ref={button => { if (button) rowOpeners.current.set(issue.id, button); else rowOpeners.current.delete(issue.id); }}
-                    type="button" className="group flex max-w-full flex-wrap items-baseline gap-x-[5px] gap-y-0.5 rounded-xs px-0.5 py-[3px] text-start text-base [overflow-wrap:anywhere] text-fg-secondary" aria-label={nameOf(issue)} data-issue-review-id={issue.id} disabled={bulk.locked}
-                    onClick={event => reviewIssue(issue, event.currentTarget)}>
-                    <span>{issue.key}</span><span aria-hidden="true">·</span><strong className="font-semibold text-fg-primary group-hover:underline">{issue.title}</strong>
-                  </button>
-                  <div className={cn(META, '[&>span]:inline-flex [&>span]:items-baseline [&>span]:gap-[3px] [&>span]:[overflow-wrap:anywhere]')}>
-                    {choices.length > 0 ? <Button type="button" variant="outline" size="sm" className="min-h-[30px] px-1.5 text-sm text-fg-secondary max-[720px]:min-h-11" data-cycle-board-status-action=""
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-2 max-[720px]:flex-wrap">
+                    <button ref={button => { if (button) rowOpeners.current.set(issue.id, button); else rowOpeners.current.delete(issue.id); }}
+                      type="button" className="group flex min-w-0 flex-1 items-baseline gap-x-[5px] rounded-xs px-0.5 py-0.5 text-start text-base text-fg-secondary" aria-label={nameOf(issue)} title={issue.title} data-issue-review-id={issue.id}
+                      onClick={event => reviewIssue(issue, event.currentTarget)}>
+                      <span className="shrink-0">{issue.key}</span><span aria-hidden="true">·</span><strong className="min-w-0 truncate font-semibold text-fg-primary group-hover:underline max-[720px]:whitespace-normal">{issue.title}</strong>
+                    </button>
+                    {bulk.active ? <label className="flex flex-none cursor-pointer items-center justify-center p-1 max-[720px]:size-11">
+                      <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
+                        disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
+                    </label> : <div className={ROW_QUICK_ACTIONS}>
+                      {onOpenIssueSchedule && <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" disabled={pending || bulk.locked}
+                        aria-label={`${issue.key} ${scheduleAction}`} title={scheduleAction} onClick={() => {
+                          if (targetCycle) onOpenIssueSchedule(issue.id, targetCycle.id);
+                          else onOpenIssueSchedule(issue.id);
+                        }}><CalendarRange aria-hidden="true" /></Button>}
+                      <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
+                        aria-disabled={!writable || !before} onClick={() => { if (before) move(issue, { cycleId: targetId, anchorId: before.id, position: 'before' }); }}>
+                        <ArrowUp aria-hidden="true" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
+                        aria-disabled={!writable || !after} onClick={() => { if (after) move(issue, { cycleId: targetId, anchorId: after.id, position: 'after' }); }}>
+                        <ArrowDown aria-hidden="true" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className={cn(ROW_ACTION, 'text-sm')} type="button" disabled={!writable || (targetId === null && !cycles.length)}
+                        aria-label={`${issue.key} 스프린트 이동`} onClick={event => {
+                          moveOpener.current = event.currentTarget;
+                          setMoveIssue(issue);
+                        }}>스프린트 이동</Button>
+                    </div>}
+                  </div>
+                  <div className={cn(META, '[&>span]:inline-flex [&>span]:flex-wrap [&>span]:items-baseline [&>span]:gap-[3px] min-[721px]:[&>span]:whitespace-nowrap')}>
+                    {choices.length > 0 ? <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-sm text-fg-secondary max-[720px]:min-h-11" data-cycle-board-status-action=""
                       aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={!canEditStatus}
                       onClick={event => openStatusEdit(issue, status, choices, event.currentTarget)}>
                       {statusLabel}<ArrowRightLeft className="size-[13px]" aria-hidden="true" />
                     </Button> : <span>{statusLabel}</span>}
                     <span>우선순위 {PRIORITY[issue.priority]}</span>
                     <span>{owner?.name ?? (issue.assigneeId ? '담당자 확인 불가' : '담당자 미지정')}</span>
-                  </div>
-                  <div className={cn(META, '[&>span]:whitespace-nowrap')}>
-                    <span>시작일 {startDate ? <time dateTime={startDate}>{startDate}</time> : '미정'}</span>
-                    <span>종료일 {endDate ? <time dateTime={endDate}>{endDate}</time> : '미정'}</span>
-                    {onOpenIssueSchedule && <Button variant="ghost" size="sm" className="px-1.5 text-sm max-[720px]:min-h-11" type="button" disabled={pending || bulk.locked}
-                      aria-label={`${issue.key} ${scheduleAction}`} onClick={() => {
-                        if (targetCycle) onOpenIssueSchedule(issue.id, targetCycle.id);
-                        else onOpenIssueSchedule(issue.id);
-                      }}><CalendarRange aria-hidden="true" />{scheduleAction}</Button>}
+                    <span className="tabular-nums">{startDate ? <time dateTime={startDate}>{startDate}</time> : <span>시작일 미정</span>}
+                      <span aria-hidden="true">→</span><span className="sr-only">부터</span>
+                      {endDate ? <time dateTime={endDate}>{endDate}</time> : <span>종료일 미정</span>}</span>
                   </div>
                 </div>
-                {bulk.active ? <label className="flex flex-none cursor-pointer items-center justify-center p-1 max-[720px]:size-11">
-                  <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
-                    disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
-                </label> : <div className="flex flex-none flex-wrap items-center gap-0.5">
-                  <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 위로 이동`} title="위로 이동"
-                    aria-disabled={!writable || !before} onClick={() => { if (before) move(issue, { cycleId: targetId, anchorId: before.id, position: 'before' }); }}>
-                    <ArrowUp aria-hidden="true" />
-                  </Button>
-                  <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" aria-label={`${issue.key} 아래로 이동`} title="아래로 이동"
-                    aria-disabled={!writable || !after} onClick={() => { if (after) move(issue, { cycleId: targetId, anchorId: after.id, position: 'after' }); }}>
-                    <ArrowDown aria-hidden="true" />
-                  </Button>
-                  <Button variant="outline" size="sm" className={cn(ROW_ACTION, 'h-8 text-sm')} type="button" disabled={!writable || (targetId === null && !cycles.length)}
-                    aria-label={`${issue.key} 스프린트 이동`} onClick={event => {
-                      moveOpener.current = event.currentTarget;
-                      setMoveIssue(issue);
-                    }}>스프린트 이동</Button>
-                </div>}
               </li>;
             })}</ol> : <p className={EMPTY}>{filtered ? '현재 조건에 맞는 업무가 없습니다.' : '아직 배정된 업무가 없습니다.'}</p>}
           </section>;
@@ -641,7 +643,11 @@ const LANE = 'min-w-0 rounded-xl border border-border-default bg-surface-2 p-3 d
 const LANE_HEADER = 'flex items-center justify-between gap-3 pt-0.5 pb-2.5 max-[720px]:flex-wrap';
 const LANE_TITLE = 'm-0 text-lg [overflow-wrap:anywhere] text-fg-primary';
 const EMPTY = 'mt-2 mb-0.5 rounded-lg border border-dashed border-border-default p-3 text-base text-fg-secondary';
-const ROW = 'flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-1 p-2 max-[1160px]:flex-wrap ' +
+/* Two compact lines like a Plane board card: title with hover actions, then properties (DESIGN.md 목록 행). */
+const ROW = 'row-quick-scope relative flex items-center gap-3 rounded-lg border border-border-subtle bg-surface-1 px-2.5 py-1.5 ' +
   'data-[bulk-selected=true]:border-brand-border data-[bulk-selected=true]:bg-selected data-[drop-position=after]:shadow-[0_3px_var(--brand)] data-[drop-position=before]:shadow-[0_-3px_var(--brand)]';
-const META = 'mt-[3px] flex flex-wrap items-center gap-x-[7px] gap-y-1 text-sm text-fg-secondary';
-const ROW_ACTION = 'min-h-9 min-w-[34px] px-1.5 aria-disabled:cursor-default aria-disabled:opacity-50 max-[720px]:min-h-11 max-[720px]:min-w-11';
+const META = 'mt-0.5 flex flex-wrap items-center gap-x-[7px] gap-y-1 text-sm text-fg-secondary';
+/* Mouse users get the actions as an overlay on hover/focus so they take no row height; touch and narrow screens keep them inline. */
+const ROW_QUICK_ACTIONS = 'row-quick-actions flex flex-none items-center gap-0.5 rounded-md bg-surface-1 max-[720px]:w-full max-[720px]:flex-wrap max-[720px]:justify-end ' +
+  'pointer-fine:min-[721px]:absolute pointer-fine:min-[721px]:top-1 pointer-fine:min-[721px]:right-1.5 pointer-fine:min-[721px]:shadow-xs';
+const ROW_ACTION = 'h-7 min-w-7 px-1.5 aria-disabled:cursor-default aria-disabled:opacity-50 max-[720px]:min-h-11 max-[720px]:min-w-11';

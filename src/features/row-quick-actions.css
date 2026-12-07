@@ -1,0 +1,15 @@
+/* Secondary row actions (reorder, move, schedule links) show on hover or keyboard focus for mouse users.
+   They stay in the accessibility tree and tab order, and stay clickable: a pointer over them also hovers the row,
+   so they are visible whenever they can be hit. Touch and narrow screens always show them. */
+@media (hover: hover) and (pointer: fine) and (min-width: 701px) {
+  .row-quick-actions {
+    opacity: 0;
+    transition: opacity .12s;
+  }
+
+  .row-quick-scope:hover .row-quick-actions,
+  .row-quick-scope:focus-within .row-quick-actions,
+  .row-quick-actions:focus-within {
+    opacity: 1;
+  }
+}

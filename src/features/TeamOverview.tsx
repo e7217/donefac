@@ -184,28 +184,28 @@ function OverviewContent({ data, filters, openIssue, openPublication, openProjec
     const missingLabel = missingStart && missingEnd ? '시작일·종료일 미정' : missingStart ? '시작일 미정' : missingEnd ? '종료일 미정' : null;
     const endpoint = missingStart ? 'startDate' : missingEnd ? 'endDate' : null;
     const action = missingStart ? '시작일 입력' : '종료일 입력';
-    return <li key={issue.id} className={isQueueItem ? 'grid grid-cols-[minmax(0,1fr)_auto] max-[680px]:grid-cols-1' : undefined}>
-      <button type="button" className={ROW_BUTTON} data-issue-review-id={issue.id} disabled={issueActionsUnavailable}
+    return <li key={issue.id} className={isQueueItem ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center max-[680px]:grid-cols-1' : undefined}>
+      <button type="button" className={cn(ROW_BUTTON, 'min-h-11 py-1.5')} data-issue-review-id={issue.id} disabled={issueActionsUnavailable}
         onClick={event => onOpenIssueForReview(issue.id, {
           issueIds, opener: event.currentTarget, fallback: null,
         })}>
-        <span className={ROW_MAIN}>
-          <strong className={ROW_TITLE}><span className="issue-key">{issue.key}</span> {issue.title}</strong>
-          <span className={DETAIL}>{projectName(issue.projectId)} · {memberName(issue.assigneeId)} · <span className="inline-flex size-[7px] shrink-0 rounded-full"
+        <span className={ISSUE_ROW_MAIN} title={issue.title}>
+          <strong className={ISSUE_ROW_TITLE}><span className="issue-key">{issue.key}</span> {issue.title}</strong>
+          <span className={cn(DETAIL, 'shrink-0 truncate max-[680px]:shrink')}>{projectName(issue.projectId)} · {memberName(issue.assigneeId)} · <span className="inline-flex size-[7px] shrink-0 rounded-full"
             style={{ background: issue.statusColor }} aria-hidden="true" />{issue.statusLabel}
             {isQueueItem && ` · ${PRIORITY[issue.priority]}`}
           </span>
         </span>
-        <span className={cn(SIDE, 'data-[timing=overdue]:text-warning-fg', isQueueItem && 'max-w-[48%] [overflow-wrap:anywhere]')} data-timing={issue.timing ?? undefined}>
+        <span className={cn(ISSUE_ROW_SIDE, 'data-[timing=overdue]:text-warning-fg')} data-timing={issue.timing ?? undefined}>
           {issue.deadline && issue.timing
-            ? <><span>{timingLabels[issue.timing]} · 종료일</span>
+            ? <><span>{timingLabels[issue.timing]} · 종료일</span>{' '}
                 <time dateTime={issue.deadline}>{issue.deadline}</time></>
             : <span>종료일 미정</span>}
-          {missingLabel && <span>{missingLabel}</span>}
+          {missingLabel && <span> · {missingLabel}</span>}
         </span>
         <ChevronRight size={15} aria-hidden="true" className="flex-none text-fg-tertiary" />
       </button>
-      {endpoint && <div className="flex flex-wrap items-center justify-end gap-1.5 py-1.5 pr-4 max-[680px]:px-3 max-[680px]:pt-0 max-[680px]:pb-2">
+      {endpoint && <div className="flex flex-wrap items-center justify-end gap-1.5 py-0 pr-4 max-[680px]:px-3 max-[680px]:pt-0 max-[680px]:pb-2">
         <Button type="button" variant="outline" className="min-h-11" aria-label={`${issue.key} ${action}`} disabled={issueActionsUnavailable}
           onClick={() => onOpenIssueSchedule(issue.id, endpoint)}>
           <SquareChartGantt aria-hidden="true" />{action}
@@ -338,4 +338,8 @@ const ROW_BUTTON = cn(ROW, 'w-full text-left hover:enabled:bg-layer-1-hover focu
 const ROW_MAIN = 'grid min-w-0 flex-1 gap-[3px] [overflow-wrap:anywhere]';
 const ROW_TITLE = 'text-base leading-[1.4] text-fg-primary';
 const DETAIL = 'text-xs text-fg-tertiary';
+/* Issue rows are one line (DESIGN.md 목록 행): title ellipsizes, project · assignee · status follow on the same line. */
+const ISSUE_ROW_MAIN = 'flex min-w-0 flex-1 items-baseline gap-x-2 max-[680px]:flex-wrap';
+const ISSUE_ROW_TITLE = 'min-w-0 truncate text-base leading-[1.4] font-semibold text-fg-primary max-[680px]:whitespace-normal';
+const ISSUE_ROW_SIDE = 'flex-none text-end text-xs whitespace-nowrap text-fg-tertiary tabular-nums max-[680px]:whitespace-normal';
 const SIDE = 'grid flex-none gap-0.5 text-end text-xs text-fg-tertiary tabular-nums [&_time]:whitespace-nowrap';

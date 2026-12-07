@@ -107,6 +107,8 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     const editOrder = page.getByRole('button', { name: '순서 편집', exact: true });
     await openIssueDisplay(page);
     await editOrder.click();
+    // 44px rows sit under the open view panel at 360px; close it before using the row arrows.
+    await page.keyboard.press('Escape');
     const reorder = page.waitForResponse(response => response.url().endsWith(`/api/projects/${project.id}/issue-order`)
       && response.request().method() === 'PATCH');
     await page.getByRole('button', { name: `${second.key} 위로 이동`, exact: true }).click();

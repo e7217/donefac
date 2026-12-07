@@ -59,3 +59,33 @@
 
 .gantt-issue-cell .issue-hierarchy-parent,
 .gantt-issue-cell .issue-hierarchy-context .issue-hierarchy-children { font-size: var(--text-2xs); }
+
+/* One-line rows: the hierarchy sits after the title as quiet secondary text, not a second line of chips. */
+.issue-hierarchy-context.is-inline {
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-top: 0;
+}
+
+.issue-hierarchy-context.is-inline .issue-hierarchy-parent {
+  border-color: transparent;
+  background: transparent;
+  padding: 1px 3px;
+  color: var(--fg-tertiary);
+  font-size: var(--text-2xs);
+}
+
+.issue-hierarchy-context.is-inline .issue-hierarchy-parent:hover:not(:disabled) {
+  background: var(--bg-layer-1-hover);
+  color: var(--brand-fg);
+}
+
+.issue-hierarchy-context.is-inline .issue-hierarchy-children {
+  padding: 0 4px;
+}
+
+.gantt-issue-cell > .issue-hierarchy-context.is-inline {
+  flex-direction: row;
+  align-items: center;
+}

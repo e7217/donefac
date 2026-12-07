@@ -221,7 +221,7 @@ type GanttViewportAnchor = GanttViewport & { left: number; top: number; timeline
 type GanttIssueCreation = { opener: HTMLButtonElement; date?: string };
 const PLANNING_KINDS: PlanningKind[] = ['cycle', 'module', 'release'];
 const LEFT_WIDTH = 538;
-const ROW_HEIGHT = 56;
+const ROW_HEIGHT = 44;
 const HEADER_HEIGHT = 62;
 const BAR_EDGE_INSET = 2;
 const MAX_TIMELINE_DAYS = 180;
@@ -3061,7 +3061,7 @@ function ProjectGantt(props: GanttProps) {
                   {user && <span className="sr-only"> · 담당 {user.name}</span>}</span>
                 {user && <span className="issue-avatar" style={{ background: readableFill(user.color) }} title={user.name} aria-hidden="true">{user.name.slice(0, 1)}</span>}
               </button>
-              <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} disabled={busy || Boolean(linkPicker)}
+              <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} disabled={busy || Boolean(linkPicker)} inline
                 childSchedule={{ label: `${issue.key} 하위 업무 일정 보기`, disabled: Boolean(scheduleFocus),
                   onOpen: opener => openScheduleFocus('hierarchy', issue, opener), onPointerDown: keepInlineDateFocus }} />
             </div>

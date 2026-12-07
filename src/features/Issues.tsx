@@ -42,6 +42,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Toggle } from '@/src/components/ui/toggle';
 import './issues.css';
 import './issue-order.css';
+import './row-quick-actions.css';
 import './issue-board-groups.css';
 
 const isAll = (id: string) => !id || id === 'all';
@@ -72,7 +73,10 @@ const boardStatusAction = [
 ].join(' ');
 const orderButton = `w-[34px] border-border-subtle text-fg-secondary aria-disabled:cursor-default aria-disabled:bg-transparent aria-disabled:text-fg-disabled max-[700px]:w-11 pointer-coarse:w-11 ${touchTarget}`;
 const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-brand-fg data-[state=on]:bg-surface-1 data-[state=on]:text-brand-fg data-[state=on]:shadow-xs';
-const tableCell = 'h-[60px] p-3.5 max-[1100px]:px-[11px]';
+/* One-line rows (DESIGN.md 목록 행): 44px, secondary text on the same line. */
+const tableCell = 'h-11 px-3.5 py-1.5 max-[1100px]:px-[11px] max-[700px]:py-0.5 pointer-coarse:py-0.5';
+/* width 0 + min-width 100% keeps a long nowrap title from widening the auto-layout table column. */
+const issueRowLine = 'flex w-0 min-w-full items-center gap-2';
 /* Toolbar panels float over the list below their buttons. */
 const toolbarPanel = 'absolute top-full left-0 z-30 mt-1.5 max-h-[min(70vh,36rem)] w-[min(100%,52rem)] min-w-0 overflow-y-auto rounded-lg border border-border-subtle bg-surface-1 p-3 shadow-lg max-[520px]:p-2.5';
 const filterGroup = 'grid gap-1';
@@ -915,13 +919,14 @@ export function Issues(props: FeatureProps & {
       const destinations = allowedNextStatuses(data, issue).filter(value => value.id !== issue.status);
       const statusLabelId = `issue-list-status-${encodeURIComponent(issue.id)}`;
       const selected = bulk.active && bulk.selectedIds.has(issue.id);
-      return <TableRow key={issue.id} data-issue-id={issue.id} data-state={selected ? 'selected' : undefined}>
+      return <TableRow key={issue.id} className="row-quick-scope" data-issue-id={issue.id} data-state={selected ? 'selected' : undefined}>
         {bulk.active && <TableCell className={`${tableCell} w-10 px-1 text-center max-[1100px]:px-1`}><label className="inline-flex size-10 cursor-pointer items-center justify-center"><Checkbox aria-label={`${issue.key} 선택`} checked={selected}
           disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} /></label></TableCell>}
-        <TableCell className={tableCell}><button type="button" className="issue-title-button" onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
-          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} />
+        <TableCell className={tableCell}><div className={issueRowLine}><button type="button" className="issue-title-button min-w-0" title={issue.title} onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text is-single-line">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
+          <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} inline />
+          {ordering && <div className="row-quick-actions ml-auto [&_.issue-order-controls]:mt-0">{controls(issue, issues, index)}</div>}</div>
           <CustomFieldSummary data={data} issue={issue} limit={2} />
-          <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} />{controls(issue, issues, index)}</TableCell>
+          <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} /></TableCell>
         <TableCell className={tableCell}>{destinations.length ? <Button variant="ghost" size="sm" className={`issue-list-status-action px-1.5 text-fg-secondary ${touchTarget}`} type="button"
           aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={Boolean(busy) || bulk.active}
           onClick={event => openStatusEdit(issue, current, destinations, event.currentTarget)}>
@@ -930,7 +935,7 @@ export function Issues(props: FeatureProps & {
         <TableCell className={tableCell}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
         <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
         <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate)}</TableCell>
-        <TableCell className={tableCell}><div className="issue-labels max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
+        <TableCell className={tableCell}><div className="issue-labels flex-nowrap overflow-hidden max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
       </TableRow>;
     })}</TableBody></Table>{issues.length === 0 && <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-[65px] text-center text-fg-tertiary"><Circle size={28} aria-hidden="true" /><h3 className="m-0 text-md text-fg-secondary">{activeFilters ? '조건에 맞는 업무가 없습니다' : '첫 업무를 만들어 보세요'}</h3><p className="m-0 text-sm leading-[1.7]">{activeFilters ? '검색어나 필터를 변경해 보세요.' : '계획과 실행의 시작을 이곳에 기록하세요.'}</p><Button type="button" className="mt-[7px]" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={15} aria-hidden="true" /> 업무 만들기</Button></div>}</div> : <>
       <BoardCapacitySummary columns={[...capacities.values()]} open={openCapacity} />
