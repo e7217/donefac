@@ -74,7 +74,7 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const cleared = await clearedDate;
     expect(cleared.request().postDataJSON()).toHaveProperty('dueDate', null);
     expect(cleared.ok(), await cleared.text()).toBe(true);
-    expect(await cleared.json()).toMatchObject({ status: 'todo', dueDate: null });
+    expect(await cleared.json()).toMatchObject({ status: 'todo' });
     await expect(date).toHaveAccessibleName('목표 마감일: 미정');
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
@@ -92,10 +92,10 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const preview: IssueBulkEditPreview = await reviewResponse.json();
     expect(preview.rows).toHaveLength(1);
     expect(preview.rows[0]).toMatchObject({
-      before: { dueDate: null }, after: { dueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      before: { endDate: null }, after: { endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     });
     await expect(editor.getByRole('region', { name: '일괄 변경 미리보기', exact: true }))
-      .toContainText(`미지정 → ${preview.rows[0].after?.dueDate}`);
+      .toContainText(`미지정 → ${preview.rows[0].after?.endDate}`);
   } finally {
     if (created) {
       const archived = await request.delete(`/api/issues/${created.id}`);

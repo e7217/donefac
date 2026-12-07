@@ -346,32 +346,32 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
   try {
     const priorityDate = await create('별도 목표 마감일', {
       projectId: projectA.id, assigneeId: actor.id, collaboratorIds: [actor.id],
-      status: 'in_progress', dueDate: '2026-07-16', endDate: '2026-07-22',
+      status: 'in_progress', endDate: '2026-07-16',
     });
     const older = await create('먼저 초과한 업무', {
-      projectId: projectB.id, assigneeId: actor.id, dueDate: '2026-07-15',
+      projectId: projectB.id, assigneeId: actor.id, endDate: '2026-07-15',
     });
     const today = await create('계획 종료일이 오늘인 협력 업무', {
       projectId: projectB.id, assigneeId: otherActor.id, collaboratorIds: [actor.id],
       status: 'review', endDate: '2026-07-17',
     });
     const soon = await create('곧 마감할 업무', {
-      projectId: projectA.id, assigneeId: actor.id, dueDate: '2026-07-23',
+      projectId: projectA.id, assigneeId: actor.id, endDate: '2026-07-23',
     });
     const later = await create('나중에 마감할 업무', {
-      projectId: projectB.id, assigneeId: actor.id, dueDate: '2026-07-26',
+      projectId: projectB.id, assigneeId: actor.id, endDate: '2026-07-26',
     });
     const noDate = await create('기한이 없는 업무', {
       projectId: projectB.id, collaboratorIds: [actor.id],
     });
     const done = await create('기한을 지난 완료 업무', {
-      projectId: projectA.id, assigneeId: actor.id, status: 'done', dueDate: '2026-07-15',
+      projectId: projectA.id, assigneeId: actor.id, status: 'done', endDate: '2026-07-15',
     });
     const cancelled = await create('취소한 협력 업무', {
-      projectId: projectB.id, collaboratorIds: [actor.id], status: 'cancelled', dueDate: '2026-07-17',
+      projectId: projectB.id, collaboratorIds: [actor.id], status: 'cancelled', endDate: '2026-07-17',
     });
     const other = await create('다른 작업자의 업무', {
-      projectId: projectA.id, assigneeId: otherActor.id, dueDate: '2026-07-17',
+      projectId: projectA.id, assigneeId: otherActor.id, endDate: '2026-07-17',
     });
 
     // Seoul is already on July 17 while UTC is on July 16.

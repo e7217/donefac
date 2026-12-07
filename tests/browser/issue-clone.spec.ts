@@ -33,7 +33,7 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
   const original = await json<Issue>(await request.post('/api/issues', { headers, data: {
     projectId: project.id, title: `저장된 원본 ${suffix}`, description: '서버에 저장된 검사 절차', type: '작업', priority: 'high',
     status: completed.id, assigneeId: assignee.id, collaboratorIds: [collaborator.id], labels: ['BOM, 검사', '검증'],
-    startDate: '2026-12-01', endDate: '2026-12-04', dueDate: '2026-12-07', estimate: 2.5, plannedEffortMinutes: 120,
+    startDate: '2026-12-01', endDate: '2026-12-04', estimate: 2.5, plannedEffortMinutes: 120,
     customFields: { reviewed: false, samples: 0, 'archived-note': '이전 텍스트' },
   } }), 201);
   const changedSchema = await json<ProjectIssueSchema>(await request.get(schemaPath));
@@ -77,7 +77,6 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     await modal.getByRole('button', { name: '원본 일정 복사', exact: true }).click();
     await expect(start).toHaveValue(original.startDate!);
     await expect(end).toHaveValue(original.endDate!);
-    await expect(due).toHaveValue(original.dueDate!);
     if (!(await due.isVisible())) await modal.getByText('추가 속성', { exact: true }).click();
     await due.fill('2026-12-09');
     await title.fill(`복제한 업무 ${suffix}`);

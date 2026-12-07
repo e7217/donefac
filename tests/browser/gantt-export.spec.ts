@@ -44,7 +44,7 @@ test('360px 간트에서 현재 보기와 저장된 일정을 내려받아 오�
 
   try {
     const first = await addIssue(`${prefix} ${searchTerm} <b data-report-mark>검토</b> & "일정"`, {
-      startDate: date(-3), endDate: date(3), dueDate: date(2), description, assigneeId: assignee.id,
+      startDate: date(-3), endDate: date(3), description, assigneeId: assignee.id,
     });
     const second = await addIssue(`${prefix} ${searchTerm} 장기 작업`, { startDate: date(1), endDate: date(200) });
     const hiddenSearch = await addIssue(`${prefix} 다른 검색어`);
@@ -149,7 +149,7 @@ test('360px 간트에서 현재 보기와 저장된 일정을 내려받아 오�
       const firstRow = issueRows.filter({ hasText: first.key });
       await expect(firstRow).toContainText(first.title);
       await expect(firstRow).toContainText(assignee.name);
-      for (const day of [first.startDate, first.endDate, first.dueDate]) await expect(firstRow.locator(`time[datetime="${day}"]`).first()).toBeVisible();
+      for (const day of [first.startDate, first.endDate]) await expect(firstRow.locator(`time[datetime="${day}"]`).first()).toBeVisible();
       await expect(firstRow.locator('.date-bar.is-clipped-start').first()).toBeVisible();
       await expect(firstRow.locator('.date-bar.is-baseline')).toBeVisible();
       const secondRow = issueRows.filter({ hasText: second.key });

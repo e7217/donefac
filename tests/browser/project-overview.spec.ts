@@ -32,7 +32,7 @@ test('프로젝트 개요가 실제 일정을 보여 주고 지표 카드가 같
     const project = await createProject(request, 'OV');
     const later = await createIssue(project.id, '다음 주 배포 준비', { startDate: shiftedDate(today, 1), endDate: shiftedDate(today, 3) });
     const late = await createIssue(project.id, '지난 검증', { status: 'in_progress', startDate: shiftedDate(today, -6), endDate: shiftedDate(today, -2) });
-    const dueToday = await createIssue(project.id, '오늘 마감 회의록', { dueDate: today });
+    const dueToday = await createIssue(project.id, '오늘 종료 회의록', { endDate: today });
     await createIssue(project.id, '끝난 지난 업무', { status: 'done', startDate: shiftedDate(today, -9), endDate: shiftedDate(today, -8) });
     await createIssue(project.id, '날짜 없는 업무');
 

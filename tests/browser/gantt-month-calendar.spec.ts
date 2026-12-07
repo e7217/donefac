@@ -19,7 +19,7 @@ async function fixture(request: APIRequestContext) {
   const issueIds: string[] = [], milestones: Milestone[] = [];
   return {
     project, otherProject, actor, prefix,
-    async issue(name: string, dates: Partial<Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>>, owner: Project = project, matches = true) {
+    async issue(name: string, dates: Partial<Pick<Issue, 'startDate' | 'endDate'>>, owner: Project = project, matches = true) {
       const issue = await json<Issue>(await request.post('/api/issues', {
         headers, data: { projectId: owner.id, title: matches ? `${prefix} ${name}` : name, ...dates },
       }), 201);
@@ -68,9 +68,9 @@ test('360px 월간 일정은 윤일에 저장된 날짜와 마일스톤을 모�
   test.setTimeout(80_000);
   const f = await fixture(request);
   try {
-    const delivery = await f.issue('윤일 종료와 마감', { startDate: '2028-01-31', endDate: '2028-02-29', dueDate: '2028-02-29' });
+    const delivery = await f.issue('윤일 종료와 마감', { startDate: '2028-01-31', endDate: '2028-02-29' });
     const review = await f.issue('윤일 시작', { startDate: '2028-02-29', endDate: '2028-03-03' });
-    const outside = await f.issue('검색 밖 업무', { dueDate: '2028-02-29' }, f.project, false);
+    const outside = await f.issue('검색 밖 업무', { endDate: '2028-02-29' }, f.project, false);
     const milestone = await f.milestone('공개 준비', '2028-02-29', [delivery.id]);
     const g = await openGantt(page, f, '2028-01-31');
 
@@ -301,10 +301,10 @@ test('전체 프로젝트 월간 일정은 프로젝트 필터를 적용하고 1
   const f = await fixture(request);
   const denseDate = '2028-06-15';
   try {
-    const local = await f.issue('제외할 첫 프로젝트 마감일', { dueDate: denseDate });
+    const local = await f.issue('제외할 첫 프로젝트 마감일', { endDate: denseDate });
     const external: Issue[] = [];
     for (let index = 1; index <= 11; index++) {
-      external.push(await f.issue(`다른 프로젝트 마감 ${index}`, { dueDate: denseDate }, f.otherProject));
+      external.push(await f.issue(`다른 프로젝트 마감 ${index}`, { endDate: denseDate }, f.otherProject));
     }
     const g = await openGantt(page, f, denseDate, true);
     await g.toggle.click();
@@ -335,8 +335,8 @@ test('월간 일정에서 작업 날짜를 다시 열고 선택한 프로젝트�
   const recipient = await browser.newContext({ viewport: { width: 360, height: 820 } });
   try {
     const selectedDate = '2028-02-29';
-    const local = await f.issue('필터 밖의 마감', { dueDate: selectedDate });
-    const shared = await f.issue('함께 확인할 마감', { dueDate: selectedDate }, f.otherProject);
+    const local = await f.issue('필터 밖의 마감', { endDate: selectedDate });
+    const shared = await f.issue('함께 확인할 마감', { endDate: selectedDate }, f.otherProject);
     const g = await openGantt(page, f, '2028-01-31', true);
     await page.getByRole('combobox', { name: '프로젝트 필터', exact: true }).selectOption(f.otherProject.id);
     const start = g.row(shared).getByLabel(`${shared.key} 시작일`, { exact: true });

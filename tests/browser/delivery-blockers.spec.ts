@@ -36,7 +36,7 @@ test('360px 진행 차단 보고서에서 공유 보기와 원인을 전환하�
   }
 
   try {
-    const manuallyBlocked = await addIssue(`${title} 검토 업무`, { priority: 'high', dueDate: '2030-01-16' });
+    const manuallyBlocked = await addIssue(`${title} 검토 업무`, { priority: 'high', endDate: '2030-01-16' });
     const crossProject = await addIssue(`외부 승인 ${tag}`, { projectId: otherProject.id, status: 'todo' });
     const latePredecessor = await addIssue(`배포 준비 ${tag}`, { startDate: '2030-01-07', endDate: '2030-01-10' });
     const conflicting = await addIssue(`${title} 배포 업무`, { startDate: '2030-01-08', endDate: '2030-01-09' });
@@ -77,7 +77,7 @@ test('360px 진행 차단 보고서에서 공유 보기와 원인을 전환하�
     expect(report.counts.reasons).toMatchObject({ issue_block: 1, schedule_conflict: 1 });
     const manual = report.items.find(item => item.issue.id === manuallyBlocked.id);
     expect(manual?.blockers).toMatchObject({ total: 1, items: [{ id: crossProject.id, projectId: otherProject.id, key: crossProject.key }] });
-    expect(manual?.deadline).toEqual({ value: manuallyBlocked.dueDate, source: 'dueDate' });
+    expect(manual?.deadline).toBe(manuallyBlocked.endDate);
     const schedule = report.items.find(item => item.issue.id === conflicting.id);
     expect(schedule?.scheduleConflicts).toMatchObject({ total: 1, items: [{ predecessor: { id: latePredecessor.id }, type: 'FS',
       endpoint: 'startDate', scheduledDate: conflicting.startDate, requiredDate: '2030-01-11' }] });

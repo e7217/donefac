@@ -235,7 +235,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
   const baseCalendar = await json<WorkCalendar>(await request.get(calendarPath));
   let calendar: WorkCalendar | undefined;
   const issues: Issue[] = [];
-  async function createIssue(project: Project, title: string, dates: Partial<Pick<Issue, 'startDate' | 'endDate' | 'dueDate' | 'status'>>) {
+  async function createIssue(project: Project, title: string, dates: Partial<Pick<Issue, 'startDate' | 'endDate' | 'status'>>) {
     const issue = await json<Issue>(await request.post('/api/issues', {
       headers, data: { projectId: project.id, title: `${prefix} ${title}`, ...dates },
     }), 201);
@@ -252,7 +252,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
       exceptions: [{ date: holiday, isWorking: false, label: '후행 프로젝트 휴무' }],
     } }));
     const source = await createIssue(sending, '가려진 선행 업무', { startDate: predecessorStart, endDate: predecessorEnd });
-    const target = await createIssue(receiving, '시작이 빠른 후행 업무', { startDate: storedStart, endDate: storedEnd, dueDate });
+    const target = await createIssue(receiving, '시작이 빠른 후행 업무', { startDate: storedStart, endDate: storedEnd });
     const missing = await createIssue(receiving, '후행 시작일 미정', { startDate: null, endDate: dueDate });
     const completed = await createIssue(sending, '완료된 선행 업무', { startDate: predecessorStart, endDate: predecessorEnd, status: 'done' });
     const outside = await createIssue(other, '현재 범위 밖 후행 업무', { startDate: storedStart, endDate: storedEnd });
@@ -309,7 +309,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
     const applied = await applying;
     expect(applied.request().postDataJSON()).toEqual({ previewId: preview.previewId });
     const receipt = await json<SchedulePasteApplyResult>(applied);
-    expect(receipt.updated).toMatchObject([{ id: target.id, startDate: requiredStart, endDate: requiredEnd, dueDate }]);
+    expect(receipt.updated).toMatchObject([{ id: target.id, startDate: requiredStart, endDate: requiredEnd }]);
     await expect(reviewDialog).toHaveCount(0);
     await expect(toggle).toBeFocused();
     await expect(page).toHaveURL(url => url.hash === route);
@@ -328,7 +328,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
     await openPanel();
     await expectCounts(1);
     await expect(conflict.locator('time')).toHaveText([predecessorEnd, storedStart, requiredStart]);
-    expect((await workspace()).issues.find(issue => issue.id === target.id)).toMatchObject({ startDate: storedStart, endDate: storedEnd, dueDate });
+    expect((await workspace()).issues.find(issue => issue.id === target.id)).toMatchObject({ startDate: storedStart, endDate: storedEnd });
   } finally {
     for (const issue of issues.reverse()) {
       const removed = await request.delete(`/api/issues/${issue.id}`, { headers });

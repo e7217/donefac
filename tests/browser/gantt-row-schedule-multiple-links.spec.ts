@@ -13,10 +13,10 @@ async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
 }
 
 const workspace = async (request: APIRequestContext) => json<WorkspaceSnapshot>(await request.get('/api/workspace'));
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const version = ({ id, version }: Issue) => ({ id, expectedVersion: version });
-const original = { startDate: date(23), endDate: date(26), dueDate: date(30) };
-const revised = { startDate: date(24), endDate: date(27), dueDate: null };
+const original = { startDate: date(23), endDate: date(26) };
+const revised = { startDate: date(24), endDate: date(27) };
 
 async function fixture(request: APIRequestContext) {
   const { projects: [project, receiving], users: [actor, peer] } = await workspace(request);
@@ -163,7 +163,7 @@ test('360px에서 날짜와 연결 추가·수정·해제를 함께 저장하고
     const before = await state(request, anchor);
     const { result, input } = await preview(page, dialog);
     expect(input).toEqual(expectedInput(n));
-    expect(result.changes).toEqual([expect.objectContaining({ id: anchor.id, fromDue: original.dueDate, toDue: null,
+    expect(result.changes).toEqual([expect.objectContaining({ id: anchor.id,
       fromStart: original.startDate, toStart: revised.startDate, fromEnd: original.endDate, toEnd: revised.endDate })]);
     expect(result.dependencyChanges).toEqual([
       expect.objectContaining({ predecessorKey: first.key, successorKey: anchor.key, before: null, after: { type: 'FS', lagDays: 0 } }),

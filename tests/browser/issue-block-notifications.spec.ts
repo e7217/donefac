@@ -42,7 +42,7 @@ test('360px 팀 알림에서 다른 프로젝트의 차단 추가와 해소, 마
   }
 
   try {
-    const target = await makeIssue({ projectId: project.id, title: `${prefix} 검토 업무`, assigneeId: recipient.id, dueDate: oldDate });
+    const target = await makeIssue({ projectId: project.id, title: `${prefix} 검토 업무`, assigneeId: recipient.id, endDate: oldDate });
     const cause = await makeIssue({ projectId: otherProject.id, title: `${prefix} 외부 승인` });
     async function subscribe(id: string) {
       const result = await readJson(await request.put(`/api/notifications/subscriptions/issue/${target.id}`, {
@@ -95,8 +95,8 @@ test('360px 팀 알림에서 다른 프로젝트의 차단 추가와 해소, 마
     await subscribe(recipient.id);
     const completed = await editIssue(cause, { status: 'done' });
     await editIssue(completed, { status: 'done' });
-    const postponed = await editIssue(target, { dueDate: newDate });
-    await editIssue(postponed, { dueDate: newDate });
+    const postponed = await editIssue(target, { endDate: newDate });
+    await editIssue(postponed, { endDate: newDate });
     const notices = await targetNotices();
     expect(notices.map(item => item.kind).sort()).toEqual([...deliveryKinds].sort());
     for (const notice of notices) expect(notice).toMatchObject({ actorId: editor.id, recipientId: recipient.id, projectId: project.id });
@@ -124,7 +124,7 @@ test('360px 팀 알림에서 다른 프로젝트의 차단 추가와 해소, 마
     await expect.poll(() => readAt(resolved.id)).toEqual(expect.any(String));
 
     await extendedAction.click();
-    await expect(issuePropertyButton(await issueProperties(detail), '목표 마감일')).toHaveAccessibleName(`목표 마감일: ${newDate}`);
+    await expect(issuePropertyButton(await issueProperties(detail), '종료일')).toHaveAccessibleName(`종료일: ${newDate}`);
     await expect.poll(() => readAt(extended.id)).toEqual(expect.any(String));
   } finally {
     for (const issue of issues) {

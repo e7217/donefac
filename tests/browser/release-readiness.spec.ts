@@ -51,7 +51,7 @@ test('360px에서 선택한 릴리스의 준비 점검을 열고 업무와 회�
     return value;
   }
   try {
-    const missing = await issue('종료일 미정 업무', { releaseId: plan.id, startDate: '2030-01-07', dueDate: cutoff });
+    const missing = await issue('종료일 미정 업무', { releaseId: plan.id, startDate: '2030-01-07' });
     const late = await issue('기한 초과 업무', { releaseId: plan.id, startDate: '2030-01-07', endDate: '2030-01-11' });
     const excluded = await issue('릴리스에 속하지 않는 업무', {});
 

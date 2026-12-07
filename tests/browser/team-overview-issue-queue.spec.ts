@@ -42,22 +42,22 @@ test('360px 팀 개요에서 업무 지표를 열고 간트의 날짜를 채운 
 
   try {
     const overdue = await createIssue('시작일이 비어 있는 협력 업무', {
-      assigneeId: otherMember.id, collaboratorIds: [member.id], dueDate: '2041-04-09', endDate: '2041-04-12',
+      assigneeId: otherMember.id, collaboratorIds: [member.id], endDate: '2041-04-09',
     });
-    const today = await createIssue('오늘 목표 마감 업무', { dueDate: date, startDate: '2041-04-09', endDate: '2041-04-15' });
+    const today = await createIssue('오늘 목표 마감 업무', { startDate: '2041-04-09', endDate: date });
     const unassigned = await createIssue('미배정 협력 업무', {
       assigneeId: null, collaboratorIds: [member.id], startDate: date, endDate: '2041-04-17',
     });
-    const terminal = await createIssue('마감이 지난 완료 업무', { status: 'done', dueDate: '2041-04-08' });
-    const foreignMember = await createIssue('다른 팀원의 미정 업무', { assigneeId: otherMember.id, dueDate: '1999-01-01' });
+    const terminal = await createIssue('마감이 지난 완료 업무', { status: 'done', endDate: '2041-04-08' });
+    const foreignMember = await createIssue('다른 팀원의 미정 업무', { assigneeId: otherMember.id, endDate: '1999-01-01' });
     const foreignProject = await createIssue('다른 프로젝트의 담당 업무', {
-      projectId: otherProject.id, dueDate: '1998-01-03', startDate: '1998-01-01', endDate: '1998-01-02',
+      projectId: otherProject.id, startDate: '1998-01-01', endDate: '1998-01-02',
     });
     const pending: Issue[] = [];
     for (let index = 1; index <= 11; index++) {
-      pending.push(await createIssue(`종료일 미정 업무 ${index}`, { dueDate: '2041-04-19', startDate: '2041-04-09' }));
+      pending.push(await createIssue(`종료일 미정 업무 ${index}`, { startDate: '2041-04-09' }));
     }
-    const repair = await createIssue('간트에서 종료일을 채울 업무', { dueDate: '2041-04-24', startDate: '2041-04-23' });
+    const repair = await createIssue('간트에서 종료일을 채울 업무', { startDate: '2041-04-23' });
 
     const path = `#/${project.id}/teamoverview`;
     const hashParameters = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1]);

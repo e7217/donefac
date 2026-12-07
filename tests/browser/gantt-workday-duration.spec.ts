@@ -6,7 +6,7 @@ const day = (number: number) => `2026-11-${String(number).padStart(2, '0')}`;
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
 const undoPath = '/api/schedule/undo';
-const readDates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const readDates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const button = (within: Locator | Page, name: string) => within.getByRole('button', { name, exact: true });
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
@@ -83,7 +83,7 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
   try {
     await f.calendar(f.first.id, shiftedWorkdays);
     const predecessor = await f.create(f.first.id, '근무일 계산 선행 업무', { startDate: day(17), endDate: day(18) });
-    const anchor = await f.create(f.first.id, '근무일 계산할 업무', { startDate: day(20), endDate: day(26), dueDate: day(30) });
+    const anchor = await f.create(f.first.id, '근무일 계산할 업무', { startDate: day(20), endDate: day(26) });
     const link = await json<Dependency>(await request.post('/api/dependencies', { headers: f.headers, data: {
       predecessorId: predecessor.id, successorId: anchor.id, type: 'FS', lagDays: 0,
     } }), 201);
@@ -155,7 +155,7 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     const saved = await json<SchedulePasteApplyResult>(await applied);
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
-    expect(await readAnchor()).toMatchObject({ startDate: day(19), endDate: day(23), dueDate: day(30), version: anchor.version + 1 });
+    expect(await readAnchor()).toMatchObject({ startDate: day(19), endDate: day(23), version: anchor.version + 1 });
     expect((await workspace(request)).dependencies.find(dependency => dependency.id === link.id)).toEqual(link);
     const undone = posted(page, undoPath);
     await button(page, '되돌리기').click();

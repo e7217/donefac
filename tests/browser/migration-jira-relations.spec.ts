@@ -330,7 +330,7 @@ test('360px에서 따로 이관한 Jira 프로젝트 간 관계를 열고 후행
       return {
         dates: dates.map(({ issue }) => {
           const current = snapshot.issues.find(item => item.id === issue.id)!;
-          return { id: current.id, startDate: current.startDate, endDate: current.endDate, dueDate: current.dueDate, status: current.status };
+          return { id: current.id, startDate: current.startDate, endDate: current.endDate, status: current.status };
         }),
         dependencies: snapshot.dependencies.filter(item => [blocker.id, blocked.id].includes(item.predecessorId) ||
           [blocker.id, blocked.id].includes(item.successorId)),

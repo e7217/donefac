@@ -32,12 +32,11 @@ test('360px 전체 프로젝트 간트에서 담당자의 미정 일정을 찾�
   const prefix = `미정 일정 ${randomUUID().slice(0, 8)}`;
   const startDate = '2026-11-23';
   const endDate = '2026-11-27';
-  const dueDate = '2026-11-30';
   const created: Issue[] = [];
   const scheduleRequests: unknown[] = [];
 
   async function createIssue(project: Project, name: string, assigneeId: string | null,
-    dates: Partial<Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>> = {}) {
+    dates: Partial<Pick<Issue, 'startDate' | 'endDate'>> = {}) {
     const result = await json<Issue>(await request.post('/api/issues', {
       headers, data: { projectId: project.id, title: name, assigneeId, ...dates },
     }), 201);
@@ -48,7 +47,7 @@ test('360px 전체 프로젝트 간트에서 담당자의 미정 일정을 찾�
   try {
     const firstPartial = await createIssue(first, `${prefix} 첫 프로젝트`, owner.id, { startDate });
     const firstUnassigned = await createIssue(first, `${prefix} 첫 미배정`, null);
-    const anchor = await createIssue(second, `${prefix} 종료일 필요`, owner.id, { startDate, dueDate });
+    const anchor = await createIssue(second, `${prefix} 종료일 필요`, owner.id, { startDate });
     const next = await createIssue(second, `${prefix} 시작일 필요`, owner.id, { endDate });
     const complete = await createIssue(second, `${prefix} 계획 완료`, owner.id, { startDate, endDate });
     const unassigned = await createIssue(second, `${prefix} 둘째 미배정`, null);
@@ -163,13 +162,13 @@ test('360px 전체 프로젝트 간트에서 담당자의 미정 일정을 찾�
     expect(preview.previewId).toBeTruthy();
     const response = await saved;
     expect(response.ok(), await response.text()).toBeTruthy();
-    expect(await response.json()).toMatchObject({ updated: [{ id: anchor.id, projectId: second.id, startDate, endDate, dueDate }] });
+    expect(await response.json()).toMatchObject({ updated: [{ id: anchor.id, projectId: second.id, startDate, endDate }] });
     expect(scheduleRequests).toEqual([{ previewId: preview.previewId }]);
     await expect(row(anchor)).toHaveCount(0);
     await expect(nextStart).toBeFocused();
     await expect(nextStart).toBeInViewport({ ratio: 0.95 });
     await expect(nextStart).toHaveValue('');
-    expect(await stored(anchor.id)).toMatchObject({ projectId: second.id, startDate, endDate, dueDate });
+    expect(await stored(anchor.id)).toMatchObject({ projectId: second.id, startDate, endDate });
     expect(await stored(next.id)).toMatchObject({ version: next.version, startDate: null, endDate });
     expect(await stored(firstPartial.id)).toMatchObject({ version: firstPartial.version, startDate, endDate: null });
 
@@ -184,7 +183,7 @@ test('360px 전체 프로젝트 간트에서 담당자의 미정 일정을 찾�
     await expect(nextStart).toHaveValue('');
     await expect.poll(() => location(page)).toEqual(secondScope);
     expect(await stored(next.id)).toMatchObject({ startDate: null, endDate });
-    expect(await stored(anchor.id)).toMatchObject({ startDate, endDate, dueDate });
+    expect(await stored(anchor.id)).toMatchObject({ startDate, endDate });
 
     await owners.selectOption({ label: '미배정' });
     const unassignedScope = { ...secondScope, assignee: '' };

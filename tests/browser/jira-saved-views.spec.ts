@@ -81,7 +81,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
     expect(held.labels).toEqual(['hold']);
     expect(included.assigneeId).toBe(assignee.id);
     expect(included.reporterId).toBe(reporter.id);
-    expect(outsideDeadline.dueDate).toBe('2026-11-27');
+    expect(outsideDeadline.endDate).toBe('2026-11-27');
     const workflowPath = `/api/projects/${projectId}/workflow`;
     const schemaPath = `/api/projects/${projectId}/issue-schema`;
     const workflow = await json<ProjectWorkflow>(await request.get(workflowPath));

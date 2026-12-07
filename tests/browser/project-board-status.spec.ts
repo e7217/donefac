@@ -333,7 +333,7 @@ test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 �
 
     const peer = await json<Issue>(await request.patch(issuePath(issue), {
       headers: { 'X-Actor-Id': f.newAssignee.id },
-      data: { expectedVersion: issue.version, priority: 'low', dueDate: '2026-12-07' },
+      data: { expectedVersion: issue.version, priority: 'low', endDate: '2026-12-07' },
     }));
     const stale = nextStatusChange(page, issue);
     await apply.click();
@@ -370,11 +370,11 @@ test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 �
     await retry.click();
     const response = await confirmation;
     const input = checkStatusRequest(response, { restoreGeneration: f.restoreGeneration, expectedVersion: peer.version,
-      expectedWorkflowVersion: workflow.version, status: f.guarded.id, dueDate: '2026-12-08', comment: { body: '검토 일정과 함께 전달할 메모' } });
+      expectedWorkflowVersion: workflow.version, status: f.guarded.id, endDate: '2026-12-08', comment: { body: '검토 일정과 함께 전달할 메모' } });
     expect(sent).toEqual([input, input]);
     expect(await json<IssueStatusChangeResult>(response)).toEqual({ ...saved, duplicate: true });
-    expect(saved).toMatchObject({ issue: { priority: 'low', dueDate: '2026-12-08', version: peer.version + 1 },
-      receipt: { dueDate: '2026-12-08', commentId: expect.any(String) } });
+    expect(saved).toMatchObject({ issue: { priority: 'low', endDate: '2026-12-08', version: peer.version + 1 },
+      receipt: { endDate: '2026-12-08', commentId: expect.any(String) } });
     const comments = await json<Comment[]>(await request.get(`/api/comments?resourceType=issue&resourceId=${issue.id}`));
     expect(comments.map(comment => comment.id)).toEqual([saved?.receipt.commentId]);
     await expect(form).toHaveCount(0);
@@ -407,7 +407,7 @@ test('보드에서 필수 목표 마감일에도 기본 근무일 자동 지정�
     const applied = await applying;
     checkStatusRequest(applied, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.guarded.id, priority: 'high' });
-    expect(await json<IssueStatusChangeResult>(applied)).toMatchObject({ issue: { priority: 'high', dueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u) },
+    expect(await json<IssueStatusChangeResult>(applied)).toMatchObject({ issue: { priority: 'high', endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u) },
       receipt: { priority: 'high' } });
     await expect(form).toHaveCount(0);
   } finally { await f.close(); }

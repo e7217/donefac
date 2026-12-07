@@ -92,12 +92,12 @@ test('360px에서 담당 업무의 서울 기준 마감 알림을 설정하고 �
     // Include consecutive dates so all three states are present even at the Seoul day rollover.
     const due = await makeIssue('종료일 기준 첫 업무', { endDate: day(0) });
     const next = await makeIssue('종료일 기준 둘째 업무', { endDate: day(1) });
-    const upcoming = await makeIssue('목표 마감일 우선 업무', { dueDate: day(2), endDate: day(-4) });
-    const overdue = await makeIssue('이미 기한을 넘긴 업무', { dueDate: day(-4) });
-    await makeIssue('알림 범위 밖 업무', { dueDate: day(10), endDate: day(0) });
-    await makeIssue('완료 업무', { status: closed('done'), dueDate: day(0) });
-    await makeIssue('취소 업무', { status: closed('cancelled'), dueDate: day(-4) });
-    await makeIssue('협력 중인 업무', { assigneeId: editor.id, collaboratorIds: [recipient.id], dueDate: day(0) });
+    const upcoming = await makeIssue('종료일 기준 셋째 업무', { endDate: day(2) });
+    const overdue = await makeIssue('이미 기한을 넘긴 업무', { endDate: day(-4) });
+    await makeIssue('알림 범위 밖 업무', { endDate: day(10) });
+    await makeIssue('완료 업무', { status: closed('done'), endDate: day(0) });
+    await makeIssue('취소 업무', { status: closed('cancelled'), endDate: day(-4) });
+    await makeIssue('협력 중인 업무', { assigneeId: editor.id, collaboratorIds: [recipient.id], endDate: day(0) });
     await makeIssue('마감 미정 업무', {});
     expect(await reminders()).toEqual([]);
 

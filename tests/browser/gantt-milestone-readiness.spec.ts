@@ -39,7 +39,6 @@ test('360px 이정표에서 연결 업무를 검토하고 숨은 간트 행과 �
   async function issue(title: string, endDate: string | null, status = openStatus.id) {
     const result = await json<Issue>(await request.post('/api/issues', { headers, data: {
       projectId: project.id, title, status, startDate: endDate ? dateFromToday(1) : null, endDate,
-      dueDate: dateFromToday(10),
     } }), 201);
     issues.push(result);
     return result;

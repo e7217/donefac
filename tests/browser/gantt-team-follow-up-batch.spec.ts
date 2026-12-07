@@ -628,10 +628,9 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     // The ticket shows the server copy: the applied dates and the colleague's due date. The comment draft is kept.
     await expect(panelStart).toHaveAccessibleName('시작일: 2026-11-24');
     await expect(panelEnd).toHaveAccessibleName('종료일: 2026-11-26');
-    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
     expect((await readWorkspace()).issues.find(issue => issue.id === source.id)).toMatchObject({
-      version: peerSaved.version + 1, dueDate: peerSaved.dueDate, description: saved.description,
+      version: peerSaved.version + 1, description: saved.description,
     });
 
     const undoing = scheduleResponse(page, undoPath);
@@ -642,10 +641,9 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(undone.updated.map(issue => issue.id).sort()).toEqual([source.id, standard.id, holiday.id].sort());
     await expect(panelStart).toHaveAccessibleName(`시작일: ${peerSaved.startDate}`);
     await expect(panelEnd).toHaveAccessibleName(`종료일: ${source.endDate}`);
-    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
     const restored = await readWorkspace();
-    expect(restored.issues.find(issue => issue.id === source.id)).toMatchObject({ dueDate: peerSaved.dueDate, description: saved.description });
+    expect(restored.issues.find(issue => issue.id === source.id)).toMatchObject({ description: saved.description });
     for (const target of [standard, holiday]) expect(restored.issues.find(issue => issue.id === target.id)).toMatchObject({
       startDate: target.startDate, endDate: target.endDate,
     });

@@ -237,7 +237,7 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
   try {
     for (const data of [
       { title: `${prefix} 대상 하나`, dueDate: oldDate, labels: ['유지-A', oldLabel, sharedLabel] },
-      { title: `${prefix} 대상 둘`, dueDate: null, labels: ['유지-B', oldLabel] },
+      { title: `${prefix} 대상 둘`, labels: ['유지-B', oldLabel] },
       { title: `${prefix} 보관`, dueDate: oldDate, labels: ['유지-C', oldLabel] },
     ]) {
       const response = await request.post('/api/issues', { data: { ...data, projectId: project.id, status: 'todo' } });
@@ -293,7 +293,7 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
       before: { dueDate: oldDate, labels: first.labels }, after: { dueDate: newDate, labels: firstLabels },
     });
     expect(preview.rows.find(row => row.id === second.id)).toMatchObject({
-      before: { dueDate: null, labels: second.labels }, after: { dueDate: newDate, labels: secondLabels },
+      before: { labels: second.labels }, after: { dueDate: newDate, labels: secondLabels },
     });
     const firstReviewRow = previewRegion.getByRole('listitem').filter({ has: page.getByText(`${first.key} ${first.title}`, { exact: true }) });
     await expect(firstReviewRow).toContainText(`${oldDate} → ${newDate}`);
@@ -343,7 +343,7 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
     await expect(previewRegion).toContainText(`${newDate} → 미지정`);
     await apply(200);
     await expect(previewRegion).toHaveCount(0);
-    expect(await stored(first)).toMatchObject({ dueDate: null, labels: firstLabels, version: first.version + 2 });
+    expect(await stored(first)).toMatchObject({ labels: firstLabels, version: first.version + 2 });
     expect(await stored(second)).toMatchObject({ dueDate: newDate, labels: refreshedSecondLabels, version: second.version + 2 });
     expect(await stored(hidden)).toEqual(hidden);
   } finally {

@@ -54,7 +54,7 @@ test('360px 진행 차단 보고서에서 변경된 조건을 다시 검토하�
   const draftResponse = () => page.waitForResponse(response => new URL(response.url()).pathname === draftPath && response.request().method() === 'POST');
 
   try {
-    const first = await issue(`${prefix} 먼저 차단`, { dueDate: '2030-01-16' });
+    const first = await issue(`${prefix} 먼저 차단`, { endDate: '2030-01-16' });
     const newlyBlocked = await issue(`${prefix} 새로 차단`);
     const scheduleOnly = await issue(`${prefix} 일정 충돌만`, { startDate: '2030-01-08', endDate: '2030-01-09' });
     const cause = await issue(`다른 프로젝트 승인 ${token}`, { projectId: otherProject.id, status: 'todo' });

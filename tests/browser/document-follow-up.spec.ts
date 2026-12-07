@@ -824,10 +824,10 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
   }
 
   try {
-    const decisionIssue = await createIssue('결정 근거 연결 업무', { assigneeId: initialAssignee.id, status: 'in_progress', dueDate: '2027-05-08', endDate: '2027-05-13' });
+    const decisionIssue = await createIssue('결정 근거 연결 업무', { assigneeId: initialAssignee.id, status: 'in_progress', endDate: '2027-05-13' });
     const ordinaryIssue = await createIssue('계획 날짜만 있는 일반 연결', { endDate: '2027-05-24' });
     const bodyOnlyIssue = await createIssue('본문에서만 참조한 업무', {
-      projectId: documentProject.id, assigneeId: nextAssignee.id, status: 'in_progress', dueDate: '2027-05-30',
+      projectId: documentProject.id, assigneeId: nextAssignee.id, status: 'in_progress', endDate: '2027-05-30',
     });
     const draftOnlyIssue = await createIssue('저장 전 본문 참조', { projectId: documentProject.id });
     const removedIssue = await createIssue('열 수 없는 이전 업무', { projectId: documentProject.id });
@@ -905,7 +905,7 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     await expect(card(bodyOnlyIssue)).toContainText('본문 참조 1곳');
     await expect(card(bodyOnlyIssue)).toContainText('진행 중');
     await expect(card(bodyOnlyIssue)).toContainText(nextAssignee.name);
-    await expect(card(bodyOnlyIssue).locator('time')).toHaveAttribute('datetime', bodyOnlyIssue.dueDate!);
+    await expect(card(bodyOnlyIssue).locator('time')).toHaveAttribute('datetime', bodyOnlyIssue.endDate!);
     await expect(card(decisionIssue)).toHaveCount(1);
     await expect(card(decisionIssue)).toContainText('본문 참조 2곳');
     await expect(card(draftOnlyIssue)).toHaveCount(0);
@@ -920,7 +920,7 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     await expect(card(decisionIssue)).toContainText(initialAssignee.name);
     await expect(card(decisionIssue)).toContainText('진행 중');
     await expect(card(decisionIssue)).toContainText('목표 마감일');
-    await expect(card(decisionIssue).locator('time')).toHaveAttribute('datetime', decisionIssue.dueDate!);
+    await expect(card(decisionIssue).locator('time')).toHaveAttribute('datetime', decisionIssue.endDate!);
     await expect(card(ordinaryIssue)).toContainText('계획 종료일');
     await expect(card(ordinaryIssue).locator('time')).toHaveAttribute('datetime', ordinaryIssue.endDate!);
     await expect(card(closedIssue)).toContainText('후속 업무');
