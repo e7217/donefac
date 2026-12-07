@@ -248,7 +248,7 @@ test('360px 티켓 일반 저장에서 숨은 선행과 프로젝트 간 차단�
   }
 });
 
-test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상태를 바꿀 때 자동 목표 마감일을 함께 저장한다', async ({ page, request }) => {
+test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상태를 바꿀 때 자동 종료일을 함께 저장한다', async ({ page, request }) => {
   const { projects: [project] } = await workspace(request);
   const workflowPath = `/api/projects/${project.id}/workflow`;
   const original = await read<ProjectWorkflow>(await request.get(workflowPath));
@@ -278,8 +278,9 @@ test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상�
     expect(sentReviews).toHaveLength(0);
 
     // Date and status are separate saves now: the date goes through the schedule review,
-    // and the status change then fills in the automatic due date on the server.
-    const startDate = '2027-03-10';
+    // and the status change then fills in the automatic end date on the server. The start date is today (Seoul),
+    // so the automatic end date, a few workdays after the change, never lands before it and is kept.
+    const startDate = reservationLocalDateTime(new Date().toISOString()).slice(0, 10);
     // A schedule check that fails keeps showing the entered date with 다시 시도, instead of dropping it.
     await page.route(`**${reviewPath(issue)}`, route => route.abort('failed'), { times: 1 });
     await enterDate(page, details, '시작일', startDate);
@@ -295,18 +296,18 @@ test('일반 저장은 제목만 편집하면 바로 저장하고 날짜와 상�
     expect(preview.changes).toMatchObject([{ id: issue.id, toStart: startDate }]);
     const dated = await datedResponse;
     expect(dated.request().postDataJSON()).toHaveProperty('schedulePreviewId', preview.previewId);
-    expect(dated.request().postDataJSON()).not.toHaveProperty('dueDate');
+    expect(dated.request().postDataJSON()).not.toHaveProperty('endDate');
     const datedIssue = await read<Issue>(dated);
     expect(datedIssue).toMatchObject({ title: changedTitle, startDate, status: 'todo', version: renamedIssue.version + 1 });
 
     const savedResponse = responseAt(page, issuePath(issue), 'PATCH');
     await setIssueProperty(details, '상태', '진행 중');
     const saved = await savedResponse;
-    expect(saved.request().postDataJSON()).not.toHaveProperty('dueDate');
+    expect(saved.request().postDataJSON()).not.toHaveProperty('endDate');
     const updated = await read<Issue>(saved);
-    const expectedDue = createCalendarMath(calendar).shift(reservationLocalDateTime(updated.updatedAt).slice(0, 10), days);
-    expect(updated).toMatchObject({ title: changedTitle, startDate, status: 'in_progress', dueDate: expectedDue, version: datedIssue.version + 1 });
-    await expect(await revealIssueProperty(details, '목표 마감일')).toHaveAccessibleName(`목표 마감일: ${expectedDue}`);
+    const expectedEnd = createCalendarMath(calendar).shift(reservationLocalDateTime(updated.updatedAt).slice(0, 10), days);
+    expect(updated).toMatchObject({ title: changedTitle, startDate, status: 'in_progress', endDate: expectedEnd, version: datedIssue.version + 1 });
+    await expect(await revealIssueProperty(details, '종료일')).toHaveAccessibleName(`종료일: ${expectedEnd}`);
     expect(sentReviews).toHaveLength(2);
     await expect(page.getByRole('dialog', { name: '일정 변경 검토', exact: true })).toHaveCount(0);
   } finally {

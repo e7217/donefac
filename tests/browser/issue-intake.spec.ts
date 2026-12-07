@@ -93,7 +93,10 @@ test('접수 링크와 360px 검토로 다른 작업자의 요청을 업무 하�
     const issueTitle = '공유 시험 계획을 검토한다';
     await dialog.getByLabel('업무 제목', { exact: true }).fill(issueTitle);
     await dialog.getByRole('combobox', { name: '담당자', exact: true }).selectOption(f.reviewer.id);
-    await dialog.getByLabel('목표 마감일', { exact: true }).fill('2027-03-11');
+    // The due date field is gone (#9); the end date under 추가 속성 carries the accepted request's date.
+    const end = dialog.getByLabel('종료일', { exact: true });
+    if (!(await end.isVisible())) await dialog.getByText('추가 속성', { exact: true }).click();
+    await end.fill('2027-03-11');
 
     const decisions: string[] = [];
     await page.route(url => url.pathname === `${f.path}/${received.id}/decision`, async route => {
@@ -117,7 +120,7 @@ test('접수 링크와 360px 검토로 다른 작업자의 요청을 업무 하�
     const snapshot = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
     const issues = snapshot.issues.filter(issue => issue.projectId === f.project.id);
     expect(issues).toHaveLength(1);
-    expect(issues[0]).toMatchObject({ id: closed.issueId, reporterId: f.reporter.id, title: issueTitle, assigneeId: f.reviewer.id, dueDate: '2027-03-11' });
+    expect(issues[0]).toMatchObject({ id: closed.issueId, reporterId: f.reporter.id, title: issueTitle, assigneeId: f.reviewer.id, endDate: '2027-03-11' });
     await outcome.getByRole('button', { name: new RegExp(`${closed.issueKey} 업무 열기`) }).click();
     const issue = page.getByRole('dialog', { name: issueTitle, exact: true });
     await expect(issue).toBeVisible();
