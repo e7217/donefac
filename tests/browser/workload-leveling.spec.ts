@@ -45,8 +45,8 @@ test('360px에서 과부하 조정안을 검토하고 적용 결과를 복구한
   try {
     const high = await createIssue('우선으로 유지할 업무', { priority: 'high' });
     const low = await createIssue('조정할 낮은 우선순위 업무', { priority: 'low' });
-    const fixed = await createIssue('당일 마감이라 과부하가 남는 업무', {
-      assigneeId: secondAssignee.id, plannedEffortMinutes: 150, dueDate: firstDay,
+    const fixed = await createIssue('선택하지 않아 과부하가 남는 업무', {
+      assigneeId: secondAssignee.id, plannedEffortMinutes: 150,
     });
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/gantt`);

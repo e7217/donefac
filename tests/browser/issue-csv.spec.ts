@@ -6,7 +6,7 @@ import { issueListMenuItem, openIssueDisplay, openIssueFilters } from './issue-t
 
 const columns = [
   '업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자',
-  '시작일', '종료일', '목표 마감일', '라벨', '사이클', '모듈', '릴리스',
+  '시작일', '종료일', '라벨', '사이클', '모듈', '릴리스',
 ];
 
 function parseCsv(bytes: Buffer): string[][] {
@@ -82,7 +82,7 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     expect(cycleResponse.ok(), await cycleResponse.text()).toBe(true);
     cycle = await cycleResponse.json() as PlanningItem;
     const first = await createIssue(`=${prefix} 검토, "문장"\n추가 내용`, {
-      priority: 'high', assigneeId: assignee.id, startDate: '2026-08-03', endDate: '2026-08-07', dueDate: '2026-08-06',
+      priority: 'high', assigneeId: assignee.id, startDate: '2026-08-03', endDate: '2026-08-07',
       labels: ['회의,검토', '한국어'], cycleId: cycle.id,
     });
     const second = await createIssue(`${prefix} 검토 둘`);
@@ -124,12 +124,12 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
     const exported = await downloadCsv(page, await all(), allFilename);
     expect(exported.rows.map(row => row[0])).toEqual([second.key, first.key, checkedThenHidden.key]);
     const firstRow = exported.rows[1];
-    expect(firstRow.slice(1, 10)).toEqual([
-      project.name, `'${first.title}`, '작업', '할 일', '높음', assignee.name, first.startDate, first.endDate, first.dueDate,
+    expect(firstRow.slice(1, 9)).toEqual([
+      project.name, `'${first.title}`, '작업', '할 일', '높음', assignee.name, first.startDate, first.endDate,
     ]);
-    expect(firstRow[10]).toContain('회의,검토');
-    expect(firstRow[10]).toContain('한국어');
-    expect(firstRow.slice(11)).toEqual([cycle.name, '', '']);
+    expect(firstRow[9]).toContain('회의,검토');
+    expect(firstRow[9]).toContain('한국어');
+    expect(firstRow.slice(10)).toEqual([cycle.name, '', '']);
     const decoded = exported.bytes.toString('utf8');
     for (const omitted of [description, assignee.email, otherStatus.key, otherQuery.key, outside.key]) {
       expect(decoded).not.toContain(omitted);

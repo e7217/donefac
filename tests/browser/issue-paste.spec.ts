@@ -37,7 +37,6 @@ test('360px 프로젝트 목록에서 붙여넣기 응답과 목록 조회가 �
     status: 'in_progress',
     startDate: dateAt(1),
     endDate: dateAt(3),
-    dueDate: dateAt(2),
     labels: ['검토', '회의'],
   };
   const second = {
@@ -46,13 +45,14 @@ test('360px 프로젝트 목록에서 붙여넣기 응답과 목록 조회가 �
     status: 'todo',
     startDate: dateAt(5),
     endDate: dateAt(7),
-    dueDate: dateAt(6),
     labels: ['공유'],
   };
+  // A legacy '목표 마감일' column only fills an empty end date (#9): the first row keeps its own end date,
+  // and the second row, pasted without one, takes its end date from that column.
   const text = [
     ['제목', '설명', '상태', '시작일', '종료일', '목표 마감일', '라벨'],
-    [`"${first.title.replaceAll('"', '""')}"`, first.description, '진행 중', first.startDate, first.endDate, first.dueDate, first.labels.join(',')],
-    [second.title, '', second.status, second.startDate, second.endDate, second.dueDate, second.labels.join(',')],
+    [`"${first.title.replaceAll('"', '""')}"`, first.description, '진행 중', first.startDate, first.endDate, dateAt(2), first.labels.join(',')],
+    [second.title, '', second.status, second.startDate, '', second.endDate, second.labels.join(',')],
   ].map(row => row.join('\t')).join('\n');
   const invalid = text.replace(second.startDate, '2026-02-30');
   const pastePath = `/api/projects/${project.id}/issues`;

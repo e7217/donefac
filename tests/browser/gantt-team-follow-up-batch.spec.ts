@@ -548,22 +548,23 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     const comment = details.getByRole('textbox', { name: '댓글 내용', exact: true });
     const chooser = page.getByRole('dialog', { name: '후행 업무 선택', exact: true });
     const review = page.getByRole('dialog', { name: '프로젝트 간 후행 일정 검토', exact: true });
-    // Ticket edits save at once: the due date and the body are saved before the review, the comment stays a draft.
-    await setIssueProperty(details, '목표 마감일', '2026-12-10');
+    // Ticket edits save at once: a property and the body are saved before the review, the comment stays a draft.
+    // The property was the target due date until #9 removed it; the priority keeps the same non-schedule edit.
+    await setIssueProperty(details, '우선순위', '높음');
     await editIssueBody(details, '저장한 원인 설명');
     await waitIssueSaved(details);
     const saved = (await readWorkspace()).issues.find(issue => issue.id === source.id)!;
-    expect(saved).toMatchObject({ version: source.version + 2, dueDate: '2026-12-10', description: '저장한 원인 설명' });
+    expect(saved).toMatchObject({ version: source.version + 2, priority: 'high', description: '저장한 원인 설명' });
     await comment.fill('아직 게시하지 않은 댓글');
     const properties = await issueProperties(details);
     const panelStart = issuePropertyButton(properties, '시작일');
     const panelEnd = issuePropertyButton(properties, '종료일');
-    const due = issuePropertyButton(properties, '목표 마감일');
+    const priority = issuePropertyButton(properties, '우선순위');
     const launch = properties.getByRole('button', { name: '프로젝트 간 일정 검토', exact: true });
     await launch.click();
     await chooser.getByRole('button', { name: '취소', exact: true }).click();
     await expect(launch).toBeFocused();
-    await expect(due).toHaveAccessibleName('목표 마감일: 2026-12-10');
+    await expect(priority).toHaveAccessibleName(/^우선순위: .*높음/);
 
     await launch.click();
     for (const target of [standard, holiday]) {
@@ -590,7 +591,7 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(360);
 
     const peerSaved = await json<Issue>(await request.patch(`/api/issues/${source.id}`, {
-      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: saved.version, startDate: '2026-11-24', dueDate: '2026-12-15' },
+      headers: { 'X-Actor-Id': peer.id }, data: { expectedVersion: saved.version, startDate: '2026-11-24', priority: 'urgent' },
     }));
     const apply = review.getByRole('button', { name: '함께 적용', exact: true });
     const stale = scheduleResponse(page, applyPath);
@@ -625,13 +626,13 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(await json<SchedulePasteApplyResult>(await recovery)).toEqual(applied);
     await expect(review).toHaveCount(0);
     await expect(launch).toBeFocused();
-    // The ticket shows the server copy: the applied dates and the colleague's due date. The comment draft is kept.
+    // The ticket shows the server copy: the applied dates and the colleague's priority. The comment draft is kept.
     await expect(panelStart).toHaveAccessibleName('시작일: 2026-11-24');
+    await expect(priority).toHaveAccessibleName(/^우선순위: .*긴급/);
     await expect(panelEnd).toHaveAccessibleName('종료일: 2026-11-26');
-    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
     expect((await readWorkspace()).issues.find(issue => issue.id === source.id)).toMatchObject({
-      version: peerSaved.version + 1, dueDate: peerSaved.dueDate, description: saved.description,
+      version: peerSaved.version + 1, description: saved.description,
     });
 
     const undoing = scheduleResponse(page, undoPath);
@@ -642,10 +643,9 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     expect(undone.updated.map(issue => issue.id).sort()).toEqual([source.id, standard.id, holiday.id].sort());
     await expect(panelStart).toHaveAccessibleName(`시작일: ${peerSaved.startDate}`);
     await expect(panelEnd).toHaveAccessibleName(`종료일: ${source.endDate}`);
-    await expect(due).toHaveAccessibleName(`목표 마감일: ${peerSaved.dueDate}`);
     await expect(comment).toHaveValue('아직 게시하지 않은 댓글');
     const restored = await readWorkspace();
-    expect(restored.issues.find(issue => issue.id === source.id)).toMatchObject({ dueDate: peerSaved.dueDate, description: saved.description });
+    expect(restored.issues.find(issue => issue.id === source.id)).toMatchObject({ description: saved.description });
     for (const target of [standard, holiday]) expect(restored.issues.find(issue => issue.id === target.id)).toMatchObject({
       startDate: target.startDate, endDate: target.endDate,
     });

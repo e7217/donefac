@@ -62,11 +62,11 @@ export async function confirmStatusChange(attempt: StatusChangeAttempt, signal?:
   const valid = receipt && issue && typeof duplicate === 'boolean' && receipt.requestId === input.requestId &&
     receipt.issueId === issueId && receipt.projectId === projectId && receipt.appliedVersion === input.expectedVersion + 1 &&
     receipt.status === input.status && (receipt.assigneeId === null || typeof receipt.assigneeId === 'string') &&
-    (input.assigneeId === undefined || receipt.assigneeId === input.assigneeId) && receipt.priority === input.priority && receipt.dueDate === input.dueDate &&
+    (input.assigneeId === undefined || receipt.assigneeId === input.assigneeId) && receipt.priority === input.priority && receipt.endDate === input.endDate &&
     (input.comment ? typeof receipt.commentId === 'string' && receipt.commentId.length > 0 : receipt.commentId === null) &&
     issue.id === receipt.issueId && issue.projectId === receipt.projectId && Number.isSafeInteger(issue.version) &&
     (issue.version === receipt.appliedVersion ? issue.status === receipt.status && issue.assigneeId === receipt.assigneeId &&
-      (receipt.priority === undefined || issue.priority === receipt.priority) && (receipt.dueDate === undefined || issue.dueDate === receipt.dueDate) :
+      (receipt.priority === undefined || issue.priority === receipt.priority) && (receipt.endDate === undefined || issue.endDate === receipt.endDate) :
       duplicate && issue.version > receipt.appliedVersion);
   if (!valid) throw new Error('상태 변경의 저장 결과를 확인하지 못했습니다.');
 }

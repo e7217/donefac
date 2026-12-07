@@ -97,7 +97,7 @@ function reportFor(
   };
   const users = store.all<User>('users');
   const issueSchemas = [schema];
-  const viewDate = view?.filters.planning?.dates?.mode === 'due_relative' ? issueViewToday() : undefined;
+  const viewDate = view?.filters.planning?.dates?.mode === 'end_relative' ? issueViewToday() : undefined;
   const candidateMatch = view ? createIssueViewMatcher({ ...view.filters, gitlab: undefined }, { issueSchemas, users }, schema, viewerId, viewDate) : null;
   const candidates: Issue[] = [];
   for (const result of store.db.prepare(`SELECT json FROM issues WHERE project_id=?

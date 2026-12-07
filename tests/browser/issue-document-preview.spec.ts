@@ -337,7 +337,7 @@ test('문서 댓글 주소에서 연결 업무를 검토하고 보내지 않은 
   try {
     for (const [index, issueProject] of [project, relatedProject].entries()) {
       const issue = await readJson<Issue>(await request.post('/api/issues', { data: {
-        projectId: issueProject.id, title: `${prefix} 업무 ${index + 1}`, dueDate: `2027-06-0${index + 1}`,
+        projectId: issueProject.id, title: `${prefix} 업무 ${index + 1}`, endDate: `2027-06-0${index + 1}`,
       } }), 201);
       issues.push(issue);
       await readJson(await request.post('/api/resource-links', { data: { issueId: issue.id, documentId: host.id, kind: 'related' } }), 201);

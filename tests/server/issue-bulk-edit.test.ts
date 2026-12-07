@@ -134,7 +134,7 @@ test('project bulk planning assigns and clears touched memberships together and 
   ]);
   const old = { cycleId: oldCycle.id, moduleId: oldModule.id, releaseId: oldRelease.id };
   const next = { cycleId: cycle.id, moduleId: module.id, releaseId: release.id };
-  const existing = await f.createIssue('기존 계획 변경', { ...old, description: '유지할 설명', labels: ['유지'], dueDate: '2026-11-28' });
+  const existing = await f.createIssue('기존 계획 변경', { ...old, description: '유지할 설명', labels: ['유지'], endDate: '2026-11-28' });
   const unassigned = await f.createIssue('새로 계획 지정');
   const unchanged = await f.createIssue('이미 같은 계획과 우선순위', { ...next, priority: 'high' });
   const before = await f.snapshot();
@@ -780,15 +780,14 @@ test('custom field bulk checks resulting status, visibility and requirements tog
   assert.deepEqual((await f.snapshot()).issues, saved);
 });
 
-test('bulk due dates and label edits preserve unrelated labels and replay the same applied receipt', async t => {
+test('bulk label edits preserve unrelated labels and dates and replay the same applied receipt', async t => {
   const f = await fixture(t);
-  const dueDate = '2026-12-18';
-  const first = await f.createIssue('첫 라벨 구성', { labels: ['alpha', '독립', 'old', 'legacy,tag', ' old '], dueDate: '2026-11-27' });
+  const first = await f.createIssue('첫 라벨 구성', { labels: ['alpha', '독립', 'old', 'legacy,tag', ' old '], endDate: '2026-11-27' });
   const second = await f.createIssue('두 번째 라벨 구성', { labels: ['beta', 'Alpha', 'old'] });
-  const unchanged = await f.createIssue('이미 같은 변경', { labels: ['유지', 'new', 'Alpha'], dueDate });
-  const outside = await f.createIssue('선택하지 않은 업무', { labels: ['old'], dueDate: '2026-11-30' });
+  const unchanged = await f.createIssue('이미 같은 변경', { labels: ['유지', 'new', 'Alpha'], endDate: '2026-12-18' });
+  const outside = await f.createIssue('선택하지 않은 업무', { labels: ['old'], endDate: '2026-11-30' });
   const chosen = [first, second, unchanged];
-  const changes = { dueDate, removeLabels: ['old', 'legacy,tag', ' old '], addLabels: ['new', 'Alpha'] };
+  const changes = { removeLabels: ['old', 'legacy,tag', ' old '], addLabels: ['new', 'Alpha'] };
   const expectedLabels = [['alpha', '독립', 'new', 'Alpha'], ['beta', 'Alpha', 'new'], unchanged.labels];
   await f.enableEndpoint();
   const before = await f.snapshot();
@@ -797,8 +796,9 @@ test('bulk due dates and label edits preserve unrelated labels and replay the sa
   assert.equal(reviewed.changed, 2);
   assert.equal(reviewed.unchanged, 1);
   assert.equal(reviewed.blocked, 0);
-  assert.deepEqual(reviewed.rows.map(({ before }) => [before.dueDate, before.labels]), chosen.map(issue => [issue.dueDate, issue.labels]));
-  assert.deepEqual(reviewed.rows.map(({ after }) => [after?.dueDate, after?.labels]), expectedLabels.map(labels => [dueDate, labels]));
+  assert.deepEqual(reviewed.rows.map(({ before }) => before.labels), chosen.map(issue => issue.labels));
+  assert.deepEqual(reviewed.rows.map(({ after }) => after?.labels), expectedLabels);
+  assert.ok(reviewed.rows.every(({ before, after }) => !Object.hasOwn(before, 'endDate') && !Object.hasOwn(after ?? {}, 'endDate')));
   assert.deepEqual(await f.snapshot(), before);
   assert.deepEqual(await f.deliveries(), []);
 
@@ -808,37 +808,29 @@ test('bulk due dates and label edits preserve unrelated labels and replay the sa
   assert.equal(receipt.data.unchanged, 1);
   const updated = await f.snapshot();
   const issues = new Map(updated.issues.map(issue => [issue.id, issue]));
-  assert.deepEqual(chosen.map(issue => [issues.get(issue.id)?.dueDate, issues.get(issue.id)?.labels]), expectedLabels.map(labels => [dueDate, labels]));
+  assert.deepEqual(chosen.map(issue => [issues.get(issue.id)?.endDate, issues.get(issue.id)?.labels]),
+    expectedLabels.map((labels, index) => [chosen[index].endDate, labels]));
   assert.deepEqual(issues.get(unchanged.id), unchanged);
   assert.deepEqual(issues.get(outside.id), outside);
   const deliveries = await f.deliveries();
   assert.equal(deliveries.length, 2);
   for (const delivery of deliveries) {
     const { envelope } = await f.expectStatus<{ envelope: WebhookEnvelope }>(200, `/webhook-deliveries/${delivery.id}`);
-    assert.deepEqual(envelope.changedFields.sort(), ['dueDate', 'labels']);
+    assert.deepEqual(envelope.changedFields, ['labels']);
   }
   await f.restart();
   assert.deepEqual(await f.apply(reviewed.previewId), receipt);
   assert.deepEqual(await f.snapshot(), updated);
   assert.deepEqual(await f.deliveries(), deliveries);
-
-  const updatedFirst = issues.get(first.id)!;
-  const clear = await f.preview([updatedFirst], { dueDate: null });
-  assert.ok(clear.previewId);
-  assert.deepEqual(clear.rows[0].after, { ...issueFields(updatedFirst), dueDate: null });
-  assert.equal((await f.apply(clear.previewId)).status, 200);
-  const cleared = await f.snapshot();
-  assert.equal(cleared.issues.find(issue => issue.id === first.id)?.dueDate, null);
-  assert.deepEqual(cleared.issues.find(issue => issue.id === first.id)?.labels, expectedLabels[0]);
-  assert.deepEqual(cleared.issues.find(issue => issue.id === second.id), issues.get(second.id));
 });
 
-test('bulk due dates and label removals honor workflow requirements and reject ambiguous operations', async t => {
+test('bulk status and label removals honor required end dates and labels and reject ambiguous or removed date operations', async t => {
   const f = await fixture(t);
   const date = '2026-11-30';
-  const first = await f.createIssue('라벨을 일부 제거', { dueDate: date, labels: ['old', 'keep'] });
-  const second = await f.createIssue('라벨이 필요한 업무', { dueDate: date, labels: ['old'] });
-  await f.requireForReview(['dueDate', 'labels']);
+  const first = await f.createIssue('라벨을 일부 제거', { endDate: date, labels: ['old', 'keep'] });
+  const second = await f.createIssue('라벨이 필요한 업무', { endDate: date, labels: ['old'] });
+  const undated = await f.createIssue('종료일이 없는 업무', { labels: ['keep'] });
+  await f.requireForReview(['endDate', 'labels']);
   const before = await f.snapshot();
   const remove = await f.preview([first, second], { status: 'review', removeLabels: ['old'] });
   assert.equal(remove.previewId, null);
@@ -846,19 +838,19 @@ test('bulk due dates and label removals honor workflow requirements and reject a
   assert.equal(remove.blocked, 1);
   assert.deepEqual(remove.rows[0].after?.labels, ['keep']);
   assert.equal(remove.rows[1].after, null);
-  const clear = await f.preview([first, second], { status: 'review', dueDate: null });
-  assert.equal(clear.previewId, null);
-  assert.equal(clear.blocked, 2);
-  assert.ok(clear.rows.every(({ after, reason }) => after === null && /마감일|dueDate/u.test(reason ?? '')));
+  const missingEnd = await f.preview([undated], { status: 'review' });
+  assert.equal(missingEnd.previewId, null);
+  assert.equal(missingEnd.blocked, 1);
+  assert.ok(missingEnd.rows.every(({ after, reason }) => after === null && /종료일/u.test(reason ?? '')));
 
   const previewPath = `${bulkPath()}-preview`;
-  for (const changes of [{ dueDate: '2026-02-29' }, { dueDate: '' }, { addLabels: [] }, { removeLabels: 'old' },
+  for (const changes of [{ dueDate: '2026-12-18' }, { dueDate: null }, { endDate: '2026-12-18' }, { addLabels: [] }, { removeLabels: 'old' },
     { addLabels: ['dup', 'dup'] }, { addLabels: ['old'], removeLabels: ['old'] }, { labels: [] },
     { addLabels: ['a'.repeat(ISSUE_BULK_LABEL_MAX_LENGTH + 1)] },
     { removeLabels: Array.from({ length: ISSUE_BULK_LABEL_LIMIT + 1 }, (_, index) => `label-${index}`) }]) {
     await f.expectStatus(400, previewPath, 'POST', { issues: issueVersions([first]), changes });
   }
-  const noChange = await f.preview([first], { dueDate: date, addLabels: ['keep'], removeLabels: ['missing'] });
+  const noChange = await f.preview([first], { addLabels: ['keep'], removeLabels: ['missing'] });
   assert.equal(noChange.previewId, null);
   assert.equal(noChange.unchanged, 1);
   assert.deepEqual(await f.snapshot(), before);

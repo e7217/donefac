@@ -93,7 +93,7 @@ export function buildGanttExportReport(input: GanttExportInput): GanttExportRepo
         kind: 'issue', kindLabel: null, title: issue.title, key: issue.key,
         ...projectLabel(issue.projectId),
         status: projectStatusNames.get(issue.projectId)?.get(issue.status) ?? '상태 미확인', assignee: assignee(issue.assigneeId),
-        ...dates(issue.startDate, issue.endDate, issue.dueDate), historical: false,
+        ...dates(issue.startDate, issue.endDate, null), historical: false,
         baseline: captured ? dates(captured.startDate, captured.endDate, null) : null,
       };
     }),

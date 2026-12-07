@@ -35,7 +35,7 @@ function compareIssue(a: DeliveryBlockerIssue, b: DeliveryBlockerIssue): number 
 
 function compareRow(a: DeliveryBlockerRow, b: DeliveryBlockerRow): number {
   const dateOrder = a.deadline === null ? Number(b.deadline !== null)
-    : b.deadline === null ? -1 : a.deadline.value.localeCompare(b.deadline.value);
+    : b.deadline === null ? -1 : a.deadline.localeCompare(b.deadline);
   return dateOrder || priorityOrder.indexOf(a.priority) - priorityOrder.indexOf(b.priority) || compareIssue(a.issue, b.issue);
 }
 

@@ -12,7 +12,7 @@ const cycle: Pick<PlanningItem, 'id' | 'projectId' | 'name' | 'status' | 'startD
 function issue(issueId: string, estimate: number | null, category: StatusCategory = 'todo', cycleId = cycle.id): ReportIssueState {
   return { issueId, key: `TEAM-${issueId}`, title: `업무 ${issueId}`, projectId: cycle.projectId,
     type: 'task', statusId: category, statusLabel: category, category, estimate, cycleId, assigneeId: null,
-    startDate: null, endDate: null, dueDate: null };
+    startDate: null, endDate: null };
 }
 
 const observation = (id: string, startedAt: string, endedAt: string | null = null, cycleStartedAt = startedAt): ReportingCoverage =>

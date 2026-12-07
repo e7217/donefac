@@ -560,7 +560,7 @@ test('a selected Jira blocker schedules across calendars and respects other prov
   const final = await f.workspace();
   for (const issue of [source, later, target, successor]) {
     const restored = final.issues.find(row => row.id === issue.id)!;
-    assert.deepEqual([restored.startDate, restored.endDate, restored.dueDate, restored.status], [issue.startDate, issue.endDate, issue.dueDate, issue.status]);
+    assert.deepEqual([restored.startDate, restored.endDate, restored.status], [issue.startDate, issue.endDate, issue.status]);
   }
   assert.deepEqual(final.dependencies, beforeApply.dependencies);
   assert.ok(final.dependencies.some(dependency => dependency.id === local.id));

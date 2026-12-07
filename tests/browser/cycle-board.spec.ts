@@ -607,9 +607,8 @@ test('작성 중 사이클이 보관되면 초안을 유지하고 직접 선택�
     const { dialog, title, submit } = await openLaneCreation(page, board.lane, '사이클');
     const summary = `보관된 사이클의 업무 초안 ${f.suffix}`;
     await title.fill(summary);
-    await dialog.getByText('추가 속성', { exact: true }).click();
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
-    await due.fill('2026-11-30');
+    const end = dialog.getByLabel('종료일', { exact: true });
+    await end.fill('2026-11-30');
     await page.route(url => url.pathname === f.createPath, async route => {
       await json<PlanningItem>(await request.patch(`/api/planning-items/${selected.id}`, {
         headers: { 'X-Actor-Id': f.peer.id }, data: { expectedVersion: selected.version, status: 'archived' },
@@ -625,7 +624,7 @@ test('작성 중 사이클이 보관되면 초안을 유지하고 직접 선택�
     await expect(switchToBacklog).toBeVisible();
     await expect(submit).toBeDisabled();
     await expect(title).toHaveValue(summary);
-    await expect(due).toHaveValue('2026-11-30');
+    await expect(end).toHaveValue('2026-11-30');
     expect(new URL(page.url()).hash).not.toContain(other.id);
     expect((await workspace(request)).issues.some(issue => issue.title === summary)).toBe(false);
 
@@ -633,14 +632,14 @@ test('작성 중 사이클이 보관되면 초안을 유지하고 직접 선택�
     await expect(dialog.getByText('등록 위치 · 백로그', { exact: true })).toBeVisible();
     await expect(title).toBeFocused();
     await expect(title).toHaveValue(summary);
-    await expect(due).toHaveValue('2026-11-30');
+    await expect(end).toHaveValue('2026-11-30');
     const saving = waitCreate(page, f);
     await submit.click();
     const response = await saving;
     const issue = await json<Issue>(response, 201);
     f.trackIssue(issue);
-    expect(response.request().postDataJSON()).toMatchObject({ targetCycle: null, issue: { title: summary, dueDate: '2026-11-30' } });
-    expect(issue).toMatchObject({ projectId: f.project.id, title: summary, cycleId: null, dueDate: '2026-11-30' });
+    expect(response.request().postDataJSON()).toMatchObject({ targetCycle: null, issue: { title: summary, endDate: '2026-11-30' } });
+    expect(issue).toMatchObject({ projectId: f.project.id, title: summary, cycleId: null, endDate: '2026-11-30' });
     await expect(dialog).toHaveCount(0);
     await expect(board.search).toHaveValue(f.suffix);
     await expect(board.selectedCycle).toHaveValue('');

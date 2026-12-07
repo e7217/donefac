@@ -22,7 +22,7 @@ function issue(key: string, extra: Partial<Issue> = {}): Issue {
   return {
     id: `issue-${key}`, key, projectId: key.startsWith('PLAT') ? 'platform' : 'application', title: key,
     description: '', type: '작업', status: 'todo', priority: 'medium', assigneeId: actor, collaboratorIds: [],
-    parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+    parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt, updatedAt: createdAt,
     completedAt: null, ...extra,
   };
@@ -117,15 +117,15 @@ test('searches matching queue members by normalized title, previous key and shar
   assert.equal(matches(' 　 ').total, 2);
 });
 
-test('prefers the deadline, falls back to the schedule end, and uses a seven-day calendar boundary', () => {
+test('groups by the schedule end date and uses a seven-day calendar boundary', () => {
   const result = queue([
-    issue('APP-1', { dueDate: '2026-01-27', endDate: '2026-02-12' }),
+    issue('APP-1', { startDate: '2026-01-20', endDate: '2026-01-27' }),
     issue('APP-2', { endDate: today }),
-    issue('APP-3', { dueDate: '2026-01-29', endDate: '2026-01-20' }),
-    issue('APP-4', { dueDate: '2026-02-04' }),
-    issue('APP-5', { dueDate: '2026-02-05' }),
+    issue('APP-3', { startDate: '2026-01-20', endDate: '2026-01-29' }),
+    issue('APP-4', { endDate: '2026-02-04' }),
+    issue('APP-5', { endDate: '2026-02-05' }),
     issue('APP-6', { startDate: '2026-01-10' }),
-    issue('PLAT-1', { status: 'shipped', dueDate: '2026-01-15' }),
+    issue('PLAT-1', { status: 'shipped', endDate: '2026-01-15' }),
     issue('PLAT-2', { status: 'withdrawn', updatedAt: '2026-01-26T10:00:00Z', endDate: today }),
   ], { includeClosed: true });
 
@@ -135,17 +135,17 @@ test('prefers the deadline, falls back to the schedule end, and uses a seven-day
     overdue: ['APP-1'], today: ['APP-2'], 'next-seven-days': ['APP-3', 'APP-4'],
     later: ['APP-5'], undated: ['APP-6'], closed: ['PLAT-2', 'PLAT-1'],
   });
-  assert.deepEqual(result.groups.find(group => group.id === 'overdue')?.items[0].date, { value: '2026-01-27', source: 'dueDate' });
-  assert.deepEqual(result.groups.find(group => group.id === 'today')?.items[0].date, { value: today, source: 'endDate' });
+  assert.equal(result.groups.find(group => group.id === 'overdue')?.items[0].date, '2026-01-27');
+  assert.equal(result.groups.find(group => group.id === 'today')?.items[0].date, today);
   assert.equal(result.groups.find(group => group.id === 'undated')?.items[0].date, null);
 });
 
 test('sorts dates, priorities and numeric issue keys stably in deadline and status groups', () => {
   const input = [
-    issue('APP-11', { dueDate: '2026-01-27', priority: 'urgent' }),
-    issue('APP-4', { dueDate: '2026-01-25', priority: 'low' }),
-    issue('APP-2', { dueDate: '2026-01-27', priority: 'urgent' }),
-    issue('APP-1', { dueDate: '2026-01-27', priority: 'low' }),
+    issue('APP-11', { endDate: '2026-01-27', priority: 'urgent' }),
+    issue('APP-4', { endDate: '2026-01-25', priority: 'low' }),
+    issue('APP-2', { endDate: '2026-01-27', priority: 'urgent' }),
+    issue('APP-1', { endDate: '2026-01-27', priority: 'low' }),
     issue('APP-6', { priority: 'low', updatedAt: '2026-01-27T00:00:00Z' }),
     issue('APP-8', { priority: 'high', updatedAt: '2026-01-17T10:00:00Z' }),
     issue('APP-9', { priority: 'high', updatedAt: '2026-01-17T05:00:00-07:00' }),

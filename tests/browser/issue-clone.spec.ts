@@ -33,7 +33,7 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
   const original = await json<Issue>(await request.post('/api/issues', { headers, data: {
     projectId: project.id, title: `저장된 원본 ${suffix}`, description: '서버에 저장된 검사 절차', type: '작업', priority: 'high',
     status: completed.id, assigneeId: assignee.id, collaboratorIds: [collaborator.id], labels: ['BOM, 검사', '검증'],
-    startDate: '2026-12-01', endDate: '2026-12-04', dueDate: '2026-12-07', estimate: 2.5, plannedEffortMinutes: 120,
+    startDate: '2026-12-01', endDate: '2026-12-04', estimate: 2.5, plannedEffortMinutes: 120,
     customFields: { reviewed: false, samples: 0, 'archived-note': '이전 텍스트' },
   } }), 201);
   const changedSchema = await json<ProjectIssueSchema>(await request.get(schemaPath));
@@ -63,7 +63,6 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     const description = modal.getByRole('textbox', { name: '설명', exact: true });
     const start = modal.getByLabel('시작일', { exact: true });
     const end = modal.getByLabel('종료일', { exact: true });
-    const due = modal.getByLabel('목표 마감일', { exact: true });
     await expect(description).toHaveValue(original.description);
     await expect(modal.getByRole('combobox', { name: '프로젝트', exact: true })).toBeDisabled();
     await expect(modal.getByRole('combobox', { name: '새 업무 상태', exact: true })).toHaveValue(workflow.initialStatusId);
@@ -73,13 +72,11 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     await expect(modal.getByLabel('이전 메모', { exact: true })).toHaveCount(0);
     await expect(start).toHaveValue('');
     await expect(end).toHaveValue('');
-    await expect(due).toHaveValue('');
     await modal.getByRole('button', { name: '원본 일정 복사', exact: true }).click();
     await expect(start).toHaveValue(original.startDate!);
     await expect(end).toHaveValue(original.endDate!);
-    await expect(due).toHaveValue(original.dueDate!);
-    if (!(await due.isVisible())) await modal.getByText('추가 속성', { exact: true }).click();
-    await due.fill('2026-12-09');
+    // The copied schedule stays editable: the clone ends later than the original.
+    await end.fill('2026-12-09');
     await title.fill(`복제한 업무 ${suffix}`);
     await description.fill('복제본에서 편집한 검사 절차');
 
@@ -91,7 +88,8 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     const confirm = modal.getByRole('button', { name: '최신 원본 버전 확인', exact: true });
     await expect(confirm).toBeVisible();
     await expect(title).toHaveValue(`복제한 업무 ${suffix}`);
-    await expect(due).toHaveValue('2026-12-09');
+    await expect(start).toHaveValue(original.startDate!);
+    await expect(end).toHaveValue('2026-12-09');
     await confirm.click();
 
     const attempts: Record<string, unknown>[] = [];
@@ -118,7 +116,7 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
     expect(created.issue).toMatchObject({ projectId: project.id, title: `복제한 업무 ${suffix}`, description: '복제본에서 편집한 검사 절차',
       status: workflow.initialStatusId, completedAt: null, priority: 'high', assigneeId: assignee.id, collaboratorIds: [collaborator.id],
       parentId: null, cycleId: null, moduleId: null, releaseId: null, labels: original.labels,
-      startDate: original.startDate, endDate: original.endDate, dueDate: '2026-12-09', estimate: 2.5, plannedEffortMinutes: 120,
+      startDate: original.startDate, endDate: '2026-12-09', estimate: 2.5, plannedEffortMinutes: 120,
       customFields: { reviewed: false, samples: 0 } });
     expect(created.issue.customFields?.['archived-note']).toBeUndefined();
     expect(created.relation?.type).toBe('related');

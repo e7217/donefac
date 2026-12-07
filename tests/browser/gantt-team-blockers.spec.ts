@@ -32,7 +32,7 @@ async function fixture(request: APIRequestContext) {
   const issueIds = new Set<string>();
   return {
     first, second, actor, prefix,
-    async issue(project: Project, label: string, fields: Partial<Pick<Issue, 'startDate' | 'endDate' | 'dueDate' | 'status'>> = {}) {
+    async issue(project: Project, label: string, fields: Partial<Pick<Issue, 'startDate' | 'endDate' | 'status'>> = {}) {
       const issue = await json<Issue>(await request.post('/api/issues', {
         headers, data: { projectId: project.id, title: `${prefix} ${label}`, startDate: '2026-11-23', endDate: '2026-11-26', ...fields },
       }), 201);
@@ -53,7 +53,7 @@ async function fixture(request: APIRequestContext) {
       const snapshot = await workspace(request);
       return {
         dates: Object.fromEntries(snapshot.issues.filter(issue => issueIds.has(issue.id))
-          .map(({ id, startDate, endDate, dueDate }) => [id, { startDate, endDate, dueDate }])),
+          .map(({ id, startDate, endDate }) => [id, { startDate, endDate }])),
         dependencies: snapshot.dependencies.filter(link => issueIds.has(link.predecessorId) || issueIds.has(link.successorId)),
       };
     },
@@ -472,9 +472,9 @@ test('360px 팀 간트에서 다른 프로젝트의 차단 일정과 후행 업�
         { date: '2026-11-23', isWorking: false, label: '월요일 휴무' },
       ],
     } }));
-    const source = await f.issue(f.first, '고정 승인 업무', { startDate: '2026-11-19', endDate: '2026-11-20', dueDate: '2026-11-26' });
-    const target = await f.issue(f.second, '다른 프로젝트가 차단한 업무', { startDate: '2026-11-16', endDate: '2026-11-17', dueDate: '2026-11-30' });
-    const downstream = await f.issue(f.second, '같은 프로젝트 후행 업무', { startDate: '2026-11-16', endDate: '2026-11-16', dueDate: '2026-11-27' });
+    const source = await f.issue(f.first, '고정 승인 업무', { startDate: '2026-11-19', endDate: '2026-11-20' });
+    const target = await f.issue(f.second, '다른 프로젝트가 차단한 업무', { startDate: '2026-11-16', endDate: '2026-11-17' });
+    const downstream = await f.issue(f.second, '같은 프로젝트 후행 업무', { startDate: '2026-11-16', endDate: '2026-11-16' });
     const handoff = await f.relation(source, target);
     const native = await f.dependency(target, downstream);
     const before = await f.schedule();
@@ -562,8 +562,8 @@ test('360px 팀 간트에서 다른 프로젝트의 차단 일정과 후행 업�
     await expect(search).toHaveValue(f.prefix);
     const committed = await f.schedule();
     expect(committed).toEqual({ dates: { ...before.dates,
-      [target.id]: { startDate: '2026-11-21', endDate: '2026-11-24', dueDate: target.dueDate },
-      [downstream.id]: { startDate: '2026-11-25', endDate: '2026-11-25', dueDate: downstream.dueDate },
+      [target.id]: { startDate: '2026-11-21', endDate: '2026-11-24' },
+      [downstream.id]: { startDate: '2026-11-25', endDate: '2026-11-25' },
     }, dependencies: [native] });
     await expect(row(page, target).getByLabel(`${target.key} 종료일`, { exact: true })).toHaveValue('2026-11-24');
     await expect(row(page, downstream).getByLabel(`${downstream.key} 시작일`, { exact: true })).toHaveValue('2026-11-25');
@@ -706,9 +706,9 @@ test('360px에서 선행 날짜를 편집하고 동시 수정 확인 후 모든 
     await expect(dialog).toHaveCount(0);
     await expect(review).toBeFocused();
     expect((await f.schedule()).dates).toEqual({
-      [source.id]: { startDate: updated.startDate, endDate: '2026-11-25', dueDate: source.dueDate },
-      [target.id]: { startDate: '2026-11-26', endDate: '2026-11-27', dueDate: target.dueDate },
-      [local.id]: { startDate: '2026-11-26', endDate: '2026-11-26', dueDate: local.dueDate },
+      [source.id]: { startDate: updated.startDate, endDate: '2026-11-25' },
+      [target.id]: { startDate: '2026-11-26', endDate: '2026-11-27' },
+      [local.id]: { startDate: '2026-11-26', endDate: '2026-11-26' },
     });
     const undo = waitMutation(page, '/api/schedule/undo');
     await button(page, '되돌리기').click();
@@ -725,7 +725,7 @@ test('360px 팀 간트에서 날짜 초안을 프로젝트 간 일정 검토에 
   const applyPath = '/api/schedule/team-follow-up-apply';
   const undoPath = '/api/schedule/undo';
   try {
-    const source = await f.issue(f.first, '종료일 초안을 가진 선행 업무', { startDate: '2026-11-19', endDate: '2026-11-20', dueDate: '2026-11-26' });
+    const source = await f.issue(f.first, '종료일 초안을 가진 선행 업무', { startDate: '2026-11-19', endDate: '2026-11-20' });
     const target = await f.issue(f.second, '필터 밖 차단 대상', { startDate: '2026-11-16', endDate: '2026-11-17' });
     const downstream = await f.issue(f.second, '필터 밖 후행 업무', { startDate: '2026-11-16', endDate: '2026-11-16' });
     const handoff = await f.relation(source, target);

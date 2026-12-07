@@ -141,7 +141,7 @@ export function IssueSummaryCard({ data, attrs, actorId, openIssue, limit = DOCU
   const { projectId, savedViewId, groupBy } = attrs;
   const project = data.projects.find(item => item.id === projectId);
   const savedView = data.savedViews?.find(item => item.projectId === projectId && item.id === savedViewId);
-  const viewDate = useIssueViewDate(savedView?.filters.planning?.dates?.mode === 'due_relative');
+  const viewDate = useIssueViewDate(savedView?.filters.planning?.dates?.mode === 'end_relative');
   const unavailable = !project ? '프로젝트를 찾을 수 없습니다.' : savedViewId && !savedView ? '공유 보기를 찾을 수 없습니다.' : '';
   const label = !unavailable && project ? `${project.name} · ${savedView?.name ?? '전체 업무'}` : attrs.label || '업무 현황';
   const { groups, total } = useMemo(() => unavailable ? { groups: [], total: 0 } : summarize(data, projectId, savedView, groupBy, actorId, viewDate),

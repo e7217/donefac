@@ -13,10 +13,10 @@ async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
 }
 
 const workspace = async (request: APIRequestContext) => json<WorkspaceSnapshot>(await request.get('/api/workspace'));
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const version = ({ id, version }: Issue) => ({ id, expectedVersion: version });
-const original = { startDate: date(23), endDate: date(26), dueDate: date(30) };
-const revised = { startDate: date(24), endDate: date(27), dueDate: null };
+const original = { startDate: date(23), endDate: date(26) };
+const revised = { startDate: date(24), endDate: date(27) };
 
 async function fixture(request: APIRequestContext) {
   const { projects: [project, receiving], users: [actor, peer] } = await workspace(request);
@@ -93,7 +93,6 @@ const lag = (group: Locator) => group.getByRole('spinbutton', { name: '간격 (�
 async function edit(dialog: Locator, { first, update, remove }: Awaited<ReturnType<typeof network>>) {
   await dialog.getByLabel('시작일', { exact: true }).fill(revised.startDate);
   await dialog.getByLabel('종료일', { exact: true }).fill(revised.endDate);
-  await button(dialog, '목표 마감일 비우기').click();
 
   const add = row(dialog, 1);
   await action(add).selectOption('add');
@@ -163,7 +162,7 @@ test('360px에서 날짜와 연결 추가·수정·해제를 함께 저장하고
     const before = await state(request, anchor);
     const { result, input } = await preview(page, dialog);
     expect(input).toEqual(expectedInput(n));
-    expect(result.changes).toEqual([expect.objectContaining({ id: anchor.id, fromDue: original.dueDate, toDue: null,
+    expect(result.changes).toEqual([expect.objectContaining({ id: anchor.id,
       fromStart: original.startDate, toStart: revised.startDate, fromEnd: original.endDate, toEnd: revised.endDate })]);
     expect(result.dependencyChanges).toEqual([
       expect.objectContaining({ predecessorKey: first.key, successorKey: anchor.key, before: null, after: { type: 'FS', lagDays: 0 } }),
@@ -238,7 +237,6 @@ test('여러 연결 중 하나가 바뀌면 전체 적용을 멈추고 날짜와
     expect(await state(request, anchor)).toEqual(before);
     await expect(dialog.getByLabel('시작일', { exact: true })).toHaveValue(revised.startDate);
     await expect(dialog.getByLabel('종료일', { exact: true })).toHaveValue(revised.endDate);
-    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveValue('');
     await expect(row(dialog, 1).getByText(`${first.key} · ${first.title}`, { exact: true })).toBeVisible();
     await expect(target(row(dialog, 2))).toHaveValue(update.id);
     await expect(type(row(dialog, 2))).toHaveValue('SS');

@@ -170,9 +170,6 @@ export function calculateTeamFollowUpSchedule(scope: TeamFollowUpScope | TeamBat
     if (startDate === issue.startDate && endDate === issue.endDate) return;
     changes.push({ id: issue.id, projectId: issue.projectId, key: issue.key, title: issue.title, version: issue.version,
       fromStart: issue.startDate, fromEnd: issue.endDate, toStart: startDate, toEnd: endDate });
-    if (issue.dueDate && endDate && endDate > issue.dueDate) {
-      warnings.push(`${issue.key} · 조정한 종료일 ${endDate}이 목표 마감일 ${issue.dueDate} 이후입니다.`);
-    }
   }
 
   for (const id of queue) {

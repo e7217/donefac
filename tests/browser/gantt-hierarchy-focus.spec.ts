@@ -26,7 +26,7 @@ async function fixture(request: APIRequestContext) {
   const views: SavedView[] = [];
   return {
     project, otherProject, actor, prefix,
-    async issue(name: string, fields: Partial<Pick<Issue, 'parentId' | 'projectId' | 'assigneeId' | 'status' | 'startDate' | 'endDate' | 'dueDate'>> = {}) {
+    async issue(name: string, fields: Partial<Pick<Issue, 'parentId' | 'projectId' | 'assigneeId' | 'status' | 'startDate' | 'endDate'>> = {}) {
       const issue = await json<Issue>(await request.post('/api/issues', {
         headers, data: { projectId: project.id, title: `${prefix} ${name}`, ...fields },
       }), 201);
@@ -196,9 +196,9 @@ test('360px 하위 업무 전체 이동을 최신 구성으로 다시 검토하�
   const applyPath = '/api/schedule/manual-apply';
   const nextPost = (path: string) => page.waitForResponse(response =>
     new URL(response.url()).pathname === path && response.request().method() === 'POST');
-  const schedule = ({ id, version, startDate, endDate, dueDate }: Issue) => ({ id, version, startDate, endDate, dueDate });
+  const schedule = ({ id, version, startDate, endDate }: Issue) => ({ id, version, startDate, endDate });
   try {
-    const parent = await f.issue('검색에 표시할 상위', { startDate: d(0), endDate: d(1), dueDate: d(7) });
+    const parent = await f.issue('검색에 표시할 상위', { startDate: d(0), endDate: d(1) });
     const child = await f.issue('직접 하위 업무', { parentId: parent.id, startDate: d(1), endDate: d(2) });
     const nested = await f.issue('간접 하위 업무', { parentId: child.id, startDate: d(3), endDate: d(3) });
     const closed = await f.issue('완료된 하위 업무', { parentId: parent.id, status: 'done', startDate: d(1), endDate: d(2) });

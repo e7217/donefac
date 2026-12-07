@@ -42,22 +42,22 @@ test('360px 팀 개요에서 업무 지표를 열고 간트의 날짜를 채운 
 
   try {
     const overdue = await createIssue('시작일이 비어 있는 협력 업무', {
-      assigneeId: otherMember.id, collaboratorIds: [member.id], dueDate: '2041-04-09', endDate: '2041-04-12',
+      assigneeId: otherMember.id, collaboratorIds: [member.id], endDate: '2041-04-09',
     });
-    const today = await createIssue('오늘 목표 마감 업무', { dueDate: date, startDate: '2041-04-09', endDate: '2041-04-15' });
+    const today = await createIssue('오늘 종료 업무', { startDate: '2041-04-09', endDate: date });
     const unassigned = await createIssue('미배정 협력 업무', {
       assigneeId: null, collaboratorIds: [member.id], startDate: date, endDate: '2041-04-17',
     });
-    const terminal = await createIssue('마감이 지난 완료 업무', { status: 'done', dueDate: '2041-04-08' });
-    const foreignMember = await createIssue('다른 팀원의 미정 업무', { assigneeId: otherMember.id, dueDate: '1999-01-01' });
+    const terminal = await createIssue('종료일이 지난 완료 업무', { status: 'done', endDate: '2041-04-08' });
+    const foreignMember = await createIssue('다른 팀원의 미정 업무', { assigneeId: otherMember.id, endDate: '1999-01-01' });
     const foreignProject = await createIssue('다른 프로젝트의 담당 업무', {
-      projectId: otherProject.id, dueDate: '1998-01-03', startDate: '1998-01-01', endDate: '1998-01-02',
+      projectId: otherProject.id, startDate: '1998-01-01', endDate: '1998-01-02',
     });
     const pending: Issue[] = [];
     for (let index = 1; index <= 11; index++) {
-      pending.push(await createIssue(`종료일 미정 업무 ${index}`, { dueDate: '2041-04-19', startDate: '2041-04-09' }));
+      pending.push(await createIssue(`종료일 미정 업무 ${index}`, { startDate: '2041-04-09' }));
     }
-    const repair = await createIssue('간트에서 종료일을 채울 업무', { dueDate: '2041-04-24', startDate: '2041-04-23' });
+    const repair = await createIssue('간트에서 종료일을 채울 업무', { startDate: '2041-04-23' });
 
     const path = `#/${project.id}/teamoverview`;
     const hashParameters = () => new URLSearchParams(new URL(page.url()).hash.split('?')[1]);
@@ -65,9 +65,9 @@ test('360px 팀 개요에서 업무 지표를 열고 간트의 날짜를 채운 
     const region = (title: string) => page.getByRole('region', { name: title, exact: true });
     const listItem = (section: Locator, issue: Issue) => section.getByRole('listitem').filter({ hasText: issue.title });
     await page.goto(`/${path}?${new URLSearchParams({ teamMember: member.id, teamDate: date })}`);
-    await expect(region('마감 확인')).toBeVisible();
+    await expect(region('종료일 확인')).toBeVisible();
 
-    const overdueTitle = '마감 초과';
+    const overdueTitle = '종료일 지남';
     const overdueRegion = region(overdueTitle);
     await metric(overdueTitle).click();
     await expect(metric(overdueTitle)).toHaveAttribute('aria-pressed', 'true');
@@ -182,22 +182,22 @@ test('360px 팀 개요에서 업무 지표를 열고 간트의 날짜를 채운 
     const invalidAddress = new URLSearchParams(queueHash.split('?')[1]);
     invalidAddress.set('teamQueue', 'unrecognized');
     await page.goto(`/${path}?${invalidAddress}`);
-    await expect(region('마감 확인')).toBeVisible();
+    await expect(region('종료일 확인')).toBeVisible();
     await expect.poll(() => [hashParameters().get('teamQueue'), hashParameters().get('teamQueueOffset')]).toEqual([null, null]);
   } finally {
     for (const issue of created) await discardIssue(request, issue);
   }
 });
 
-test('마감 확인의 현재 페이지에서 프로젝트를 넘겨 검토하고 새로고침 뒤 원래 행으로 돌아온다', async ({ page, request }) => {
+test('종료일 확인의 현재 페이지에서 프로젝트를 넘겨 검토하고 새로고침 뒤 원래 행으로 돌아온다', async ({ page, request }) => {
   const { projects: [firstProject, secondProject], users: [member, otherMember] } = await workspace(request);
   const label = randomUUID().slice(0, 8);
   const created: Issue[] = [];
   const loading = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
 
-  async function createIssue(title: string, projectId: string, dueDate: string, assigneeId = member.id) {
-    const response = await request.post('/api/issues', { data: { projectId, assigneeId, title: `${label} ${title}`, dueDate } });
+  async function createIssue(title: string, projectId: string, endDate: string, assigneeId = member.id) {
+    const response = await request.post('/api/issues', { data: { projectId, assigneeId, title: `${label} ${title}`, endDate } });
     expect(response.status(), await response.text()).toBe(201);
     const issue = await response.json() as Issue;
     created.push(issue);
@@ -217,7 +217,7 @@ test('마감 확인의 현재 페이지에서 프로젝트를 넘겨 검토하�
 
     const query = new URLSearchParams({ teamMember: member.id, teamDate: '1901-06-10' });
     await page.goto(`/#/${firstProject.id}/teamoverview?${query}`);
-    const deadlines = page.getByRole('region', { name: '마감 확인', exact: true });
+    const deadlines = page.getByRole('region', { name: '종료일 확인', exact: true });
     const row = (issue: Issue) => deadlines.locator(`[data-issue-review-id="${issue.id}"]`);
     const staleRow = row(created[0]);
     await expect(staleRow).toBeEnabled();

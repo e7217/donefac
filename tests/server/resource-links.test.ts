@@ -188,7 +188,7 @@ test('project decision follow-ups read the frozen source with current ticket met
   const cross = await f.document('Other Project Decision', outsideProject, paragraph(sourceText));
   const common = await f.document('Common Decision', null, paragraph(sourceText));
   const ordinary = await f.document('Ordinary Document', project, paragraph(sourceText));
-  const ticket = await f.issue('Verification ticket Title', project, { assigneeId: owner, dueDate: '2027-03-04', endDate: '2027-03-10' });
+  const ticket = await f.issue('Verification ticket Title', project, { assigneeId: owner, endDate: '2027-03-10' });
   const otherTicket = await f.issue('Outside verification ticket', outsideProject);
   const oldRelation = await f.connect(ticket, own);
   const ownLink = await f.cite(ticket, own, sourceText);
@@ -247,12 +247,12 @@ test('project decision follow-ups read the frozen source with current ticket met
   });
 
   const changed = await f.call<Issue>(`/issues/${ticket.id}`, 200, 'PATCH', {
-    expectedVersion: ticket.version, status: 'done', assigneeId: null, dueDate: null,
+    expectedVersion: ticket.version, status: 'done', assigneeId: null,
   });
   assert.equal((await page()).total, 0);
   const closed = await page({ status: 'closed', assigneeId: 'unassigned' });
   assert.equal(closed.total, 3);
-  assert.ok(closed.items.every(row => row.issue.statusCategory === 'done' && row.issue.deadline === '2027-03-10' && row.issue.deadlineSource === 'endDate'));
+  assert.ok(closed.items.every(row => row.issue.statusCategory === 'done' && row.issue.deadline === '2027-03-10'));
   const deletedDoc = await f.call<{ trashEntryId: string }>(`/documents/${own.id}`, 200, 'DELETE', { expectedVersion: revised.version });
   await f.call(sourcePath(ownLink), 404);
   assert.equal((await page({ status: 'all' })).total, 2);
@@ -329,7 +329,7 @@ test('decision follow-up pages use deadline priority and stable link ordering at
   const f = await fixture(t);
   const sourceText = '페이지 순서 검증에 쓰는 문장';
   const source = await f.document('Paging Decision', project, paragraph(sourceText));
-  const first = await f.issue('Decision paging first', project, { dueDate: '2027-01-01', endDate: '2027-02-05' });
+  const first = await f.issue('Decision paging first', project, { endDate: '2027-01-01' });
   const last = await f.issue('Decision paging undated', project);
   const firstId = (await f.cite(first, source, sourceText)).id;
   const lastId = (await f.cite(last, source, sourceText)).id;
@@ -362,7 +362,7 @@ test('team decision follow-ups aggregate actual project workflows and enforce bo
   const text = '팀 보고서에 원문을 보내지 않는 합성 발췌';
   const query = 'Synthetic team decision';
   const first = await f.issue(`${query} first`, project, { status: statusId, endDate: '2027-03-06', assigneeId: owner });
-  const second = await f.issue(`${query} second`, outsideProject, { status: statusId, dueDate: '2027-03-03', endDate: '2027-03-20', assigneeId: owner });
+  const second = await f.issue(`${query} second`, outsideProject, { status: statusId, endDate: '2027-03-03', assigneeId: owner });
   const localSecond = await f.issue(`${query} local second`, outsideProject, { endDate: '2027-03-05', assigneeId: owner });
   const unassigned = await f.issue(`${query} unassigned`, outsideProject);
   const plain = await f.issue(`${query} ordinary link`);
@@ -387,9 +387,9 @@ test('team decision follow-ups aggregate actual project workflows and enforce bo
   assert.equal(all.projectId, null);
   assert.equal(all.total, 4);
   assert.deepEqual(links(all), [crossLink.id, localLink.id, firstLink.id, commonLink.id]);
-  assert.deepEqual(all.items.map(({ issue, document }) => [issue.projectId, issue.deadline, issue.deadlineSource, document.projectId]), [
-    [outsideProject, '2027-03-03', 'dueDate', project], [outsideProject, '2027-03-05', 'endDate', outsideProject],
-    [project, '2027-03-06', 'endDate', project], [outsideProject, null, null, null],
+  assert.deepEqual(all.items.map(({ issue, document }) => [issue.projectId, issue.deadline, document.projectId]), [
+    [outsideProject, '2027-03-03', project], [outsideProject, '2027-03-05', outsideProject],
+    [project, '2027-03-06', project], [outsideProject, null, null],
   ]);
   assert.equal(all.items[0].issue.statusLabel, '둘째 프로젝트 확인 완료');
   assert.equal(all.items[0].issue.statusCategory, 'done');
@@ -439,21 +439,25 @@ function draftReportUrl(document: DocPage) {
   return new URL(String(href).slice(1), 'http://donefac.test');
 }
 
-test('decision follow-up timing filters use missing plan dates independently of deadlines and respect project scopes before paging', async t => {
+test('decision follow-up timing filters use missing plan dates, order by end date and respect project scopes before paging', async t => {
   const f = await fixture(t);
   const query = '합성 결정 일정 필터';
   const excerpt = '시작과 종료 날짜를 검토하기로 했다.';
   const source = await f.document('같은 프로젝트의 결정 근거', project, paragraph(excerpt));
   const foreignSource = await f.document('다른 프로젝트의 결정 근거', outsideProject, paragraph(excerpt));
-  const [complete, dueOnly, startOnly, endOnly, closed, foreign] = await Promise.all([
-    f.issue(`${query} 날짜 입력 완료`, project, { startDate: '2030-01-01', endDate: '2030-01-10', dueDate: '2030-01-03' }),
-    f.issue(`${query} 목표 마감일만`, project, { dueDate: '2030-01-04' }),
-    f.issue(`${query} 시작일만`, project, { assigneeId: owner, startDate: '2030-01-05', dueDate: '2030-01-06' }),
-    f.issue(`${query} 종료일만`, project, { endDate: '2030-01-07', dueDate: '2030-01-08' }),
-    f.issue(`${query} 닫힌 업무`, project, { status: 'done', dueDate: '2030-01-09' }),
-    f.issue(`${query} 다른 프로젝트`, outsideProject, { dueDate: '2030-01-02' }),
+  // Items without an end date sort by the newest source revision, so the start-only evidence is written later.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  const laterSource = await f.document('나중에 남긴 결정 근거', project, paragraph(excerpt));
+  const [complete, undated, startOnly, endOnly, closed, foreign] = await Promise.all([
+    f.issue(`${query} 날짜 입력 완료`, project, { startDate: '2030-01-01', endDate: '2030-01-03' }),
+    f.issue(`${query} 날짜 없음`, project),
+    f.issue(`${query} 시작일만`, project, { assigneeId: owner, startDate: '2030-01-05' }),
+    f.issue(`${query} 종료일만`, project, { endDate: '2030-01-07' }),
+    f.issue(`${query} 닫힌 업무`, project, { status: 'done', endDate: '2030-01-09' }),
+    f.issue(`${query} 다른 프로젝트`, outsideProject, { endDate: '2030-01-02' }),
   ]);
-  await Promise.all([complete, dueOnly, startOnly, closed].map(issue => f.cite(issue, source, excerpt)));
+  await Promise.all([complete, undated, closed].map(issue => f.cite(issue, source, excerpt)));
+  await f.cite(startOnly, laterSource, excerpt);
   await f.cite(endOnly, foreignSource, excerpt);
   await f.cite(foreign, foreignSource, excerpt);
 
@@ -464,31 +468,31 @@ test('decision follow-up timing filters use missing plan dates independently of 
   const ids = (page: DecisionFollowUpPage) => page.items.map(item => item.issue.id);
   const missing = { unscheduledOnly: '1' };
   const all = await read(projectPath);
-  assert.deepEqual(ids(all), [complete.id, dueOnly.id, startOnly.id, endOnly.id]);
-  assert.deepEqual(all.items.map(({ issue }) => [issue.startDate, issue.endDate, issue.deadline, issue.deadlineSource]), [
-    ['2030-01-01', '2030-01-10', '2030-01-03', 'dueDate'], [null, null, '2030-01-04', 'dueDate'],
-    ['2030-01-05', null, '2030-01-06', 'dueDate'], [null, '2030-01-07', '2030-01-08', 'dueDate'],
+  assert.deepEqual(ids(all), [complete.id, endOnly.id, startOnly.id, undated.id]);
+  assert.deepEqual(all.items.map(({ issue }) => [issue.startDate, issue.endDate, issue.deadline]), [
+    ['2030-01-01', '2030-01-03', '2030-01-03'], [null, '2030-01-07', '2030-01-07'],
+    ['2030-01-05', null, null], [null, null, null],
   ]);
   assert.equal((await read(projectPath, { unscheduledOnly: '0' })).revision, all.revision);
   assert.deepEqual(ids(await read(projectPath, { ...missing, status: 'closed' })), [closed.id]);
-  assert.deepEqual(ids(await read(projectPath, { ...missing, status: 'all' })), [dueOnly.id, startOnly.id, endOnly.id, closed.id]);
+  assert.deepEqual(ids(await read(projectPath, { ...missing, status: 'all' })), [endOnly.id, closed.id, startOnly.id, undated.id]);
   assert.deepEqual(ids(await read(projectPath, { ...missing, assigneeId: owner })), [startOnly.id]);
-  assert.deepEqual(ids(await read(teamPath, { ...missing, projectId: project })), [dueOnly.id, startOnly.id, endOnly.id]);
+  assert.deepEqual(ids(await read(teamPath, { ...missing, projectId: project })), [endOnly.id, startOnly.id, undated.id]);
   const sliced = await read(teamPath, { ...missing, offset: '1' });
   assert.equal(sliced.total, 4);
   assert.equal(sliced.offset, 1);
-  assert.deepEqual(ids(sliced), [dueOnly.id, startOnly.id, endOnly.id]);
+  assert.deepEqual(ids(sliced), [endOnly.id, startOnly.id, undated.id]);
   const scoped = await f.key('read');
-  assert.deepEqual(ids(await read(teamPath, missing, scoped)), [dueOnly.id, startOnly.id]);
-  assert.deepEqual(ids(await read(projectPath, missing, scoped)), [dueOnly.id, startOnly.id]);
+  assert.deepEqual(ids(await read(teamPath, missing, scoped)), [startOnly.id, undated.id]);
+  assert.deepEqual(ids(await read(projectPath, missing, scoped)), [startOnly.id, undated.id]);
   for (const value of ['true', '2', '1&unscheduledOnly=0']) {
     await f.call(`${teamPath}?unscheduledOnly=${value}`, 400);
     await f.call(`/v1${projectPath}?unscheduledOnly=${value}`, 400, 'GET', undefined, scoped);
   }
 
-  const onlyDue = { q: dueOnly.title };
-  const sameItems = await read(projectPath, onlyDue);
-  const onlyUnscheduled = await read(projectPath, { ...onlyDue, ...missing });
+  const onlyUndated = { q: undated.title };
+  const sameItems = await read(projectPath, onlyUndated);
+  const onlyUnscheduled = await read(projectPath, { ...onlyUndated, ...missing });
   assert.deepEqual(sameItems.items, onlyUnscheduled.items);
   assert.notEqual(sameItems.revision, onlyUnscheduled.revision);
   const prior = await read(projectPath, missing);
@@ -509,7 +513,7 @@ test('decision follow-up timing filters use missing plan dates independently of 
   const draft = await f.call<DecisionFollowUpDraftResult>(draftPath, 201, 'POST', body);
   assert.equal(draft.duplicate, false);
   assert.deepEqual([...documentNodes(draft.document.content)].filter(node => node.type === 'issueReference').map(node => node.attrs?.issueId),
-    [dueOnly.id, startOnly.id, endOnly.id]);
+    [endOnly.id, startOnly.id, undated.id]);
   assert.match(draft.document.plainText, /일정 미정/u);
   assert.match(draft.document.plainText, /계획 시작일 미정 · 계획 종료일 미정/u);
   assert.match(draft.document.plainText, /계획 시작일 2030-01-11 · 계획 종료일 미정/u);
@@ -526,7 +530,7 @@ test('project decision meeting draft preserves reviewed original excerpts and at
   const currentText = '고정 발췌와 별개로 작성한 현재 본문입니다.';
   const source = await f.document('최초 원문 제목', project, paragraph(firstText));
   const second = await f.document('추가 검토 원본', outsideProject, paragraph(secondText));
-  const issue = await f.issue(`${query} 대상`, project, { assigneeId: owner, dueDate: '2030-01-04' });
+  const issue = await f.issue(`${query} 대상`, project, { assigneeId: owner, endDate: '2030-01-04' });
   const other = await f.issue(`${query} 다른 프로젝트 업무`, outsideProject, { assigneeId: owner });
   const firstLink = await f.cite(issue, source, firstText);
   const secondLink = await f.cite(issue, second, secondText);
@@ -548,7 +552,7 @@ test('project decision meeting draft preserves reviewed original excerpts and at
 
   const input = { ...filters, requestId: randomUUID(), revision: prior.revision, title: '프로젝트 후속 검토 초안', destinationProjectId: outsideProject };
   const changed = await f.call<Issue>(`/issues/${issue.id}`, 200, 'PATCH', {
-    expectedVersion: issue.version, dueDate: '2030-01-09',
+    expectedVersion: issue.version, endDate: '2030-01-09',
   });
   const stale = await f.call<DraftConflict>(draftPath, 409, 'POST', input);
   assert.equal(stale.details?.reason, 'stale_report');
@@ -612,7 +616,7 @@ test('project decision meeting draft preserves reviewed original excerpts and at
   assert.deepEqual(links.map(link => [link.issueId, link.documentSource]), [[issue.id, undefined]]);
   assert.deepEqual((await read()).items, reviewed.items);
 
-  await f.call(`/issues/${issue.id}`, 200, 'PATCH', { expectedVersion: changed.version, dueDate: '2030-01-13' });
+  await f.call(`/issues/${issue.id}`, 200, 'PATCH', { expectedVersion: changed.version, endDate: '2030-01-13' });
   assert.deepEqual(await f.call<MeetingDraftResult>(draftPath, 200, 'POST', body), { document, duplicate: true });
   assert.deepEqual(await f.call<MeetingDraftResult>(draftPath, 200, 'POST', { ...body, unscheduledOnly: false }), { document, duplicate: true });
   assert.equal((await f.call<DraftConflict>(draftPath, 409, 'POST', { ...body, destinationProjectId: project })).details?.reason, 'request_conflict');
@@ -627,9 +631,9 @@ test('team decision meeting draft captures the reviewed offset and preserves val
   const available = '둘째 결정의 정상적인 고정 발췌입니다.';
   const broken = '셋째 결정의 원래 발췌입니다.';
   const corrupted = '다른 저장본에 없는 변조 텍스트입니다.';
-  const first = await f.issue(`${query} 첫 페이지 이전 결정`, project, { dueDate: '2030-06-01' });
-  const second = await f.issue(`${query} 정상 결정`, outsideProject, { dueDate: '2030-06-03' });
-  const third = await f.issue(`${query} 확인 불가 결정`, project, { dueDate: '2030-06-05' });
+  const first = await f.issue(`${query} 첫 페이지 이전 결정`, project, { endDate: '2030-06-01' });
+  const second = await f.issue(`${query} 정상 결정`, outsideProject, { endDate: '2030-06-03' });
+  const third = await f.issue(`${query} 확인 불가 결정`, project, { endDate: '2030-06-05' });
   const firstDocument = await f.document('처음 결정 원문', project, paragraph(available));
   const secondDocument = await f.document('공통 공간 원문', null, paragraph(available));
   const thirdDocument = await f.document('누락 검증 원문', outsideProject, paragraph(broken));

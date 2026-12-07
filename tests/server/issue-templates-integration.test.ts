@@ -124,7 +124,7 @@ test('capture keeps reusable source content and leaves workflow, people and sche
   const { call } = await fixture(t);
   const source = await call<Issue>('/issues', 201, 'POST', {
     ...defaults, projectId, status: 'in_progress', assigneeId: otherActorId, reporterId: otherActorId,
-    collaboratorIds: [otherActorId], startDate: '2026-11-23', endDate: '2026-11-25', dueDate: '2026-11-25', estimate: 3,
+    collaboratorIds: [otherActorId], startDate: '2026-11-23', endDate: '2026-11-25', estimate: 3,
   });
   const capture = { name: '기존 배포 준비 업무로 만든 양식', sourceIssueId: source.id, expectedIssueVersion: source.version };
   assert.equal((await call<Failure>(`/projects/${otherProjectId}/issue-templates`, 404, 'POST', capture)).details.reason, 'issue-template-source-not-found');
@@ -138,7 +138,7 @@ test('capture keeps reusable source content and leaves workflow, people and sche
   assert.equal(created.status, 'todo');
   assert.equal(created.reporterId, actorId);
   assert.deepEqual(created.collaboratorIds, []);
-  for (const key of ['assigneeId', 'startDate', 'endDate', 'dueDate', 'estimate', 'parentId'] as const) assert.equal(created[key], null, key);
+  for (const key of ['assigneeId', 'startDate', 'endDate', 'estimate', 'parentId'] as const) assert.equal(created[key], null, key);
 });
 
 test('native backups restore templates, invalidate old drafts and accept the preceding backup version', async t => {

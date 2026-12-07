@@ -237,7 +237,7 @@ function RequiredStepInput({ field, data, issue, value, onChange }: { field: Iss
         </NativeSelect>;
       case 'collaboratorIds':
         return <PeopleEditor data={data} selected={(value as string[] | undefined) ?? []} onChange={onChange} />;
-      case 'startDate': case 'endDate': case 'dueDate':
+      case 'startDate': case 'endDate':
         return <Input type="date" aria-label={label} value={(value as string | null) ?? ''} onChange={event => onChange(event.target.value || null)} />;
       case 'estimate':
         return <Input type="number" min={0} step={0.5} aria-label={label} value={value == null ? '' : String(value)}
@@ -445,14 +445,14 @@ export function IssuePropertiesPanel(props: IssuePropertiesPanelProps) {
   const collaborators = issue.collaboratorIds.map(id => userName(data, id)).join(', ');
   const typeName = issueTypeMeta(data, issue.projectId, issue.type).name;
   const reporter = issue.reporterId === undefined ? '확인되지 않음' : userName(data, issue.reporterId);
-  const dateRow = (field: 'startDate' | 'endDate' | 'dueDate', label: string) => <Row label={label} group="dates" props={props}>
+  const dateRow = (field: 'startDate' | 'endDate', label: string) => <Row label={label} group="dates" props={props}>
     <Picker label={label} display={issue[field] || '미정'} variant="row" disabled={disabled}>
       {close => <DateEditor key={issue[field] ?? ''} label={label} value={issue[field]} onSave={value => { close(); void save({ group: 'dates', patch: { [field]: value } }); }} />}
     </Picker>
   </Row>;
   // The date group failure is shown once, under the last date row.
   const datesProps = { ...props, failedGroups: new Map([...props.failedGroups].filter(([group]) => group !== 'dates')) };
-  const dateRowQuiet = (field: 'startDate' | 'endDate', label: string) => <Row label={label} group="dates" props={datesProps}>
+  const dateRowQuiet = (field: 'startDate', label: string) => <Row label={label} group="dates" props={datesProps}>
     <Picker label={label} display={issue[field] || '미정'} variant="row" disabled={disabled}>
       {close => <DateEditor key={issue[field] ?? ''} label={label} value={issue[field]} onSave={value => { close(); void save({ group: 'dates', patch: { [field]: value } }); }} />}
     </Picker>
@@ -466,8 +466,7 @@ export function IssuePropertiesPanel(props: IssuePropertiesPanelProps) {
     <Row label="담당자" group="assigneeId" props={props}><AssigneePicker issue={issue} data={data} save={save} variant="row" disabled={disabled} /></Row>
     <Row label="우선순위" group="priority" props={props}><PriorityPicker issue={issue} save={save} variant="row" disabled={disabled} /></Row>
     {dateRowQuiet('startDate', '시작일')}
-    {dateRowQuiet('endDate', '종료일')}
-    {dateRow('dueDate', '목표 마감일')}
+    {dateRow('endDate', '종료일')}
     {scheduleActions && <div className="flex flex-col gap-2 py-1.5">{scheduleActions}</div>}
     <Row label="사이클" group="cycleId" props={props}><PlanningPicker issue={issue} data={data} save={save} kind="cycle" label="사이클" variant="row" disabled={disabled} /></Row>
     <Row label="상위 업무" group="parentId" props={props}>

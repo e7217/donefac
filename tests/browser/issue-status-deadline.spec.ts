@@ -10,7 +10,7 @@ function responseAt(page: Page, path: string, method: 'PATCH' | 'POST') {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === method);
 }
 
-test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상세와 일괄 미리보기에 반영한다', async ({ page, request }) => {
+test('360px에서 상태별 자동 종료일을 저장하고 업무 상세와 일괄 미리보기에 반영한다', async ({ page, request }) => {
   await page.setViewportSize({ width: 360, height: 820 });
   const workspace = (await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot;
   // Imported projects (left by other specs) may use their own statuses; pick one with the default ones.
@@ -27,13 +27,13 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
   let changedWorkflow = false;
 
   try {
-    const title = `상태 자동 마감 ${randomUUID().slice(0, 8)}`;
+    const title = `상태 자동 종료 ${randomUUID().slice(0, 8)}`;
     const made = await request.post('/api/issues', { data: { projectId: project.id, title, status: 'todo' } });
     expect(made.ok(), await made.text()).toBe(true);
     created = (await made.json()) as Issue;
     await page.goto(`/#/${project.id}/settings?section=work`);
     const settings = page.getByRole('region', { name: '프로젝트 워크플로 설정' });
-    const setting = settings.getByLabel(`자동 목표 마감일 (근무일) ${target.label}`, { exact: true });
+    const setting = settings.getByLabel(`자동 종료일 (근무일) ${target.label}`, { exact: true });
     const saveSetting = settings.getByRole('button', { name: '워크플로 저장', exact: true });
     await expect(setting).toBeEnabled();
     await setting.fill('0');
@@ -53,29 +53,29 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const issuePath = `/api/issues/${created.id}`;
     await page.goto(`/#/${project.id}/issues?issue=${created.id}`);
     const panel = page.getByRole('dialog');
-    const date = issuePropertyButton(await issueProperties(panel), '목표 마감일');
-    await expect(date).toHaveAccessibleName('목표 마감일: 미정');
+    const date = issuePropertyButton(await issueProperties(panel), '종료일');
+    await expect(date).toHaveAccessibleName('종료일: 미정');
     const enteredStatus = responseAt(page, issuePath, 'PATCH');
     await setIssueProperty(panel, '상태', target.label);
     const entered = await enteredStatus;
-    expect(entered.request().postDataJSON()).not.toHaveProperty('dueDate');
+    expect(entered.request().postDataJSON()).not.toHaveProperty('endDate');
     expect(entered.ok(), await entered.text()).toBe(true);
     const updated: Issue = await entered.json();
     const expected = createCalendarMath(calendar).shift(reservationLocalDateTime(updated.updatedAt).slice(0, 10), days);
-    expect(updated).toMatchObject({ status: target.id, dueDate: expected });
-    await expect(date).toHaveAccessibleName(`목표 마감일: ${expected}`);
+    expect(updated).toMatchObject({ status: target.id, endDate: expected });
+    await expect(date).toHaveAccessibleName(`종료일: ${expected}`);
 
     // Status and date now save one at a time: moving back to 할 일 keeps the date, and clearing it is its own save.
     const revertedStatus = responseAt(page, issuePath, 'PATCH');
     await setIssueProperty(panel, '상태', '할 일');
-    expect(await (await revertedStatus).json()).toMatchObject({ status: 'todo', dueDate: expected });
+    expect(await (await revertedStatus).json()).toMatchObject({ status: 'todo', endDate: expected });
     const clearedDate = responseAt(page, issuePath, 'PATCH');
-    await setIssueProperty(panel, '목표 마감일', '');
+    await setIssueProperty(panel, '종료일', '');
     const cleared = await clearedDate;
-    expect(cleared.request().postDataJSON()).toHaveProperty('dueDate', null);
+    expect(cleared.request().postDataJSON()).toHaveProperty('endDate', null);
     expect(cleared.ok(), await cleared.text()).toBe(true);
-    expect(await cleared.json()).toMatchObject({ status: 'todo', dueDate: null });
-    await expect(date).toHaveAccessibleName('목표 마감일: 미정');
+    expect(await cleared.json()).toMatchObject({ status: 'todo', endDate: null });
+    await expect(date).toHaveAccessibleName('종료일: 미정');
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
     await page.getByRole('textbox', { name: '업무 검색', exact: true }).fill(title);
@@ -83,8 +83,7 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const editor = page.getByRole('region', { name: '업무 일괄 편집', exact: true });
     await page.getByRole('checkbox', { name: `${created.key} 선택`, exact: true }).check();
     await editor.getByRole('combobox', { name: '일괄 변경 상태', exact: true }).selectOption(target.id);
-    await expect(editor.getByRole('combobox', { name: '일괄 변경 마감일', exact: true }).locator('option:checked'))
-      .toHaveText('기존 날짜 또는 자동 지정');
+    // The bulk due date choice is gone (#9); the status's automatic end date shows in the preview below.
     const reviewed = responseAt(page, `/api/projects/${project.id}/issues/bulk-preview`, 'POST');
     await editor.getByRole('button', { name: '변경 미리보기', exact: true }).click();
     const reviewResponse = await reviewed;
@@ -92,10 +91,10 @@ test('360px에서 상태별 자동 목표 마감일을 저장하고 업무 상�
     const preview: IssueBulkEditPreview = await reviewResponse.json();
     expect(preview.rows).toHaveLength(1);
     expect(preview.rows[0]).toMatchObject({
-      before: { dueDate: null }, after: { dueDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+      before: { endDate: null }, after: { endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
     });
     await expect(editor.getByRole('region', { name: '일괄 변경 미리보기', exact: true }))
-      .toContainText(`미지정 → ${preview.rows[0].after?.dueDate}`);
+      .toContainText(`미지정 → ${preview.rows[0].after?.endDate}`);
   } finally {
     if (created) {
       const archived = await request.delete(`/api/issues/${created.id}`);

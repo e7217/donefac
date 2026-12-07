@@ -329,7 +329,7 @@ test('close as duplicate commits the selected terminal status, records actor his
   assert.equal(closed.issue.status, 'done');
   assert.equal(closed.issue.version, newSource.version + 1);
   assert.ok(closed.issue.completedAt);
-  assert.deepEqual([closed.issue.startDate, closed.issue.endDate, closed.issue.dueDate], [newSource.startDate, newSource.endDate, newSource.dueDate]);
+  assert.deepEqual([closed.issue.startDate, closed.issue.endDate], [newSource.startDate, newSource.endDate]);
   assert.deepEqual([closed.relation.origin, closed.relation.type, closed.relation.sourceIssueId, closed.relation.targetIssueId],
     ['donefac', 'duplicates', newSource.id, original.id]);
   assert.deepEqual(await f.call(pathFor(newSource.id)), [closed.relation]);

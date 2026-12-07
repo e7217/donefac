@@ -133,7 +133,7 @@ export async function verifyWorkspaceTraffic(requests: APIRequestContext, {
   }));
   const [competingIssue] = competingSave.updated;
   expect(competingSave.updated).toHaveLength(1);
-  expect(competingIssue).toMatchObject({ id: otherIssue.id, ...competingEdit, dueDate: null, version: otherIssue.version + 1 });
+  expect(competingIssue).toMatchObject({ id: otherIssue.id, ...competingEdit, version: otherIssue.version + 1 });
 
   const stale = await json<{ error: string }>(requests.post('/api/schedule/bulk-dates/apply', {
     headers, data: { previewId: firstReview.previewId },
@@ -152,7 +152,6 @@ export async function verifyWorkspaceTraffic(requests: APIRequestContext, {
   expect(bulk.previewId).toBeTruthy();
   expect(bulk.previewId).not.toBe(firstReview.previewId);
   expect(bulk.changes).toHaveLength(2);
-  expect(bulk.changes.every(change => change.toDue === successorEnd)).toBe(true);
   expect(bulk.changes.find(change => change.id === otherIssue.id)).toMatchObject({ fromStart: workingDate, fromEnd: workingDate,
     toStart: workingDate, toEnd: workingDate, version: competingIssue.version });
   const batch = await json<SchedulePasteApplyResult>(requests.post('/api/schedule/bulk-dates/apply', {

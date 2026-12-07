@@ -561,7 +561,7 @@ function IntakeDecision({ item, snapshot, modal, checking, readLatest, onSubmit 
       const number = (name: string) => text(name) === '' ? null : Number(text(name));
       return { ...base, expectedWorkflowVersion: workflow.version, expectedIssueSchemaVersion: projectIssueSchema(snapshot, projectId).version,
         issue: { title: title.trim(), description, type, status, priority: text('priority'), assigneeId: nullable('assigneeId'),
-          startDate: nullable('startDate'), endDate: nullable('endDate'), dueDate: nullable('dueDate'), labels: text('labels').split(',')
+          startDate: nullable('startDate'), endDate: nullable('endDate'), labels: text('labels').split(',')
             .map(value => value.trim()).filter(Boolean), parentId: nullable('parentId'), collaboratorIds: fields.getAll('collaboratorIds'),
           cycleId: nullable('cycleId'), moduleId: nullable('moduleId'), releaseId: nullable('releaseId'), estimate: number('estimate'),
           plannedEffortMinutes: number('plannedEffortMinutes'), customFields } };
@@ -591,7 +591,6 @@ function IntakeDecision({ item, snapshot, modal, checking, readLatest, onSubmit 
           <label className={formLabel}>담당자<NativeSelect wrapperClassName="w-full" name="assigneeId" required={required.includes('assigneeId')} defaultValue="">
             <option value="">미지정</option>{snapshot.users.map(user => <option value={user.id} key={user.id}>{user.name}</option>)}
           </NativeSelect></label>
-          <label className={formLabel}>목표 마감일<Input type="date" name="dueDate" required={required.includes('dueDate')} /></label>
         </div>
         <CustomFields data={snapshot} projectId={projectId} issueType={type} status={status} values={customFields} disabled={locked || decision !== 'accept'}
           onChange={value => { modal.markDirty(); setCustomFields(value); }} requiredFields={required} />

@@ -235,7 +235,7 @@ test('360px에서 공유 보드 링크로 저장한 업무를 다시 열고 상�
     await page.getByRole('button', { name: '계획·일정 필터', exact: true }).click();
     const planning = page.getByRole('region', { name: '계획·일정 필터', exact: true });
     const date = planning.getByLabel('조회 시작일', { exact: true });
-    await planning.getByLabel('일정 조건', { exact: true }).selectOption('due');
+    await planning.getByLabel('일정 조건', { exact: true }).selectOption('end');
     await date.fill('2027-03-08');
     const declined = page.waitForEvent('dialog', { timeout: 10_000 }).then(async dialog => {
       const message = dialog.message();

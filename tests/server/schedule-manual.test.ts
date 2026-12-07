@@ -14,7 +14,7 @@ const actor = 'user-min';
 const otherActor = 'user-seo';
 const previewPath = '/schedule/manual-preview';
 const applyPath = '/schedule/manual-apply';
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const shift = (issues: Issue[], workingDays = false) => ({ issueIds: issues.map(issue => issue.id), days: 1, workingDays });
 const chooseDate = (issue: Issue, date: string | null) => ({ id: issue.id, expectedVersion: issue.version, startDate: date, endDate: date });
 
@@ -54,7 +54,7 @@ async function fixture(t: TestContext) {
     call, dir, project, state, readPreview,
     async restart() { await server.close(); server = await start(); },
     issue: (title: string, schedule: Partial<ReturnType<typeof dates>> = {}, projectId = project.id) => call<Issue>('/issues', 201, 'POST', {
-      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20', dueDate: '2026-11-26', ...schedule,
+      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20', ...schedule,
     }),
     edit: (issue: Issue, changes: Partial<Issue>) => call<Issue>(`/issues/${issue.id}`, 200, 'PATCH', { expectedVersion: issue.version, ...changes }, otherActor),
     link: (predecessor: Issue, successor: Issue) => call<Dependency>('/dependencies', 201, 'POST', {
@@ -173,11 +173,10 @@ test('a new cross-project blocker can reschedule indirect work in one guarded ap
   const receiving = await f.call<Project>('/projects', 201, 'POST', { key: 'HANDOFF', name: '차단 대상 달력' });
   const remote = await f.call<Project>('/projects', 201, 'POST', { key: 'HANDOFFNEXT', name: '다음 인계 달력' });
   const source = await f.issue('차단 관계의 새 선행 업무');
-  const dueDate = '2026-12-15';
-  const target = await f.issue('새로 연결할 첫 번째 후행 업무', { startDate: '2026-11-23', endDate: '2026-11-26', dueDate }, receiving.id);
-  const local = await f.issue('같은 프로젝트의 간접 후행 업무', { startDate: '2026-11-27', endDate: '2026-11-30', dueDate }, receiving.id);
-  const indirect = await f.issue('다른 프로젝트의 간접 후행 업무', { startDate: '2026-11-30', endDate: '2026-12-01', dueDate }, remote.id);
-  const unchanged = await f.issue('변경 이후에도 움직이지 않는 업무', { startDate: '2026-12-08', endDate: '2026-12-09', dueDate }, remote.id);
+  const target = await f.issue('새로 연결할 첫 번째 후행 업무', { startDate: '2026-11-23', endDate: '2026-11-26' }, receiving.id);
+  const local = await f.issue('같은 프로젝트의 간접 후행 업무', { startDate: '2026-11-27', endDate: '2026-11-30' }, receiving.id);
+  const indirect = await f.issue('다른 프로젝트의 간접 후행 업무', { startDate: '2026-11-30', endDate: '2026-12-01' }, remote.id);
+  const unchanged = await f.issue('변경 이후에도 움직이지 않는 업무', { startDate: '2026-12-08', endDate: '2026-12-09' }, remote.id);
   await f.link(target, local);
   await f.call('/schedule/team-blockers', 201, 'POST', {
     sourceIssueId: local.id, expectedSourceVersion: local.version, targetIssueId: indirect.id, expectedTargetVersion: indirect.version,
@@ -252,8 +251,6 @@ test('a new cross-project blocker can reschedule indirect work in one guarded ap
   const result = await apply(reviewed.previewId);
   assert.deepEqual(new Set(result.followUpIssueIds), automatic);
   assert.deepEqual(new Map(result.updated.map(issue => [issue.id, [issue.startDate, issue.endDate]])), expected);
-  assert.deepEqual(new Map(result.updated.map(issue => [issue.id, issue.dueDate])),
-    new Map([source, target, local, indirect].map(issue => [issue.id, issue.dueDate])));
   assert.deepEqual(await links(), [result.relation]);
   assert.equal(result.relation.type, 'blocks');
   assert.equal(result.relation.targetIssueId, target.id);
@@ -350,7 +347,7 @@ test('absolute manual dates exclude no-ops and replay one actor-owned mutation a
   assert.ok(applied.undoId);
   assert.deepEqual(concurrent, applied);
   assert.deepEqual(applied.updated.map(issue => ({ id: issue.id, version: issue.version, ...dates(issue) })), [{
-    id: selected.id, version: selected.version + 1, startDate: '2026-11-19', endDate: '2026-11-24', dueDate: selected.dueDate,
+    id: selected.id, version: selected.version + 1, startDate: '2026-11-19', endDate: '2026-11-24',
   }]);
 
   await f.restart();
@@ -371,7 +368,7 @@ test('manual follow-up reviews shared successors once across project calendars a
   const f = await fixture(t);
   const first = await f.issue('첫 선행');
   const second = await f.issue('둘째 선행');
-  const shared = await f.issue('공통 후행', { startDate: '2026-11-23', endDate: '2026-11-23', dueDate: '2026-11-24' });
+  const shared = await f.issue('공통 후행', { startDate: '2026-11-23', endDate: '2026-11-23' });
   const unchanged = await f.issue('이미 선후행 조건을 만족한 업무', { startDate: '2026-11-30', endDate: '2026-11-30' });
   const later = await f.issue('범위에 새로 연결할 업무', { startDate: '2026-12-01', endDate: '2026-12-01' });
   await f.link(first, shared);
@@ -395,7 +392,7 @@ test('manual follow-up reviews shared successors once across project calendars a
   const stale = await f.review(input);
   assert.equal(stale.changes.length, expected.size);
   assert.deepEqual(new Map(stale.changes.map(change => [change.id, change.toStart])), expected);
-  assert.ok(stale.warnings.some(warning => warning.includes(shared.key) && warning.includes('목표 마감일')));
+  assert.ok(!stale.warnings.some(warning => warning.includes('목표 마감일')));
   assert.deepEqual(await f.state(), before);
 
   await f.link(unchanged, later);
@@ -411,7 +408,6 @@ test('manual follow-up reviews shared successors once across project calendars a
   assert.ok(applied.undoId);
   assert.deepEqual(applied.warnings, proposal.warnings);
   assert.deepEqual(new Map(applied.updated.map(issue => [issue.id, issue.startDate])), expected);
-  assert.equal(applied.updated.find(issue => issue.id === shared.id)?.dueDate, shared.dueDate);
   const originals = new Map(before.issues.filter(issue => expected.has(issue.id)).map(issue => [issue.id, dates(issue)]));
   const undone = await f.call<Pick<SchedulePasteApplyResult, 'updated'>>('/schedule/undo', 200, 'POST', { undoId: applied.undoId });
   assert.deepEqual(new Map(undone.updated.map(issue => [issue.id, dates(issue)])), originals);
@@ -450,7 +446,7 @@ test('manual team follow-up merges fixed anchors and guarded successors across p
   const first = await f.issue('첫 선행 업무');
   const second = await f.issue('둘째 선행 업무');
   const shared = await f.issue('여러 선행을 기다리는 업무', {
-    startDate: '2026-11-23', endDate: '2026-11-24', dueDate: '2026-11-26',
+    startDate: '2026-11-23', endDate: '2026-11-24',
   }, receiving.id);
   const unchanged = await f.issue('조건을 이미 충족하는 후행', { startDate: '2026-12-04', endDate: '2026-12-04' }, receiving.id);
   const incoming = await f.issue('선택하지 않은 선행 업무', { startDate: '2026-11-25', endDate: '2026-11-25' }, external.id);
@@ -495,7 +491,7 @@ test('manual team follow-up merges fixed anchors and guarded successors across p
     id: shared.id, projectId: shared.projectId, key: shared.key, title: shared.title, version: shared.version,
     fromStart: '2026-11-23', fromEnd: '2026-11-24', toStart: '2026-11-26', toEnd: '2026-11-27',
   });
-  assert.ok(firstReview.warnings.some(warning => warning.includes(shared.key) && warning.includes('목표 마감일')));
+  assert.ok(!firstReview.warnings.some(warning => warning.includes('목표 마감일')));
   assert.deepEqual(await f.state(), before);
 
   await block(unchanged, downstream);
@@ -514,7 +510,7 @@ test('manual team follow-up merges fixed anchors and guarded successors across p
   const workflowPath = `/projects/${receiving.id}/workflow`;
   const workflow = await f.call<ProjectWorkflow>(workflowPath, 200);
   await f.call(workflowPath, 200, 'PATCH', { ...workflow, expectedVersion: workflow.version,
-    fieldRules: [{ issueType: '*', statusId: shared.status, requiredFields: ['dueDate'] }],
+    fieldRules: [{ issueType: '*', statusId: shared.status, requiredFields: ['endDate'] }],
   }, otherActor);
   await f.apply(beforeWorkflowChange.previewId, 409);
 
@@ -571,7 +567,7 @@ test('relative follow-up moves shared successors once across project calendars a
   const f = await fixture(t);
   const first = await f.issue('첫 선행');
   const second = await f.issue('둘째 선행', { startDate: '2026-11-23', endDate: '2026-11-23' });
-  const shared = await f.issue('공통 후행', { startDate: '2026-11-24', endDate: '2026-11-24', dueDate: '2026-11-24' });
+  const shared = await f.issue('공통 후행', { startDate: '2026-11-24', endDate: '2026-11-24' });
   const unchanged = await f.issue('일정을 유지하는 후행', { startDate: '2026-11-27', endDate: '2026-11-27' });
   await f.link(first, shared);
   await f.link(second, shared);
@@ -602,7 +598,7 @@ test('relative follow-up moves shared successors once across project calendars a
   const stale = await f.review(input);
   assert.deepEqual(new Set(stale.followUpIssueIds), new Set([shared.id, localLast.id]));
   assert.deepEqual(new Map(stale.changes.map(({ id, toStart }) => [id, toStart])), expectedDates);
-  assert.ok(stale.warnings.some(warning => warning.includes(shared.key) && warning.includes('목표 마감일')));
+  assert.ok(!stale.warnings.some(warning => warning.includes('목표 마감일')));
   assert.deepEqual(await f.state(), baseline);
 
   const outside = await f.issue('새 간접 후행', { startDate: '2026-11-30', endDate: '2026-11-30' });
@@ -652,23 +648,23 @@ test('hierarchy follow-up distinguishes descendants from dependency successors a
 
 test('automatic follow-up changes are checked against the same workflow rules as the chosen dates', async t => {
   const f = await fixture(t);
-  const predecessor = await f.issue('일정을 선택한 선행 업무');
-  const successor = await f.issue('목표 마감일이 없는 후행 업무', { startDate: '2026-11-23', endDate: '2026-11-23', dueDate: null });
+  const predecessor = await f.edit(await f.issue('일정을 선택한 선행 업무'), { assigneeId: actor });
+  const successor = await f.issue('담당자가 없는 후행 업무', { startDate: '2026-11-23', endDate: '2026-11-23' });
   await f.link(predecessor, successor);
   const workflowPath = `/projects/${f.project.id}/workflow`;
   const workflow = await f.call<ProjectWorkflow>(workflowPath, 200);
   await f.call(workflowPath, 200, 'PATCH', { ...workflow, expectedVersion: workflow.version,
-    fieldRules: [{ issueType: '*', statusId: successor.status, requiredFields: ['dueDate'] }],
+    fieldRules: [{ issueType: '*', statusId: successor.status, requiredFields: ['assigneeId'] }],
   });
   const input = { changes: [chooseDate(predecessor, '2026-11-25')], rescheduleSuccessors: true };
   const before = await f.state();
   const blocked = await f.readPreview(input);
   assert.equal(blocked.previewId, undefined);
-  assert.ok(blocked.blocking?.some(warning => warning.includes(successor.key) && warning.includes('마감일')));
+  assert.ok(blocked.blocking?.some(warning => warning.includes(successor.key) && warning.includes('담당자')));
   assert.deepEqual(blocked.changes.map(change => change.id), [predecessor.id]);
   assert.deepEqual(await f.state(), before);
 
-  await f.edit(successor, { dueDate: '2026-11-30' });
+  await f.edit(successor, { assigneeId: actor });
   const proposal = await f.review(input);
   assert.deepEqual(proposal.changes.map(change => [change.id, change.toStart]), [
     [predecessor.id, '2026-11-25'], [successor.id, '2026-11-26'],

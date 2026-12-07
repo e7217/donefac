@@ -225,7 +225,7 @@ export function Issues(props: FeatureProps & {
   }), [query, status, statusIds, assigneeId, assigneeFilter, type, fieldFilter, planning, gitlab, priorities, labels, reporter]);
   const selectedStatuses = issueViewStatusIds(filters);
   const gitlabSummary = useMemo(() => summarizeIssueGitlabLinks(data.gitlabLinks), [data.gitlabLinks]);
-  const viewDate = useIssueViewDate(filters.planning?.dates?.mode === 'due_relative');
+  const viewDate = useIssueViewDate(filters.planning?.dates?.mode === 'end_relative');
   const matchesIssue = useMemo(() => createIssueViewMatcher(filters, {
     issueSchemas:data.issueSchemas,users:data.users,gitlabLinks:data.gitlabLinks,
   }, schema, actorId, viewDate), [filters,data.issueSchemas,data.users,data.gitlabLinks,schema,actorId,viewDate]);
@@ -929,7 +929,7 @@ export function Issues(props: FeatureProps & {
         </Button> : <span className="inline-flex items-center gap-1.5 text-xs"><StatusDot color={current.color} />{current.label}</span>}</TableCell>
         <TableCell className={tableCell}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
         <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
-        <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate || issue.dueDate)}</TableCell>
+        <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate)}</TableCell>
         <TableCell className={tableCell}><div className="issue-labels max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
       </TableRow>;
     })}</TableBody></Table>{issues.length === 0 && <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-[65px] text-center text-fg-tertiary"><Circle size={28} aria-hidden="true" /><h3 className="m-0 text-md text-fg-secondary">{activeFilters ? '조건에 맞는 업무가 없습니다' : '첫 업무를 만들어 보세요'}</h3><p className="m-0 text-sm leading-[1.7]">{activeFilters ? '검색어나 필터를 변경해 보세요.' : '계획과 실행의 시작을 이곳에 기록하세요.'}</p><Button type="button" className="mt-[7px]" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={15} aria-hidden="true" /> 업무 만들기</Button></div>}</div> : <>

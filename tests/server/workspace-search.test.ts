@@ -20,7 +20,7 @@ const secondProject: Project = { ...firstProject, id: 'two', key: 'OPS', name: '
 
 function issue(id: string, title: string, values: Partial<Issue> = {}): Issue {
   return { id, title, key: `LAB-${id}`, projectId: firstProject.id, description: '', type: '작업', status: 'todo', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
     estimate: null, cycle: null, module: null, release: null, version: 1, createdAt: now, updatedAt: now, completedAt: null, ...values };
 }
 

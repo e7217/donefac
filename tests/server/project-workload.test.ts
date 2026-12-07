@@ -25,7 +25,7 @@ const tuesday = '2026-11-24';
 function syntheticIssue(id: string, extra: Partial<Issue> = {}): Issue {
   return {
     id, key: `W-${id}`, projectId, title: id, description: '', type: '작업', priority: 'medium', status: 'todo',
-    assigneeId: alice, collaboratorIds: [], parentId: null, labels: [], startDate: friday, endDate: tuesday, dueDate: null,
+    assigneeId: alice, collaboratorIds: [], parentId: null, labels: [], startDate: friday, endDate: tuesday,
     estimate: 5, plannedEffortMinutes: 10, cycle: null, module: null, release: null, version: 1,
     createdAt: '2026-11-19T00:00:00.000Z', updatedAt: '2026-11-19T00:00:00.000Z', completedAt: null, ...extra,
   };

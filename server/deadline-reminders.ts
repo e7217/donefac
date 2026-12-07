@@ -138,7 +138,7 @@ export class DeadlineRemindersService {
         const issue = JSON.parse(row.json as string) as Issue;
         const deadline = issueDeadline(issue);
         if (!deadline) continue;
-        const kind = reminderKind(calendarDay(deadline.value) - today, preferences);
+        const kind = reminderKind(calendarDay(deadline) - today, preferences);
         if (!kind || this.terminal(issue)) continue;
         this.notifications.notifyDeadline({
           kind, recipientId: preferences.userId, projectId: issue.projectId, targetId: issue.id,

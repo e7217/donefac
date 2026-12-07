@@ -215,17 +215,17 @@ test('360px에서 검색 결과만 일괄 편집하고 응답 유실 뒤 같은 
   }
 });
 
-test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체를 다시 적용한다', async ({ page, request }) => {
+test('360px에서 라벨 변경을 검토하고 충돌 뒤 전체를 다시 적용한다', async ({ page, request }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const initial = await workspace(request);
   const project = initial.projects[0];
   const otherEditor = initial.users[1];
-  const prefix = `마감-라벨-${randomUUID().slice(0, 8)}`;
+  const prefix = `라벨-${randomUUID().slice(0, 8)}`;
   const bulkPath = `/api/projects/${project.id}/issues/bulk`;
   const issues: Issue[] = [];
+  // Bulk edit no longer sets or clears dates (#9); its date steps are dropped and the label flow stays.
   const oldDate = '2030-05-15';
-  const newDate = '2030-06-24';
   const oldLabel = '검토, 이번 차수';
   const newLabel = '정리 완료';
   const sharedLabel = '팀 공통';
@@ -236,9 +236,9 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
 
   try {
     for (const data of [
-      { title: `${prefix} 대상 하나`, dueDate: oldDate, labels: ['유지-A', oldLabel, sharedLabel] },
-      { title: `${prefix} 대상 둘`, dueDate: null, labels: ['유지-B', oldLabel] },
-      { title: `${prefix} 보관`, dueDate: oldDate, labels: ['유지-C', oldLabel] },
+      { title: `${prefix} 대상 하나`, endDate: oldDate, labels: ['유지-A', oldLabel, sharedLabel] },
+      { title: `${prefix} 대상 둘`, labels: ['유지-B', oldLabel] },
+      { title: `${prefix} 보관`, endDate: oldDate, labels: ['유지-C', oldLabel] },
     ]) {
       const response = await request.post('/api/issues', { data: { ...data, projectId: project.id, status: 'todo' } });
       expect(response.status(), await response.text()).toBe(201);
@@ -257,12 +257,8 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
     await expect(selected(second)).toBeChecked();
     await expect(selected(hidden)).toHaveCount(0);
 
-    const dateMode = editor.getByRole('combobox', { name: '일괄 변경 마감일', exact: true });
-    const dateInput = editor.getByLabel('지정할 마감일', { exact: true });
     const addLabels = editor.getByRole('textbox', { name: '추가할 라벨', exact: true });
     const removeLabel = editor.getByRole('checkbox', { name: `"${oldLabel}" 라벨 제거`, exact: true });
-    await dateMode.selectOption('set');
-    await dateInput.fill(newDate);
     await addLabels.fill(`${newLabel}, ${sharedLabel}`);
     await editor.getByText('제거할 라벨 선택', { exact: true }).click();
     await removeLabel.check();
@@ -290,13 +286,12 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
     const secondLabels = ['유지-B', newLabel, sharedLabel];
     expect(preview.rows.map(row => row.id).sort()).toEqual([first.id, second.id].sort());
     expect(preview.rows.find(row => row.id === first.id)).toMatchObject({
-      before: { dueDate: oldDate, labels: first.labels }, after: { dueDate: newDate, labels: firstLabels },
+      before: { labels: first.labels }, after: { labels: firstLabels },
     });
     expect(preview.rows.find(row => row.id === second.id)).toMatchObject({
-      before: { dueDate: null, labels: second.labels }, after: { dueDate: newDate, labels: secondLabels },
+      before: { labels: second.labels }, after: { labels: secondLabels },
     });
     const firstReviewRow = previewRegion.getByRole('listitem').filter({ has: page.getByText(`${first.key} ${first.title}`, { exact: true }) });
-    await expect(firstReviewRow).toContainText(`${oldDate} → ${newDate}`);
     await expect(firstReviewRow).toContainText(`유지-A, "${oldLabel}", ${sharedLabel} → 유지-A, ${sharedLabel}, ${newLabel}`);
     await expect(previewRegion).not.toContainText(hidden.key);
     for (const issue of issues) expect(await stored(issue)).toEqual(issue);
@@ -311,8 +306,6 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
     await apply(409);
     await expect(editor.getByRole('alert')).toContainText('변경되었습니다');
     await expect(previewRegion).toHaveCount(0);
-    await expect(dateMode).toHaveValue('set');
-    await expect(dateInput).toHaveValue(newDate);
     await expect(addLabels).toHaveValue(`${newLabel}, ${sharedLabel}`);
     await expect(removeLabel).toBeChecked();
     expect(await stored(first)).toEqual(first);
@@ -328,24 +321,10 @@ test('360px에서 마감일과 라벨 변경을 검토하고 충돌 뒤 전체�
     expect(reviewedAgain.rows.find(row => row.id === second.id)?.after?.labels).toEqual(refreshedSecondLabels);
     await apply(200);
     await expect(previewRegion).toHaveCount(0);
-    expect(await stored(first)).toMatchObject({ dueDate: newDate, labels: firstLabels, version: first.version + 1 });
-    expect(await stored(second)).toMatchObject({ dueDate: newDate, labels: refreshedSecondLabels, version: second.version + 2 });
+    expect(await stored(first)).toMatchObject({ endDate: oldDate, labels: firstLabels, version: first.version + 1 });
+    expect(await stored(second)).toMatchObject({ endDate: null, labels: refreshedSecondLabels, version: second.version + 2 });
     expect(await stored(hidden)).toEqual(hidden);
-
-    await selected(first).check();
-    await dateMode.selectOption('clear');
-    await expect(dateInput).toHaveCount(0);
-    const cleared = await review();
-    expect(cleared.rows).toHaveLength(1);
-    expect(cleared.rows[0]).toMatchObject({ id: first.id, before: { dueDate: newDate }, after: { dueDate: null } });
-    expect(cleared.rows[0].before).not.toHaveProperty('labels');
-    expect(cleared.rows[0].after).not.toHaveProperty('labels');
-    await expect(previewRegion).toContainText(`${newDate} → 미지정`);
-    await apply(200);
-    await expect(previewRegion).toHaveCount(0);
-    expect(await stored(first)).toMatchObject({ dueDate: null, labels: firstLabels, version: first.version + 2 });
-    expect(await stored(second)).toMatchObject({ dueDate: newDate, labels: refreshedSecondLabels, version: second.version + 2 });
-    expect(await stored(hidden)).toEqual(hidden);
+    // The follow-up step that cleared one issue's due date had no end-date equivalent in bulk edit and is dropped.
   } finally {
     await removeIssues(request, issues);
   }
@@ -358,7 +337,7 @@ test('360px에서 이동 전 키로 상위 업무를 찾아 일괄 지정하고 
   const prefix = `상위 지정 ${randomUUID().slice(0, 8)}`;
   const bulkPath = `/api/projects/${project.id}/issues/bulk`;
   const headers = { 'X-Actor-Id': actor.id };
-  const dates = { startDate: '2030-05-13', endDate: '2030-05-16', dueDate: '2030-05-20' };
+  const dates = { startDate: '2030-05-13', endDate: '2030-05-16' };
   const created: Issue[] = [];
 
   async function create(name: string, options: Partial<Pick<Issue, 'projectId' | 'parentId'>> = {}) {
@@ -523,7 +502,6 @@ test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충
   const headers = { 'X-Actor-Id': actor.id };
   const startDate = new Date().toISOString().slice(0, 10);
   const endDate = new Date(Date.parse(startDate) + 4 * 86_400_000).toISOString().slice(0, 10);
-  const dueDate = new Date(Date.parse(startDate) + 7 * 86_400_000).toISOString().slice(0, 10);
   const unchangedLabel = '기존 계획 표시';
   const addedLabel = '일괄 배정 검토';
   const response = await request.post('/api/projects', { headers, data: { key: `BMP${suffix}`, name: prefix } });
@@ -545,7 +523,7 @@ test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충
 
   async function ticket(title: string, options: Partial<Pick<Issue, 'cycleId' | 'moduleId' | 'releaseId' | 'status'>> = {}) {
     const response = await request.post('/api/issues', { headers, data: {
-      projectId: project.id, title: `${prefix} ${title}`, startDate, endDate, dueDate, labels: [unchangedLabel], ...options,
+      projectId: project.id, title: `${prefix} ${title}`, startDate, endDate, labels: [unchangedLabel], ...options,
     } });
     expect(response.status(), await response.text()).toBe(201);
     const created = await response.json() as Issue;
@@ -609,7 +587,7 @@ test('360px에서 사이클·모듈·릴리스를 함께 배정하고 보관 충
       const current = (await workspace(request)).issues;
       for (const issue of [first, second]) expect(current.find(item => item.id === issue.id)).toMatchObject({
         version: issue.version + versionDelta, status: issue.status, priority: issue.priority, assigneeId: issue.assigneeId,
-        startDate, endDate, dueDate, labels: [unchangedLabel, addedLabel],
+        startDate, endDate, labels: [unchangedLabel, addedLabel],
         cycleId: cycle?.id ?? null, cycle: cycle?.name ?? null, moduleId: replacement.id, module: replacement.name,
         releaseId: release?.id ?? null, release: release?.name ?? null,
       });

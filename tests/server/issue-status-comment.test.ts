@@ -274,9 +274,9 @@ test('workflow validation and a late receipt write error roll back every side ef
     ...workflow, expectedVersion: workflow.version,
     statuses: workflow.statuses.map(status => status.id === 'review' ? { ...status, defaultDueWorkdays: 1 } : status),
     transitions: workflow.transitions.map(edge => edge.from === 'todo' && edge.to === 'review'
-      ? { ...edge, requiredFields: ['description', 'dueDate'] } : edge),
+      ? { ...edge, requiredFields: ['description', 'endDate'] } : edge),
   });
-  const original = await f.createIssue('검토 요건과 마감일이 있는 업무', { reporterId: reporter });
+  const original = await f.createIssue('검토 요건과 종료일이 있는 업무', { reporterId: reporter });
   const request = await f.requestFor(original, { status: 'review', assigneeId: assignee });
   const blocked = await f.call<TransitionError>(422, f.path(original), 'POST', request);
   assert.deepEqual(blocked.details?.requiredFields, ['description']);
@@ -303,13 +303,13 @@ test('workflow validation and a late receipt write error roll back every side ef
   const saved = await f.transition(ready, attempted);
   assert.equal(saved.duplicate, false);
   assert.equal(saved.issue.version, ready.version + 1);
-  assert.equal(saved.issue.dueDate, '2026-11-23');
+  assert.equal(saved.issue.endDate, '2026-11-23');
   assert.equal((await f.comments(ready))[0]?.id, saved.receipt.commentId);
   assert.equal((await f.transition(ready, attempted)).duplicate, true);
   assert.equal((await f.comments(ready)).length, 1);
 });
 
-test('status handoff validates priority and target dates, records explicit values, and preserves old receipts', async t => {
+test('status handoff validates priority and end dates, records explicit values, and preserves old receipts', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-20T16:30:00Z') });
   const f = await fixture(t);
   const workflow = await f.call<ProjectWorkflow>(200, f.workflowPath);
@@ -317,13 +317,13 @@ test('status handoff validates priority and target dates, records explicit value
     ...workflow, expectedVersion: workflow.version,
     statuses: workflow.statuses.map(status => ['in_progress', 'review'].includes(status.id) ? { ...status, defaultDueWorkdays: 1 } : status),
     transitions: workflow.transitions.map(edge => edge.from === 'todo' && edge.to === 'review'
-      ? { ...edge, requiredFields: ['dueDate'] } : edge),
+      ? { ...edge, requiredFields: ['endDate'] } : edge),
   });
   const automatic = await f.createIssue('워크플로의 자동 날짜');
   const automaticInput = await f.requestFor(automatic, { status: 'review', comment: undefined });
   const automaticSaved = await f.transition(automatic, automaticInput);
-  assert.equal(automaticSaved.issue.dueDate, '2026-11-23');
-  assert.equal(Object.hasOwn(automaticSaved.receipt, 'dueDate'), false);
+  assert.equal(automaticSaved.issue.endDate, '2026-11-23');
+  assert.equal(Object.hasOwn(automaticSaved.receipt, 'endDate'), false);
   await f.restart(() => {
     const database = new DatabaseSync(join(f.dataDir, 'donefac.sqlite'));
     try { database.exec('ALTER TABLE issue_status_change_requests DROP COLUMN properties_json'); }
@@ -331,41 +331,41 @@ test('status handoff validates priority and target dates, records explicit value
   });
   assert.deepEqual(await f.transition(automatic, automaticInput), { ...automaticSaved, duplicate: true });
 
-  const issue = await f.createIssue('팀에서 선택한 우선순위와 마감일');
-  const input = await f.requestFor(issue, { status: 'review', priority: 'urgent', dueDate: '2026-12-01' });
+  const issue = await f.createIssue('팀에서 선택한 우선순위와 종료일');
+  const input = await f.requestFor(issue, { status: 'review', priority: 'urgent', endDate: '2026-12-01' });
   const before = await f.workspace();
-  for (const changes of [{ priority: 'critical' }, { priority: null }, { dueDate: '' }, { dueDate: '2026-02-30' }]) {
+  for (const changes of [{ priority: 'critical' }, { priority: null }, { endDate: '' }, { endDate: '2026-02-30' }, { dueDate: '2026-12-01' }]) {
     await f.call(400, f.path(issue), 'POST', { ...input, ...changes });
   }
-  const missing = await f.call<TransitionError>(422, f.path(issue), 'POST', { ...input, dueDate: null });
-  assert.deepEqual(missing.details?.requiredFields, ['dueDate']);
+  const missing = await f.call<TransitionError>(422, f.path(issue), 'POST', { ...input, endDate: null });
+  assert.deepEqual(missing.details?.requiredFields, ['endDate']);
   assert.deepEqual(await f.workspace(), before);
   assert.deepEqual(await f.comments(issue), []);
   const saved = await f.transition(issue, input);
-  assert.equal(saved.issue.dueDate, input.dueDate);
+  assert.equal(saved.issue.endDate, input.endDate);
   assert.equal(saved.issue.priority, input.priority);
-  assert.equal(saved.receipt.dueDate, input.dueDate);
+  assert.equal(saved.receipt.endDate, input.endDate);
   assert.equal(saved.receipt.priority, input.priority);
   assert.ok(saved.receipt.commentId);
   const { entries } = await f.history(issue);
   assert.deepEqual(Object.fromEntries(entries[0].changes.map(change => [change.field, change.after.value])),
-    { status: 'review', dueDate: '2026-12-01', priority: 'urgent' });
+    { status: 'review', endDate: '2026-12-01', priority: 'urgent' });
 
-  const peer = await f.update(saved.issue, { dueDate: '2026-12-03', priority: 'low' }, assignee);
+  const peer = await f.update(saved.issue, { endDate: '2026-12-03', priority: 'low' }, assignee);
   await f.restart();
   assert.deepEqual(await f.transition(issue, input), { issue: peer, receipt: saved.receipt, duplicate: true });
-  for (const changes of [{ priority: 'high' }, { dueDate: '2026-12-03' }]) {
+  for (const changes of [{ priority: 'high' }, { endDate: '2026-12-03' }]) {
     const rejected = await f.call<TransitionError>(409, f.path(issue), 'POST', { ...input, ...changes });
     assert.equal(rejected.details?.reason, 'request_reused');
   }
   assert.deepEqual((await f.comments(issue)).map(comment => comment.id), [saved.receipt.commentId]);
 
   for (const date of [null, '2026-12-08']) {
-    const clearIssue = await f.createIssue('명시적으로 목표 마감일을 비우는 업무', { dueDate: date });
-    const clearInput = await f.requestFor(clearIssue, { dueDate: null, comment: undefined });
+    const clearIssue = await f.createIssue('명시적으로 종료일을 비우는 업무', { endDate: date });
+    const clearInput = await f.requestFor(clearIssue, { endDate: null, comment: undefined });
     const cleared = await f.transition(clearIssue, clearInput);
-    assert.equal(cleared.issue.dueDate, null);
-    assert.equal(cleared.receipt.dueDate, null);
+    assert.equal(cleared.issue.endDate, null);
+    assert.equal(cleared.receipt.endDate, null);
     assert.deepEqual(await f.transition(clearIssue, clearInput), { ...cleared, duplicate: true });
   }
 });

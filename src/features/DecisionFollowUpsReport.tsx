@@ -298,7 +298,7 @@ function DecisionFollowUpCard({ item, data, issueKeyQuery, reportProjectId, show
       {showIssueProject && <div><dt>업무 프로젝트</dt><dd data-decision-issue-project={issue.projectId}>{issueProject?.name ?? '프로젝트 정보 없음'}</dd></div>}
       <div><dt>상태</dt><dd><i className="mr-[0.45rem] inline-block size-2 rounded-full" style={{ backgroundColor: issue.statusColor }} aria-hidden="true" />{issue.statusLabel}</dd></div>
       <div><dt>담당자</dt><dd>{assignee?.name ?? '미지정'}</dd></div>
-      <div><dt>{issue.deadlineSource === 'endDate' ? '계획 종료일' : '목표 마감일'}</dt>
+      <div><dt>종료일</dt>
         <dd>{issue.deadline ? <time dateTime={issue.deadline}>{issue.deadline}</time> : '미정'}</dd></div>
       <div className="col-span-full"><dt>계획 일정</dt><dd>
         {issue.startDate ? <time dateTime={issue.startDate}>{issue.startDate}</time> : '시작일 미정'}

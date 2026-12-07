@@ -18,7 +18,7 @@ type Applied = { kind: 'applied'; actorId: string; cycleId: string; result: Omit
 type Receipt = Preview | Applied;
 type Hooks = {
   plan: (source: PlanningItem, name: string, dates: PlanScheduleDates, timestamp: string) => PlanningItem;
-  issue: (source: Issue, target: Parent, parents: ReadonlyMap<string, Parent>, cycle: PlanningItem, dates: Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>) => Issue;
+  issue: (source: Issue, target: Parent, parents: ReadonlyMap<string, Parent>, cycle: PlanningItem, dates: Pick<Issue, 'startDate' | 'endDate'>) => Issue;
   order: (projectId: string) => string[];
   versions: (projectId: string) => { workflow: number; schema: number; initialStatus: string };
   calendar: (projectId: string) => WorkCalendar;
@@ -114,7 +114,7 @@ export class CycleCopyService {
     const prepared = new Map<string, Issue>();
     for (const issue of sourceRows) {
       try {
-        const dates = { startDate: shifted(issue.startDate, days), endDate: shifted(issue.endDate, days), dueDate: shifted(issue.dueDate, days) };
+        const dates = { startDate: shifted(issue.startDate, days), endDate: shifted(issue.endDate, days) };
         const parent = parents.get(newIds.get(issue.id)!)!;
         const next = this.hooks.issue(issue, parent, parents, target, dates);
         prepared.set(issue.id, next);

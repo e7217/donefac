@@ -14,7 +14,7 @@ async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, 
 }
 
 const load = async (request: APIRequestContext) => json<WorkspaceSnapshot>(await request.get('/api/workspace'));
-const dates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const pair = (state: WorkspaceSnapshot, before: Issue, after: Issue) => state.dependencies.filter(link =>
   link.predecessorId === before.id && link.successorId === after.id);
 
@@ -161,7 +161,7 @@ test('360px 간트에서 날짜와 숨은 선행 업무를 저장하고 화면�
   const f = await fixture(request);
   try {
     const predecessor = await f.issue('필터 밖 선행 업무', { startDate: date(19), endDate: date(20) });
-    const anchor = await f.issue('날짜와 연결을 함께 입력하는 업무', { endDate: date(26), dueDate: date(30) });
+    const anchor = await f.issue('날짜와 연결을 함께 입력하는 업무', { endDate: date(26) });
     const { search, opener, dialog } = await openRow(page, anchor, f.actor.id);
     await expect(page.locator(`[data-issue-id="${predecessor.id}"]`)).toHaveCount(0);
     const bounds = await dialog.boundingBox();
@@ -182,7 +182,8 @@ test('360px 간트에서 날짜와 숨은 선행 업무를 저장하고 화면�
     await dialog.getByLabel('연결 유형', { exact: true }).selectOption('FS');
     await dialog.getByRole('button', { name: '가장 이른 날짜 사용', exact: true }).click();
     await expect(start).toHaveValue(date(23));
-    await dialog.getByRole('button', { name: '목표 마감일 비우기', exact: true }).click();
+    // The due date the row used to clear here was removed in #9; the dialog edits only start and end dates.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
 
     const pendingPreview = waitPost(page, previewPath);
     await dialog.getByRole('button', { name: '변경 미리보기', exact: true }).click();
@@ -190,7 +191,7 @@ test('360px 간트에서 날짜와 숨은 선행 업무를 저장하고 화면�
     const input = response.request().postDataJSON() as ScheduleRowEditInput;
     const preview = await json<SchedulePastePreview>(response);
     expect(input.issue).toEqual({ id: anchor.id, expectedVersion: anchor.version });
-    expect(input.changes).toEqual({ startDate: date(23), dueDate: null });
+    expect(input.changes).toEqual({ startDate: date(23) });
     expect(input.dependency).toEqual({ action: 'add', direction: 'predecessor', type: 'FS', lagDays: 0,
       relatedIssue: { id: predecessor.id, expectedVersion: predecessor.version } });
     expect(preview.previewId).toBeTruthy();
@@ -220,7 +221,7 @@ test('360px 간트에서 날짜와 숨은 선행 업무를 저장하고 화면�
     expect(pair(committed, predecessor, anchor)).toHaveLength(1);
     const changed = committed.issues.find(issue => issue.id === anchor.id)!;
     expect(changed.version).toBe(anchor.version + 1);
-    expect(dates(changed)).toEqual({ startDate: date(23), endDate: date(26), dueDate: null });
+    expect(dates(changed)).toEqual({ startDate: date(23), endDate: date(26) });
     await expect(page.getByLabel(`${anchor.key} 시작일`, { exact: true })).toHaveValue(date(23));
 
     await page.goto(`/#/${anchor.projectId}/issues`);

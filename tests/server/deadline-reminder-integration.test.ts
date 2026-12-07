@@ -44,12 +44,12 @@ async function fixture(t: TestContext, initialInstant: string, worker = true) {
     return { status: response.status, cacheControl: response.headers.get('cache-control'), data: await response.json() as T };
   }
   async function assignee() {
-    const created = await call<User>('/users', 'POST', { name: '합성 마감 담당자', email: 'reminder-recipient@example.test' });
+    const created = await call<User>('/users', 'POST', { name: '합성 종료일 담당자', email: 'reminder-recipient@example.test' });
     assert.equal(created.status, 201, JSON.stringify(created.data));
     return created.data.id;
   }
   async function issue(assigneeId: string, date: string) {
-    const created = await call<Issue>('/issues', 'POST', { title: '합성 마감 확인 업무', projectId: 'project-neo', assigneeId, dueDate: date });
+    const created = await call<Issue>('/issues', 'POST', { title: '합성 종료일 확인 업무', projectId: 'project-neo', assigneeId, endDate: date });
     assert.equal(created.status, 201, JSON.stringify(created.data));
     return created.data;
   }
@@ -108,7 +108,7 @@ test('deadline worker sends once at Seoul midnight without inbox traffic and res
   const todayId = await f.observeWorker(actor, 'issue-deadline-today');
   const today = (await f.reminderRows(actor))[0];
   assert.deepEqual({ id: today.id, actorId: today.actorId, targetId: today.targetId, detail: today.detail, createdAt: today.createdAt },
-    { id: todayId, actorId: null, targetId: issue.id, detail: '목표 마감일 2031-01-28', createdAt: '2031-01-27T15:00:00.000Z' });
+    { id: todayId, actorId: null, targetId: issue.id, detail: '종료일 2031-01-28', createdAt: '2031-01-27T15:00:00.000Z' });
   assert.equal((await f.call(`/notifications/${todayId}/read`, 'PATCH')).status, 404);
   assert.equal((await f.call(`/notifications/${todayId}/read`, 'PATCH', undefined, actor)).status, 200);
   await f.restart();

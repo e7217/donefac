@@ -27,7 +27,7 @@ interface ScheduleVersions {
   schema: number;
 }
 
-export type ScheduleDateMutation = AutomaticScheduleMutation & Partial<Pick<Issue, 'dueDate'>>;
+export type ScheduleDateMutation = AutomaticScheduleMutation;
 type TeamBlockerPair = Pick<ScheduleTeamBlockerInput, 'source' | 'target'>;
 type TeamFollowUpReview = Pick<SchedulePastePreview, 'changes' | 'errors' | 'followUpIssueIds'>;
 
@@ -96,8 +96,8 @@ type IncomingTeamBlocker = { relation: TeamScheduleBlocker; source: Issue };
 
 const table = 'schedule_paste_previews';
 const after = (ms: number) => new Date(Date.now() + ms).toISOString();
-const dateFields = { startDate: '시작일', endDate: '종료일', dueDate: '목표 마감일' };
-const dateKeys = ['startDate', 'endDate', 'dueDate'] as const;
+const dateFields = { startDate: '시작일', endDate: '종료일' };
+const dateKeys = ['startDate', 'endDate'] as const;
 
 function incomingTeamBlockerGuard(blockers: IncomingTeamBlocker[]): string {
   const fields = blockers.map(({ relation, source }) => [relation.id, relation.sourceIssueId, relation.targetIssueId,
@@ -445,19 +445,12 @@ function parseRowEditInput(raw: unknown): Pick<ScheduleRowEditInput, 'projectId'
 function proposeDateEdit(issue: Issue, requested: ScheduleBulkDateChanges): { change: ScheduleDateMutation; summary: ScheduleChange } | null {
   const startDate = requested.startDate === undefined ? issue.startDate : requested.startDate;
   const endDate = requested.endDate === undefined ? issue.endDate : requested.endDate;
-  const fromDue = issue.dueDate ?? null;
-  const toDue = requested.dueDate === undefined ? fromDue : requested.dueDate;
-  if (startDate === issue.startDate && endDate === issue.endDate && toDue === fromDue) return null;
+  if (startDate === issue.startDate && endDate === issue.endDate) return null;
   return {
-    change: { id: issue.id, expectedVersion: issue.version, startDate, endDate, ...(fromDue !== toDue ? { dueDate: toDue } : {}) },
+    change: { id: issue.id, expectedVersion: issue.version, startDate, endDate },
     summary: { id: issue.id, key: issue.key, title: issue.title, version: issue.version,
-      fromStart: issue.startDate, fromEnd: issue.endDate, fromDue, toStart: startDate, toEnd: endDate, toDue },
+      fromStart: issue.startDate, fromEnd: issue.endDate, toStart: startDate, toEnd: endDate },
   };
-}
-
-function omitUnchangedDueDate(summary: ScheduleChange): ScheduleChange {
-  const { fromDue, toDue, ...startAndEnd } = summary;
-  return fromDue === toDue ? startAndEnd : summary;
 }
 
 function proposeRowDependencyEdit(input: ScheduleRowDependencyEdit, issue: Issue, related: Issue,
@@ -510,8 +503,7 @@ function fixedScheduleDates(changes: ReadonlyMap<string, ScheduleDateMutation>, 
 }
 
 function reviewScheduleFollowUps(preview: SchedulePastePreview, issues: ReadonlyMap<string, Issue>, projectedLinks: Dependency[],
-  changes: Map<string, ScheduleDateMutation>, linkChanges: ScheduleDependencyMutation[], targetIds: Set<string>, hooks: PasteHooks,
-  { includeUnchangedDueDates = false }: { includeUnchangedDueDates?: boolean } = {}) {
+  changes: Map<string, ScheduleDateMutation>, linkChanges: ScheduleDependencyMutation[], targetIds: Set<string>, hooks: PasteHooks) {
   const projectOf = (id: string) => issues.get(id)!.projectId;
   const fixedChanges = fixedScheduleDates(changes, issues);
   const fixedIds = new Set(fixedChanges.map(({ id }) => id));
@@ -549,13 +541,13 @@ function reviewScheduleFollowUps(preview: SchedulePastePreview, issues: Readonly
     for (const { id, toStart, toEnd } of plan.changes) {
       if (fixedIds.has(id)) continue;
       const issue = issues.get(id)!;
-      const edit = proposeDateEdit(issue, { startDate: toStart, endDate: toEnd, dueDate: changes.get(id)?.dueDate });
+      const edit = proposeDateEdit(issue, { startDate: toStart, endDate: toEnd });
       if (!edit) continue;
       const error = hooks.validateChange(issue, edit.change);
       if (error) preview.errors.push({ line: null, issueId: id, key: issue.key, message: error });
       else {
         changes.set(id, edit.change);
-        const summary = includeUnchangedDueDates ? edit.summary : omitUnchangedDueDate(edit.summary);
+        const summary = edit.summary;
         summaries.set(id, preview.projectId === null ? { ...summary, projectId } : summary);
         followUpIds.push(id);
       }
@@ -563,12 +555,6 @@ function reviewScheduleFollowUps(preview: SchedulePastePreview, issues: Readonly
   }
   preview.changes = [...summaries.values()];
   if (followUpIds.length) preview.followUpIssueIds = followUpIds;
-  for (const { id, startDate, endDate, dueDate } of changes.values()) {
-    const issue = issues.get(id)!;
-    if (startDate === issue.startDate && endDate === issue.endDate) continue;
-    const deadline = dueDate === undefined ? issue.dueDate : dueDate;
-    if (endDate && deadline && endDate > deadline) warnings.push(`${issue.key}: 제안한 종료일 ${endDate}이 목표 마감일 ${deadline}보다 늦습니다.`);
-  }
   return warnings;
 }
 
@@ -724,7 +710,7 @@ export class SchedulePasteService {
     const projectIds = [...new Set(graph.issues.map(issue => issue.projectId))].sort();
     const guard = createHash('sha256').update(JSON.stringify({
       selectedIds: [...graph.selectedIds].sort(),
-      issues: graph.issues.map(issue => [issue.id, issue.version, issue.projectId, issue.startDate, issue.endDate, issue.dueDate, issue.status]),
+      issues: graph.issues.map(issue => [issue.id, issue.version, issue.projectId, issue.startDate, issue.endDate, issue.status]),
       dependencies: graph.dependencies.map(dependencyGuardFields).sort(([a], [b]) => a.localeCompare(b)),
       projects: projectIds.map(id => [id, hooks.versions(id)]),
     })).digest('hex');
@@ -734,8 +720,8 @@ export class SchedulePasteService {
 
   private reviewTeamScheduleFollowUps(preview: TeamFollowUpReview, issues: ReadonlyMap<string, Issue>,
     changes: Map<string, ScheduleDateMutation>, linkChanges: ScheduleDependencyMutation[], hooks: PasteHooks,
-    { includeUnchangedDueDates = false, proposedBlocker, fixedDates = fixedScheduleDates(changes, issues) }: {
-      includeUnchangedDueDates?: boolean; proposedBlocker?: TeamBlockerPair; fixedDates?: readonly ScheduleAnchorChange[];
+    { proposedBlocker, fixedDates = fixedScheduleDates(changes, issues) }: {
+      proposedBlocker?: TeamBlockerPair; fixedDates?: readonly ScheduleAnchorChange[];
     } = {}) {
     const anchors = fixedDates.map(({ id, expectedVersion, startDate, endDate }) =>
       ({ id, expectedVersion, startDate, endDate }));
@@ -751,11 +737,7 @@ export class SchedulePasteService {
       return null;
     }
     const calendars = new Map<string, ReturnType<typeof createCalendarMath>>();
-    const projectedIssues = context.graph.issues.map(issue => {
-      const dueDate = changes.get(issue.id)?.dueDate;
-      return dueDate === undefined ? issue : { ...issue, dueDate };
-    });
-    const plan = calculateTeamFollowUpSchedule({ ...context.graph, issues: projectedIssues }, projectId => {
+    const plan = calculateTeamFollowUpSchedule(context.graph, projectId => {
       let math = calendars.get(projectId);
       if (!math) calendars.set(projectId, math = createCalendarMath(hooks.calendar(projectId)));
       return math;
@@ -771,13 +753,13 @@ export class SchedulePasteService {
     for (const { id, toStart, toEnd } of plan.changes) {
       if (context.graph.fixedDates.has(id)) continue;
       const issue = byId.get(id)!;
-      const edit = proposeDateEdit(issue, { startDate: toStart, endDate: toEnd, dueDate: changes.get(id)?.dueDate });
+      const edit = proposeDateEdit(issue, { startDate: toStart, endDate: toEnd });
       if (!edit) continue;
       const message = hooks.validateChange(issue, edit.change);
       if (message) preview.errors.push({ line: null, issueId: id, key: issue.key, message });
       else {
         changes.set(id, edit.change);
-        const summary = includeUnchangedDueDates ? edit.summary : omitUnchangedDueDate(edit.summary);
+        const summary = edit.summary;
         summaries.set(id, { ...summary, projectId: issue.projectId });
         followUpIds.push(id);
       }
@@ -936,7 +918,7 @@ export class SchedulePasteService {
       .map(issue => {
         if (scope.kind === 'manual-edit' || scope.kind === 'team-blocker-edit') return [issue.id, issue.version, issue.projectId, issue.startDate, issue.endDate,
           ...(scope.hierarchyId ? [issue.parentId ?? null, issue.status] : [])];
-        if (scope.kind === 'issue-save') return [issue.id, issue.version, issue.projectId, issue.startDate, issue.endDate, issue.dueDate, issue.status];
+        if (scope.kind === 'issue-save') return [issue.id, issue.version, issue.projectId, issue.startDate, issue.endDate, issue.status];
         if (scope.kind === 'blocker-links') return [issue.id, issue.version, issue.startDate, issue.endDate,
           ...(scope.projectId === null ? [issue.projectId] : [])];
         return scope.projectId === null ? [issue.id, issue.version, issue.projectId] : [issue.id, issue.version];
@@ -974,11 +956,11 @@ export class SchedulePasteService {
   }
 
   previewIssueSave(issueId: string, raw: unknown, actorId: string, hooks: ScheduleReviewHooks,
-    defaultDueDate: (before: Issue, after: Issue) => string | null): SchedulePreview {
+    defaultEndDate: (before: Issue, after: Issue) => string | null): SchedulePreview {
     if (!isRecord(raw) || !isVersion(raw.expectedVersion) || !dateKeys.every(key => Object.hasOwn(raw, key)) ||
         Object.keys(raw).some(key => key !== 'expectedVersion' && key !== 'status' && !Object.hasOwn(dateFields, key)) ||
         (Object.hasOwn(raw, 'status') && !isId(raw.status))) {
-      throw new SchedulePasteError(400, '확인한 업무 버전과 시작일, 종료일, 목표 마감일을 보내 주세요.');
+      throw new SchedulePasteError(400, '확인한 업무 버전과 시작일, 종료일을 보내 주세요.');
     }
     const { expectedVersion, status, ...dates } = raw;
     const requested = parseDateChanges(dates);
@@ -993,13 +975,14 @@ export class SchedulePasteService {
         return { ...preview, blocking: ['종료일은 시작일보다 빠를 수 없습니다.'] };
       }
       const proposed = { ...before, ...requested, status: typeof status === 'string' ? status : before.status, updatedAt: after(0) };
-      const dueDate = defaultDueDate(before, proposed) ?? proposed.dueDate;
-      const edit = proposeDateEdit(before, { ...requested, dueDate });
+      // A status with automatic end date workdays fills an empty end date, as the issue update will.
+      const endDate = defaultEndDate(before, proposed) ?? proposed.endDate;
+      const edit = proposeDateEdit(before, { ...requested, endDate });
       if (!edit) return preview;
       this.prune();
       const state = this.issueScheduleState(before);
-      const warnings = hooks.warnings([{ ...proposed, dueDate }, ...state.issues.slice(1)], state.dependencies);
-      return { changes: [omitUnchangedDueDate(edit.summary)], warnings,
+      const warnings = hooks.warnings([{ ...proposed, endDate }, ...state.issues.slice(1)], state.dependencies);
+      return { changes: [edit.summary], warnings,
         ...this.saveProposal({ projectId: before.projectId }, state, {
           actorId, issueIds: [before.id], changes: [edit.change], kind: 'issue-save', issueSaveStatus: proposed.status,
         }, hooks, warnings) };
@@ -1018,7 +1001,7 @@ export class SchedulePasteService {
         proposal.removeAfter <= after(0) || proposal.issueSaveStatus !== proposed.status) throw stale();
     const [change] = proposal.changes;
     if (!change || change.id !== before.id || change.expectedVersion !== before.version || change.startDate !== proposed.startDate ||
-        change.endDate !== proposed.endDate || (Object.hasOwn(change, 'dueDate') ? change.dueDate : before.dueDate ?? null) !== proposed.dueDate) throw stale();
+        change.endDate !== proposed.endDate) throw stale();
     const state = this.issueScheduleState(before);
     if (this.guard(proposal, state, proposal.issueIds, hooks) !== proposal.guard ||
         this.reviewTeamBlockerDates(state.issues, proposal.changes, hooks, proposal)?.guard !== proposal.teamBlockerGuard) throw stale();
@@ -1072,7 +1055,7 @@ export class SchedulePasteService {
         if (error) blocking.push(`${issue.key}: ${error}`);
         else {
           changes.set(issue.id, edit.change);
-          const summary = omitUnchangedDueDate(edit.summary);
+          const summary = edit.summary;
           preview.changes.push(input.includeTeamBlockers ? { ...summary, projectId: issue.projectId } : summary);
         }
       };
@@ -1167,10 +1150,6 @@ export class SchedulePasteService {
             // An unchanged successor can gain a dependency before this proposal is applied.
             for (const id of plan.issueIds) issueIds.add(id);
             collectFollowUp(plan, anchors, byId);
-          }
-          for (const { id, key, toEnd } of preview.changes) {
-            const dueDate = byId.get(id)?.dueDate;
-            if (toEnd && dueDate && toEnd > dueDate) followUpWarnings.push(`${key}: 제안한 종료일 ${toEnd}이 목표 마감일 ${dueDate}보다 늦습니다.`);
           }
         }
         if (followUpIssueIds.length) preview.followUpIssueIds = followUpIssueIds;
@@ -1297,7 +1276,7 @@ export class SchedulePasteService {
           continue;
         }
         changes.set(issue.id, change);
-        preview.changes.push(omitUnchangedDueDate(projectId === null || includeTeamBlockers ? { ...summary, projectId: issue.projectId } : summary));
+        preview.changes.push(projectId === null || includeTeamBlockers ? { ...summary, projectId: issue.projectId } : summary);
       }
 
       const seenRows = new Map<string, number>();
@@ -1383,10 +1362,7 @@ export class SchedulePasteService {
       if (changes.size || linkChanges.length) {
         const projected = reviewState.issues.map(issue => {
           const change = changes.get(issue.id);
-          return change ? {
-            ...issue, startDate: change.startDate, endDate: change.endDate,
-            dueDate: change.dueDate === undefined ? issue.dueDate : change.dueDate,
-          } : issue;
+          return change ? { ...issue, startDate: change.startDate, endDate: change.endDate } : issue;
         });
         const warnings = hooks.warnings(projected, affectedLinks(reviewedLinks, changes.keys(), linkChanges));
         preview.warnings = followUpWarnings.length ? [...new Set([...followUpWarnings, ...warnings])] : warnings;
@@ -1462,17 +1438,16 @@ export class SchedulePasteService {
       }
       const targetIds = new Set(selectedIds);
       const teamFollowUp = includeTeamBlockers && !preview.errors.length
-        ? this.reviewTeamScheduleFollowUps(preview, byId, changes, [], hooks, { includeUnchangedDueDates: true }) : null;
+        ? this.reviewTeamScheduleFollowUps(preview, byId, changes, [], hooks) : null;
       const followUpWarnings = teamFollowUp?.warnings ?? (rescheduleSuccessors && !includeTeamBlockers && !preview.errors.length
-        ? reviewScheduleFollowUps(preview, byId, state.dependencies, changes, [], targetIds, hooks, { includeUnchangedDueDates: true }) : []);
+        ? reviewScheduleFollowUps(preview, byId, state.dependencies, changes, [], targetIds, hooks) : []);
       const reviewState = teamFollowUp ? mergeScheduleState(state, teamFollowUp.state) : state;
       for (const id of preview.followUpIssueIds ?? []) unchanged.delete(id);
       preview.unchanged = unchanged.size;
       if (changes.size) {
         const projected = reviewState.issues.map(issue => {
           const change = changes.get(issue.id);
-          return change ? { ...issue, startDate: change.startDate, endDate: change.endDate,
-            dueDate: change.dueDate === undefined ? issue.dueDate : change.dueDate } : issue;
+          return change ? { ...issue, startDate: change.startDate, endDate: change.endDate } : issue;
         });
         const warnings = hooks.warnings(projected, affectedLinks(reviewState.dependencies, changes.keys(), []));
         preview.warnings = followUpWarnings.length ? [...new Set([...followUpWarnings, ...warnings])] : warnings;
@@ -1600,14 +1575,13 @@ export class SchedulePasteService {
             const { startDate, endDate } = changes.get(row.issue.id) ?? row.issue;
             return [{ id: row.issue.id, expectedVersion: row.issue.version, startDate, endDate }];
           });
-          teamFollowUp = this.reviewTeamScheduleFollowUps(preview, issuesById, changes, linkChanges, hooks, { includeUnchangedDueDates: true, fixedDates });
+          teamFollowUp = this.reviewTeamScheduleFollowUps(preview, issuesById, changes, linkChanges, hooks, { fixedDates });
           if (teamFollowUp) {
             reviewState = mergeScheduleState(state, teamFollowUp.state);
             followUpWarnings.push(...teamFollowUp.warnings);
           }
         } else if (rescheduleSuccessors && !preview.errors.length && linkOnly) {
-          followUpWarnings.push(...reviewScheduleFollowUps(preview, issuesById, projectedLinks, changes, linkChanges, issueIds, hooks,
-            { includeUnchangedDueDates: true }));
+          followUpWarnings.push(...reviewScheduleFollowUps(preview, issuesById, projectedLinks, changes, linkChanges, issueIds, hooks));
         } else if (rescheduleSuccessors && !preview.errors.length) {
           const plan = calculateFixedFollowUpSchedule({
             issues: state.issues, dependencies: projectedLinks, calendar: hooks.calendar(projectId), workflow: hooks.workflow(projectId),
@@ -1626,9 +1600,6 @@ export class SchedulePasteService {
           }
           if (changes.size > MAX_SCHEDULE_MANUAL_ISSUES && !preview.errors.length) {
             linkError(null, `한 번에 변경할 수 있는 업무는 ${MAX_SCHEDULE_MANUAL_ISSUES}개입니다. 범위를 나누어 미리 확인해 주세요.`);
-          }
-          for (const { key, toEnd, toDue } of preview.changes) {
-            if (toEnd && toDue && toEnd > toDue) followUpWarnings.push(`${key}: 제안한 종료일 ${toEnd}이 목표 마감일 ${toDue}보다 늦습니다.`);
           }
         }
         const reviewedLinks = teamFollowUp ? projectScheduleDependencies(reviewState.dependencies, linkChanges) : projectedLinks;
@@ -1699,7 +1670,7 @@ export class SchedulePasteService {
         if (error) preview.errors.push({ line: null, issueId: id, key: issue.key, message: error });
         else {
           changes.set(id, edit.change);
-          preview.changes.push(omitUnchangedDueDate(includeTeamBlockers ? { ...edit.summary, projectId: issue.projectId } : edit.summary));
+          preview.changes.push(includeTeamBlockers ? { ...edit.summary, projectId: issue.projectId } : edit.summary);
         }
       }
       const { linkChanges, projectedLinks, errors, ...review } = prepareBulkDependencyChanges(state.dependencies, pairs, input);
@@ -1756,7 +1727,7 @@ export class SchedulePasteService {
           : hooks.validateChange(issue, change);
         if (error) throw new SchedulePasteError(422, `${issue.key}: ${error}`);
         changes.set(issue.id, change);
-        review.changes.push(omitUnchangedDueDate({ ...summary, projectId: issue.projectId }));
+        review.changes.push({ ...summary, projectId: issue.projectId });
       }
       const followUp = rescheduleSuccessors
         ? this.reviewTeamScheduleFollowUps(review, new Map([[source.id, source], [target.id, target]]), changes, [], hooks, {

@@ -9,7 +9,7 @@ const dialogName = '일정 일괄 편집';
 const previewName = '날짜 변경 미리보기';
 const applyName = '검토한 일정 적용';
 
-type Dates = Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>;
+type Dates = Pick<Issue, 'startDate' | 'endDate'>;
 
 async function readJson<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status: number): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -22,7 +22,7 @@ async function workspace(request: APIRequestContext) {
 
 const date = (day: number) => `2026-06-${String(day).padStart(2, '0')}`;
 
-const values = ({ id, version, startDate, endDate, dueDate }: Issue) => ({ id, version, startDate, endDate, dueDate });
+const values = ({ id, version, startDate, endDate }: Issue) => ({ id, version, startDate, endDate });
 
 async function makeFixture(request: APIRequestContext) {
   const [firstProject, secondProject] = (await workspace(request)).projects;
@@ -98,8 +98,8 @@ test('선택 업무의 종료일을 각 프로젝트의 근무일과 행 초안�
       }), 200);
       calendars.push({ path, previous, version: saved.version });
     }
-    const first = await fixture.create(`${fixture.prefix} 시작일 초안`, { startDate: '2026-11-19', endDate: null, dueDate: null });
-    const second = await fixture.create(`${fixture.prefix} 저장된 시작일`, { startDate: '2026-11-20', endDate: null, dueDate: null }, fixture.secondProject.id);
+    const first = await fixture.create(`${fixture.prefix} 시작일 초안`, { startDate: '2026-11-19', endDate: null });
+    const second = await fixture.create(`${fixture.prefix} 저장된 시작일`, { startDate: '2026-11-20', endDate: null }, fixture.secondProject.id);
     const { chart, selected, open, dialog } = await openChart(page, fixture.projectId, fixture.prefix, true);
     await chart.getByLabel(`${first.key} 시작일`, { exact: true }).fill('2026-11-20');
     await selected(first).check();
@@ -144,7 +144,7 @@ test('간트에서 연속 선택한 화면 행만 일괄 편집하고 검색 밖
   const fixture = await makeFixture(request);
   try {
     const prefix = `${fixture.prefix} 범위`;
-    const originalDates = { startDate: date(1), endDate: date(4), dueDate: null };
+    const originalDates = { startDate: date(1), endDate: date(4) };
     const shown: Issue[] = [];
     for (const suffix of ['가', '나', '다', '라']) shown.push(await fixture.create(`${prefix} ${suffix}`, originalDates));
     const hidden = await fixture.create(`${fixture.prefix} 별도 선택`, originalDates);
@@ -199,8 +199,8 @@ test('간트에서 연속 선택한 화면 행만 일괄 편집하고 검색 밖
 test('일정 일괄 편집에서 날짜별 충돌을 다시 확인하고 저장값을 공통 날짜보다 우선한다', async ({ page, request }) => {
   const fixture = await makeFixture(request);
   try {
-    const first = await fixture.create(`${fixture.prefix} 다시 검토할 업무`, { startDate: date(1), endDate: date(6), dueDate: null });
-    const second = await fixture.create(`${fixture.prefix} 공통 날짜 업무`, { startDate: date(2), endDate: date(5), dueDate: null });
+    const first = await fixture.create(`${fixture.prefix} 다시 검토할 업무`, { startDate: date(1), endDate: date(6) });
+    const second = await fixture.create(`${fixture.prefix} 공통 날짜 업무`, { startDate: date(2), endDate: date(5) });
     const { users: [, peer] } = await workspace(request);
     const { chart, dialog, open, selected } = await openChart(page, fixture.projectId, fixture.prefix);
     const start = chart.getByLabel(`${first.key} 시작일`, { exact: true });
@@ -268,9 +268,9 @@ test('360px 간트에서 보이는 선택 업무의 날짜만 검토하고 응�
   const fixture = await makeFixture(request);
   try {
     const prefix = `${fixture.prefix} 선택`;
-    const first = await fixture.create(`${prefix} 첫 업무`, { startDate: date(1), endDate: date(4), dueDate: date(15) });
-    const second = await fixture.create(`${prefix} 둘째 업무`, { startDate: date(2), endDate: date(5), dueDate: date(16) });
-    const excluded = await fixture.create(`${fixture.prefix} 필터 밖 후행 업무`, { startDate: date(8), endDate: date(9), dueDate: date(18) });
+    const first = await fixture.create(`${prefix} 첫 업무`, { startDate: date(1), endDate: date(4) });
+    const second = await fixture.create(`${prefix} 둘째 업무`, { startDate: date(2), endDate: date(5) });
+    const excluded = await fixture.create(`${fixture.prefix} 필터 밖 후행 업무`, { startDate: date(8), endDate: date(9) });
     await fixture.link(first, excluded);
     const original = [first, second, excluded].map(values);
     const { search, chart, selected, open, dialog } = await openChart(page, fixture.projectId, fixture.prefix);
@@ -289,12 +289,10 @@ test('360px 간트에서 보이는 선택 업무의 날짜만 검토하고 응�
 
     const start = dialog.getByLabel('시작일 변경', { exact: true });
     const end = dialog.getByLabel('종료일 변경', { exact: true });
-    const due = dialog.getByLabel('목표 마감일 변경', { exact: true });
     await expect(start).toHaveValue('keep');
     await end.selectOption('set');
     const endValue = dialog.getByLabel('종료일 값', { exact: true });
     await endValue.fill(date(12));
-    await due.selectOption('clear');
 
     const nextPreview = nextPost(page, previewRoute);
     await dialog.getByRole('button', { name: previewName, exact: true }).click();
@@ -303,24 +301,24 @@ test('360px 간트에서 보이는 선택 업무의 날짜만 검토하고 응�
     const input = previewResponse.request().postDataJSON() as ScheduleBulkDateInput;
     expect(input.projectId).toBe(fixture.projectId);
     expect(input.issues.sort((a, b) => a.id.localeCompare(b.id))).toEqual(selection([first, second]));
-    expect(input.changes).toEqual({ endDate: date(12), dueDate: null });
+    expect(input.changes).toEqual({ endDate: date(12) });
     expect(preview.previewId).toBeTruthy();
     expect(preview.errors).toEqual([]);
     expect(preview.changes).toHaveLength(2);
     for (const issue of [first, second]) {
       expect(preview.changes.find(change => change.id === issue.id)).toMatchObject({
-        fromStart: issue.startDate, toStart: issue.startDate, fromEnd: issue.endDate, toEnd: date(12), fromDue: issue.dueDate, toDue: null,
+        fromStart: issue.startDate, toStart: issue.startDate, fromEnd: issue.endDate, toEnd: date(12),
       });
     }
     expect(preview.warnings.some(warning => warning.includes(excluded.key))).toBe(true);
     const changes = dialog.getByRole('table', { name: '선택 업무 날짜 변경 목록', exact: true });
-    await expect(changes.getByRole('columnheader', { name: '목표 마감일', exact: true })).toBeVisible();
+    await expect(changes.getByRole('columnheader', { name: '종료일', exact: true })).toBeVisible();
+    // Issues have only start and end dates since #9, so the review table has no due date column.
+    await expect(changes.getByRole('columnheader')).toHaveText(['업무', '시작일', '종료일']);
     for (const issue of [first, second]) {
       const row = changes.getByRole('row').filter({ has: page.getByText(issue.key, { exact: true }) });
       await expect(row).toBeVisible();
       await expect(row.getByRole('cell').nth(1)).toContainText(date(12));
-      await expect(row.getByRole('cell').nth(2)).toContainText(issue.dueDate!);
-      await expect(row.getByRole('cell').nth(2)).toContainText('삭제');
     }
     await expect(changes.getByText(excluded.key, { exact: true })).toHaveCount(0);
     expect(await fixture.stored()).toEqual(original);
@@ -343,9 +341,10 @@ test('360px 간트에서 보이는 선택 업무의 날짜만 검토하고 응�
     const recover = dialog.getByRole('button', { name: '적용 결과 다시 확인', exact: true });
     await expect(recover).toBeEnabled();
     await expect(endValue).toHaveValue(date(12));
-    await expect(due).toHaveValue('clear');
+    await expect(start).toHaveValue('keep');
+    await expect(end).toHaveValue('set');
     const applied = [
-      ...[first, second].map(issue => ({ ...values(issue), version: issue.version + 1, endDate: date(12), dueDate: null })),
+      ...[first, second].map(issue => ({ ...values(issue), version: issue.version + 1, endDate: date(12) })),
       values(excluded),
     ];
     expect(await fixture.stored()).toEqual(applied);
@@ -382,11 +381,11 @@ test('360px 팀 간트에서 날짜 초안과 공통 날짜로 프로젝트 간 
   const fixture = await makeFixture(request);
   try {
     const visible = `${fixture.prefix} 선택`;
-    const first = await fixture.create(`${visible} 개별 종료일`, { startDate: date(1), endDate: date(4), dueDate: null });
-    const second = await fixture.create(`${visible} 공통 종료일`, { startDate: date(2), endDate: date(5), dueDate: null }, fixture.secondProject.id);
-    const successor = await fixture.create(`${fixture.prefix} 필터 밖 후행 업무`, { startDate: date(8), endDate: date(9), dueDate: date(22) });
+    const first = await fixture.create(`${visible} 개별 종료일`, { startDate: date(1), endDate: date(4) });
+    const second = await fixture.create(`${visible} 공통 종료일`, { startDate: date(2), endDate: date(5) }, fixture.secondProject.id);
+    const successor = await fixture.create(`${fixture.prefix} 필터 밖 후행 업무`, { startDate: date(8), endDate: date(9) });
     const otherSuccessor = await fixture.create(`${fixture.prefix} 다른 프로젝트 후행 업무`,
-      { startDate: date(10), endDate: date(11), dueDate: date(23) }, fixture.secondProject.id);
+      { startDate: date(10), endDate: date(11) }, fixture.secondProject.id);
     await fixture.link(first, successor);
     expect((await request.post(`/api/issues/${successor.id}/relations`, {
       data: { type: 'blocks', direction: 'outgoing', otherIssueId: otherSuccessor.id },
@@ -407,8 +406,6 @@ test('360px 팀 간트에서 날짜 초안과 공통 날짜로 프로젝트 간 
     await drafts.getByRole('checkbox', { name: `${second.key} 날짜 초안 포함`, exact: true }).uncheck();
     await dialog.getByLabel('종료일 변경', { exact: true }).selectOption('set');
     await dialog.getByLabel('종료일 값', { exact: true }).fill(date(8));
-    await dialog.getByLabel('목표 마감일 변경', { exact: true }).selectOption('set');
-    await dialog.getByLabel('목표 마감일 값', { exact: true }).fill(date(30));
     const successors = dialog.getByRole('checkbox', { name: '후행 일정 함께 검토', exact: true });
     const crossProject = dialog.getByRole('checkbox', { name: '프로젝트 간 차단 포함', exact: true });
     const apply = dialog.getByRole('button', { name: applyName, exact: true });
@@ -418,7 +415,7 @@ test('360px 팀 간트에서 날짜 초안과 공통 날짜로 프로젝트 간 
       const response = await next;
       const input = response.request().postDataJSON() as ScheduleBulkDateInput;
       expect(input).toMatchObject({
-        projectId: null, changes: { endDate: date(8), dueDate: date(30) }, rescheduleSuccessors: true,
+        projectId: null, changes: { endDate: date(8) }, rescheduleSuccessors: true,
         dates: [{ issue: { id: first.id, expectedVersion: first.version }, changes: { endDate: date(12) } }],
       });
       expect(input.includeTeamBlockers).toBe(includeTeamBlockers ? true : undefined);
@@ -437,17 +434,18 @@ test('360px 팀 간트에서 날짜 초안과 공통 날짜로 프로젝트 간 
     expect(preview.errors).toEqual([]);
     expect(new Set(preview.followUpIssueIds)).toEqual(new Set([successor.id, otherSuccessor.id]));
     expect(preview.changes).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: first.id, toEnd: date(12), toDue: date(30) }),
-      expect.objectContaining({ id: second.id, toEnd: date(8), toDue: date(30) }),
-      expect.objectContaining({ id: successor.id, toStart: date(15), toEnd: date(16), fromDue: date(22), toDue: date(22) }),
-      expect.objectContaining({ id: otherSuccessor.id, projectId: fixture.secondProject.id, toStart: date(17), toEnd: date(18),
-        fromDue: date(23), toDue: date(23) }),
+      expect.objectContaining({ id: first.id, toEnd: date(12) }),
+      expect.objectContaining({ id: second.id, toEnd: date(8) }),
+      expect.objectContaining({ id: successor.id, fromStart: date(8), toStart: date(15), fromEnd: date(9), toEnd: date(16) }),
+      expect.objectContaining({ id: otherSuccessor.id, projectId: fixture.secondProject.id, fromStart: date(10), toStart: date(17),
+        fromEnd: date(11), toEnd: date(18) }),
     ]));
     const table = dialog.getByRole('table', { name: '선택 업무와 후행 업무 날짜 변경 목록', exact: true });
     const followUp = table.getByRole('row').filter({ hasText: successor.key });
     await expect(followUp).toContainText('후행 조정');
     await expect(followUp).toContainText(fixture.firstProject.name);
-    await expect(followUp).toContainText(date(22));
+    await expect(followUp).toContainText(date(15));
+    await expect(followUp).toContainText(date(16));
     const crossFollowUp = table.getByRole('row').filter({ hasText: otherSuccessor.key });
     await expect(crossFollowUp).toContainText('후행 조정');
     await expect(crossFollowUp).toContainText(fixture.secondProject.name);
@@ -468,8 +466,8 @@ test('360px 팀 간트에서 날짜 초안과 공통 날짜로 프로젝트 간 
     expect(await readJson<SchedulePasteApplyResult>(recovered, 200)).toEqual(savedResponse);
     await expect(dialog).toHaveCount(0);
     expect(await fixture.stored()).toEqual([
-      { ...values(first), version: first.version + 1, endDate: date(12), dueDate: date(30) },
-      { ...values(second), version: second.version + 1, endDate: date(8), dueDate: date(30) },
+      { ...values(first), version: first.version + 1, endDate: date(12) },
+      { ...values(second), version: second.version + 1, endDate: date(8) },
       { ...values(successor), version: successor.version + 1, startDate: date(15), endDate: date(16) },
       { ...values(otherSuccessor), version: otherSuccessor.version + 1, startDate: date(17), endDate: date(18) },
     ]);
@@ -491,8 +489,8 @@ test('선택 업무의 날짜 오류와 검토 이후 충돌은 적용을 막고
   test.setTimeout(80_000);
   const fixture = await makeFixture(request);
   try {
-    const first = await fixture.create(`${fixture.prefix} 첫 업무`, { startDate: date(1), endDate: date(6), dueDate: date(12) });
-    const second = await fixture.create(`${fixture.prefix} 둘째 업무`, { startDate: date(2), endDate: date(3), dueDate: date(12) });
+    const first = await fixture.create(`${fixture.prefix} 첫 업무`, { startDate: date(1), endDate: date(6) });
+    const second = await fixture.create(`${fixture.prefix} 둘째 업무`, { startDate: date(2), endDate: date(3) });
     const { selected, open, dialog } = await openChart(page, fixture.projectId, fixture.prefix);
     for (const issue of [first, second]) await selected(issue).check();
     await open.click();
@@ -515,16 +513,13 @@ test('선택 업무의 날짜 오류와 검토 이후 충돌은 적용을 막고
     const endValue = dialog.getByLabel('종료일 값', { exact: true });
     await end.selectOption('set');
     await endValue.fill(date(10));
-    await dialog.getByLabel('목표 마감일 변경', { exact: true }).selectOption('set');
-    const dueValue = dialog.getByLabel('목표 마감일 값', { exact: true });
-    await dueValue.fill(date(20));
     const acceptedPreview = nextPost(page, previewRoute);
     await previewButton.click();
     const approved = await readJson<SchedulePastePreview>(await acceptedPreview, 200);
     expect(approved.previewId).toBeTruthy();
     expect(approved.errors).toEqual([]);
     const changed = await readJson<Issue>(await request.patch(`/api/issues/${second.id}`, { data: {
-      expectedVersion: second.version, endDate: date(7), dueDate: date(14),
+      expectedVersion: second.version, endDate: date(7),
     } }), 200);
 
     const staleApply = nextPost(page, applyRoute);
@@ -536,8 +531,8 @@ test('선택 업무의 날짜 오류와 검토 이후 충돌은 적용을 막고
     await expect(applyButton).toBeDisabled();
     await expect(end).toHaveValue('set');
     await expect(endValue).toHaveValue(date(10));
+    await expect(start).toHaveValue('set');
     await expect(startValue).toHaveValue(date(5));
-    await expect(dueValue).toHaveValue(date(20));
     expect(await fixture.stored()).toEqual([first, changed].map(values));
 
     await dialog.getByRole('button', { name: '새로고침', exact: true }).click();
@@ -550,7 +545,7 @@ test('선택 업무의 날짜 오류와 검토 이후 충돌은 적용을 막고
     expect(fresh.previewId).not.toBe(approved.previewId);
     const input = response.request().postDataJSON() as ScheduleBulkDateInput;
     expect(input.issues.sort((a, b) => a.id.localeCompare(b.id))).toEqual(selection([first, changed]));
-    const allDates = { startDate: date(5), endDate: date(10), dueDate: date(20) };
+    const allDates = { startDate: date(5), endDate: date(10) };
     expect(input.changes).toEqual(allDates);
     expect(fresh.changes.find(change => change.id === second.id)).toMatchObject({ fromEnd: date(7), toEnd: date(10) });
     expect(await fixture.stored()).toEqual([first, changed].map(values));
@@ -573,9 +568,9 @@ test('360px 전체 프로젝트 간트에서 두 프로젝트의 선택 날짜�
   const fixture = await makeFixture(request);
   const { firstProject, secondProject, prefix } = fixture;
   try {
-    const first = await fixture.create(`${prefix} 첫 프로젝트`, { startDate: date(1), endDate: date(4), dueDate: date(15) });
-    const second = await fixture.create(`${prefix} 다른 프로젝트`, { startDate: date(3), endDate: date(6), dueDate: date(18) }, secondProject.id);
-    const unselected = await fixture.create(`${prefix} 선택하지 않은 업무`, { startDate: date(2), endDate: date(8), dueDate: date(16) }, secondProject.id);
+    const first = await fixture.create(`${prefix} 첫 프로젝트`, { startDate: date(1), endDate: date(4) });
+    const second = await fixture.create(`${prefix} 다른 프로젝트`, { startDate: date(3), endDate: date(6) }, secondProject.id);
+    const unselected = await fixture.create(`${prefix} 선택하지 않은 업무`, { startDate: date(2), endDate: date(8) }, secondProject.id);
     const original = [first, second, unselected].map(values);
     const teamFilters = { scope: 'team', ganttQ: prefix };
     const teamRoute = `#/${firstProject.id}/gantt`;
@@ -596,12 +591,10 @@ test('360px 전체 프로젝트 간트에서 두 프로젝트의 선택 날짜�
     await dialog.getByLabel('종료일 변경', { exact: true }).selectOption('set');
     const end = dialog.getByLabel('종료일 값', { exact: true });
     await end.fill(date(12));
-    const due = dialog.getByLabel('목표 마감일 변경', { exact: true });
-    await due.selectOption('clear');
     const previewRequest = nextPost(page, previewRoute);
     await dialog.getByRole('button', { name: previewName, exact: true }).click();
     const previewResponse = await previewRequest;
-    expect(previewResponse.request().postDataJSON()).toMatchObject({ projectId: null, changes: { endDate: date(12), dueDate: null } });
+    expect(previewResponse.request().postDataJSON()).toMatchObject({ projectId: null, changes: { endDate: date(12) } });
     const payload = previewResponse.request().postDataJSON() as ScheduleBulkDateInput;
     expect(payload.issues.sort((left, right) => left.id.localeCompare(right.id))).toEqual(selection([first, second]));
     const preview = await readJson<SchedulePastePreview>(previewResponse, 200);
@@ -613,7 +606,6 @@ test('360px 전체 프로젝트 간트에서 두 프로젝트의 선택 날짜�
       const row = table.getByRole('row').filter({ has: page.getByText(issue.key, { exact: true }) });
       await expect(row.locator(`[data-schedule-project="${project.id}"]`)).toHaveText(project.name);
       await expect(row.getByRole('cell').nth(1)).toContainText(date(12));
-      await expect(row.getByRole('cell').nth(2)).toContainText('삭제');
     }
     await expect(table.getByText(unselected.key, { exact: true })).toHaveCount(0);
     expect(await fixture.stored()).toEqual(original);
@@ -629,9 +621,9 @@ test('360px 전체 프로젝트 간트에서 두 프로젝트의 선택 날짜�
     const recover = dialog.getByRole('button', { name: '적용 결과 다시 확인', exact: true });
     await expect(recover).toBeEnabled();
     await expect(end).toHaveValue(date(12));
-    await expect(due).toHaveValue('clear');
+    await expect(dialog.getByLabel('종료일 변경', { exact: true })).toHaveValue('set');
     const applied = [
-      ...[first, second].map(issue => ({ ...values(issue), version: issue.version + 1, endDate: date(12), dueDate: null })),
+      ...[first, second].map(issue => ({ ...values(issue), version: issue.version + 1, endDate: date(12) })),
       values(unselected),
     ];
     expect(await fixture.stored()).toEqual(applied);

@@ -125,7 +125,7 @@ function issueSummary(data: OverviewData, selection: Selection) {
     const status = statusMeta(activeStatus, issue.projectId, issue.status);
     if (status.category === 'done' || status.category === 'cancelled') continue;
     const effective = issueDeadline(issue);
-    const timing = deadlineTiming(effective ? calendarDay(effective.value) - referenceDay : null);
+    const timing = deadlineTiming(effective ? calendarDay(effective) - referenceDay : null);
     const startDate = isCalendarDate(issue.startDate) ? issue.startDate : null;
     const endDate = isCalendarDate(issue.endDate) ? issue.endDate : null;
     const metrics: Record<TeamOverviewIssueMetric, boolean> = {
@@ -146,11 +146,11 @@ function issueSummary(data: OverviewData, selection: Selection) {
       statusLabel: status.label, statusColor: status.color,
     };
     if (isDeadline && effective) {
-      deadlines.push({ priority: issue.priority, issue: { ...base, deadline: effective.value, deadlineSource: effective.source, timing } });
+      deadlines.push({ priority: issue.priority, issue: { ...base, deadline: effective, timing } });
     }
     if (inQueue) {
       queue.push({ priority: issue.priority, issue: {
-        ...base, startDate, endDate, priority: issue.priority, deadline: effective?.value ?? null, deadlineSource: effective?.source ?? null, timing,
+        ...base, startDate, endDate, priority: issue.priority, deadline: effective, timing,
       } });
     }
   }

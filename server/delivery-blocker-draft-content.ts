@@ -69,10 +69,9 @@ export function buildDeliveryBlockerDraftContent(
   if (omitted > 0) content.push(paragraph(`초안에서 생략한 업무 ${numberLabel(omitted)}개`));
 
   for (const { issue, deadline, priority, blockers, scheduleConflicts, gitlab, gitlabEvidence, releaseSchedule } of rows) {
-    const sourceLabel = deadline?.source === 'endDate' ? '종료일' : '목표 마감일';
     content.push(
       heading(issueLabel(issue), 3),
-      paragraph(`상태 ${issue.statusLabel} · 담당자 ${issue.assigneeName ?? '미지정'} · 우선순위 ${PRIORITY[priority]} · ${sourceLabel} ${deadline?.value ?? '미정'}`),
+      paragraph(`상태 ${issue.statusLabel} · 담당자 ${issue.assigneeName ?? '미지정'} · 우선순위 ${PRIORITY[priority]} · 종료일 ${deadline ?? '미정'}`),
     );
 
     const blockerExamples = blockers.items.slice(0, EXAMPLE_LIMIT);

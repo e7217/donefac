@@ -313,8 +313,8 @@ function BlockerCard({ row, affectedLabel, ...action }: IssueAction & { row: Del
       <div><dt>상태</dt><dd>{issue.statusLabel}</dd></div>
       <div><dt>담당자</dt><dd>{issue.assigneeName ?? '미지정'}</dd></div>
       <div><dt>우선순위</dt><dd>{PRIORITY[row.priority]}</dd></div>
-      <div><dt>{deadline?.source === 'endDate' ? '종료일' : '목표 마감일'}</dt>
-        <dd>{deadline ? <time dateTime={deadline.value}>{deadline.value}</time> : '미정'}</dd>
+      <div><dt>종료일</dt>
+        <dd>{deadline ? <time dateTime={deadline}>{deadline}</time> : '미정'}</dd>
       </div>
     </dl>
     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,225px),1fr))] gap-[0.65rem] [&>section]:min-w-0 [&>section]:rounded-md [&>section]:border [&>section]:border-border-subtle [&>section]:bg-layer-1 [&>section]:px-3 [&>section]:py-[0.6rem] [&>section]:text-sm [&_h5]:mt-0 [&_h5]:mb-[0.35rem] [&_h5]:text-sm [&_h5>span]:ms-[0.2rem] [&_h5>span]:font-medium [&_h5>span]:text-fg-secondary [&_p]:mt-[0.2rem] [&_p]:mb-0 [&_p]:text-fg-secondary [&_ul]:m-0 [&_ul]:grid [&_ul]:list-none [&_ul]:gap-[0.3rem] [&_ul]:p-0">

@@ -41,7 +41,7 @@ export function buildDecisionFollowUpDraftContent({ page, items, filters, projec
   ];
 
   for (const { linkId, issue, document, source } of items) {
-    const deadlineLabel = issue.deadlineSource === 'endDate' ? '계획 종료일' : '목표 마감일';
+    const deadlineLabel = '종료일';
     const space = document.projectId === null ? '팀 공통 문서' : projectLabel(document.projectId);
     const issueLabel = `${issue.key} · ${issue.title}`;
     const verified = sources.get(linkId);

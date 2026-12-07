@@ -103,10 +103,10 @@ test('cross-project handoff fences a mixed graph, uses each receiving calendar, 
     { date: '2026-11-26', isWorking: false, label: '셋째 프로젝트 목요일 휴무' },
     { date: '2026-11-28', isWorking: true, label: '셋째 프로젝트 토요일 근무' },
   ]);
-  const source = await makeIssue(f, '첫 프로젝트 고정 출발', '2026-11-19', '2026-11-20', { dueDate: '2026-11-24' });
-  const target = await makeIssue(f, '둘째 프로젝트 변경 대상', '2026-11-16', '2026-11-17', { projectId: secondProjectId, dueDate: '2026-11-30' });
-  const native = await makeIssue(f, '둘째 프로젝트 선후행 업무', '2026-11-16', '2026-11-16', { projectId: secondProjectId, dueDate: '2026-11-27' });
-  const tail = await makeIssue(f, '셋째 프로젝트 간접 후행 업무', '2026-11-16', '2026-11-17', { projectId: thirdProjectId, dueDate: '2026-12-02' });
+  const source = await makeIssue(f, '첫 프로젝트 고정 출발', '2026-11-19', '2026-11-20');
+  const target = await makeIssue(f, '둘째 프로젝트 변경 대상', '2026-11-16', '2026-11-17', { projectId: secondProjectId });
+  const native = await makeIssue(f, '둘째 프로젝트 선후행 업무', '2026-11-16', '2026-11-16', { projectId: secondProjectId });
+  const tail = await makeIssue(f, '셋째 프로젝트 간접 후행 업무', '2026-11-16', '2026-11-17', { projectId: thirdProjectId });
   const incoming = await makeIssue(f, '셋째 프로젝트 고정 선행 업무', '2026-11-27', '2026-11-27', { projectId: thirdProjectId });
   const stable = await makeIssue(f, '이미 충분히 늦은 열린 후행 업무', '2026-12-03', '2026-12-04', { projectId: thirdProjectId });
   const terminal = await makeIssue(f, '조건을 만족하는 완료 후행 업무', '2026-12-03', '2026-12-04', { projectId: thirdProjectId, status: 'done' });
@@ -161,10 +161,7 @@ test('cross-project handoff fences a mixed graph, uses each receiving calendar, 
   const updated = applied.data.updated as Issue[];
   assert.deepEqual(updated.map(issue => [issue.id, issue.startDate, issue.endDate]).sort(), [...expected].sort());
   const previous = new Map(original.issues.map(issue => [issue.id, issue]));
-  for (const issue of updated) {
-    assert.equal(issue.dueDate, previous.get(issue.id)?.dueDate);
-    assert.equal(issue.version, previous.get(issue.id)!.version + 1);
-  }
+  for (const issue of updated) assert.equal(issue.version, previous.get(issue.id)!.version + 1);
   const committed = await scheduleState(f);
   for (const reference of [source, incoming, stable, terminal]) assert.deepEqual(committed.issues.find(issue => issue.id === reference.id), reference);
   assert.deepEqual(await f.request(teamResult(rechecked.previewId)), applied);
@@ -176,8 +173,8 @@ test('cross-project handoff fences a mixed graph, uses each receiving calendar, 
   const restored = await scheduleState(f);
   for (const reference of [target, native, tail]) {
     const value = restored.issues.find(issue => issue.id === reference.id)!;
-    assert.deepEqual([value.startDate, value.endDate, value.dueDate, value.version],
-      [reference.startDate, reference.endDate, reference.dueDate, reference.version + 2]);
+    assert.deepEqual([value.startDate, value.endDate, value.version],
+      [reference.startDate, reference.endDate, reference.version + 2]);
   }
   assert.deepEqual(restored.dependencies.find(dependency => dependency.id === local.id), local);
   assert.deepEqual(restored.dependencies, original.dependencies);
@@ -297,7 +294,7 @@ test('a proposed source change traverses all native branches and commits and res
     { date: '2026-11-28', isWorking: true, label: '후행 프로젝트 토요일 근무' },
   ]);
   const fixed = await makeIssue(f, '원인 업무의 고정 선행', '2026-11-20', '2026-11-20');
-  const source = await makeIssue(f, '원인 업무 날짜 변경', '2026-11-24', '2026-11-24', { dueDate: '2026-11-24' });
+  const source = await makeIssue(f, '원인 업무 날짜 변경', '2026-11-24', '2026-11-24');
   const target = await makeIssue(f, '선택한 후행 업무', '2026-11-16', '2026-11-17', { projectId: secondId });
   const branch = await makeIssue(f, '다른 프로젝트의 갈래', '2026-11-16', '2026-11-16', { projectId: thirdId });
   const merge = await makeIssue(f, '합쳐진 후행 업무', '2026-11-16', '2026-11-17', { projectId: thirdId });
@@ -339,7 +336,7 @@ test('a proposed source change traverses all native branches and commits and res
   ]);
   assert.equal(preview.changes[0]?.id, source.id);
   assert.deepEqual(new Map(preview.changes.map(change => [change.id, [change.toStart, change.toEnd]])), expected);
-  assert.ok(preview.warnings.some(warning => warning.includes(source.key) && warning.includes('목표 마감일')));
+  assert.ok(!preview.warnings.some(warning => warning.includes('목표 마감일')));
   assert.deepEqual(await scheduleState(f), current);
 
   const store = new Store(f.dir);
@@ -366,8 +363,8 @@ test('a proposed source change traverses all native branches and commits and res
   const restored = await scheduleState(f);
   for (const previous of current.issues.filter(issue => expected.has(issue.id))) {
     const issue = restored.issues.find(value => value.id === previous.id)!;
-    assert.deepEqual([issue.startDate, issue.endDate, issue.dueDate, issue.version],
-      [previous.startDate, previous.endDate, previous.dueDate, previous.version + 2]);
+    assert.deepEqual([issue.startDate, issue.endDate, issue.version],
+      [previous.startDate, previous.endDate, previous.version + 2]);
   }
   assert.deepEqual(restored.dependencies, current.dependencies);
 });

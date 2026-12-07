@@ -12,9 +12,9 @@ import type { ApiKeyCreated, Dependency, Issue, IssueChangeHistoryPage, IssueRel
 
 const actorId = 'user-min';
 const otherActorId = 'user-seo';
-type Dates = Pick<Issue, 'startDate' | 'endDate' | 'dueDate'>;
+type Dates = Pick<Issue, 'startDate' | 'endDate'>;
 type StalePreviewError = { details?: { reason?: string } };
-const dates = ({ startDate, endDate, dueDate }: Dates): Dates => ({ startDate, endDate, dueDate });
+const dates = ({ startDate, endDate }: Dates): Dates => ({ startDate, endDate });
 const issuePath = ({ id }: Issue) => `/issues/${id}`;
 const previewPath = (issue: Issue) => `${issuePath(issue)}/schedule-save-preview`;
 
@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
   const workspace = () => call<WorkspaceSnapshot>(200, '/workspace');
   function createIssue(title: string, schedule: Partial<Dates> = {}, projectId = primary.id) {
     return call<Issue>(201, '/issues', 'POST', {
-      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20', dueDate: null, ...schedule,
+      title, projectId, startDate: '2026-11-20', endDate: '2026-11-20', ...schedule,
     });
   }
   function edit(issue: Issue, changes: Partial<Issue>, editorId = actorId) {
@@ -87,17 +87,17 @@ test('ticket schedule preview sees linked work and ordinary save commits dates, 
   const f = await fixture(t);
   const destination = await f.project('OTHER', '후행 프로젝트');
   const predecessor = await f.createIssue('같은 프로젝트 선행 업무', { startDate: '2026-11-17', endDate: '2026-11-18' });
-  const selected = await f.createIssue('검토할 티켓', { dueDate: '2026-11-26' });
+  const selected = await f.createIssue('검토할 티켓');
   const successor = await f.createIssue('다른 프로젝트 후행 업무', { startDate: '2026-11-24', endDate: '2026-11-25' }, destination.id);
   await f.link(predecessor, selected);
   await f.addBlocker(selected, successor);
   await f.setHoliday(destination.id, '2026-11-24');
 
   const before = await f.workspace();
-  const nextDates = { startDate: '2026-11-18', endDate: '2026-11-23', dueDate: '2026-11-20' };
+  const nextDates = { startDate: '2026-11-18', endDate: '2026-11-23' };
   const preview = await f.review(selected, nextDates, 'in_progress');
-  assert.deepEqual(preview.changes.map(change => [change.id, change.fromStart, change.fromEnd, change.fromDue, change.toStart, change.toEnd, change.toDue]), [
-    [selected.id, selected.startDate, selected.endDate, selected.dueDate, nextDates.startDate, nextDates.endDate, nextDates.dueDate],
+  assert.deepEqual(preview.changes.map(change => [change.id, change.fromStart, change.fromEnd, change.toStart, change.toEnd]), [
+    [selected.id, selected.startDate, selected.endDate, nextDates.startDate, nextDates.endDate],
   ]);
   assert.ok(preview.warnings.some(warning => warning.includes(`${predecessor.key} → ${selected.key}`) && warning.includes('2026-11-19')), JSON.stringify(preview.warnings));
   assert.ok(preview.warnings.some(warning => warning.includes(`${selected.key} → ${successor.key}`) && warning.includes('2026-11-25')), JSON.stringify(preview.warnings));
@@ -135,7 +135,7 @@ test('ticket schedule preview sees linked work and ordinary save commits dates, 
   const history = await f.call<IssueChangeHistoryPage>(200, `${issuePath(selected)}/change-history`);
   const entry = history.entries.find(item => item.issueVersion === saved.version);
   assert.equal(entry?.actorId, actorId);
-  assert.ok(entry?.changes.some(change => change.field === 'dueDate' && change.after.value === nextDates.dueDate));
+  assert.ok(entry?.changes.some(change => change.field === 'endDate' && change.after.value === nextDates.endDate));
 });
 
 test('ticket save replays the current result without a second write, and fences native restore', async t => {
@@ -227,33 +227,33 @@ test('ticket schedule proofs bind one actor, ticket and dates while ordinary API
   const f = await fixture(t);
   const issue = await f.createIssue('검토한 업무');
   const other = await f.createIssue('검토하지 않은 업무');
-  const due = { ...dates(issue), dueDate: '2026-11-25' };
+  const proposed = { ...dates(issue), endDate: '2026-11-25' };
 
   const noOp = await f.call<SchedulePreview>(200, previewPath(issue), 'POST', { expectedVersion: issue.version, ...dates(issue) });
   assert.deepEqual(noOp.changes, []);
   assert.deepEqual(noOp.warnings, []);
   assert.equal(noOp.previewId, undefined);
-  await f.call(400, previewPath(issue), 'POST', { expectedVersion: issue.version, startDate: null, endDate: null });
+  await f.call(400, previewPath(issue), 'POST', { expectedVersion: issue.version, startDate: null });
   const invalid = await f.call<SchedulePreview>(200, previewPath(issue), 'POST', {
-    expectedVersion: issue.version, ...due, startDate: '2026-11-21',
+    expectedVersion: issue.version, ...dates(issue), startDate: '2026-11-21',
   });
   assert.ok(invalid.blocking?.length);
   assert.equal(invalid.previewId, undefined);
 
-  const preview = await f.review(issue, due);
-  assert.equal(preview.changes[0]?.toDue, due.dueDate);
+  const preview = await f.review(issue, proposed);
+  assert.equal(preview.changes[0]?.toEnd, proposed.endDate);
   const { token } = await f.call<ApiKeyCreated>(201, '/api-keys', 'POST', {
     name: '합성 프로젝트 쓰기 키', access: 'write', projectIds: [f.primary.id],
   });
   const authorization = { Authorization: `Bearer ${token}` };
-  const body = { expectedVersion: issue.version, ...due, schedulePreviewId: preview.previewId };
+  const body = { expectedVersion: issue.version, ...proposed, schedulePreviewId: preview.previewId };
   const before = await f.workspace();
   await f.call(400, issuePath(issue), 'PATCH', { ...body, schedulePreviewId: [preview.previewId] });
   const attempts: { path: string; body: unknown; headers: Record<string, string> }[] = [
     { path: issuePath(issue), body: { ...body, schedulePreviewId: randomUUID() }, headers: {} },
     { path: issuePath(issue), body, headers: { 'X-Actor-Id': otherActorId } },
     { path: issuePath(other), body: { ...body, expectedVersion: other.version }, headers: {} },
-    { path: issuePath(issue), body: { ...body, dueDate: '2026-11-26' }, headers: {} },
+    { path: issuePath(issue), body: { ...body, endDate: '2026-11-26' }, headers: {} },
     { path: issuePath(issue), body: { ...body, status: 'in_progress' }, headers: {} },
   ];
   for (const attempt of attempts) {
@@ -261,7 +261,7 @@ test('ticket schedule proofs bind one actor, ticket and dates while ordinary API
     assert.equal(error.details?.reason, 'schedule_preview_stale');
   }
   await f.call(404, '/schedule/manual-apply', 'POST', { previewId: preview.previewId });
-  await f.call(403, `/v1${previewPath(issue)}`, 'POST', { expectedVersion: issue.version, ...due }, authorization);
+  await f.call(403, `/v1${previewPath(issue)}`, 'POST', { expectedVersion: issue.version, ...proposed }, authorization);
   await f.call(403, `/v1${issuePath(issue)}`, 'PATCH', body, authorization);
   assert.deepEqual(await f.workspace(), before);
 
@@ -277,10 +277,10 @@ test('ticket schedule proofs bind one actor, ticket and dates while ordinary API
   assert.equal(legacy.endDate, '2026-11-23');
   assert.equal(legacy.title, '기존 자동화의 일정 수정');
   const renamed = await f.edit(saved, { title: '일반 제목 수정' });
-  assert.deepEqual(dates(renamed), due);
+  assert.deepEqual(dates(renamed), proposed);
 });
 
-test('an automatic transition deadline is reviewed and committed with the ordinary workflow rules', async t => {
+test('an automatic transition end date is reviewed and committed with the ordinary workflow rules', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-20T16:30:00Z') });
   const f = await fixture(t);
   const workflowPath = `/projects/${f.primary.id}/workflow`;
@@ -289,14 +289,14 @@ test('an automatic transition deadline is reviewed and committed with the ordina
     ...workflow, expectedVersion: workflow.version,
     statuses: workflow.statuses.map(status => status.id === 'review' ? { ...status, defaultDueWorkdays: 1 } : status),
     transitions: workflow.transitions.map(edge => edge.from === 'todo' && edge.to === 'review'
-      ? { ...edge, requiredFields: ['description', 'dueDate'] } : edge),
+      ? { ...edge, requiredFields: ['description', 'endDate'] } : edge),
   });
-  const original = await f.createIssue('검토 상태 자동 마감일');
-  const nextDates = { ...dates(original), endDate: '2026-11-24' };
+  const original = await f.createIssue('검토 상태 자동 종료일', { endDate: null });
+  const nextDates = dates(original);
   const preview = await f.review(original, nextDates, 'review');
-  assert.equal(preview.changes[0]?.toDue, '2026-11-23');
-  const body = { expectedVersion: original.version, startDate: nextDates.startDate, endDate: nextDates.endDate,
-    status: 'review', schedulePreviewId: preview.previewId };
+  assert.equal(preview.changes[0]?.toEnd, '2026-11-23');
+  // The end date is left out so the status can fill it; an explicit endDate (even null) keeps the requested value.
+  const body = { expectedVersion: original.version, startDate: nextDates.startDate, status: 'review', schedulePreviewId: preview.previewId };
   const before = await f.workspace();
   await f.call(422, issuePath(original), 'PATCH', body);
   assert.deepEqual(await f.workspace(), before);
@@ -309,6 +309,6 @@ test('an automatic transition deadline is reviewed and committed with the ordina
     ...body, schedulePreviewId: current.previewId, description: '검토 근거',
   });
   assert.equal(saved.status, 'review');
-  assert.equal(saved.dueDate, preview.changes[0]?.toDue);
-  assert.equal(saved.endDate, nextDates.endDate);
+  assert.equal(saved.endDate, preview.changes[0]?.toEnd);
+  assert.equal(saved.startDate, nextDates.startDate);
 });

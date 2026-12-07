@@ -43,7 +43,7 @@ function issue(customFields: Record<string, CustomFieldValue> = {}, extra: Parti
   return {
     id: 'i', projectId: 'p', key: 'P-1', title: '필터 대상', description: '', type: 'incident',
     status: 'todo', priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null,
-    labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+    labels: [], startDate: null, endDate: null, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt: '2026-11-19T00:00:00Z',
     updatedAt: '2026-11-19T00:00:00Z', completedAt: null, customFields, ...extra,
   };

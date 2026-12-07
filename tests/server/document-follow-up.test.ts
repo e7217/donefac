@@ -113,7 +113,7 @@ test('meeting draft selection contains only approved decisions from the exact re
     const source = await call<DocPage>('/documents', 'POST', { projectId, title: `회의 근거 문서 ${index}`, content: {
       type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: excerpt }] }],
     } }, 201);
-    const issue = await call<Issue>('/issues', 'POST', { projectId, title: `${query} ${index}`, dueDate: `2030-11-0${index}` }, 201);
+    const issue = await call<Issue>('/issues', 'POST', { projectId, title: `${query} ${index}`, endDate: `2030-11-0${index}` }, 201);
     const { link } = await call<Created>(decisionPathFor(source.id), 'POST', decisionLink(source, issue), 201);
     return { issue, source, link, excerpt };
   }

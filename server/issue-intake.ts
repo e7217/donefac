@@ -6,7 +6,7 @@ import type { Store } from './store.js';
 import { workspaceRestoreGeneration } from './workspace-revisions.js';
 
 const statuses = new Set(['pending', 'accepted', 'duplicate', 'rejected']);
-const proposalFields = new Set(['title', 'description', 'type', 'status', 'priority', 'assigneeId', 'dueDate', 'startDate', 'endDate',
+const proposalFields = new Set(['title', 'description', 'type', 'status', 'priority', 'assigneeId', 'startDate', 'endDate',
   'labels', 'parentId', 'collaboratorIds', 'cycleId', 'moduleId', 'releaseId', 'estimate', 'plannedEffortMinutes', 'customFields']);
 const baseFields = ['requestId', 'restoreGeneration'];
 const reviewFields = [...baseFields, 'expectedVersion', 'decision', 'reason'];

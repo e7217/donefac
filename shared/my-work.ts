@@ -20,7 +20,8 @@ export interface MyWorkItem {
   role: MyWorkRole;
   reported: boolean;
   subscribed: boolean;
-  date: { value: string; source: 'dueDate' | 'endDate' } | null;
+  /** The end date, used as the deadline for grouping. */
+  date: string | null;
 }
 
 interface MyWorkFilters {
@@ -55,15 +56,15 @@ export function countActiveMyWork(data: MyWorkData, actorId: string, subscriptio
     !isClosed(statusMeta(data, issue.projectId, issue.status).category)).length;
 }
 
-export function issueDeadline(issue: Pick<Issue, 'dueDate' | 'endDate'>): MyWorkItem['date'] {
-  if (isCalendarDate(issue.dueDate)) return { value: issue.dueDate, source: 'dueDate' };
-  return isCalendarDate(issue.endDate) ? { value: issue.endDate, source: 'endDate' } : null;
+/** The issue's deadline is its end date (종료일). */
+export function issueDeadline(issue: Pick<Issue, 'endDate'>): string | null {
+  return isCalendarDate(issue.endDate) ? issue.endDate : null;
 }
 
 function deadlineGroup(item: MyWorkItem, today: number): DeadlineGroup {
   if (isClosed(item.status.category)) return 'closed';
   if (!item.date) return 'undated';
-  const difference = calendarDay(item.date.value) - today;
+  const difference = calendarDay(item.date) - today;
   if (difference < 0) return 'overdue';
   if (difference === 0) return 'today';
   return difference <= 7 ? 'next-seven-days' : 'later';
@@ -80,7 +81,7 @@ function compareRecent(left: Issue, right: Issue): number {
 function compareOpen(left: MyWorkItem, right: MyWorkItem): number {
   const priority = priorities.indexOf(left.issue.priority) - priorities.indexOf(right.issue.priority);
   if (left.date && right.date) {
-    return left.date.value.localeCompare(right.date.value) || priority || compareKeys(left.issue, right.issue);
+    return left.date.localeCompare(right.date) || priority || compareKeys(left.issue, right.issue);
   }
   if (left.date || right.date) return left.date ? -1 : 1;
   return priority || compareRecent(left.issue, right.issue) || compareKeys(left.issue, right.issue);

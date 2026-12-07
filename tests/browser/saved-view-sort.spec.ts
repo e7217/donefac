@@ -32,20 +32,20 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
   const prefix = `보기 정렬 ${randomUUID().slice(0, 8)}`;
   const created: Issue[] = [];
   let saved: SavedView | undefined;
-  async function issue(title: string, priority: Issue['priority'], dueDate: string | null) {
+  async function issue(title: string, priority: Issue['priority'], endDate: string | null) {
     const result = await json<Issue>(await request.post('/api/issues', { data: {
-      projectId: project.id, title: `${prefix} ${title}`, priority, dueDate, status: 'todo',
-      assigneeId: firstAssignee.id, startDate: '2030-02-01', endDate: '2030-02-03',
+      projectId: project.id, title: `${prefix} ${title}`, priority, endDate, status: 'todo',
+      assigneeId: firstAssignee.id, startDate: '2030-02-01',
     } }), 201);
     created.push(result);
     return result;
   }
 
   try {
-    const late = await issue('나중 마감', 'high', '2030-02-08');
-    const early = await issue('이른 마감', 'medium', '2030-02-05');
-    const urgent = await issue('같은 마감의 긴급 업무', 'urgent', '2030-02-05');
-    const unscheduled = await issue('마감 없음', 'low', null);
+    const late = await issue('나중 종료', 'high', '2030-02-08');
+    const early = await issue('이른 종료', 'medium', '2030-02-05');
+    const urgent = await issue('같은 종료일의 긴급 업무', 'urgent', '2030-02-05');
+    const unscheduled = await issue('종료일 없음', 'low', null);
     const initial = await json<ProjectIssueOrder>(await request.get(orderPath));
     const manual = await json<{ order: ProjectIssueOrder }>(await request.patch(orderPath, { data: {
       issueId: unscheduled.id, expectedVersion: initial.version, expectedIssueVersion: unscheduled.version,
@@ -54,7 +54,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     const manualRows = [unscheduled.id, late.id, early.id, urgent.id];
     const sortedRows = [urgent.id, early.id, late.id, unscheduled.id];
     const sortedKeys = [urgent.key, early.key, late.key, unscheduled.key];
-    const rules: IssueViewSortRule[] = [{ field: 'dueDate', direction: 'asc' }, { field: 'priority', direction: 'desc' }];
+    const rules: IssueViewSortRule[] = [{ field: 'endDate', direction: 'asc' }, { field: 'priority', direction: 'desc' }];
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/issues`);
@@ -66,7 +66,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     await button(page, '업무 정렬').click();
     const sortPanel = page.getByRole('region', { name: '업무 정렬 기준', exact: true });
     await button(sortPanel, '정렬 기준 추가').click();
-    await sortPanel.getByRole('combobox', { name: '정렬 기준 1', exact: true }).selectOption('dueDate');
+    await sortPanel.getByRole('combobox', { name: '정렬 기준 1', exact: true }).selectOption('endDate');
     await button(sortPanel, '정렬 기준 추가').click();
     await sortPanel.getByRole('combobox', { name: '정렬 기준 2', exact: true }).selectOption('priority');
     await sortPanel.getByRole('combobox', { name: '정렬 방향 2', exact: true }).selectOption('desc');
@@ -85,7 +85,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
 
     await button(page, '현재 보기 저장').click();
     const create = page.getByRole('dialog', { name: '업무 보기 저장', exact: true });
-    await expect(create).toContainText('목표 마감일 오름차순 → 우선순위 내림차순');
+    await expect(create).toContainText('종료일 오름차순 → 우선순위 내림차순');
     await create.getByLabel('보기 이름', { exact: true }).fill(prefix);
     const post = page.waitForResponse(response => new URL(response.url()).pathname === '/api/views' && response.request().method() === 'POST');
     await button(create, '저장').click();
@@ -104,7 +104,7 @@ test('360px에서 여러 정렬 기준을 저장하고 업무 목록, 간트, �
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     await expect.poll(() => ids(chart.locator('.gantt-row[data-issue-id]'))).toEqual(sortedRows);
     await expect(page.getByRole('list', { name: '간트에 적용된 업무 정렬', exact: true }).getByRole('listitem'))
-      .toHaveText(['목표 마감일 오름차순', '우선순위 내림차순']);
+      .toHaveText(['종료일 오름차순', '우선순위 내림차순']);
     expect(await exportedKeys(page, '일정 편집용 TSV 내려받기', '\t')).toEqual(sortedKeys);
 
     await button(page, '업무 보기에서 열기').click();

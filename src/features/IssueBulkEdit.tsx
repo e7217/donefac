@@ -30,7 +30,6 @@ const subsection = 'col-span-full grid min-w-0 gap-2 border-t border-border-defa
 const subheading = 'm-0 text-md text-fg-primary';
 
 type BasicChanges = Pick<IssueBulkEditChanges, 'status' | 'priority' | 'assigneeId'>;
-type DueDateMode = 'keep' | 'set' | 'clear';
 type ParentMode = 'keep' | 'set' | 'clear';
 type ParentIssue = Pick<Issue, 'id' | 'key' | 'title'>;
 type PlanningChoice = Pick<PlanningItem, 'id' | 'name'>;
@@ -41,8 +40,6 @@ type CustomFieldDraft = Pick<CustomFieldDefinition, 'id' | 'name' | 'kind'> & { 
 interface EditFields {
   changes: BasicChanges;
   teamStatuses: Record<string, string>;
-  dueDateMode: DueDateMode;
-  dueDate: string;
   parentMode: ParentMode;
   parentSelection: ParentIssue | null;
   planningDrafts: PlanningDrafts;
@@ -60,7 +57,7 @@ interface EditSession extends EditFields {
   applyUncertain: boolean;
 }
 
-const emptyFields: EditFields = { changes: {}, teamStatuses: {}, dueDateMode: 'keep', dueDate: '', parentMode: 'keep', parentSelection: null,
+const emptyFields: EditFields = { changes: {}, teamStatuses: {}, parentMode: 'keep', parentSelection: null,
   planningDrafts: {}, addLabelsText: '', removeLabels: [], customFieldDrafts: [] };
 const planningKinds = ['cycle', 'module', 'release'] as const;
 const planningOptionPrefix = 'plan:';
@@ -117,7 +114,7 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
   const active = session?.scope === scope;
   const selected = active ? visible.filter(issue => session.ids.has(issue.id)) : [];
   const fields = active ? session : emptyFields;
-  const { dueDateMode, dueDate, parentMode, parentSelection, planningDrafts, addLabelsText, removeLabels, customFieldDrafts } = fields;
+  const { parentMode, parentSelection, planningDrafts, addLabelsText, removeLabels, customFieldDrafts } = fields;
   const selectingParent = active && !team && parentMode === 'set';
   const parentCandidates = useMemo(() => selectingParent
     ? data.issues.filter(issue => issue.projectId === projectId).sort((first, second) => compareParentKeys(first.key, second.key))
@@ -162,11 +159,9 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
     if (error) customFieldErrors.set(draft.id, error);
   }
   const addLabels = [...new Set(addLabelsText.split(',').map(label => label.trim()).filter(Boolean))];
-  const validDueDate = dueDateMode !== 'set' || isCalendarDate(dueDate);
   const { status, ...basicChanges } = fields.changes;
   const teamChanges: TeamIssueBulkEditPreviewInput['changes'] = {
     ...basicChanges,
-    ...(dueDateMode === 'clear' ? { dueDate: null } : dueDateMode === 'set' && validDueDate ? { dueDate } : {}),
     ...(addLabels.length ? { addLabels } : {}),
     ...(removeLabels.length ? { removeLabels } : {}),
   };
@@ -191,7 +186,7 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
   const statusCount = teamStatusEntries.length;
   const changeCount = Object.keys(changes).length + statusCount;
   const applyUncertain = active && session.applyUncertain;
-  const dirty = active && (selected.length > 0 || changeCount > 0 || dueDateMode !== 'keep' || parentMode !== 'keep' ||
+  const dirty = active && (selected.length > 0 || changeCount > 0 || parentMode !== 'keep' ||
     Object.keys(planningDrafts).length > 0 || Boolean(addLabelsText) || customFieldDrafts.length > 0 || applyUncertain);
   const input = JSON.stringify(team ? {
     issues: selected.map(({ id, version, projectId }) => ({ id, expectedVersion: version, projectId: projectId ?? '' })),
@@ -380,7 +375,7 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
     return api<T>(`${path}/${action}`, { method: 'POST', body, signal, headers: { 'X-Actor-Id': actorId } });
   }
 
-  const canPreview = active && selected.length > 0 && changeCount > 0 && validDueDate && validParent && !labelsError && !planningErrors.size && !customFieldErrors.size &&
+  const canPreview = active && selected.length > 0 && changeCount > 0 && validParent && !labelsError && !planningErrors.size && !customFieldErrors.size &&
     !session.refreshRequired && !applyUncertain && (!report || Boolean(report.fieldBreakdown)) &&
     (!team || chosenProjectIds.size === teamProjects.length);
   async function review() {
@@ -447,14 +442,12 @@ export function useIssueBulkEdit({ data, projectId, actorId, refresh, notify }: 
     preview, stalePreview, canPreview, applyUncertain, error: active ? session.error : '', refreshRequired: active && session.refreshRequired,
     selectedCount: selected.length, visibleCount: visible.length, reportScoped,
     pageCount: pageTargets.length, pageSelectedCount, canTogglePage, togglePage, clearSelection,
-    dueDateMode, dueDate, addLabelsText, removalOptions, removeLabels, labelsError, toggleLabelRemoval,
+    addLabelsText, removalOptions, removeLabels, labelsError, toggleLabelRemoval,
     parentMode, parentSelection: currentParent ?? parentSelection, parentCandidates, parentError, issueAliases: data.issueAliases,
     setParentMode: (value: ParentMode) => updateFields(() => ({ parentMode: value })),
     selectParent: ({ id, key, title }: ParentIssue) => updateFields(current => current.ids.has(id) ? {} : { parentSelection: { id, key, title } }),
     planningDrafts, planningOptions, planningErrors, setPlanningChoice,
     customFieldDefinitions, customFieldsById, customFieldDrafts, customFieldErrors, addCustomField, updateCustomField, removeCustomField,
-    setDueDateMode: (value: DueDateMode) => updateFields(() => ({ dueDateMode: value })),
-    setDueDate: (value: string) => updateFields(() => ({ dueDate: value })),
     setAddLabelsText: (value: string) => updateFields(() => ({ addLabelsText: value })),
     open: () => setSession(initialSession(scope)), close, toggle, toggleVisible, setChange, review, apply, reload,
   };
@@ -482,7 +475,7 @@ export function IssueBulkSelectVisible({ editor, label }: { editor: BulkEditor; 
 }
 
 type BulkBasicField = Exclude<keyof IssueBulkEditValues, 'customFields'>;
-const fieldLabels = { status: '상태', priority: '우선순위', assigneeId: '담당자', dueDate: '마감일', labels: '라벨', parentId: '상위 업무',
+const fieldLabels = { status: '상태', priority: '우선순위', assigneeId: '담당자', endDate: '종료일 (자동 지정)', labels: '라벨', parentId: '상위 업무',
   cycleId: planningMeta('cycle').label, moduleId: planningMeta('module').label, releaseId: planningMeta('release').label,
 } satisfies Record<BulkBasicField, string>;
 const outcomes = { changed: '변경 예정', unchanged: '변경 없음', blocked: '변경 불가' };
@@ -498,10 +491,6 @@ export function IssueBulkEdit({ editor, statuses, users, onClose, selectionNote 
 }) {
   const { changes, preview } = editor;
   const teamProjects = new Map(editor.teamProjects.map(project => [project.id, project]));
-  const hasAutomaticDueDate = editor.team
-    ? Object.entries(editor.teamStatuses).some(([id, statusId]) =>
-      editor.teamProjectStatuses.get(id)?.find(status => status.id === statusId)?.defaultDueWorkdays != null)
-    : statuses.find(status => status.id === changes.status)?.defaultDueWorkdays != null;
   function valueLabel(field: BulkBasicField, values: IssueBulkEditValues, row: IssueBulkEditRow) {
     const side = values === row.before ? 'before' : 'after';
     if (field === 'status') {
@@ -509,7 +498,7 @@ export function IssueBulkEdit({ editor, statuses, users, onClose, selectionNote 
       return projectStatuses?.find(status => status.id === values.status)?.label ?? values.status;
     }
     if (field === 'priority') return PRIORITY[values.priority];
-    if (field === 'dueDate') return values.dueDate ?? '미지정';
+    if (field === 'endDate') return values.endDate ?? '미지정';
     if (field === 'labels') return values.labels?.length ? values.labels.map(displayLabel).join(', ') : '없음';
     if (field === 'parentId') {
       const parent = row.parents?.[side];
@@ -575,15 +564,6 @@ export function IssueBulkEdit({ editor, statuses, users, onClose, selectionNote 
           <option value="">직접 지정하지 않음</option><option value="none">담당자 해제</option>
           {users.map(user => <option value={`${memberPrefix}${user.id}`} key={user.id}>{user.name}</option>)}
         </NativeSelect></label>
-        <div className="grid min-w-0 gap-2">
-          <label className={fieldLabel}>마감일<NativeSelect wrapperClassName="w-full" aria-label="일괄 변경 마감일" value={editor.dueDateMode}
-            onChange={event => editor.setDueDateMode(event.currentTarget.value as DueDateMode)}>
-            <option value="keep">{hasAutomaticDueDate ? '기존 날짜 또는 자동 지정' : '현재 마감일 유지'}</option>
-            <option value="set">날짜 지정</option><option value="clear">마감일 지우기</option>
-          </NativeSelect></label>
-          {editor.dueDateMode === 'set' && <label className={fieldLabel}>지정할 마감일<Input type="date" required
-            value={editor.dueDate} onChange={event => editor.setDueDate(event.currentTarget.value)} /></label>}
-        </div>
         <label className={fieldLabel}>추가할 라벨<Input placeholder="쉼표로 구분" value={editor.addLabelsText}
           aria-invalid={Boolean(editor.labelsError) || undefined}
           onChange={event => editor.setAddLabelsText(event.currentTarget.value)} /></label>

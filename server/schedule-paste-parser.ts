@@ -12,7 +12,6 @@ export interface SchedulePasteRow {
   key: string;
   startDate: string | null | undefined;
   endDate: string | null | undefined;
-  dueDate?: string | null;
   dependency?: { predecessorKey: string; type?: DependencyType | '-'; lagDays?: number };
   baseline?: ScheduleSheetBaseline;
 }
@@ -23,7 +22,6 @@ interface Header {
   keyIndex: number;
   startIndex: number | undefined;
   endIndex: number | undefined;
-  dueIndex: number | undefined;
   predecessorIndex: number | undefined;
   typeIndex: number | undefined;
   lagIndex: number | undefined;
@@ -39,21 +37,27 @@ interface Candidate {
 
 interface SeenIssueRows {
   predecessorLines: Map<string, number>;
-  dates: Partial<Record<'startDate' | 'endDate' | 'dueDate', { value: string | null; line: number }>>;
+  dates: Partial<Record<'startDate' | 'endDate', { value: string | null; line: number }>>;
 }
 
-type Column = keyof typeof columnLabels;
+/**
+ * Sheets made before #9 had a target due date column. A sheet without an end date column reads it as the end date;
+ * a sheet with both columns (every sheet Donefac exported) ignores it, so a kept end date is never overwritten.
+ */
+type Column = keyof typeof columnLabels | 'legacyDue';
 const normalizeColumn = (label: string) => label.toLowerCase().replace(/\s+/g, '');
 
+const legacyDueLabel = '목표 마감일';
 const columnAliases = new Map<string, Column>([
-  ...(Object.keys(columnLabels) as Column[]).map(column => [normalizeColumn(columnLabels[column]), column] as const),
+  ...(Object.keys(columnLabels) as (keyof typeof columnLabels)[]).map(column => [normalizeColumn(columnLabels[column]), column] as const),
+  [normalizeColumn(legacyDueLabel), 'legacyDue'], ['마감일', 'legacyDue'],
   ['티켓', 'key'], ['issuekey', 'key'], ['key', 'key'],
-  ['startdate', 'start'], ['enddate', 'end'], ['duedate', 'due'],
+  ['startdate', 'start'], ['enddate', 'end'], ['duedate', 'legacyDue'], ['due', 'legacyDue'],
   ['predecessor', 'predecessor'], ['predecessorkey', 'predecessor'],
   ['dependencytype', 'dependencyType'], ['lagdays', 'lag'], ['exportedbaseline', 'baseline'],
 ]);
 
-const requiredHeader = '업무 키와 시작일·종료일·목표 마감일·선행 업무 중 하나 이상의 헤더가 필요합니다.';
+const requiredHeader = '업무 키와 시작일·종료일·선행 업무 중 하나 이상의 헤더가 필요합니다.';
 
 function inspectHeader(parsed: DelimitedText): Candidate {
   const recordIndex = parsed.records.findIndex(record => !blankRecord(record));
@@ -77,19 +81,19 @@ function inspectHeader(parsed: DelimitedText): Candidate {
     if (!column) continue;
     candidate.recognized++;
     if (columns.has(column)) {
-      errors.push({ line: record.line, message: `${columnLabels[column]} 헤더가 중복되었습니다. 같은 의미의 열은 하나만 사용해 주세요.` });
+      errors.push({ line: record.line, message: `${column === 'legacyDue' ? legacyDueLabel : columnLabels[column]} 헤더가 중복되었습니다. 같은 의미의 열은 하나만 사용해 주세요.` });
     } else {
       columns.set(column, index);
     }
   }
   if (!columns.has('key')) errors.push({ line: record.line, message: '업무 키 헤더(업무 키, 티켓, issue key, key)가 필요합니다.' });
-  if (!columns.has('start') && !columns.has('end') && !columns.has('due') && !columns.has('predecessor')) {
+  if (!columns.has('start') && !columns.has('end') && !columns.has('legacyDue') && !columns.has('predecessor')) {
     errors.push({ line: record.line, message: requiredHeader });
   }
   if (!errors.length) {
     candidate.header = {
       recordIndex, record, keyIndex: columns.get('key')!,
-      startIndex: columns.get('start'), endIndex: columns.get('end'), dueIndex: columns.get('due'),
+      startIndex: columns.get('start'), endIndex: columns.get('end') ?? columns.get('legacyDue'),
       predecessorIndex: columns.get('predecessor'), typeIndex: columns.get('dependencyType'), lagIndex: columns.get('lag'),
       baselineIndex: columns.get('baseline'),
     };
@@ -146,7 +150,7 @@ export function parseSchedulePaste(text: unknown): { rows: SchedulePasteRow[]; e
 
   const { parsed, header } = valid[0];
   if (parsed.error) return { rows: [], errors: [parsed.error] };
-  const { recordIndex, record, keyIndex, startIndex, endIndex, dueIndex, predecessorIndex, baselineIndex } = header!;
+  const { recordIndex, record, keyIndex, startIndex, endIndex, predecessorIndex, baselineIndex } = header!;
   const dataRecords = parsed.records.slice(recordIndex + 1).filter(row => !blankRecord(row));
   if (dataRecords.length > SCHEDULE_PASTE_MAX_ROWS) {
     return { rows: [], errors: [{ line: dataRecords[SCHEDULE_PASTE_MAX_ROWS].line, message: '일정은 한 번에 500행까지 붙여넣을 수 있습니다.' }] };
@@ -156,7 +160,7 @@ export function parseSchedulePaste(text: unknown): { rows: SchedulePasteRow[]; e
   const errors: SchedulePasteDiagnostic[] = [];
   const seenKeys = new Map<string, SeenIssueRows>();
   const dateColumns = [
-    [startIndex, 'startDate', columnLabels.start], [endIndex, 'endDate', columnLabels.end], [dueIndex, 'dueDate', columnLabels.due],
+    [startIndex, 'startDate', columnLabels.start], [endIndex, 'endDate', columnLabels.end],
   ] as const;
   for (const row of dataRecords) {
     if (row.cells.length !== record.cells.length) {

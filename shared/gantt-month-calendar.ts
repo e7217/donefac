@@ -1,7 +1,7 @@
 import { calendarDate, calendarDay, isCalendarDate, MAX_CALENDAR_DATE, MIN_CALENDAR_DATE } from './calendar.js';
 import type { Issue, Milestone } from './types.js';
 
-const dateFields = ['startDate', 'endDate', 'dueDate'] as const;
+const dateFields = ['startDate', 'endDate'] as const;
 export type GanttCalendarField = typeof dateFields[number];
 export type GanttCalendarEntry =
   | { kind: 'issue'; issue: Issue; fields: GanttCalendarField[] }

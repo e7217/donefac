@@ -10,7 +10,7 @@ import './gantt-month-calendar.css';
 
 const dayNames = ['월', '화', '수', '목', '금', '토', '일'];
 const dayOffsets = new Map([['ArrowLeft', -1], ['ArrowRight', 1], ['ArrowUp', -7], ['ArrowDown', 7]]);
-const dateLabels: Record<GanttCalendarField, string> = { startDate: '시작일', endDate: '종료일', dueDate: '목표 마감일' };
+const dateLabels: Record<GanttCalendarField, string> = { startDate: '시작일', endDate: '종료일' };
 const pageSize = 10;
 const itemNameClass = 'h-auto min-h-8 min-w-0 flex-[1_1_160px] flex-wrap justify-start py-1 text-start whitespace-normal [overflow-wrap:anywhere]';
 const countLabel = (count: number) => count.toLocaleString('ko-KR');
@@ -153,7 +153,7 @@ export function GanttMonthCalendar({ id, initialDate, today, issues, milestones,
               {projectKey && <span className="gantt-month-project">{projectKey}</span>}
               <div className="flex basis-full flex-wrap gap-1">
                 {fields.map(field => <Button type="button" variant="ghost" key={field}
-                  className={field === 'dueDate' ? 'px-2 text-xs bg-warning-subtle text-warning-fg' : 'px-2 text-xs bg-layer-2'}
+                  className="px-2 text-xs bg-layer-2"
                   data-field={field} disabled={disabled} aria-label={`${issue.key} ${dateLabels[field]} 수정`}
                   onClick={event => onEditDate(issue, field, event.currentTarget)}>{dateLabels[field]}</Button>)}
               </div>

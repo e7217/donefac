@@ -258,7 +258,7 @@ export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, o
             <pre tabIndex={0} aria-label="업무 붙여넣기 예시" className="m-0 mb-2 max-w-full overflow-auto rounded-md bg-layer-1 p-2 text-sm leading-normal [tab-size:4]">{example}</pre>
             <p>같은 표에서 만들 업무는 <code>new:review</code>처럼 임시 키 앞에 <code>new:</code>를 붙이세요. 이미 저장된 업무는 현재 프로젝트의 업무 키로 연결하고, 선행 업무가 여럿이면 쉼표로 구분하세요.</p>
             <p>연결 유형은 FS, SS, FF, SF를 씁니다. 유형과 근무일 간격은 모두에 적용할 값 하나를 적거나, 선행 업무 순서대로 쉼표로 구분하세요. 비워두면 FS와 0근무일을 사용합니다.</p>
-            <p>설명, 유형, 상태, 우선순위, 담당자, 목표 마감일, 라벨 열도 추가할 수 있습니다. 담당자는 이름이나 이메일을 입력하고 라벨은 쉼표로 구분하세요. CSV에서 쉼표가 들어간 셀은 큰따옴표로 감싸세요.</p>
+            <p>설명, 유형, 상태, 우선순위, 담당자, 라벨 열도 추가할 수 있습니다. 담당자는 이름이나 이메일을 입력하고 라벨은 쉼표로 구분하세요. CSV에서 쉼표가 들어간 셀은 큰따옴표로 감싸세요.</p>
             <Button type="button" variant="ghost" className="mt-1.5" disabled={locked || Boolean(text)} onClick={() => { changeInput(example); input.current?.focus(); }}>예시 넣기</Button>
           </details>
           <Button type="submit" variant="outline" disabled={locked || !text.trim()}>미리보기</Button>
@@ -282,7 +282,6 @@ export function IssuePasteDialog({ actorId, project, refresh, notify, onClose, o
             <div><dt>담당자</dt><dd>{row.assigneeLabel ?? '미지정'}</dd></div>
             <div><dt>시작일</dt><dd>{row.startDate ?? '미정'}</dd></div>
             <div><dt>종료일</dt><dd>{row.endDate ?? '미정'}</dd></div>
-            <div><dt>목표 마감일</dt><dd>{row.dueDate ?? '미정'}</dd></div>
             {!!row.labels.length && <div><dt>라벨</dt><dd>{row.labels.join(', ')}</dd></div>}
             {row.temporaryKey && <div><dt>임시 키</dt><dd>{row.temporaryKey}</dd></div>}
           </dl>

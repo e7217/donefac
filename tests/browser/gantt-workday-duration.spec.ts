@@ -6,7 +6,7 @@ const day = (number: number) => `2026-11-${String(number).padStart(2, '0')}`;
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
 const undoPath = '/api/schedule/undo';
-const readDates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const readDates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const button = (within: Locator | Page, name: string) => within.getByRole('button', { name, exact: true });
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
@@ -83,7 +83,7 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
   try {
     await f.calendar(f.first.id, shiftedWorkdays);
     const predecessor = await f.create(f.first.id, '근무일 계산 선행 업무', { startDate: day(17), endDate: day(18) });
-    const anchor = await f.create(f.first.id, '근무일 계산할 업무', { startDate: day(20), endDate: day(26), dueDate: day(30) });
+    const anchor = await f.create(f.first.id, '근무일 계산할 업무', { startDate: day(20), endDate: day(26) });
     const link = await json<Dependency>(await request.post('/api/dependencies', { headers: f.headers, data: {
       predecessorId: predecessor.id, successorId: anchor.id, type: 'FS', lagDays: 0,
     } }), 201);
@@ -95,7 +95,8 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     const dialog = page.getByRole('dialog', { name: '업무 일정과 연결 편집', exact: true });
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
+    // Since #9 the dialog has no target due date for the calculator to leave alone; start and end are checked below.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
     const outgoing: string[] = [];
@@ -124,7 +125,6 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     await reflect.click();
     await expect(start).toHaveValue(day(20));
     await expect(end).toHaveValue(day(25));
-    await expect(due).toHaveValue(day(30));
     await expect(apply).toBeDisabled();
     expect(outgoing).toEqual([previewPath]);
     expect(await readAnchor()).toEqual(anchor);
@@ -136,7 +136,6 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     await reflect.click();
     await expect(start).toHaveValue(day(19));
     await expect(end).toHaveValue(day(23));
-    await expect(due).toHaveValue(day(30));
     expect(outgoing).toEqual([previewPath]);
     expect(await readAnchor()).toEqual(anchor);
 
@@ -155,7 +154,7 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     const saved = await json<SchedulePasteApplyResult>(await applied);
     await expect(dialog).toHaveCount(0);
     await expect(opener).toBeFocused();
-    expect(await readAnchor()).toMatchObject({ startDate: day(19), endDate: day(23), dueDate: day(30), version: anchor.version + 1 });
+    expect(await readAnchor()).toMatchObject({ startDate: day(19), endDate: day(23), version: anchor.version + 1 });
     expect((await workspace(request)).dependencies.find(dependency => dependency.id === link.id)).toEqual(link);
     const undone = posted(page, undoPath);
     await button(page, '되돌리기').click();

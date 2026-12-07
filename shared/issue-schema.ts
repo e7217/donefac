@@ -1,6 +1,6 @@
 import { ISSUE_TYPES,type CustomFieldDefinition,type CustomFieldValue,type Issue,type IssueRequiredField,type IssueTypeDefinition,type ProjectIssueSchema,type User,type WorkspaceSnapshot } from './types.js';
 
-export const BASE_REQUIRED_FIELD_LABELS={title:'제목',description:'설명',assigneeId:'담당자',collaboratorIds:'참여자',startDate:'시작일',endDate:'종료일',dueDate:'목표 마감일',estimate:'예상 소요',labels:'라벨',parentId:'상위 업무',cycle:'사이클',module:'모듈',release:'릴리스'} as const;
+export const BASE_REQUIRED_FIELD_LABELS={title:'제목',description:'설명',assigneeId:'담당자',collaboratorIds:'참여자',startDate:'시작일',endDate:'종료일',estimate:'예상 소요',labels:'라벨',parentId:'상위 업무',cycle:'사이클',module:'모듈',release:'릴리스'} as const;
 const colors=['#8c70cb','#5879ed','#7792ab','#db775f','#b48a4b','#428eaf','#5b9b83','#a47b9a','#8d8e5a'];
 type SchemaData=Pick<WorkspaceSnapshot,'issueSchemas'>;
 export function defaultIssueSchema(projectId:string,updatedAt='1970-01-01T00:00:00.000Z'):ProjectIssueSchema{return{id:projectId,projectId,version:1,issueTypes:ISSUE_TYPES.map((id,index)=>({id,name:id,color:colors[index],archived:false})),fields:[],updatedAt};}

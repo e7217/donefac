@@ -33,7 +33,7 @@ function cycleFixture(request: APIRequestContext) {
     async issue(cycle: PlanningItem, title: string, status: Issue['status']) {
       const response = await request.post('/api/issues', {
         data: { projectId: cycle.projectId, cycleId: cycle.id, title: `${title} ${suffix}`, status,
-          startDate: day(1), endDate: day(3), dueDate: day(6) },
+          startDate: day(1), endDate: day(3) },
       });
       const result = await read<Issue>(response, 201);
       issues.push(result);
@@ -134,7 +134,7 @@ test('사이클을 완료하며 미완료 업무만 다음 사이클로 옮기�
 
     const stored = (await workspace(request)).issues;
     expect(stored.find(issue => issue.id === carry.id)).toMatchObject({ cycleId: destination.id, cycle: destination.name,
-      version: carry.version + 1, status: carry.status, startDate: carry.startDate, endDate: carry.endDate, dueDate: carry.dueDate });
+      version: carry.version + 1, status: carry.status, startDate: carry.startDate, endDate: carry.endDate });
     for (const issue of [done, cancelled, existing]) expect(stored.find(item => item.id === issue.id)).toEqual(issue);
 
     await page.locator('.planning-item-card').filter({ hasText: destination.name }).click();
@@ -227,7 +227,7 @@ test('360px에서 변경된 미리보기를 다시 검토하고 유실된 응답
     expect(afterRetry.activities).toEqual(afterLost.activities);
     expect(afterRetry.issues.find(issue => issue.id === changed.id)).toEqual(remotelyCompleted);
     expect(afterRetry.issues.find(issue => issue.id === carry.id)).toMatchObject({ cycleId: null, cycle: null,
-      version: carry.version + 1, status: carry.status, startDate: carry.startDate, endDate: carry.endDate, dueDate: carry.dueDate });
+      version: carry.version + 1, status: carry.status, startDate: carry.startDate, endDate: carry.endDate });
 
     const recordHash = `#/${project.id}/planning/${cycle.id}?completionRecord=${checkedResult.recordId}`;
     await modal.dialog.getByRole('button', { name: '완료 기록 보기', exact: true }).click();

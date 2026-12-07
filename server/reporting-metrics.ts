@@ -304,10 +304,10 @@ export function aggregateProjectReport(rawQuery: ReportQuery, input: {
   for (const issue of current) {
     currentState[issue.category]++;
     ensureIssueMetric(issue);
-    const due = issue.dueDate ?? issue.endDate;
+    const due = issue.endDate;
     if (!terminal(issue) && due !== null) {
       if (!isCalendarDate(due))
-        fail(422, '현재 업무의 마감일이 올바르지 않습니다.');
+        fail(422, '현재 업무의 종료일이 올바르지 않습니다.');
       const day = calendarDay(due);
       if (day < today)
         overdue++;

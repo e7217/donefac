@@ -25,7 +25,12 @@ export function projectWorkflowIssues(issues: Iterable<WorkflowIssueState>) {
 
 function invalid(message: string, status = 400, details?: unknown): never { throw new WorkflowError(status, message, details); }
 function object(value: unknown): Record<string, unknown> { if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('워크플로 설정 객체가 필요합니다.'); return value as Record<string, unknown>; }
-function fields(value: unknown, schema: ProjectIssueSchema): IssueRequiredField[] {
+/** `dueDate` was a required field before #9 removed the target due date; it now means the end date. */
+export function migrateLegacyRequiredFields(value: unknown): unknown {
+  return Array.isArray(value) ? value.map(field => field === 'dueDate' ? 'endDate' : field) : value;
+}
+function fields(input: unknown, schema: ProjectIssueSchema): IssueRequiredField[] {
+  const value = migrateLegacyRequiredFields(input);
   if (!Array.isArray(value) || !value.every(field => typeof field === 'string' && (Object.hasOwn(BASE_REQUIRED_FIELD_LABELS, field) || field.startsWith('custom:') && schema.fields.some(definition => definition.id === field.slice(7) && !definition.archived)))) invalid('지원하지 않거나 보관된 필수 속성이 있습니다.');
   return [...new Set(value)] as IssueRequiredField[];
 }
@@ -54,7 +59,7 @@ function config(projectId: string, value: unknown, version: number, updatedAt: s
     if (defaultDueWorkdays != null) {
       if (typeof defaultDueWorkdays !== 'number' || !Number.isSafeInteger(defaultDueWorkdays) ||
         defaultDueWorkdays < 1 || defaultDueWorkdays > MAX_WORKING_DURATION_DAYS) {
-        invalid('상태별 기본 목표 마감일의 근무일 수는 1~3,650의 정수 또는 null이어야 합니다.');
+        invalid('상태별 자동 종료일의 근무일 수는 1~3,650의 정수 또는 null이어야 합니다.');
       }
       normalized.defaultDueWorkdays = defaultDueWorkdays;
     }

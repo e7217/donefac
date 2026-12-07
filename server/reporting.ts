@@ -56,7 +56,8 @@ const reportBase = z.object({
     issue: z.object({
       issueId: name, projectId: name, key: name, title: name, type: name, statusId: name,
       statusLabel: name, category, assigneeId: name.nullable(), startDate: day.nullable(),
-      endDate: day.nullable(), dueDate: day.nullable(),
+      // Snapshots saved before #9 also hold the removed target due date.
+      endDate: day.nullable(), dueDate: day.nullable().optional(),
     }).strict(),
     completed: count, reopened: count, lastCompletedAt: timestamp.nullable(),
     cycleHours: duration, deleted: z.boolean(), movedOut: z.literal(true).optional(),
@@ -193,7 +194,7 @@ export class ReportingService {
       paragraph(`생성 ${period.created}개 · 완료 업무 ${period.completedIssues}개 · 완료 전이 ${period.completionTransitions}회 · 재개 ${period.reopened}회 · 삭제 ${period.deleted}개`),
       paragraph(`하루 전체를 관측한 날짜 ${covered}/${report.days.length}일 · 일부 또는 전체가 미수집된 날짜는 저장한 보고서에서 확인할 수 있습니다.`),
       heading('작성 시점 업무 현황'),
-      paragraph(`${stateSummary(current.state)} · 마감 지연 ${current.overdue}개`),
+      paragraph(`${stateSummary(current.state)} · 종료일 지남 ${current.overdue}개`),
     ];
     const addIssue = (id: string, label: string, deleted = false) => {
       if (!deleted && this.store.get<Issue>('issues', id)?.projectId === snapshot.projectId) {

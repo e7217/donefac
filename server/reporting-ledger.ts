@@ -42,11 +42,20 @@ function parseState(value: unknown): ReportIssueState {
     issueId: text(source.issueId, '업무 ID'), projectId: text(source.projectId, '프로젝트 ID'),
     key: text(source.key, '업무 키'), title: text(source.title, '업무 제목', 1000), type: text(source.type, '업무 유형'),
     statusId: text(source.statusId, '상태 ID'), statusLabel: text(source.statusLabel, '상태 이름', 300), category: source.category as ReportIssueState['category'],
-    assigneeId: nullableText(source.assigneeId, '담당자 ID'), startDate: date(source.startDate), endDate: date(source.endDate), dueDate: date(source.dueDate),
+    assigneeId: nullableText(source.assigneeId, '담당자 ID'), startDate: date(source.startDate), endDate: date(source.endDate),
+    ...(Object.hasOwn(source, 'dueDate') ? { dueDate: date(source.dueDate) } : {}),
     ...(hasCycle ? { cycleId: nullableText(source.cycleId, '사이클 ID'), estimate: estimate as number | null } : {}),
   };
 }
-function same(a: ReportIssueState | null, b: ReportIssueState | null): boolean { return JSON.stringify(a) === JSON.stringify(b); }
+function withoutLegacyDueDate(state: ReportIssueState | null): ReportIssueState | null {
+  if (!state || !Object.hasOwn(state, 'dueDate')) return state;
+  const current = { ...state };
+  delete current.dueDate;
+  return current;
+}
+/** Compares the current state fields. Events recorded before #9 may also carry the removed target due date. */
+function same(a: ReportIssueState | null, b: ReportIssueState | null): boolean { return JSON.stringify(withoutLegacyDueDate(a)) === JSON.stringify(withoutLegacyDueDate(b)); }
+function identical(a: ReportIssueState | null, b: ReportIssueState | null): boolean { return JSON.stringify(a) === JSON.stringify(b); }
 function hasCycleState(state: ReportIssueState | null): boolean { return state !== null && Object.hasOwn(state, 'cycleId'); }
 function weeklyState<T extends ReportIssueState | null>(state: T): T {
   if (!state) return state;
@@ -102,7 +111,7 @@ export class ReportingLedger {
     return parseState({
       issueId: issue.id, projectId: issue.projectId, key: issue.key, title: issue.title, type: issue.type,
       statusId: issue.status, statusLabel: status.label, category: status.category,
-      assigneeId: issue.assigneeId, startDate: issue.startDate, endDate: issue.endDate, dueDate: issue.dueDate,
+      assigneeId: issue.assigneeId, startDate: issue.startDate, endDate: issue.endDate,
       cycleId: issue.cycleId ?? null, estimate: issue.estimate ?? null,
     });
   }
@@ -299,7 +308,7 @@ export class ReportingLedger {
       for (const state of [before, after]) if (state && (state.issueId !== issueId || state.projectId !== projectId)) invalid('보고 사건과 업무 상태의 ID가 다릅니다.');
       const invalidCreation = (kind === 'baseline' || kind === 'created' || kind === 'restored' || kind === 'moved_in') && (before !== null || after === null);
       const invalidDeletion = (kind === 'deleted' || kind === 'moved_out') && (before === null || after !== null);
-      const invalidChange = (kind === 'changed' || kind === 'reclassified') && (before === null || after === null || same(before, after));
+      const invalidChange = (kind === 'changed' || kind === 'reclassified') && (before === null || after === null || identical(before, after));
       if (invalidCreation || invalidDeletion || invalidChange) invalid('보고 사건의 이전·이후 상태가 올바르지 않습니다.');
       const cycleStates = [before, after].filter((state): state is ReportIssueState => state !== null).map(hasCycleState);
       if (kind === 'cycle_baseline') {

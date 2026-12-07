@@ -25,7 +25,6 @@ export interface IssuePasteInputRow {
   assignee?: string;
   startDate?: string;
   endDate?: string;
-  dueDate?: string;
   labels?: string[];
   localKey?: string;
   dependencies?: IssuePasteInputDependency[];
@@ -53,7 +52,8 @@ const columnLabels = {
   assignee: '담당자',
   startDate: '시작일',
   endDate: '종료일',
-  dueDate: '목표 마감일',
+  /** Target due date column from before #9. It fills the end date only when a row has none. */
+  legacyDue: '목표 마감일',
   labels: '라벨',
   key: '업무 키',
   localKey: '임시 키',
@@ -73,8 +73,8 @@ const aliases = new Map<string, Column>([
   ['담당자', 'assignee'], ['assignee', 'assignee'], ['assignedto', 'assignee'],
   ['시작일', 'startDate'], ['start', 'startDate'], ['startdate', 'startDate'],
   ['종료일', 'endDate'], ['end', 'endDate'], ['enddate', 'endDate'],
-  ['목표마감일', 'dueDate'], ['마감일', 'dueDate'], ['due', 'dueDate'], ['duedate', 'dueDate'],
-  ['targetduedate', 'dueDate'], ['deadline', 'dueDate'],
+  ['목표마감일', 'legacyDue'], ['마감일', 'legacyDue'], ['due', 'legacyDue'], ['duedate', 'legacyDue'],
+  ['targetduedate', 'legacyDue'], ['deadline', 'legacyDue'],
   ['라벨', 'labels'], ['태그', 'labels'], ['label', 'labels'], ['labels', 'labels'], ['tags', 'labels'],
   ['업무키', 'key'], ['티켓', 'key'], ['key', 'key'], ['issuekey', 'key'],
   ['임시키', 'localKey'], ['localkey', 'localKey'], ['temporarykey', 'localKey'], ['tempkey', 'localKey'], ['batchkey', 'localKey'],
@@ -85,7 +85,7 @@ const aliases = new Map<string, Column>([
 ]);
 const exportOnlyHeaders = new Set(['프로젝트', 'project', '사이클', 'cycle', '모듈', 'module', '릴리스', 'release']);
 const textColumns = ['description', 'type', 'status', 'priority', 'assignee'] as const;
-const dateColumns = ['startDate', 'endDate', 'dueDate'] as const;
+const dateColumns = ['startDate', 'endDate'] as const;
 const requiredTitle = '제목 헤더(제목, title, summary)가 필요합니다.';
 const existingKey = '업무 키가 있는 행은 신규 업무로 붙여넣을 수 없습니다. 기존 업무 일정은 간트에서 변경해 주세요.';
 const localKeyPattern = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,47}$/u;
@@ -317,6 +317,10 @@ export function parseIssuePaste(text: unknown): { rows: IssuePasteInputRow[]; er
       if (isCalendarDate(value)) row[column] = value;
       else report(`${columnLabels[column]}은 유효한 YYYY-MM-DD 날짜여야 합니다.`);
     }
+    // A row with its own end date keeps it and ignores the due date, so an ignored due cell is never checked.
+    const legacyDue = row.endDate ? '' : cell('legacyDue').trim();
+    if (legacyDue && !isCalendarDate(legacyDue)) report(`${columnLabels.legacyDue}은 유효한 YYYY-MM-DD 날짜여야 합니다.`);
+    else if (legacyDue) row.endDate = legacyDue;
     const predecessor = cell('predecessor');
     const keys = predecessor.trim() ? splitValues(predecessor) : [];
     linkCount += keys.length;

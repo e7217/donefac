@@ -92,15 +92,15 @@ test('team overview aggregates custom active workflows and effective deadlines; 
         { id: 'custom_shipped', label: '배포 완료', category: 'done', color: '#47835c' }],
     },
   });
-  const overdue = await f.issue('목표 마감일 우선', { status: 'custom_review', assigneeId: f.teammate.id, collaboratorIds: [memberId],
-    dueDate: '2026-11-19', startDate: reference, endDate: '2026-11-26' });
-  const today = await f.issue('계획 종료일 대체', { assigneeId: memberId, endDate: reference });
-  const soon = await f.issue('일곱 번째 날 포함', { assigneeId: memberId, dueDate: '2026-11-27' });
-  const later = await f.issue('여덟 번째 날 제외', { assigneeId: memberId, dueDate: '2026-11-28', startDate: reference, endDate: '2026-11-22' });
+  const overdue = await f.issue('종료일 지남', { status: 'custom_review', assigneeId: f.teammate.id, collaboratorIds: [memberId],
+    startDate: '2026-11-12', endDate: '2026-11-19' });
+  const today = await f.issue('오늘 종료', { assigneeId: memberId, endDate: reference });
+  const soon = await f.issue('일곱 번째 날 포함', { assigneeId: memberId, endDate: '2026-11-27' });
+  const later = await f.issue('여덟 번째 날 제외', { assigneeId: memberId, startDate: reference, endDate: '2026-11-28' });
   const noAssignee = await f.issue('날짜 없는 협력 업무', { collaboratorIds: [memberId] });
-  const terminal = await f.issue('사용자 정의 완료 업무', { status: 'custom_shipped', assigneeId: memberId, dueDate: reference });
-  await f.issue('취소 업무', { status: 'cancelled', assigneeId: memberId, dueDate: '2026-11-18' });
-  const other = await f.issue('다른 프로젝트', { projectId: f.otherProject.id, assigneeId: f.teammate.id, dueDate: reference });
+  const terminal = await f.issue('사용자 정의 완료 업무', { status: 'custom_shipped', assigneeId: memberId, endDate: reference });
+  await f.issue('취소 업무', { status: 'cancelled', assigneeId: memberId, endDate: '2026-11-18' });
+  const other = await f.issue('다른 프로젝트', { projectId: f.otherProject.id, assigneeId: f.teammate.id, endDate: reference });
   gitlabLink(f, overdue, 'first-in-week', '2026-11-13T15:00:00.000Z');
   gitlabLink(f, today, 'before-start', '2026-11-13T14:59:59.999Z');
   gitlabLink(f, today, 'next-day', '2026-11-20T15:00:00.000Z');
@@ -115,8 +115,8 @@ test('team overview aggregates custom active workflows and effective deadlines; 
   assert.deepEqual(scoped.totals, { open: 5, overdue: 1, dueSoon: 2, unscheduled: 3, unassigned: 1 });
   assert.equal(Object.hasOwn(scoped, 'issueQueue'), false);
   assert.deepEqual(scoped.projects, [{ projectId, ...scoped.totals }]);
-  assert.deepEqual(scoped.deadlines.items.map(item => [item.id, item.deadlineSource, item.timing]), [
-    [overdue.id, 'dueDate', 'overdue'], [today.id, 'endDate', 'today'], [soon.id, 'dueDate', 'soon'],
+  assert.deepEqual(scoped.deadlines.items.map(item => [item.id, item.deadline, item.timing]), [
+    [overdue.id, '2026-11-19', 'overdue'], [today.id, reference, 'today'], [soon.id, '2026-11-27', 'soon'],
   ]);
   assert.equal(scoped.deadlines.items[0].statusLabel, '팀 확인');
   assert.ok(!scoped.deadlines.items.some(item => item.id === later.id || item.id === terminal.id));
@@ -145,16 +145,16 @@ test('team overview aggregates custom active workflows and effective deadlines; 
   }
   const open = (await f.overview({ projectId, memberId, issueMetric: 'open' })).issueQueue;
   assert.ok(open);
-  assert.deepEqual(open.items.map(row => [row.startDate, row.endDate, row.deadline, row.deadlineSource, row.timing]), [
-    [reference, '2026-11-26', '2026-11-19', 'dueDate', 'overdue'],
-    [null, reference, reference, 'endDate', 'today'],
-    [null, null, '2026-11-27', 'dueDate', 'soon'],
-    [reference, '2026-11-22', '2026-11-28', 'dueDate', 'later'],
-    [null, null, null, null, null],
+  assert.deepEqual(open.items.map(row => [row.startDate, row.endDate, row.deadline, row.timing]), [
+    ['2026-11-12', '2026-11-19', '2026-11-19', 'overdue'],
+    [null, reference, reference, 'today'],
+    [null, '2026-11-27', '2026-11-27', 'soon'],
+    [reference, '2026-11-28', '2026-11-28', 'later'],
+    [null, null, null, null],
   ]);
   assert.deepEqual(open.items[0], {
     id: overdue.id, projectId, key: overdue.key, title: overdue.title, assigneeId: f.teammate.id,
-    startDate: reference, endDate: '2026-11-26', deadline: '2026-11-19', deadlineSource: 'dueDate', timing: 'overdue',
+    startDate: '2026-11-12', endDate: '2026-11-19', deadline: '2026-11-19', timing: 'overdue',
     priority: overdue.priority, statusLabel: '팀 확인', statusColor: '#58a4bd',
   });
   const acrossProjects = await f.overview({ issueMetric: 'open' });

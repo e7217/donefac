@@ -40,7 +40,7 @@ function fixture(t: TestContext) {
   function issue(key: string, overrides: Partial<Issue> = {}) {
     const value: Issue = {
       id: key, key, projectId, title: `업무 ${key}`, description: '', type: 'task', status: 'todo', priority: 'medium',
-      assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null,
+      assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null,
       estimate: null, cycle: null, module: null, release: null, createdAt: timestamp, updatedAt: timestamp,
       completedAt: null, version: 1, ...overrides,
     };

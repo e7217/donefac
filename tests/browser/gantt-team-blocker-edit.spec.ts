@@ -24,9 +24,9 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
   const headers = { 'X-Actor-Id': actor.id };
   const prefix = `교차 차단 날짜 ${randomUUID().slice(0, 8)}`;
   const created: Issue[] = [];
-  async function makeIssue(projectId: string, label: string, startDate: string, endDate: string, dueDate: string) {
+  async function makeIssue(projectId: string, label: string, startDate: string, endDate: string) {
     const issue = await readJson<Issue>(await request.post('/api/issues', {
-      headers, data: { projectId, title: `${prefix} ${label}`, startDate, endDate, dueDate },
+      headers, data: { projectId, title: `${prefix} ${label}`, startDate, endDate },
     }));
     created.push(issue);
     return issue;
@@ -41,9 +41,9 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
       exceptions: [{ date: '2026-11-24', isWorking: false, label: '대상 프로젝트 휴무' }],
     } }));
     calendarChanged = true;
-    const source = await makeIssue(first.id, '차단 원인', '2026-11-19', '2026-11-20', '2026-11-30');
-    const target = await makeIssue(second.id, '차단 대상', '2026-11-23', '2026-11-26', '2026-12-02');
-    const unrelated = await makeIssue(second.id, '독립 업무', '2026-11-24', '2026-11-27', '2026-12-03');
+    const source = await makeIssue(first.id, '차단 원인', '2026-11-19', '2026-11-20');
+    const target = await makeIssue(second.id, '차단 대상', '2026-11-23', '2026-11-26');
+    const unrelated = await makeIssue(second.id, '독립 업무', '2026-11-24', '2026-11-27');
     const relationsPath = `/api/issues/${source.id}/relations`;
     const knownRelation = await readJson<IssueRelation>(await request.post(relationsPath, {
       headers, data: { otherIssueId: unrelated.id, type: 'related', direction: 'outgoing' },
@@ -163,8 +163,8 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
       unrelated,
     ];
     const applied = await stored();
-    expect(applied.issues).toMatchObject(appliedIssues.map(({ id, startDate, endDate, dueDate, version }) =>
-      ({ id, startDate, endDate, dueDate, version })));
+    expect(applied.issues).toMatchObject(appliedIssues.map(({ id, startDate, endDate, version }) =>
+      ({ id, startDate, endDate, version })));
     expect(applied.dependencies).toEqual(before.dependencies);
     expect(applied.relations).toHaveLength(2);
     expect(applied.relations).toEqual(expect.arrayContaining([knownRelation, committed!.relation]));
@@ -220,8 +220,8 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
     await readJson(undone);
     const restored = await stored();
     expect(restored.issues).toMatchObject([
-      { id: source.id, startDate: source.startDate, endDate: source.endDate, dueDate: source.dueDate, version: source.version + 2 },
-      { id: target.id, startDate: target.startDate, endDate: target.endDate, dueDate: target.dueDate, version: target.version + 2 },
+      { id: source.id, startDate: source.startDate, endDate: source.endDate, version: source.version + 2 },
+      { id: target.id, startDate: target.startDate, endDate: target.endDate, version: target.version + 2 },
       latestUnrelated,
     ]);
     expect(restored.relations).toEqual([knownRelation]);

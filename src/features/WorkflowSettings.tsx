@@ -134,7 +134,7 @@ function WorkflowEditor({ data, projectId, actorId, refresh, notify }: FeaturePr
     const invalidDeadline = draft.statuses.find(status => !validOptionalInteger(status.defaultDueWorkdaysText, MAX_WORKING_DURATION_DAYS));
     if (invalidDeadline) {
       setTab('states');
-      setError(`${invalidDeadline.label || invalidDeadline.id}의 자동 목표 마감일을 1~${MAX_WORKING_DURATION_DAYS.toLocaleString('ko-KR')} 사이의 정수로 입력해 주세요.`);
+      setError(`${invalidDeadline.label || invalidDeadline.id}의 자동 종료일을 1~${MAX_WORKING_DURATION_DAYS.toLocaleString('ko-KR')} 사이의 정수로 입력해 주세요.`);
       return;
     }
     const statuses = draft.statuses.map(({ wipLimitText, defaultDueWorkdaysText, ...status }) => ({
@@ -167,9 +167,9 @@ function WorkflowEditor({ data, projectId, actorId, refresh, notify }: FeaturePr
           <p className={note}>상태 ID는 저장 후 고정됩니다. 완료 분류 변경은 집계와 사용 중인 업무의 완료 시각에도 반영됩니다.</p>
         </div>
         <p id={limitHint} className="mt-0 mb-2.5 text-sm leading-relaxed text-fg-secondary">업무 한도는 해당 상태에 있는 프로젝트의 업무를 하위 업무까지 모두 셉니다. 한도를 넘으면 보드에 경고가 표시됩니다.</p>
-        <p id={deadlineHint} className="mt-0 mb-2.5 text-sm leading-relaxed text-fg-secondary">목표 마감일이 비어 있는 업무가 설정한 상태로 이동하면 프로젝트 작업 달력에서 변경일 이후의 근무일을 셉니다. 근무일 수를 비워 두면 자동 지정을 끕니다.</p>
+        <p id={deadlineHint} className="mt-0 mb-2.5 text-sm leading-relaxed text-fg-secondary">종료일이 비어 있는 업무가 설정한 상태로 이동하면 프로젝트 작업 달력에서 변경일 이후의 근무일을 세어 종료일을 지정합니다. 계산한 날짜가 시작일보다 빠르면 지정하지 않습니다. 근무일 수를 비워 두면 자동 지정을 끕니다.</p>
         <Table containerClassName="mb-3" className="min-w-[740px] text-xs">
-          <TableHeader className="bg-layer-1"><TableRow className="hover:bg-transparent"><TableHead className="font-normal">순서</TableHead><TableHead className="w-1/5 font-normal">상태 이름</TableHead><TableHead className="w-24 min-w-24 font-normal max-[480px]:w-21 max-[480px]:min-w-21">업무 한도</TableHead><TableHead className="w-1/5 font-normal">고유 ID</TableHead><TableHead className="font-normal">색상</TableHead><TableHead className="font-normal">분류</TableHead><TableHead className="w-32 min-w-32 font-normal whitespace-normal">자동 목표 마감일 (근무일)</TableHead><TableHead className="font-normal">사용 중</TableHead><TableHead /></TableRow></TableHeader>
+          <TableHeader className="bg-layer-1"><TableRow className="hover:bg-transparent"><TableHead className="font-normal">순서</TableHead><TableHead className="w-1/5 font-normal">상태 이름</TableHead><TableHead className="w-24 min-w-24 font-normal max-[480px]:w-21 max-[480px]:min-w-21">업무 한도</TableHead><TableHead className="w-1/5 font-normal">고유 ID</TableHead><TableHead className="font-normal">색상</TableHead><TableHead className="font-normal">분류</TableHead><TableHead className="w-32 min-w-32 font-normal whitespace-normal">자동 종료일 (근무일)</TableHead><TableHead className="font-normal">사용 중</TableHead><TableHead /></TableRow></TableHeader>
           <TableBody>{draft.statuses.map((status, index) => {
             const count = data.issues.filter(issue => issue.projectId === projectId && issue.status === status.id).length;
             const existing = baseline.statuses.some(value => value.id === status.id);
@@ -192,7 +192,7 @@ function WorkflowEditor({ data, projectId, actorId, refresh, notify }: FeaturePr
               <TableCell className="px-1.5"><input type="color" className={colorInput} aria-label={`상태 ${index + 1} 색상`} value={status.color} onChange={event => updateStatus(index, { color: event.target.value })} /></TableCell>
               <TableCell className="px-1.5"><NativeSelect wrapperClassName="w-full min-w-24" aria-label={`상태 ${index + 1} 분류`} value={status.category} onChange={event => updateStatus(index, { category: event.target.value as WorkflowStatus['category'] })}>{Object.entries(STATUS_CATEGORY_LABELS).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</NativeSelect></TableCell>
               <TableCell className="px-1.5">
-                <Input className="tabular-nums aria-[invalid=true]:border-danger max-[480px]:h-10 max-[480px]:text-lg" inputMode="numeric" aria-label={`자동 목표 마감일 (근무일) ${statusName}`}
+                <Input className="tabular-nums aria-[invalid=true]:border-danger max-[480px]:h-10 max-[480px]:text-lg" inputMode="numeric" aria-label={`자동 종료일 (근무일) ${statusName}`}
                   aria-describedby={deadlineHint} aria-invalid={!validOptionalInteger(status.defaultDueWorkdaysText, MAX_WORKING_DURATION_DAYS)}
                   placeholder="미설정" value={status.defaultDueWorkdaysText}
                   onChange={event => updateStatus(index, { defaultDueWorkdaysText: event.target.value })} />

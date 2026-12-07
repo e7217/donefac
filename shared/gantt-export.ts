@@ -56,7 +56,7 @@ function dateMarks(dates: Dates, plot: Plot, baseline: boolean): string {
 
 function dateFields(dates: Dates, row: GanttExportRow, plot: Plot, baseline = false): string {
   const milestone = row.kind === 'milestone';
-  const targetLabel = milestone ? '날짜' : row.kind === 'issue' ? '목표 마감일' : '목표일';
+  const targetLabel = milestone ? '날짜' : '목표일';
   const values = [
     ...(!milestone ? [['시작일', dates.startDate], ['종료일', dates.endDate]] as const : []),
     ...(milestone || dates.targetDate !== null ? [[targetLabel, dates.targetDate]] as const : []),

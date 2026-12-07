@@ -13,7 +13,6 @@ import { issueSearchAliasLabel, issueSearchAliases } from '../../shared/workspac
 import type { IssueRelationScheduleMode } from '../../shared/issue-relations';
 import { NewIssueModal, type ScheduleIssueLink } from './NewIssueModal';
 import { SourceOrigins } from './SourceOrigins';
-import { JiraDeadlineRecovery } from './JiraDeadlineRecovery';
 import { JiraOriginalCommentLinks } from './JiraOriginalCommentLinks';
 import { IssueRelations, type IssueRelationsHandle } from './IssueRelations';
 import { Attachments, type AttachmentsHandle } from './Attachments';
@@ -106,10 +105,9 @@ type IssueScheduleSaveInput = {
   expectedVersion: number;
   startDate: string | null;
   endDate: string | null;
-  dueDate: string | null;
   status?: Issue['status'];
 };
-const SCHEDULE_DATE_FIELDS = ['startDate', 'endDate', 'dueDate'] as const;
+const SCHEDULE_DATE_FIELDS = ['startDate', 'endDate'] as const;
 /** Any change that moves a date, including dates entered with a status change, needs the schedule review. */
 function needsScheduleReview(change: IssueFieldChange) {
   return !Object.hasOwn(change.patch, 'schedulePreviewId') &&
@@ -442,7 +440,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const [rowScheduleEdit, setRowScheduleEdit] = useState<{
     issue: Issue;
     initialDates: ScheduleBulkDateChanges;
-    initialDateDraft?: Pick<Issue, 'version' | 'startDate' | 'endDate' | 'dueDate'>;
+    initialDateDraft?: Pick<Issue, 'version' | 'startDate' | 'endDate'>;
     ganttDateDraft?: StoredGanttDateDraft;
   } | null>(null);
   const [teamFollowUp, setTeamFollowUp] = useState<TicketTeamFollowUp | null>(null);
@@ -506,12 +504,6 @@ function IssuePanelContent(props: IssuePanelProps) {
   }, [trackLinkedDocumentDraft]);
   const nestedModalOpen = Boolean(childCreation || cloneCreation || scheduleIssueCreation || blockedIssueCreation || dependencyEditor || rowScheduleEdit || teamFollowUp || projectMove || linkedDocumentCreation || scheduleSaveReview);
   const [dependencyBusy, setDependencyBusy] = useState(false);
-  const [jiraDeadlinePending, setJiraDeadlinePending] = useState(false);
-  const jiraDeadlinePendingRef = useRef(false);
-  const trackJiraDeadlinePending = useCallback((pending: boolean) => {
-    jiraDeadlinePendingRef.current = pending;
-    setJiraDeadlinePending(pending);
-  }, []);
   // Restore focus after the nested dialog is removed and the ticket becomes interactive.
   useLayoutEffect(() => {
     if (dependencyBusy || nestedModalOpen || previewDocumentId || !scheduleReturnFocus.current) return;
@@ -794,7 +786,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       const properties = propertyState.current;
       if (savingRef.current || (properties.saving && !properties.uncertain) || commentingRef.current || linkingRef.current || isCommentEditPending() ||
           drafts.some(value => value.pending) || dependencyBusyRef.current || rowScheduleGuard.current.pending ||
-          followUpGuard.pending || projectMoveGuard.current.pending || documentGuard.pending || jiraDeadlinePendingRef.current) {
+          followUpGuard.pending || projectMoveGuard.current.pending || documentGuard.pending) {
         event.preventDefault();
         notify('저장이 끝난 후 이동해주세요.', 'error');
         return;
@@ -839,7 +831,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     };
     const leave = (event: BeforeUnloadEvent) => {
       const properties = propertyState.current;
-      if (!textAutosave.current?.unsaved() && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current && !jiraDeadlinePendingRef.current &&
+      if (!textAutosave.current?.unsaved() && !unstoredComment.current && !savingRef.current && !properties.saving && !properties.failed && !commentingRef.current && !linkingRef.current &&
           !isCommentEditPending() && !hasCommentEditDraft() && !draftList(childDrafts.current).length && !dependencyDraftRef.current && !dependencyBusyRef.current &&
           !rowScheduleGuard.current.dirty && !rowScheduleGuard.current.pending && !teamFollowUpGuard.current.dirty && !teamFollowUpGuard.current.pending &&
           !teamFollowUpGuard.current.outcomeUnknown && !projectMoveGuard.current.dirty && !projectMoveGuard.current.pending &&
@@ -944,7 +936,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         event.preventDefault();
         event.stopPropagation();
       }
-      if (!saving && !dependencyBusyRef.current && !jiraDeadlinePendingRef.current) closePanel();
+      if (!saving && !dependencyBusyRef.current) closePanel();
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
@@ -1006,7 +998,7 @@ function IssuePanelContent(props: IssuePanelProps) {
         const datesUnchanged = startDate === savedRelationIssue.startDate && endDate === savedRelationIssue.endDate &&
           version <= savedRelationIssue.version;
         setRowScheduleEdit({ issue: savedRelationIssue, initialDates, ganttDateDraft,
-          initialDateDraft: { version: datesUnchanged ? savedRelationIssue.version : version, startDate, endDate, dueDate: savedRelationIssue.dueDate } });
+          initialDateDraft: { version: datesUnchanged ? savedRelationIssue.version : version, startDate, endDate } });
         return;
       }
     }
@@ -1015,7 +1007,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   function openTeamFollowUp() {
     if (!issue || !draft || !baseDraft || !teamFollowUpChoices.length) return;
     if (savingRef.current || propertyState.current.saving || commentingRef.current || linkingRef.current || dependencyBusyRef.current || isCommentEditPending() ||
-        childDraftPending(childDrafts.current) || jiraDeadlinePendingRef.current) {
+        childDraftPending(childDrafts.current)) {
       notify('현재 요청이 끝난 뒤 프로젝트 간 일정을 검토해 주세요.', 'error');
       return;
     }
@@ -1272,7 +1264,7 @@ function IssuePanelContent(props: IssuePanelProps) {
     const shown = [...overlays.values()].reduce(applyPropertyChange, serverIssueRef.current!);
     const next = applyPropertyChange(shown, change);
     const status = typeof change.patch.status === 'string' && change.patch.status !== serverIssueRef.current!.status ? { status: change.patch.status } : {};
-    return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, dueDate: next.dueDate ?? null, ...status };
+    return { expectedVersion: serverIssueRef.current!.version, startDate: next.startDate ?? null, endDate: next.endDate ?? null, ...status };
   }
   /** The panel control a date change came from: the focused control, or the trigger of the picker that holds focus. */
   function reviewFocusOrigin() {
@@ -1637,10 +1629,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   const parent = data.issues.find(i => i.id === issue.parentId);
   const previousKeys = issueSearchAliases(data, issue.id);
   const propertySaving = savingCounts.size > 0;
-  const reviewBusy = saving || propertySaving || dateReviewBusy || commenting || linking || dependencyBusy || jiraDeadlinePending || Boolean(commentEditing.operation);
-  const deadlineRecoveryBlocked = overlays.has('dates')
-    ? '저장하지 않은 날짜가 있습니다. 날짜 저장이 끝나거나 되돌린 뒤 복구해 주세요.'
-    : reviewBusy && !jiraDeadlinePending ? '현재 업무 저장이 끝난 뒤 복구해 주세요.' : null;
+  const reviewBusy = saving || propertySaving || dateReviewBusy || commenting || linking || dependencyBusy || Boolean(commentEditing.operation);
   const statusFailure = failures.get('typeStatus');
   const failedGroups = new Map([...failures].map(([group, failure]) => [group, failure.message]));
   const queueHeld = Boolean(textSave.failure?.uncertain);
@@ -1671,8 +1660,8 @@ function IssuePanelContent(props: IssuePanelProps) {
       onClick={() => relationControls.current?.focusBlockers()}>차단 업무 보기</Button>}
     statusRequest={propertiesVisible ? statusRequest : null} onStatusRequestHandled={() => setStatusRequest(null)} />;
   const canMoveProject = data.projects.some(project => project.id !== issue.projectId);
-  const moveDisabled = saving || commenting || dependencyBusy || linking || jiraDeadlinePending;
-  const cloneDisabled = saving || dependencyBusy || jiraDeadlinePending;
+  const moveDisabled = saving || commenting || dependencyBusy || linking;
+  const cloneDisabled = saving || dependencyBusy;
   const showDependencies = dependencies.length > 0 || startedSections.has('dependency');
   const showChildren = children.length > 0 || startedSections.has('child');
   const showRelations = relationContent || startedSections.has('relation');
@@ -1710,7 +1699,7 @@ function IssuePanelContent(props: IssuePanelProps) {
   }
   return <>
     <div className="issue-panel-backdrop" inert={nestedModalOpen || Boolean(previewDocument)} onMouseDown={event => {
-      if (event.target === event.currentTarget && !saving && !nestedModalOpen && !dependencyBusyRef.current && !jiraDeadlinePendingRef.current) closePanel();
+      if (event.target === event.currentTarget && !saving && !nestedModalOpen && !dependencyBusyRef.current) closePanel();
     }}><aside ref={issuePanel} className="issue-detail-panel relative" role="dialog" aria-modal="true" aria-labelledby="issue-panel-heading"
       style={layout.panelWidth === null ? undefined : { '--issue-panel-width': `${layout.panelWidth}px` } as CSSProperties}
       tabIndex={manageFocus ? -1 : undefined} onKeyDown={manageFocus ? keepIssuePanelFocus : undefined}>
@@ -1757,7 +1746,7 @@ function IssuePanelContent(props: IssuePanelProps) {
           aria-label={propertiesVisible ? '속성 접기' : '속성 펴기'} title={propertiesVisible ? '속성 접기' : '속성 펴기'}>
           {propertiesVisible ? <PanelRightClose size={18} aria-hidden="true" /> : <PanelRightOpen size={18} aria-hidden="true" />}
         </Button>
-        <Button ref={closeButton} variant="ghost" size="icon" onClick={closePanel} disabled={saving || dependencyBusy || commenting || linking || jiraDeadlinePending} aria-label="업무 상세 닫기"><X size={20} /></Button>
+        <Button ref={closeButton} variant="ghost" size="icon" onClick={closePanel} disabled={saving || dependencyBusy || commenting || linking} aria-label="업무 상세 닫기"><X size={20} /></Button>
       </div>
     </header>
     {reviewPosition && onAdvanceReview && <nav className="grid shrink-0 grid-cols-[auto_1fr_auto] items-center gap-1.5 border-b border-border-subtle bg-surface-2 px-6 py-2 text-sm text-fg-secondary max-[700px]:px-5" aria-label="업무 검토 순서">
@@ -2028,9 +2017,6 @@ function IssuePanelContent(props: IssuePanelProps) {
       reservations: <TimeReservations issue={issue} actorId={props.actorId} users={data.users} restoreGeneration={data.restoreGeneration}
         notify={notify} onDraftChange={trackReservationDraft} onChanged={refresh} />,
       source: <>
-        <JiraDeadlineRecovery issueId={issue.id} issueVersion={issue.version} actorId={props.actorId}
-          blockedReason={deadlineRecoveryBlocked} onPendingChange={trackJiraDeadlinePending}
-          onObserved={() => refresh()} />
         <SourceOrigins resourceType="issue" resourceId={issue.id} />
       </>,
     }} /></div>

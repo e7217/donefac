@@ -16,7 +16,7 @@ const customStatuses: WorkflowStatus[] = [
 function issue(key: string, extra: Partial<Issue> = {}): Issue {
   return {
     id: `issue-${key}`, key, projectId: 'app', title: key, description: '', type: '작업', status: 'doing', priority: 'medium',
-    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, dueDate: null, estimate: null,
+    assigneeId: null, collaboratorIds: [], parentId: null, labels: [], startDate: null, endDate: null, estimate: null,
     cycle: null, module: null, release: null, version: 1, createdAt, updatedAt: createdAt, completedAt: null, ...extra,
   };
 }
@@ -28,23 +28,23 @@ const summarize = (issues: Issue[]) => summarizeProjectOverview({
 test('counts open, overdue and unscheduled work with the team overview queue rules', () => {
   const result = summarize([
     issue('APP-1', { startDate: '2026-01-10', endDate: '2026-01-20' }),
-    issue('APP-2', { status: 'verifying', endDate: '2026-02-10', dueDate: '2026-01-27' }),
+    issue('APP-2', { status: 'verifying', endDate: '2026-01-27' }),
     issue('APP-3', { startDate: '2026-01-25', endDate: '2026-02-03' }),
     issue('APP-4', { status: 'shipped', endDate: '2026-01-01' }),
-    issue('APP-5', { status: 'withdrawn', dueDate: '2026-01-02' }),
+    issue('APP-5', { status: 'withdrawn', endDate: '2026-01-02' }),
     issue('APP-6'),
     issue('OTHER-1', { projectId: 'other', endDate: '2026-01-01' }),
   ]);
   assert.deepEqual({ ...result, schedule: undefined }, {
     total: 6, completed: 1, open: 4, overdue: 2, unscheduled: 2, hasDates: true, schedule: undefined,
   });
-  // The due date wins over the end date, so APP-2 is overdue although its bar ends later.
-  assert.deepEqual(result.schedule.map(item => [item.issue.key, item.deadline, item.daysLeft]), [
+  // End-only work is overdue and unscheduled at once; closed work never counts.
+  assert.deepEqual(result.schedule.map(item => [item.issue.key, item.endDate, item.daysLeft]), [
     ['APP-1', '2026-01-20', -8], ['APP-2', '2026-01-27', -1], ['APP-3', '2026-02-03', 6],
   ]);
 });
 
-test('reports dated projects whose dated work is all closed, and lists start-only work after deadlines', () => {
+test('reports dated projects whose dated work is all closed, and lists start-only work after end dates', () => {
   const closedOnly = summarize([issue('APP-1', { status: 'shipped', startDate: '2026-01-01', endDate: '2026-01-05' }), issue('APP-2')]);
   assert.equal(closedOnly.hasDates, true);
   assert.deepEqual(closedOnly.schedule, []);
@@ -52,12 +52,12 @@ test('reports dated projects whose dated work is all closed, and lists start-onl
   assert.equal(summarize([]).hasDates, false);
 
   const startOnly = summarize([issue('APP-9', { startDate: '2026-01-29' }), issue('APP-10', { endDate: '2026-03-01' })]);
-  assert.deepEqual(startOnly.schedule.map(item => [item.issue.key, item.deadline]), [['APP-10', '2026-03-01'], ['APP-9', null]]);
+  assert.deepEqual(startOnly.schedule.map(item => [item.issue.key, item.endDate]), [['APP-10', '2026-03-01'], ['APP-9', null]]);
   assert.equal(startOnly.unscheduled, 2);
   assert.equal(startOnly.overdue, 0);
 });
 
-test('orders equal deadlines by issue key numerically and ignores malformed dates', () => {
+test('orders equal end dates by issue key numerically and ignores malformed dates', () => {
   const result = summarize([
     issue('APP-10', { endDate: '2026-02-01' }), issue('APP-9', { endDate: '2026-02-01' }),
     issue('APP-11', { endDate: '2026-02-30', startDate: 'soon' }),
@@ -70,12 +70,12 @@ test('orders equal deadlines by issue key numerically and ignores malformed date
 
 test('describes timing in words and formats compact ranges', () => {
   assert.equal(scheduleTimingLabel(-3), '3일 지남');
-  assert.equal(scheduleTimingLabel(0), '오늘 마감');
+  assert.equal(scheduleTimingLabel(0), '오늘 종료');
   assert.equal(scheduleTimingLabel(5), '5일 남음');
-  assert.equal(scheduleTimingLabel(null), '마감 미정');
-  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: '2026-02-13', deadline: '2026-02-13' }), '1.5 – 2.13');
-  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: '2026-01-05', deadline: '2026-01-05' }), '1.5');
-  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: null, deadline: null }), '1.5 시작');
-  assert.equal(formatScheduleRange({ startDate: null, endDate: '2026-11-30', deadline: '2026-11-30' }), '11.30 종료');
-  assert.equal(formatScheduleRange({ startDate: null, endDate: null, deadline: '2026-12-01' }), '마감 12.1');
+  assert.equal(scheduleTimingLabel(null), '종료일 미정');
+  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: '2026-02-13' }), '1.5 – 2.13');
+  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: '2026-01-05' }), '1.5');
+  assert.equal(formatScheduleRange({ startDate: '2026-01-05', endDate: null }), '1.5 시작');
+  assert.equal(formatScheduleRange({ startDate: null, endDate: '2026-11-30' }), '11.30 종료');
+  assert.equal(formatScheduleRange({ startDate: null, endDate: null }), '');
 });

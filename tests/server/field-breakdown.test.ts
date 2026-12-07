@@ -19,7 +19,7 @@ function issue(id: string, value?: Issue['customFields'], extra: Partial<Issue> 
   return {
     id, projectId: 'p', key: `P-${id}`, title: `업무 ${id}`, description: '', type: 'incident', status: 'todo',
     priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [],
-    startDate: null, endDate: null, dueDate: null, estimate: null, cycle: null, module: null, release: null,
+    startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null,
     version: 1, createdAt: now, updatedAt: now, completedAt: null, customFields: value, ...extra,
   };
 }

@@ -193,7 +193,8 @@ test('explicit Jira date order previews and persists the sorted view without cha
   const originalRank = await f.request<ProjectIssueOrder>(orderPath);
   const jql = 'project = SOURCE ORDER BY dueDate ASC, updated DESC';
   const review = await f.preview(jql, projectId);
-  assert.deepEqual(review.sort, [{ field: 'dueDate', direction: 'asc' }, { field: 'updatedAt', direction: 'desc' }]);
+  // Jira's due date order sorts by the end date that the imported Jira due date filled.
+  assert.deepEqual(review.sort, [{ field: 'endDate', direction: 'asc' }, { field: 'updatedAt', direction: 'desc' }]);
   assert.equal(review.requiresProjectOrderAcceptance, undefined);
   assert.deepEqual(review.issues.map(issue => issue.id), [recent.id, old.id, late.id, missing.id]);
   const fallback = await f.preview('project = SOURCE ORDER BY due ASC, priority DESC', projectId);
@@ -201,7 +202,7 @@ test('explicit Jira date order previews and persists the sorted view without cha
   assert.equal(fallback.sort, undefined);
   assert.deepEqual(fallback.issues.map(issue => issue.id), originalRank.issueIds);
 
-  await f.request(`/issues/${late.id}`, 'PATCH', { expectedVersion: late.version, dueDate: '2026-11-23' });
+  await f.request(`/issues/${late.id}`, 'PATCH', { expectedVersion: late.version, endDate: '2026-11-23' });
   const input = { projectId, jql, name: 'Jira date sort', layout: 'list', acceptProjectOrder: false };
   const stale = await f.request<{ details: unknown }>(IMPORT, 'POST', { ...input, revision: review.revision }, 409);
   assert.deepEqual(stale.details, STALE);
@@ -341,8 +342,8 @@ test('Jira component criteria survive native choice rename and save as a live ba
   const snapshot = await f.snapshot();
   const rescheduled = snapshot.issues.find(issue => issue.projectId === projectId && issue.title === both);
   assert.ok(rescheduled);
-  await f.request(`/issues/${rescheduled.id}`, 'PATCH', { expectedVersion: rescheduled.version, dueDate: '2026-11-23' });
-  const input = { projectId, jql, name: 'Jira component due dates', layout: 'board', acceptProjectOrder: false };
+  await f.request(`/issues/${rescheduled.id}`, 'PATCH', { expectedVersion: rescheduled.version, endDate: '2026-11-23' });
+  const input = { projectId, jql, name: 'Jira component end dates', layout: 'board', acceptProjectOrder: false };
   const stale = await f.request<{ details: unknown }>(IMPORT, 'POST', { ...input, revision: beforeEdit.revision }, 409);
   assert.deepEqual(stale.details, STALE);
   const fresh = await f.preview(jql, projectId);
@@ -449,11 +450,13 @@ test('Jira deadline saved views match imported source dates and preserve native 
     ...origin, issueId: String(1100 + index), fields: { duedate, summary: `Ticket with due date ${duedate ?? 'unset'}` },
   })), 'TEAMDATED');
   const imported = (await f.snapshot()).issues.filter(issue => issue.projectId === projectId);
-  assert.deepEqual(new Set(imported.map(issue => issue.dueDate)), new Set(dueDates));
-  const expected = imported.filter(issue => issue.dueDate === '2024-02-29' || issue.dueDate === '2024-03-01').map(issue => issue.id).sort();
+  // Without a Jira end date field, each Jira due date becomes the end date.
+  assert.deepEqual(new Set(imported.map(issue => issue.endDate)), new Set(dueDates));
+  assert.ok(imported.every(issue => !Object.hasOwn(issue, 'dueDate')));
+  const expected = imported.filter(issue => issue.endDate === '2024-02-29' || issue.endDate === '2024-03-01').map(issue => issue.id).sort();
   const jql = `project = ${origin.key} AND dueDate >= "2024/02/29" AND due < "2024-03-02"`;
   const review = await f.preview(jql, projectId);
-  const planning = { dates: { mode: 'due', from: '2024-02-29', to: '2024-03-01' } };
+  const planning = { dates: { mode: 'end', from: '2024-02-29', to: '2024-03-01' } };
   assert.deepEqual(review.filters.planning, planning);
   assert.deepEqual(review.issues.map(issue => issue.id).sort(), expected);
   assert.equal(review.total, 2);
@@ -464,11 +467,11 @@ test('Jira deadline saved views match imported source dates and preserve native 
 
   const missingJql = `project = ${origin.key} AND dueDate IS EMPTY`;
   const missing = await f.preview(missingJql, projectId);
-  assert.deepEqual(missing.filters.planning, { dates: { mode: 'due_missing' } });
-  assert.deepEqual(missing.issues.map(issue => issue.id), imported.filter(issue => issue.dueDate === null).map(issue => issue.id));
+  assert.deepEqual(missing.filters.planning, { dates: { mode: 'end_missing' } });
+  assert.deepEqual(missing.issues.map(issue => issue.id), imported.filter(issue => issue.endDate === null).map(issue => issue.id));
   const dated = await f.preview('due IS NOT NULL', projectId);
-  assert.deepEqual(dated.filters.planning, { dates: { mode: 'due_set' } });
-  assert.deepEqual(dated.issues.map(issue => issue.id).sort(), imported.filter(issue => issue.dueDate !== null).map(issue => issue.id).sort());
+  assert.deepEqual(dated.filters.planning, { dates: { mode: 'end_set' } });
+  assert.deepEqual(dated.issues.map(issue => issue.id).sort(), imported.filter(issue => issue.endDate !== null).map(issue => issue.id).sort());
   assert.deepEqual((await f.preview(`${jql} AND due IS NOT EMPTY`, projectId)).filters, review.filters);
   for (const invalidJql of ['due IS EMPTY AND due IS NOT NULL', 'due IS NULL AND due < "2024-03-02"', 'due IS NOT today']) {
     await f.request(PREVIEW, 'POST', { projectId, jql: invalidJql }, 400);
@@ -501,21 +504,21 @@ test('Jira rolling deadlines move at Seoul midnight and survive export without f
   const f = await fixture(t);
   const dates = ['2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01', null];
   const tickets: Issue[] = [];
-  for (const dueDate of dates) {
+  for (const endDate of dates) {
     tickets.push(await f.request<Issue>('/issues', 'POST', {
-      projectId: PROJECT_ID, title: `Rolling deadline ${dueDate ?? 'unset'}`, labels: ['rolling-deadline'], dueDate,
+      projectId: PROJECT_ID, title: `Rolling deadline ${endDate ?? 'unset'}`, labels: ['rolling-deadline'], endDate,
     }, 201));
   }
   const scope = 'labels = "rolling-deadline" AND ';
   const jql = scope + 'due < startOfDay()';
   const review = await f.preview(jql);
-  assert.deepEqual(review.filters.planning, { dates: { mode: 'due_relative', toDays: -1 } });
+  assert.deepEqual(review.filters.planning, { dates: { mode: 'end_relative', toDays: -1 } });
   assert.deepEqual(review.issues.map(issue => issue.id), [tickets[0].id]);
   const range = await f.preview(scope + 'due >= startOfDay() AND due < endOfDay("+1d") AND due >= "2024/02/29"');
-  assert.deepEqual(range.filters.planning, { dates: { mode: 'due_relative', fromDays: 0, toDays: 1, from: '2024-02-29' } });
+  assert.deepEqual(range.filters.planning, { dates: { mode: 'end_relative', fromDays: 0, toDays: 1, from: '2024-02-29' } });
   assert.deepEqual(range.issues.map(issue => issue.id), [tickets[2].id]);
   const fromTomorrow = await f.preview(scope + 'due > endOfDay()');
-  assert.deepEqual(fromTomorrow.filters.planning, { dates: { mode: 'due_relative', fromDays: 1 } });
+  assert.deepEqual(fromTomorrow.filters.planning, { dates: { mode: 'end_relative', fromDays: 1 } });
   const today = await f.preview(scope + 'due = STARTOFDAY()');
   assert.deepEqual(today.issues.map(issue => issue.id), [tickets[1].id]);
 

@@ -65,7 +65,7 @@ async function fixture(t: TestContext) {
 
 test('progress blockers apply saved views and exclude unauthorized causes from both evidence and totals', async t => {
   const { request, makeIssue, block, makeView, makeKey, create } = await fixture(t);
-  const target = await makeIssue('필터 대상 통합 업무', { dueDate: '2030-01-15', startDate: '2030-01-07', endDate: '2030-01-08' });
+  const target = await makeIssue('필터 대상 통합 업무', { startDate: '2030-01-07', endDate: '2030-01-08' });
   const otherTarget = await makeIssue('필터 대상 외부 차단만');
   const terminal = await makeIssue('필터 대상 완료', { status: 'done' });
   const internal = await makeIssue('프로젝트 내 선행 업무', { startDate: '2030-01-07', endDate: '2030-01-10' });
@@ -111,7 +111,7 @@ test('progress blocker pages stay consistent across refreshes and stale revision
   const targets: Issue[] = [];
   for (let index = 1; index <= 21; index++) {
     const target = await makeIssue(`릴리스 대상 검토 ${index}`, {
-      dueDate: `2030-02-${String(index).padStart(2, '0')}`,
+      endDate: `2030-02-${String(index).padStart(2, '0')}`,
     });
     await block(predecessor, target);
     targets.push(target);
@@ -252,10 +252,10 @@ test('release readiness scopes existing causes and checks planned dates against 
   const foreignRelease = await makeRelease('다른 프로젝트의 릴리스', { projectId: otherProjectId });
   const wrongKind = await makeRelease('릴리스가 아닌 계획', { kind: 'module' });
   const [late, missingEnd, missingStartLate, onCutoff, externalOnly, terminal, otherMember] = await Promise.all([
-    makeIssue('기한을 넘긴 배포 업무', { releaseId: release.id, startDate: '2030-01-07', endDate: '2030-01-14', dueDate: '2030-01-09' }),
-    makeIssue('종료일 없는 배포 업무', { releaseId: release.id, startDate: '2030-01-07', dueDate: '2030-01-11' }),
+    makeIssue('기한을 넘긴 배포 업무', { releaseId: release.id, startDate: '2030-01-07', endDate: '2030-01-14' }),
+    makeIssue('종료일 없는 배포 업무', { releaseId: release.id, startDate: '2030-01-07' }),
     makeIssue('시작일 없이 기한을 넘긴 업무', { releaseId: release.id, endDate: '2030-01-14' }),
-    makeIssue('목표일에 끝날 업무', { releaseId: release.id, startDate: '2030-01-07', endDate: '2030-01-11', dueDate: '2030-02-01' }),
+    makeIssue('목표일에 끝날 업무', { releaseId: release.id, startDate: '2030-01-07', endDate: '2030-01-11' }),
     makeIssue('다른 프로젝트 승인만 남은 업무', { releaseId: release.id, startDate: '2030-01-07', endDate: '2030-01-10' }),
     makeIssue('이미 종료된 배포 업무', { releaseId: release.id, status: 'done' }),
     makeIssue('다른 릴리스의 일정 미정 업무', { releaseId: unrelatedRelease.id }),
@@ -413,7 +413,7 @@ test('release membership, healthy issue revisions and cutoff changes invalidate 
 test('meeting draft captures reviewed causes, rejects stale reports and replays one document after changes and backup', async t => {
   const { request, create, makeIssue, makeView, block } = await fixture(t);
   const external = await makeIssue('확정 시점의 승인 근거', { projectId: otherProjectId });
-  const target = await makeIssue('회의 대상 검토', { dueDate: '2030-02-09' });
+  const target = await makeIssue('회의 대상 검토', { endDate: '2030-02-09' });
   await block(external, target);
   const view = await makeView('회의 대상');
   const url = `${route()}?savedViewId=${view.id}&reason=issue_block`;

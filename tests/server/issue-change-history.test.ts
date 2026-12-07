@@ -90,7 +90,7 @@ test('native field changes capture the authorized editor and historical workflow
   const patchPath = `/v1/issues/${original.id}`;
   const patched = await f.call<Issue>(patchPath, 200, 'PATCH', {
     expectedVersion: original.version, actorId: colleagueId, status: 'review', priority: 'high', assigneeId: colleagueId,
-    dueDate: '2027-01-14', customFields: { decision: 'approved' },
+    endDate: '2027-01-14', customFields: { decision: 'approved' },
   }, writer);
   const initial = await f.history(original.id);
   assert.equal(initial.entries.length, 1);
@@ -105,7 +105,7 @@ test('native field changes capture the authorized editor and historical workflow
   assert.equal(entry.origin, 'user');
   assert.equal(entry.occurredAt, patched.updatedAt);
   const changes = values(entry);
-  assert.deepEqual([...changes.keys()].sort(), ['assigneeId', 'custom:decision', 'dueDate', 'priority', 'status']);
+  assert.deepEqual([...changes.keys()].sort(), ['assigneeId', 'custom:decision', 'endDate', 'priority', 'status']);
   assert.deepEqual(changes.get('status')?.before, { value: 'todo', display: statusNames.get('todo') });
   assert.deepEqual(changes.get('status')?.after, { value: 'review', display: statusNames.get('review') });
   assert.deepEqual(changes.get('custom:decision'), {
@@ -113,8 +113,8 @@ test('native field changes capture the authorized editor and historical workflow
     before: { value: 'pending', display: '당시 보류' }, after: { value: 'approved', display: '당시 승인' },
   });
   assert.deepEqual(changes.get('assigneeId')?.after, { value: colleagueId, display: colleague.name });
-  assert.equal(changes.get('dueDate')?.before.value, null);
-  assert.equal(changes.get('dueDate')?.after.value, '2027-01-14');
+  assert.equal(changes.get('endDate')?.before.value, null);
+  assert.equal(changes.get('endDate')?.after.value, '2027-01-14');
 
   await f.call(patchPath, 409, 'PATCH', { expectedVersion: original.version, status: 'review' }, writer);
   await f.update(patched, { title: patched.title });

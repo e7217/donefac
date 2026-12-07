@@ -13,11 +13,11 @@ function dateAt(offset: number) {
   return date.toISOString().slice(0, 10);
 }
 
-async function createIssue(request: APIRequestContext, projectId: string, offset: number, dueDate?: string) {
+async function createIssue(request: APIRequestContext, projectId: string, offset: number) {
   const response = await request.post('/api/issues', {
     data: {
       projectId, title: `일정 붙여넣기 검사 ${Date.now()} ${offset}`,
-      startDate: dateAt(offset), endDate: dateAt(offset + 3), dueDate,
+      startDate: dateAt(offset), endDate: dateAt(offset + 3),
     },
   });
   expect(response.ok()).toBeTruthy();
@@ -158,7 +158,7 @@ test('360px 간트에서 일정표를 검토하고 적용해도 행에 입력한
 test('붙여넣기 전에 오류와 연결 경고를 표시하고 검토한 변경을 적용·되돌린다', async ({ page, request }) => {
   const project = (await workspace(request)).projects[0];
   const predecessor = await createIssue(request, project.id, 0);
-  const successor = await createIssue(request, project.id, 5, dateAt(11));
+  const successor = await createIssue(request, project.id, 5);
   try {
     const dependency = await request.post('/api/dependencies', {
       data: {predecessorId:predecessor.id,successorId:successor.id,lagDays:0},
@@ -187,10 +187,11 @@ test('붙여넣기 전에 오류와 연결 경고를 표시하고 검토한 변�
     const table = dialog.getByRole('table', {name:'붙여넣기 일정 변경 목록'});
     const predecessorRow = table.getByRole('row', { name: new RegExp(predecessor.key) });
     const successorRow = table.getByRole('row', { name: new RegExp(successor.key) });
-    await expect(predecessorRow).toContainText(dateAt(9));
-    await expect(predecessorRow.getByRole('cell').last()).toContainText(dateAt(10));
+    // The legacy due column is ignored when the sheet has an end date column (#9): the last cell is the new end date.
+    await expect(predecessorRow.getByRole('cell').last()).toContainText(dateAt(9));
+    await expect(predecessorRow).not.toContainText(dateAt(10));
     await expect(successorRow).toContainText('미정');
-    await expect(successorRow.getByRole('cell').last()).toBeEmpty();
+    await expect(successorRow.getByRole('cell').last()).toContainText('미정');
     await expect(dialog.getByText(/선행 업무 종료 후/)).toBeVisible();
     expect((await workspace(request)).issues.find(issue => issue.id === predecessor.id)?.endDate).toBe(predecessor.endDate);
 
@@ -200,13 +201,11 @@ test('붙여넣기 전에 오류와 연결 경고를 표시하고 검토한 변�
     await expect(page.getByLabel(`${successor.key} 종료일`, {exact:true})).toHaveValue('');
     const stored = (await workspace(request)).issues;
     expect(stored.find(issue => issue.id === successor.id)).toMatchObject({
-      startDate: successor.startDate, endDate: null, dueDate: successor.dueDate,
+      startDate: successor.startDate, endDate: null,
     });
-    expect(stored.find(issue => issue.id === predecessor.id)?.dueDate).toBe(dateAt(10));
     await page.getByRole('button', {name:'되돌리기',exact:true}).click();
     await expect(page.getByLabel(`${predecessor.key} 종료일`, {exact:true})).toHaveValue(predecessor.endDate!);
     await expect(page.getByLabel(`${successor.key} 종료일`, {exact:true})).toHaveValue(successor.endDate!);
-    expect((await workspace(request)).issues.find(issue => issue.id === predecessor.id)?.dueDate).toBeNull();
 
     await page.setViewportSize({width:360,height:820});
     const opener = ganttMoreActions(page);
@@ -569,7 +568,8 @@ test('360px 일정 붙여넣기에서 새 연결과 숨겨진 후행 일정을 �
     await expect(dialog).toHaveCount(0);
     const applied = await workspace(request);
     expect(applied.issues.find(issue => issue.id === source.id)).toMatchObject({ endDate: '2030-01-10', version: source.version + 1 });
-    expect(applied.issues.find(issue => issue.id === middle.id)).toMatchObject({ startDate: '2030-01-11', endDate: '2030-01-14', dueDate: '2030-01-10', version: middle.version + 1 });
+    // The legacy '목표 마감일' cell is ignored next to the end date column; the end date follows the successor adjustment.
+    expect(applied.issues.find(issue => issue.id === middle.id)).toMatchObject({ startDate: '2030-01-11', endDate: '2030-01-14', version: middle.version + 1 });
     expect(applied.issues.find(issue => issue.id === last.id)).toMatchObject({ startDate: '2030-01-15', endDate: '2030-01-15', version: last.version + 1 });
     expect(applied.dependencies).toContainEqual(expect.objectContaining({ predecessorId: source.id, successorId: middle.id, type: 'FS', lagDays: 0 }));
 
@@ -577,7 +577,7 @@ test('360px 일정 붙여넣기에서 새 연결과 숨겨진 후행 일정을 �
     await expect(page.getByLabel(`${source.key} 종료일`, { exact: true })).toHaveValue(source.endDate!);
     const reverted = await workspace(request);
     for (const issue of created) expect(reverted.issues.find(value => value.id === issue.id)).toMatchObject({
-      startDate: issue.startDate, endDate: issue.endDate, dueDate: issue.dueDate,
+      startDate: issue.startDate, endDate: issue.endDate,
     });
     expect(reverted.dependencies.some(value => value.predecessorId === source.id && value.successorId === middle.id)).toBe(false);
     expect(reverted.dependencies).toContainEqual(installed);

@@ -8,14 +8,13 @@ export const SCHEDULE_PASTE_COLUMNS = {
   key: '업무 키',
   start: '시작일',
   end: '종료일',
-  due: '목표 마감일',
   predecessor: '선행 업무',
   dependencyType: '연결 유형',
   lag: '근무일 간격',
   baseline: '내보낸 기준',
 } as const;
 
-export type ScheduleSheetBaseline = Pick<Issue, 'startDate' | 'endDate' | 'dueDate'> & {
+export type ScheduleSheetBaseline = Pick<Issue, 'startDate' | 'endDate'> & {
   issueId: string;
   dependency: (Pick<Dependency, 'id' | 'predecessorId' | 'type' | 'lagDays'> & { predecessorKey: string }) | null;
 };
@@ -39,7 +38,8 @@ function validIdentifier(value: string) {
 
 function baselineCell(issue: Issue, predecessor?: { key: string; link: Dependency }): string {
   const link = predecessor?.link;
-  return ['1', encodeURIComponent(issue.id), issue.startDate ?? '-', issue.endDate ?? '-', issue.dueDate ?? '-',
+  // Version 1 cells kept a fifth target due date slot. It stays as "-" so earlier and later sheets share one format.
+  return ['1', encodeURIComponent(issue.id), issue.startDate ?? '-', issue.endDate ?? '-', '-',
     ...(link ? [encodeURIComponent(link.id), encodeURIComponent(link.predecessorId), encodeURIComponent(predecessor.key), link.type, String(link.lagDays)] : []),
   ].join('|');
 }
@@ -53,7 +53,8 @@ export function parseScheduleSheetBaseline(cell: string): ScheduleSheetBaseline 
   try {
     const issueId = decodeURIComponent(encodedIssue);
     if (!validIdentifier(issueId)) return;
-    const dates = { issueId, startDate: date(start), endDate: date(end), dueDate: date(due) };
+    // The slot after the end date held the removed target due date; sheets exported before #9 may still carry it.
+    const dates = { issueId, startDate: date(start), endDate: date(end) };
     if (fields.length === 5) return { ...dates, dependency: null };
     const id = decodeURIComponent(encodedLink), predecessorId = decodeURIComponent(encodedPredecessor), lagDays = Number(lag);
     const key = decodeURIComponent(encodedKey);
@@ -111,8 +112,7 @@ function buildScheduleSheet(
       return { ok: false, error: '내려받을 업무의 키를 확인해 주세요.' };
     }
     if ((issue.startDate !== null && !isCalendarDate(issue.startDate)) ||
-        (issue.endDate !== null && !isCalendarDate(issue.endDate)) ||
-        (issue.dueDate != null && !isCalendarDate(issue.dueDate))) {
+        (issue.endDate !== null && !isCalendarDate(issue.endDate))) {
       return { ok: false, error: '내려받을 업무의 날짜를 확인해 주세요.' };
     }
 
@@ -134,12 +134,12 @@ function buildScheduleSheet(
     if (rows.length + Math.max(predecessors.length, 1) > SCHEDULE_PASTE_MAX_ROWS) {
       return { ok: false, error: `일정표는 ${SCHEDULE_PASTE_MAX_ROWS}행까지 내려받을 수 있습니다. 업무를 줄여 다시 시도해 주세요.` };
     }
-    const dates = [quoteKey(issue.key), issue.startDate ?? '', issue.endDate ?? '', issue.dueDate ?? ''];
+    const dates = [quoteKey(issue.key), issue.startDate ?? '', issue.endDate ?? ''];
     if (!predecessors.length) rows.push([...dates, '', '', '', baselineCell(issue)].join('\t'));
     predecessors.sort((a, b) => keyOrder.compare(a.key, b.key) || a.key.localeCompare(b.key, 'en'));
     for (const [index, predecessor] of predecessors.entries()) {
       rows.push([
-        ...(index === 0 ? dates : [dates[0], '', '', '']),
+        ...(index === 0 ? dates : [dates[0], '', '']),
         quoteKey(predecessor.key), predecessor.link.type, String(predecessor.link.lagDays), baselineCell(issue, predecessor),
       ].join('\t'));
     }

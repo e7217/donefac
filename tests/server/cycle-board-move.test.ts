@@ -59,7 +59,7 @@ async function fixture(t: TestContext) {
     },
     issue(title: string, fields: Partial<Pick<Issue, 'cycleId' | 'status' | 'parentId' | 'moduleId' | 'projectId' | 'assigneeId'>> = {}) {
       return call<Issue>('/issues', 201, 'POST', {
-        projectId: project.id, title, startDate: '2026-11-23', endDate: '2026-11-25', dueDate: '2026-11-30',
+        projectId: project.id, title, startDate: '2026-11-23', endDate: '2026-11-25',
         plannedEffortMinutes: 180, ...fields,
       });
     },

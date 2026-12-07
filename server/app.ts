@@ -78,7 +78,6 @@ import type { MigrationJiraIssueUpdate, PreparedMigration } from './migration-co
 import { confluencePageFieldDigest } from './migration-planner.js';
 import type { PilotConfluenceReview } from './pilot-confluence-review.js';
 import type { MigrationConfluenceReviewCoverage } from '../shared/types.js';
-import { readJiraDeadlineRecovery } from './jira-deadline-recovery.js';
 import { SourcePreservationService, SourcePreservationError } from './source-preservation.js';
 import { findDonefacIssueRelation, issueRelationVersionFloor, IssueRelationVersionError, nextIssueRelationVersion, recordIssueRelationVersion } from './issue-relation-persistence.js';
 import { registerSourceReconciliationRoutes } from './source-reconciliation.js';
@@ -101,6 +100,7 @@ import { countDocumentAssignedReviews, listDocumentPublications } from './docume
 import { registerDocumentExportRoutes } from './document-export.js';
 import { NotificationsService, TeamNotificationError } from './notifications.js';
 import { DeadlineReminderError, DeadlineRemindersService } from './deadline-reminders.js';
+import { dueDateCleanupActivity, foldLegacyDueDate, migrateLegacyWorkflow, removeStoredDueDates, SYSTEM_ACTIVITY_ACTOR_ID } from './due-date-removal.js';
 import { documentNotificationSpaceProject, NotificationSubscriptionError, NotificationSubscriptionsService } from './notification-subscriptions.js';
 import { FavoriteError, FavoritesService } from './favorites.js';
 import { AtlassianReadError } from '../shared/atlassian-links.js';
@@ -138,9 +138,10 @@ import { createIssueViewMatcher, IssueViewPriorityLabelFilterError, IssueViewSta
 import { matchingIssueSearchAliases, normalizeWorkspaceSearchQuery } from '../shared/workspace-search.js';
 import { matchingGitlabSearchLinks, normalizeGitlabSearchInput } from '../shared/gitlab-search.js';
 import type { ScheduleUndoInfo, ScheduleUndoResult, ScheduleUndoScope } from '../shared/types.js';
-import { COMMENT_MENTION_NOTIFICATION_KINDS, CONFLUENCE_MIGRATION_DOCUMENT_FIELDS, INTAKE_NOTIFICATION_KIND_BY_STATUS, ISSUE_DEADLINE_REMINDER_KINDS, ISSUE_RISK_NOTIFICATION_KINDS, JIRA_MIGRATION_ISSUE_FIELDS, PRIORITY, documentNotificationSpaceId, isIntakeNotificationKind, type Issue, type IssueRelation, type DocPage, type DocRevision, type Project, type WorkspaceSnapshot, type ScheduleChange, type SchedulePreview, type Attachment, type AttachmentVersion, type Comment, type User, type Dependency, type PlanningItem, type PlanScheduleDates, type TeamNotificationKind, type TrashRestoreResult, type GitlabLink, type ReportSnapshot, type ResourceLink, type LinkedDocumentCreationResult, type RichContent, type SourceImport } from '../shared/types.js';
+import { COMMENT_MENTION_NOTIFICATION_KINDS, CONFLUENCE_MIGRATION_DOCUMENT_FIELDS, INTAKE_NOTIFICATION_KIND_BY_STATUS, ISSUE_DEADLINE_REMINDER_KINDS, ISSUE_RISK_NOTIFICATION_KINDS, JIRA_MIGRATION_ISSUE_FIELDS, PRIORITY, documentNotificationSpaceId, isIntakeNotificationKind, type Issue, type IssueRelation, type ProjectWorkflow, type DocPage, type DocRevision, type Project, type WorkspaceSnapshot, type ScheduleChange, type SchedulePreview, type Attachment, type AttachmentVersion, type Comment, type User, type Dependency, type PlanningItem, type PlanScheduleDates, type TeamNotificationKind, type TrashRestoreResult, type GitlabLink, type ReportSnapshot, type ResourceLink, type LinkedDocumentCreationResult, type RichContent, type SourceImport } from '../shared/types.js';
 
-type ScheduleUndoIssue = Pick<Issue, 'id' | 'startDate' | 'endDate'> & Partial<Pick<Issue, 'dueDate'>> & { appliedVersion:number };
+// Undo records saved before #9 may also hold a target due date; it is ignored when undoing.
+type ScheduleUndoIssue = Pick<Issue, 'id' | 'startDate' | 'endDate'> & { appliedVersion:number };
 type ScheduleUndoPlan = { id:string; appliedVersion:number; dates:PlanScheduleDates };
 type ScheduleUndoBlocker = { relation:IssueRelation; sourceProjectId:string; targetProjectId:string };
 type ScheduleUndoRecord = {
@@ -162,8 +163,17 @@ function normalizeDocumentMetadataLabels(document: DocPage): DocPage {
 const uid = () => randomUUID();
 const now = () => new Date().toISOString();
 const planScheduleLabel = (dates:PlanScheduleDates) => `${dates.startDate ?? '미정'} ~ ${dates.endDate ?? '미정'} · 목표일 ${dates.targetDate ?? '미정'}`;
-const issueScheduleLabel = (issue:Pick<Issue,'startDate'|'endDate'|'dueDate'>,includeDue:boolean) =>
-  `${issue.startDate ?? '미정'} ~ ${issue.endDate ?? '미정'}${includeDue ? ` · 목표 마감일 ${issue.dueDate ?? '미정'}` : ''}`;
+const issueScheduleLabel = (issue:Pick<Issue,'startDate'|'endDate'>) => `${issue.startDate ?? '미정'} ~ ${issue.endDate ?? '미정'}`;
+/**
+ * Issue #9 removed the target due date. A date value is refused instead of being silently dropped;
+ * an empty value (from a client loaded before the change) carries nothing and is removed.
+ */
+const rejectRemovedDueDate = (values: unknown) => {
+  if (!values || typeof values !== 'object' || !Object.hasOwn(values, 'dueDate')) return;
+  const record = values as Record<string, unknown>;
+  if (record.dueDate !== null && record.dueDate !== '') fail('목표 마감일은 더 이상 사용하지 않습니다. 종료일(endDate)을 지정해 주세요.');
+  delete record.dueDate;
+};
 const archivedFiles = (entry:TrashArchive): Attachment[] => [...entry.attachments,...entry.attachmentVersions];
 const tables = { projects: 'projects', users: 'users', issues: 'issues', documents: 'documents', dependencies: 'dependencies', resourceLinks: 'resource_links', activities: 'activities', gitlabLinks: 'gitlab_links' } as const;
 const text = (v: unknown, label: string, max = 500): string => typeof v === 'string' && v.trim() && v.length <= max ? v.trim() : fail(`${label}을(를) 확인해 주세요.`);
@@ -315,6 +325,7 @@ export function createApp(options: {
   const atlassian=new AtlassianReader(options.atlassianEnv);
   const documentPublication=new DocumentPublicationService(store,notifications,documentSubscribers);
   const planning=new PlanningService(store);planning.migrateLegacyIssues();
+  removeStoredDueDates(store, uid, now);
   const cycleCompletionRecords = new CycleCompletionRecords(store);
   const cycleCompletion = new CycleCompletionService(store, cycleCompletionRecords);
   const issueOrders = new IssueOrderService(store);
@@ -429,7 +440,7 @@ export function createApp(options: {
     if(!old || !issue)return;
     const statusChanged=old.status!==issue.status;
     const projectChanged=old.projectId!==issue.projectId;
-    const datesChanged=old.dueDate!==issue.dueDate||old.endDate!==issue.endDate;
+    const datesChanged=old.endDate!==issue.endDate;
     if((!statusChanged&&!projectChanged&&!datesChanged) || !context.actorId ||
       (context.origin!=='user' && context.origin!=='automation') || !store.get('users',context.actorId)) return;
     if(statusChanged){
@@ -441,10 +452,9 @@ export function createApp(options: {
     if(statusChanged||projectChanged)blockerNotifications.sourceStatusChanged(old,issue,context.actorId,issue.updatedAt);
     if(!datesChanged)return;
     const previousDeadline=issueDeadline(old),deadline=issueDeadline(issue);
-    if(!previousDeadline||!deadline||deadline.value<=previousDeadline.value||
+    if(!previousDeadline||!deadline||deadline<=previousDeadline||
       isTerminalStatus({workflows:[workflows.get(issue.projectId)]},issue.projectId,issue.status))return;
-    const label=(date:NonNullable<ReturnType<typeof issueDeadline>>)=>`${date.source==='dueDate'?'목표 마감일':'계획 종료일'} ${date.value}`;
-    notifyIssueRisk(issue,context.actorId,'issue-deadline-postponed',issue.updatedAt,`${label(previousDeadline)} → ${label(deadline)}`);
+    notifyIssueRisk(issue,context.actorId,'issue-deadline-postponed',issue.updatedAt,`종료일 ${previousDeadline} → 종료일 ${deadline}`);
   },['issues']);
   app.use((req, _res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -527,6 +537,7 @@ export function createApp(options: {
   const validateIssue = (i: Issue,previous?:Issue,options?:IssueHierarchyOptions & WorkflowValidationOptions & {
     allowHistoricalPlanning?:boolean | ReadonlySet<string>;allowArchivedSchema?:boolean;prospectiveCycle?:PlanningItem;
   }) => {
+    rejectRemovedDueDate(i);
     get('projects',i.projectId); i.title=text(i.title,'티켓 제목',300);
     normalizeIssueDescription(i);
     issueSchemas.validateIssue(i,previous,{checkFields:options?.checkFields,allowArchived:options?.allowArchivedSchema});
@@ -537,7 +548,7 @@ export function createApp(options: {
     if(!Array.isArray(i.collaboratorIds)||!i.collaboratorIds.every(x=>typeof x==='string'))fail('협력자를 확인해 주세요.');
     i.collaboratorIds=[...new Set(i.collaboratorIds)];i.collaboratorIds.forEach(id=>get('users',id));
     if(!Array.isArray(i.labels)||!i.labels.every(x=>typeof x==='string'&&x.length<=60))fail('라벨을 확인해 주세요.');i.labels=[...new Set(i.labels)];
-    i.startDate=date(i.startDate,'시작일');i.endDate=date(i.endDate,'종료일');i.dueDate=date(i.dueDate,'마감일');dateRange(i.startDate,i.endDate);
+    i.startDate=date(i.startDate,'시작일');i.endDate=date(i.endDate,'종료일');dateRange(i.startDate,i.endDate);
     if(i.estimate!==null&&(!Number.isFinite(i.estimate)||i.estimate<0||i.estimate>100000))fail('예상 작업량은 0 이상의 숫자여야 합니다.');
     validatePlannedEffortMinutes(i.plannedEffortMinutes);
     planning.validateIssueReferences(i,previous,{allowHistorical:options?.allowHistoricalPlanning,prospectiveCycle:options?.prospectiveCycle});
@@ -729,7 +740,7 @@ export function createApp(options: {
   };
   /** Caller owns the transaction, shared by manual edits and guarded proposals. */
   const commitScheduleChanges=(req:Request,changes:unknown,dependencies?:Dependency[],plan?:ScheduleUndoPlan,
-    dependencyChanges:ScheduleDependencyMutation[] = [],allowDueDate=false,origin:ScheduleUndoOrigin={},blocker?:ScheduleUndoBlocker)=>{
+    dependencyChanges:ScheduleDependencyMutation[] = [],origin:ScheduleUndoOrigin={},blocker?:ScheduleUndoBlocker)=>{
     if(!Array.isArray(changes)||(!changes.length&&!plan&&!dependencyChanges.length&&!blocker)||changes.length>1000)return fail('변경할 일정이나 업무 연결을 선택해 주세요.');
     const scope=requestedUndoScope(req);
     const seen=new Set<string>(),records:ScheduleUndoIssue[]=[],updated:Issue[]=[];
@@ -738,12 +749,10 @@ export function createApp(options: {
       if(seen.has(c.id))fail('중복된 티켓입니다.');seen.add(c.id);
       const old=get<Issue>('issues',c.id);checkVersion(old,c.expectedVersion);
       if(!Object.hasOwn(c,'startDate')||!Object.hasOwn(c,'endDate'))fail('시작일과 종료일 값을 지정해 주세요.');
-      const dueDate=allowDueDate&&Object.hasOwn(c,'dueDate')?date(c.dueDate,'목표 마감일'):old.dueDate;
-      const i=validateIssue({...old,startDate:date(c.startDate,'시작일'),endDate:date(c.endDate,'종료일'),dueDate,version:old.version+1,updatedAt:now()},old,{checkTransition:false});
-      const dueChanged=allowDueDate&&i.dueDate!==(old.dueDate??null);
-      records.push({id:i.id,appliedVersion:i.version,startDate:old.startDate,endDate:old.endDate,...(dueChanged?{dueDate:old.dueDate??null}:{})});
+      const i=validateIssue({...old,startDate:date(c.startDate,'시작일'),endDate:date(c.endDate,'종료일'),version:old.version+1,updatedAt:now()},old,{checkTransition:false});
+      records.push({id:i.id,appliedVersion:i.version,startDate:old.startDate,endDate:old.endDate});
       store.put('issues',i);
-      activity(req,'issue',i.id,'일정 변경',`${issueScheduleLabel(old,dueChanged)} → ${issueScheduleLabel(i,dueChanged)}`);updated.push(i);
+      activity(req,'issue',i.id,'일정 변경',`${issueScheduleLabel(old)} → ${issueScheduleLabel(i)}`);updated.push(i);
     }
     const projectIds=new Set(updated.map(issue=>issue.projectId));
     if(blocker){projectIds.add(blocker.sourceProjectId);projectIds.add(blocker.targetProjectId);}
@@ -762,8 +771,8 @@ export function createApp(options: {
   const scheduleVersions=(projectId:string)=>({calendar:calendars.get(projectId).version,workflow:workflows.get(projectId).version,schema:issueSchemas.get(projectId).version});
   const validateScheduleChange=(issue:Issue,change:ScheduleDateMutation):string|null=>{
     try {
-      const {startDate,endDate,dueDate=issue.dueDate}=change;
-      validateIssue({...issue,startDate,endDate,dueDate},issue,{checkTransition:false});
+      const {startDate,endDate}=change;
+      validateIssue({...issue,startDate,endDate},issue,{checkTransition:false});
       return null;
     } catch(error) {
       if((error instanceof ApiError||error instanceof WorkflowError||error instanceof IssueSchemaError||error instanceof PlanningError)&&error.status<500)return error.message;
@@ -781,28 +790,33 @@ export function createApp(options: {
   const done=(issue:Issue)=>workflows.get(issue.projectId).statuses.find(status=>status.id===issue.status)?.category==='done';
   const issueAssignments=new IssueAssignmentRulesService(store);
   type IssueChangeOptions = Pick<WorkflowValidationOptions, 'checkTransition' | 'projectedIssues'> & {
-    assigneeExplicit?: boolean; skipAutomaticDueDate?: boolean;
+    assigneeExplicit?: boolean; skipAutomaticEndDate?: boolean;
   };
-  const defaultStatusDueDate = (before: Issue, proposed: Issue, skip = false): string | null => {
+  /**
+   * A status's `defaultDueWorkdays` fills an empty end date when an issue enters that status.
+   * Before #9 it filled the removed target due date. It never moves an end date before the start date.
+   */
+  const defaultStatusEndDate = (before: Issue, proposed: Issue, skip = false): string | null => {
     if (skip || before.projectId !== proposed.projectId || before.status === proposed.status ||
-        before.dueDate != null || proposed.dueDate != null) return null;
+        before.endDate != null || proposed.endDate != null) return null;
     const status = workflows.get(proposed.projectId).statuses.find(status => status.id === proposed.status);
     if (status?.defaultDueWorkdays == null) return null;
     const transitionDate = reservationLocalDateTime(proposed.updatedAt).slice(0, 10);
-    return createCalendarMath(calendars.get(proposed.projectId)).shift(transitionDate, status.defaultDueWorkdays);
+    const endDate = createCalendarMath(calendars.get(proposed.projectId)).shift(transitionDate, status.defaultDueWorkdays);
+    return proposed.startDate != null && proposed.startDate > endDate ? null : endDate;
   };
   const prepareIssueChange=(before:Issue,proposed:Issue,options:IssueChangeOptions={})=>{
-    const automaticDueDate = defaultStatusDueDate(before, proposed, options.skipAutomaticDueDate);
-    const datedIssue = automaticDueDate ? { ...proposed, dueDate: automaticDueDate } : proposed;
+    const automaticEndDate = defaultStatusEndDate(before, proposed, options.skipAutomaticEndDate);
+    const datedIssue = automaticEndDate ? { ...proposed, endDate: automaticEndDate } : proposed;
     const decision=issueAssignments.decide(before,datedIssue,options.assigneeExplicit ?? false);
     const issue=validateIssue(decision?.outcome==='assigned'?{...datedIssue,assigneeId:decision.assigneeId}:datedIssue,before,options);
     issue.completedAt=done(issue)?(before.completedAt||issue.updatedAt):null;
-    return {issue,decision,automaticDueDate};
+    return {issue,decision,automaticEndDate};
   };
-  const recordAutomaticDueDate = (actorId: string, issue: Issue, dueDate: string | null) => {
-    if (!dueDate) return;
+  const recordAutomaticEndDate = (actorId: string, issue: Issue, endDate: string | null) => {
+    if (!endDate) return;
     const status = workflows.get(issue.projectId).statuses.find(status => status.id === issue.status);
-    recordActivity(actorId, 'issue', issue.id, '목표 마감일 자동 지정', `${status?.label ?? issue.status} · ${dueDate}`, issue.updatedAt);
+    recordActivity(actorId, 'issue', issue.id, '종료일 자동 지정', `${status?.label ?? issue.status} · ${endDate}`, issue.updatedAt);
   };
   const commitIssueAssignment=(decision:IssueAssignmentDecision|null,before:Issue,issue:Issue,actorId:string,source:'user'|'gitlab',sourceEventId:string|null=null)=>{
     if(!decision)return;
@@ -818,10 +832,10 @@ export function createApp(options: {
     latestVerifiedPipelineId:link=>gitlab.latestVerifiedPipelineId(link),
     deploymentStatusProof:(issueId,binding)=>gitlab.deploymentStatusProof(issueId,binding),
     prepareChange:(before,status,onStatusChange)=>{
-      const {issue,decision,automaticDueDate}=prepareIssueChange(before,{...before,status,version:before.version+1,updatedAt:now()});
-      if(decision || automaticDueDate)onStatusChange((rule,event)=>{
+      const {issue,decision,automaticEndDate}=prepareIssueChange(before,{...before,status,version:before.version+1,updatedAt:now()});
+      if(decision || automaticEndDate)onStatusChange((rule,event)=>{
         commitIssueAssignment(decision,before,issue,rule.actorId,'gitlab',event.id);
-        recordAutomaticDueDate(rule.actorId,issue,automaticDueDate);
+        recordAutomaticEndDate(rule.actorId,issue,automaticEndDate);
       });
       return issue;
     },
@@ -1316,8 +1330,8 @@ export function createApp(options: {
   });
   automation.registerRoutes(app,{actor,activity});outbound.registerRoutes(app,{actor,activity});gitlab.registerRoutes(app,{actor,activity});
   issueAssignments.registerRoutes(app,{actor,activity,validate:(proposed,before)=>{
-    const dueDate = defaultStatusDueDate(before, proposed);
-    return validateIssue(dueDate ? { ...proposed, dueDate } : proposed, before);
+    const endDate = defaultStatusEndDate(before, proposed);
+    return validateIssue(endDate ? { ...proposed, endDate } : proposed, before);
   }});
   workflows.registerRoutes(app,{actor,activity});savedViews.registerRoutes(app,{
     actor, viewer: viewActor, activity, planningItems: projectId => planning.forProject(projectId),
@@ -1373,7 +1387,7 @@ export function createApp(options: {
     res.set('Cache-Control', 'no-store').json(analysis);
   });
   automaticSchedule.registerRoutes(app,{actor,
-    commitChanges:(request,changes,origin)=>commitScheduleChanges(request,changes,undefined,undefined,[],false,origin),
+    commitChanges:(request,changes,origin)=>commitScheduleChanges(request,changes,undefined,undefined,[],origin),
   },{
     capacity:projectId=>workload.get(projectId),teamCapacity:()=>teamCapacity.get(),
     workflow:projectId=>workflows.get(projectId),validateChange:validateScheduleChange,
@@ -1393,7 +1407,7 @@ export function createApp(options: {
     validateChange:validateScheduleChange,
     projectBlockers:projectIds=>issueRelations.localScheduleBlockers(projectIds),
     directBlockers:targetId=>issueRelations.directBlockers([targetId]),
-    commitChanges:(request,changes,dependencies,linkChanges,origin)=>commitScheduleChanges(request,changes,dependencies,undefined,linkChanges,true,origin),
+    commitChanges:(request,changes,dependencies,linkChanges,origin)=>commitScheduleChanges(request,changes,dependencies,undefined,linkChanges,origin),
     commitTeamBlocker(request,{source,target},changes,dependencies){
       const predecessor=get<Issue>('issues',source.id),successor=get<Issue>('issues',target.id);
       checkVersion(predecessor,source.expectedVersion);checkVersion(successor,target.expectedVersion);
@@ -1401,7 +1415,7 @@ export function createApp(options: {
         {otherIssueId:successor.id,type:'blocks',direction:'outgoing'},relationAudit(request),relationNotification(request));
       if(!created) return fail('같은 방향의 차단 관계가 이미 있습니다. 최신 관계를 확인해 주세요.',409);
       const blocker={relation,sourceProjectId:predecessor.projectId,targetProjectId:successor.projectId};
-      return {...commitScheduleChanges(request,changes,dependencies,undefined,[],false,{},blocker),relation};
+      return {...commitScheduleChanges(request,changes,dependencies,undefined,[],{},blocker),relation};
     },
   });
   planScheduleShift.registerRoutes(app,{
@@ -1411,7 +1425,7 @@ export function createApp(options: {
       const plan=planning.writeScheduleDates(item.id,item.version,dates);
       activity(req,'planning',plan.id,'계획 일정 변경',`${planScheduleLabel(item)} → ${planScheduleLabel(plan)}`);
       const planUndo:ScheduleUndoPlan={id:item.id,appliedVersion:plan.version,dates:{startDate:item.startDate,endDate:item.endDate,targetDate:item.targetDate}};
-      return {...commitScheduleChanges(req,changes,dependencies,planUndo,[],false,{projectId:item.projectId}),plan};
+      return {...commitScheduleChanges(req,changes,dependencies,planUndo,[],{projectId:item.projectId}),plan};
     },
   });
   scheduleArtifacts.registerRoutes(app,{actor,activity,getCalendar:projectId=>calendars.get(projectId)});
@@ -1534,11 +1548,11 @@ export function createApp(options: {
     res.set('Cache-Control','no-store').json(notifications.list(requireSelectedActor(req),filter,before));
   });
   app.get('/api/notifications/deadline-reminders', (req, res) => {
-    if (Object.keys(req.query).length) return fail('마감 알림의 조회 조건을 확인해 주세요.');
+    if (Object.keys(req.query).length) return fail('종료일 알림의 조회 조건을 확인해 주세요.');
     res.set('Cache-Control', 'no-store').json(deadlineReminders.get(requireSelectedActor(req)));
   });
   app.put('/api/notifications/deadline-reminders', (req, res) => {
-    if (Object.keys(req.query).length) return fail('마감 알림의 변경 조건을 확인해 주세요.');
+    if (Object.keys(req.query).length) return fail('종료일 알림의 변경 조건을 확인해 주세요.');
     res.set('Cache-Control', 'no-store').json(deadlineReminders.update(requireSelectedActor(req), req.body));
   });
   function subscriptionTarget(req: Request) {
@@ -1617,10 +1631,11 @@ export function createApp(options: {
   });
   const prepareIssueUpdate = (old: Issue, values: Record<string, unknown>, options?: IssueChangeOptions, updatedAt = now()) => {
     if(values.projectId&&values.projectId!==old.projectId)fail('다른 프로젝트로 옮기려면 업무 상세에서 프로젝트 이동 미리보기를 사용해 주세요.');
-    const fields=['title','description','descriptionFormat','type','status','priority','assigneeId','reporterId','collaboratorIds','parentId','labels','startDate','endDate','dueDate','estimate','plannedEffortMinutes','cycle','module','release','cycleId','moduleId','releaseId','customFields'].filter(k=>k in values);
+    rejectRemovedDueDate(values);
+    const fields=['title','description','descriptionFormat','type','status','priority','assigneeId','reporterId','collaboratorIds','parentId','labels','startDate','endDate','estimate','plannedEffortMinutes','cycle','module','release','cycleId','moduleId','releaseId','customFields'].filter(k=>k in values);
     const proposed={...old,...Object.fromEntries(fields.map(k=>[k,values[k]])),...planning.resolveIssueFields(values,old.projectId,old),version:old.version+1,updatedAt};
-    const prepared = prepareIssueChange(old, proposed, { ...options, skipAutomaticDueDate: options?.skipAutomaticDueDate || fields.includes('dueDate') });
-    if (prepared.automaticDueDate) fields.push('dueDate');
+    const prepared = prepareIssueChange(old, proposed, { ...options, skipAutomaticEndDate: options?.skipAutomaticEndDate || fields.includes('endDate') });
+    if (prepared.automaticEndDate) fields.push('endDate');
     return {...prepared,fields};
   };
   const prepareVersionedIssueUpdate = (old: Issue, values: Record<string, unknown>, requireStatusChange = false) => {
@@ -1643,7 +1658,7 @@ export function createApp(options: {
     }
     return prepareIssueUpdate(old, values, { assigneeExplicit: guardedTransition && Object.hasOwn(values, 'assigneeId') });
   };
-  const commitIssueUpdate = (req: Request, old: Issue, {issue,decision,automaticDueDate,fields}:ReturnType<typeof prepareIssueUpdate>, history?: { action: string; detail: string }) => {
+  const commitIssueUpdate = (req: Request, old: Issue, {issue,decision,automaticEndDate,fields}:ReturnType<typeof prepareIssueUpdate>, history?: { action: string; detail: string }) => {
     const actorId=actor(req);
     let detail = history?.detail ?? `${issue.key}: ${fields.join(', ')}`;
     if (old.reporterId !== issue.reporterId) {
@@ -1653,7 +1668,7 @@ export function createApp(options: {
     store.put('issues',issue);activity(req,'issue',issue.id,history?.action ?? '티켓 변경',detail);
     if(issue.assigneeId&&issue.assigneeId!==old.assigneeId)notifyIssue(issue,actorId,'issue-assigned',[issue.assigneeId],issue.updatedAt);
     commitIssueAssignment(decision,old,issue,actorId,'user');
-    recordAutomaticDueDate(actorId,issue,automaticDueDate);
+    recordAutomaticEndDate(actorId,issue,automaticEndDate);
     return issue;
   };
   const issueEditConfiguration = (projectId: string) => JSON.stringify([
@@ -1667,7 +1682,7 @@ export function createApp(options: {
     prepare(before, destinationId) {
       const updated = { ...before, cycleId: destinationId, version: before.version + 1, updatedAt: now() };
       const { cycle } = validateIssue(structuredClone(updated), before);
-      return { issue: { ...updated, cycle }, decision: null, automaticDueDate: null, fields: ['cycleId'] };
+      return { issue: { ...updated, cycle }, decision: null, automaticEndDate: null, fields: ['cycleId'] };
     },
     validationMessage(error) {
       return (error instanceof ApiError || error instanceof WorkflowError || error instanceof PlanningError || error instanceof IssueSchemaError) &&
@@ -1764,7 +1779,7 @@ export function createApp(options: {
     configurationToken(projectId, changes) {
       const editToken = issueEditConfiguration(projectId);
       const destination = workflows.get(projectId).statuses.find(status => status.id === changes.status);
-      if (destination?.defaultDueWorkdays == null || Object.hasOwn(changes, 'dueDate')) return editToken;
+      if (destination?.defaultDueWorkdays == null) return editToken;
       return JSON.stringify([editToken, calendars.get(projectId).version]);
     },
     fieldBreakdownMatches,
@@ -1796,7 +1811,7 @@ export function createApp(options: {
     actor,
     configurationToken:issueEditConfiguration,
     workflow:projectId=>workflows.get(projectId),
-    prepare:(before,changes,preparedAt)=>prepareIssueUpdate(before,{status:changes.status},{checkTransition:false,skipAutomaticDueDate:true},preparedAt),
+    prepare:(before,changes,preparedAt)=>prepareIssueUpdate(before,{status:changes.status},{checkTransition:false,skipAutomaticEndDate:true},preparedAt),
     commit(req,before,change){
       const {statuses}=workflows.get(before.projectId);
       const from=statuses.find(status=>status.id===before.status)?.label ?? before.status;
@@ -1888,10 +1903,11 @@ export function createApp(options: {
   const prepareIssueCreation=(input:Record<string,unknown>,timestamp=now(),prospective?: {
     id:string; cycle:PlanningItem; parents:ReadonlyMap<string,IssueParent>;
   }):Issue=>{
-    const fields=['projectId','title','description','descriptionFormat','type','status','priority','assigneeId','reporterId','collaboratorIds','parentId','labels','startDate','endDate','dueDate','estimate','plannedEffortMinutes','cycle','module','release','customFields'];
+    rejectRemovedDueDate(input);
+    const fields=['projectId','title','description','descriptionFormat','type','status','priority','assigneeId','reporterId','collaboratorIds','parentId','labels','startDate','endDate','estimate','plannedEffortMinutes','cycle','module','release','customFields'];
     const projectId=text(input.projectId,'프로젝트',200);
     const activeTypes=issueSchemas.get(projectId).issueTypes.filter(type=>!type.archived);
-    const i:Issue={id:prospective?.id??uid(),key:'',projectId:'',title:'',description:'',type:activeTypes.find(type=>type.id==='작업')?.id||activeTypes[0].id,status:workflows.get(projectId).initialStatusId,priority:'medium',assigneeId:null,collaboratorIds:[],parentId:null,labels:[],startDate:null,endDate:null,dueDate:null,estimate:null,plannedEffortMinutes:null,cycle:null,module:null,release:null,version:1,createdAt:timestamp,updatedAt:timestamp,completedAt:null,...Object.fromEntries(fields.filter(k=>Object.hasOwn(input,k)).map(k=>[k,input[k]]))};
+    const i:Issue={id:prospective?.id??uid(),key:'',projectId:'',title:'',description:'',type:activeTypes.find(type=>type.id==='작업')?.id||activeTypes[0].id,status:workflows.get(projectId).initialStatusId,priority:'medium',assigneeId:null,collaboratorIds:[],parentId:null,labels:[],startDate:null,endDate:null,estimate:null,plannedEffortMinutes:null,cycle:null,module:null,release:null,version:1,createdAt:timestamp,updatedAt:timestamp,completedAt:null,...Object.fromEntries(fields.filter(k=>Object.hasOwn(input,k)).map(k=>[k,input[k]]))};
     Object.assign(i,planning.resolveIssueFields(input,i.projectId,undefined,prospective?.cycle));
     return validateIssue(i,undefined,prospective && {
       prospectiveCycle:prospective.cycle,hierarchy:{issues:prospective.parents,validated:new Set()},
@@ -2235,30 +2251,9 @@ export function createApp(options: {
     });
     res.set('Cache-Control', 'no-store').json(result);
   });
-  app.get('/api/issues/:id/jira-deadline-recovery', (req, res) => {
-    if (Object.keys(req.query).length) return fail('Jira 마감일 검토 조건을 확인해 주세요.');
-    const review = store.transaction(() => readJiraDeadlineRecovery(store, sourcePreservation, get<Issue>('issues', req.params.id)));
-    res.set('Cache-Control', 'no-store').json({ review });
-  });
-  app.post('/api/issues/:id/jira-deadline-recovery', (req, res) => {
-    const { revision } = req.body;
-    if (Object.keys(req.query).length || Object.keys(req.body).length !== 1 ||
-        typeof revision !== 'string' || !/^[0-9a-f]{64}$/.test(revision)) return fail('검토한 Jira 마감일 정보를 보내 주세요.');
-    const issue = store.transaction(() => {
-      const old = get<Issue>('issues', req.params.id);
-      const review = readJiraDeadlineRecovery(store, sourcePreservation, old);
-      if (!review || review.status !== 'ready' || review.revision !== revision) {
-        return fail('Jira 원본이나 현재 업무가 변경되었습니다. 마감일을 다시 검토해 주세요.', 409);
-      }
-      return commitIssueUpdate(req, old, prepareIssueUpdate(old, { dueDate: review.sourceDueDate }), {
-        action: 'Jira 원본 마감일 복구', detail: `${review.sourceKey} · ${review.sourceDueDate}`,
-      });
-    });
-    res.set('Cache-Control', 'no-store').json({ issue });
-  });
   app.post('/api/issues/:id/schedule-save-preview', (req, res) => {
     if (Object.keys(req.query).length) return fail('업무 일정 미리보기 조건을 확인해 주세요.');
-    const preview = schedulePaste.previewIssueSave(req.params.id, req.body, actor(req), scheduleReviewHooks, defaultStatusDueDate);
+    const preview = schedulePaste.previewIssueSave(req.params.id, req.body, actor(req), scheduleReviewHooks, defaultStatusEndDate);
     res.set('Cache-Control', 'no-store').json(preview);
   });
   app.post('/api/issues/:id/status-change', (req, res) => {
@@ -2620,7 +2615,8 @@ export function createApp(options: {
       }
       const updatedAt=now();
       if(entry.resourceType==='issue'){
-        const original=entry.resource;
+        const folded=foldLegacyDueDate(entry.resource);
+        const original=folded.issue;
         const reused=store.db.prepare("SELECT 1 FROM issues WHERE project_id=? AND json_extract(json,'$.key')=? LIMIT 1").get(original.projectId,original.key);
         if(reused)fail('같은 업무 키가 이미 사용 중이라 복원할 수 없습니다.',409);
         let issue:Issue;
@@ -2632,6 +2628,7 @@ export function createApp(options: {
         }
         issue.completedAt=done(issue)?issue.completedAt||updatedAt:null;
         store.put('issues',issue);
+        if(folded.note)store.put('activities',dueDateCleanupActivity(issue.id,folded.note,uid(),updatedAt));
         trash.restoreChildren(entry);
         gitlab.refreshRestoredBranchLinks(issue.id);
       }else{
@@ -3312,11 +3309,10 @@ export function createApp(options: {
       const {previousPlan,reverseLinks}=prepareScheduleUndo(record);
       const updated=record.records.map(entry=>{
         const old=get<Issue>('issues',entry.id);
-        const {startDate,endDate,dueDate=old.dueDate}=entry;
-        const issue=validateIssue({...old,startDate,endDate,dueDate,version:old.version+1,updatedAt:now()},old,{checkTransition:false});
+        const {startDate,endDate}=entry;
+        const issue=validateIssue({...old,startDate,endDate,version:old.version+1,updatedAt:now()},old,{checkTransition:false});
         store.put('issues',issue);
-        const dueChanged=Object.hasOwn(entry,'dueDate');
-        activity(req,'issue',issue.id,'일정 되돌리기',`${issueScheduleLabel(old,dueChanged)} → ${issueScheduleLabel(issue,dueChanged)}`);
+        activity(req,'issue',issue.id,'일정 되돌리기',`${issueScheduleLabel(old)} → ${issueScheduleLabel(issue)}`);
         return issue;
       });
       const plan=record.plan&&planning.writeScheduleDates(record.plan.id,record.plan.appliedVersion,record.plan.dates);
@@ -3416,6 +3412,17 @@ export function createApp(options: {
     const data=req.body.data;if(!data||!supportsNativeBackupVersion(data.schemaVersion))fail(`지원하는 Donefac 내보내기 파일(schemaVersion 1~${NATIVE_BACKUP_SCHEMA_VERSION})이 필요합니다.`);
     if(data.schemaVersion===1){if(data.attachments?.length||data.attachmentContents?.length)fail('첨부파일이 있는 데이터는 schemaVersion 2가 필요합니다.');data.attachments=[];data.attachmentContents=[];}
     const expected=[...Object.keys(tables),'comments','revisions','attachments','attachmentContents'];
+    // Backups written before #9 keep the removed target due date. Fold it into the end date and keep dropped values in the history.
+    if(Array.isArray(data.issues)&&Array.isArray(data.activities)){
+      const importedAt=now();
+      data.issues=data.issues.map((issue:Issue)=>{
+        if(!issue||typeof issue!=='object')return issue;
+        const folded=foldLegacyDueDate(issue);
+        if(folded.note)data.activities.push(dueDateCleanupActivity(folded.issue.id,folded.note,uid(),importedAt));
+        return folded.issue;
+      });
+    }
+    if(Array.isArray(data.workflows))data.workflows=data.workflows.map((workflow:ProjectWorkflow)=>workflow&&typeof workflow==='object'?migrateLegacyWorkflow(workflow).workflow:workflow);
     for(const key of expected){if(!Array.isArray(data[key])||data[key].length>100000)fail(`${key} 데이터가 올바르지 않습니다.`);const ids=new Set();for(const x of data[key]){if(!x||typeof x.id!=='string'||!x.id||ids.has(x.id))fail(`${key}에 잘못되거나 중복된 ID가 있습니다.`);ids.add(x.id);}}
     if (data.schemaVersion < 129 && data.issueIntake !== undefined && (!Array.isArray(data.issueIntake) || data.issueIntake.length)) {
       fail('업무 접수를 포함한 백업은 schemaVersion 129가 필요합니다.');
@@ -3506,7 +3513,7 @@ export function createApp(options: {
     )) fail('하위 업무 종료 전이 규칙이 있는 백업은 schemaVersion 115가 필요합니다.');
     if (data.schemaVersion < 93 && Array.isArray(data.workflows) && data.workflows.some((workflow: { statuses?: unknown } | null) =>
       Array.isArray(workflow?.statuses) && workflow.statuses.some((status: { defaultDueWorkdays?: unknown } | null) => status?.defaultDueWorkdays != null)
-    )) fail('상태별 자동 목표 마감일이 있는 백업은 schemaVersion 93이 필요합니다.');
+    )) fail('상태별 자동 종료일이 있는 백업은 schemaVersion 93이 필요합니다.');
     const importedWorkflows=workflows.validateImport(data.schemaVersion>=3?data.workflows:[],data.projects,data.issues,importedSchemas);
     validateVisibilityStatuses(importedSchemas,importedWorkflows);
     if(data.schemaVersion<13&&Array.isArray(data.savedViews)&&data.savedViews.some((value:unknown)=>
@@ -3550,10 +3557,10 @@ export function createApp(options: {
     )) fail('현재 사용자 조건을 포함한 보기는 schemaVersion 123이 필요합니다.');
     const importedViews=savedViews.validateImport(data.schemaVersion>=3?data.savedViews:[],data.projects,data.users,importedSchemas,importedPlanning.items);
     if (data.schemaVersion < 124 && importedViews.some(({ filters }) =>
-      filters.planning?.dates?.mode === 'due_set' || filters.planning?.dates?.mode === 'due_missing'
-    )) fail('목표 마감일 입력 여부 조건을 포함한 보기는 schemaVersion 124가 필요합니다.');
-    if (data.schemaVersion < 125 && importedViews.some(({ filters }) => filters.planning?.dates?.mode === 'due_relative')) {
-      fail('오늘 기준 마감일 조건을 포함한 보기는 schemaVersion 125가 필요합니다.');
+      filters.planning?.dates?.mode === 'end_set' || filters.planning?.dates?.mode === 'end_missing'
+    )) fail('종료일 입력 여부 조건을 포함한 보기는 schemaVersion 124가 필요합니다.');
+    if (data.schemaVersion < 125 && importedViews.some(({ filters }) => filters.planning?.dates?.mode === 'end_relative')) {
+      fail('오늘 기준 종료일 조건을 포함한 보기는 schemaVersion 125가 필요합니다.');
     }
     if (data.schemaVersion < 126 && importedViews.some(({ filters }) => filters.planning?.releaseFilter)) {
       fail('릴리스 지정 또는 여러 릴리스 조건을 포함한 보기는 schemaVersion 126이 필요합니다.');
@@ -3935,10 +3942,10 @@ export function createApp(options: {
       (data.deadlineReminderPreferences !== undefined && (!Array.isArray(data.deadlineReminderPreferences) || data.deadlineReminderPreferences.length > 0)) ||
       (Array.isArray(data.teamNotifications) && data.teamNotifications.some((row: { kind?: unknown; actorId?: unknown } | null) =>
         deadlineReminderKinds.has(row?.kind) || row?.actorId === null))
-    )) fail('업무 마감 알림을 포함한 백업은 schemaVersion 70이 필요합니다.');
+    )) fail('업무 종료일 알림을 포함한 백업은 schemaVersion 70이 필요합니다.');
     if(data.schemaVersion<62&&Array.isArray(data.teamNotifications)&&data.teamNotifications.some((row:{kind?:unknown;detail?:unknown}|null)=>
       (row?.kind !== 'issue-status-changed' && row?.detail !== undefined) || issueRiskKinds.has(row?.kind))){
-      fail('업무 차단·마감 연기 알림을 포함한 백업은 schemaVersion 62가 필요합니다.');
+      fail('업무 차단·종료일 연기 알림을 포함한 백업은 schemaVersion 62가 필요합니다.');
     }
     if (data.schemaVersion < 86 && Array.isArray(data.teamNotifications) && data.teamNotifications.some(
       (row: { kind?: unknown; detail?: unknown; commentId?: unknown } | null) =>
@@ -4068,7 +4075,7 @@ export function createApp(options: {
       for(const r of importedRevisions){get('documents',r.documentId);get('users',r.authorId);if(!Number.isInteger(r.version)||r.version<1)fail('문서 이력을 확인해 주세요.');store.put('revisions',r);}
       for(const d of importedDocuments)if(!importedRevisions.some(r=>r.documentId===d.id&&r.version===d.version&&r.confluenceSourceVersion===undefined))revision(d,d.authorId,'백업 가져오기');
       documentPublication.replaceRestored(importedPublications);
-      for(const a of data.activities){get('users',a.actorId);store.put('activities',a);}
+      for(const a of data.activities){if(a.actorId!==SYSTEM_ACTIVITY_ACTOR_ID)get('users',a.actorId);store.put('activities',a);}
       for(const a of data.attachments){attachmentTarget(a.resourceType,a.resourceId);get('users',a.authorId);if(!validTimestamp(a.createdAt))fail('첨부파일 작성 시간을 확인해 주세요.');store.put('attachments',a);}
       for(const link of data.gitlabLinks as GitlabLink[]){
         get('issues',link.issueId);

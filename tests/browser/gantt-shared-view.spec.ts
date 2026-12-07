@@ -202,7 +202,8 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     const fixtures = [
       { title: `${prefix} 기간 경계`, releaseId: release.id, ...schedule },
       { title: `${prefix} 다른 사이클`, releaseId: release.id, cycleId: cycle.id, ...schedule },
-      { title: `${prefix} 기간 밖`, releaseId: release.id, startDate: '2020-03-26', endDate: '2020-03-27', dueDate: '2020-03-10' },
+      // Until #9 this issue also had a target due date inside the window; overlap now has only start and end dates to read.
+      { title: `${prefix} 기간 밖`, releaseId: release.id, startDate: '2020-03-26', endDate: '2020-03-27' },
       { title: `${prefix} 종료 미정`, releaseId: release.id, startDate: '2020-03-10' },
       { title: `${prefix} 릴리스 미지정`, ...schedule },
     ];
@@ -363,9 +364,9 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     releases.push(release);
     return release;
   }
-  async function createIssue(label: string, releaseId: string | null, dueDate: string | null) {
+  async function createIssue(label: string, releaseId: string | null, endDate: string | null) {
     const response = await request.post('/api/issues', { data: {
-      projectId: project.id, title: `${prefix} ${label}`, releaseId, dueDate, startDate: '2026-11-25', endDate: '2026-11-26',
+      projectId: project.id, title: `${prefix} ${label}`, releaseId, startDate: '2026-11-25', endDate,
     } });
     expect(response.status(), await response.text()).toBe(201);
     const issue = await response.json() as Issue;
@@ -415,7 +416,8 @@ test('여러 릴리스와 지정 여부 필터를 업무에서 편집하고 간�
     await selector.selectOption({ label: '여러 릴리스' });
     await expect(choice(alpha)).toBeChecked();
     await choice(beta).check();
-    await schedule.selectOption('due_set');
+    // The due date condition became the end date condition in #9.
+    await schedule.selectOption('end_set');
     await apply.click();
     await expect(listRow(a)).toBeVisible();
     await expect(listRow(b)).toHaveCount(0);

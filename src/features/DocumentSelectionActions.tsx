@@ -150,7 +150,7 @@ export function DocumentSelectionActions({ editor, unavailable, issueUnavailable
               <span className="docs-linked-issue-meta">
                 <span className="docs-linked-issue-status"><i style={{ backgroundColor: status.color }} aria-hidden="true" />{status.label}</span>
                 <span>{assignee || '담당자 미지정'}</span>
-                <span>{deadline ? <>{deadline.source === 'dueDate' ? '목표 마감일' : '계획 종료일'} <time dateTime={deadline.value}>{deadline.value}</time></> : '기한 없음'}</span>
+                <span>{deadline ? <>종료일 <time dateTime={deadline}>{deadline}</time></> : '종료일 없음'}</span>
               </span>
             </span>
           </button></li>;

@@ -214,8 +214,8 @@ export function WorkloadLevelDialog({ projectId, projectName, team, actorId, und
     </header>
     <div className="overflow-auto overscroll-contain px-[clamp(12px,3.5vw,22px)] py-3" aria-busy={busy}>
       <form onSubmit={requestPreview}>
-        <p id={descriptionId} className={text}>{team ? '모든 프로젝트의 작업량과 팀 가용 시간을 비교하고, 선택한 프로젝트의 업무만 각 프로젝트의 근무일과 마감일, 업무 연결을 지켜 뒤로 옮깁니다.' :
-          '근무일 수와 마감일, 업무 연결을 지키면서 가용 시간이 있는 날짜로 업무를 미룹니다.'}</p>
+        <p id={descriptionId} className={text}>{team ? '모든 프로젝트의 작업량과 팀 가용 시간을 비교하고, 선택한 프로젝트의 업무만 각 프로젝트의 근무일과 업무 연결을 지켜 뒤로 옮깁니다.' :
+          '근무일 수와 업무 연결을 지키면서 가용 시간이 있는 날짜로 업무를 미룹니다.'}</p>
         {team && <details className="mt-2 rounded-md bg-layer-1 px-2.5 py-1.5 text-sm" open={team.projectIds.length <= 4}>
           <summary className="cursor-pointer font-semibold">이동할 프로젝트 <small className="ms-1 font-normal text-fg-secondary">{team.projectIds.length.toLocaleString('ko-KR')}개</small></summary>
           <ul className="mt-1 mb-0 flex flex-wrap gap-x-3.5 gap-y-1 ps-4 [&>li]:min-w-0 [&>li]:[overflow-wrap:anywhere]">{team.projectIds.map(id => <li key={id}>{projectTitle(id)}</li>)}</ul>

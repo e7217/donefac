@@ -12,7 +12,7 @@ function issue(key: string, fields: Partial<Issue> = {}): Issue {
   return {
     id: key, projectId, key, title: `업무 ${key}`, description: 'PRIVATE_DESCRIPTION', type: 'task',
     status: 'todo', priority: 'medium', assigneeId: null, collaboratorIds: [], parentId: null, labels: [],
-    startDate: null, endDate: null, dueDate: null, estimate: null, cycle: null, module: null, release: null,
+    startDate: null, endDate: null, estimate: null, cycle: null, module: null, release: null,
     createdAt: now, updatedAt: now, completedAt: null, version: 1,
     ...fields,
   };
@@ -178,20 +178,20 @@ test('delivery blockers caps ordered examples while preserving distinct counts',
   assert.deepEqual(row.scheduleConflicts.items.map(conflict => conflict.predecessor.key), expected);
 });
 
-test('delivery blockers sorts by goal date or planned end, priority then numeric issue key', () => {
+test('delivery blockers sorts by planned end, priority then numeric issue key', () => {
   const targets = [
-    issue('TEAM-1', { dueDate: '2026-11-25', endDate: '2026-11-19', priority: 'urgent' }),
+    issue('TEAM-1', { startDate: '2026-11-19', endDate: '2026-11-25', priority: 'urgent' }),
     issue('TEAM-4', { endDate: '2026-11-21', priority: 'low' }),
     issue('TEAM-10', { endDate: '2026-11-22', priority: 'high' }),
-    issue('TEAM-9', { dueDate: '2026-11-22', priority: 'high' }),
-    issue('TEAM-11', { dueDate: '2026-11-22', priority: 'urgent' }),
+    issue('TEAM-9', { endDate: '2026-11-22', priority: 'high' }),
+    issue('TEAM-11', { endDate: '2026-11-22', priority: 'urgent' }),
     issue('TEAM-2', { priority: 'medium' }),
     issue('TEAM-3', { priority: 'urgent' }),
   ];
   const result = buildDeliveryBlockers(input({ targets, gitlabLinks: targets.map(value => link(value)) }));
-  assert.deepEqual(result.rows.map(row => [row.issue.key, row.deadline?.source ?? null]), [
-    ['TEAM-4', 'endDate'], ['TEAM-11', 'dueDate'], ['TEAM-9', 'dueDate'], ['TEAM-10', 'endDate'],
-    ['TEAM-1', 'dueDate'], ['TEAM-3', null], ['TEAM-2', null],
+  assert.deepEqual(result.rows.map(row => [row.issue.key, row.deadline]), [
+    ['TEAM-4', '2026-11-21'], ['TEAM-11', '2026-11-22'], ['TEAM-9', '2026-11-22'], ['TEAM-10', '2026-11-22'],
+    ['TEAM-1', '2026-11-25'], ['TEAM-3', null], ['TEAM-2', null],
   ]);
   assert.deepEqual(result.counts, { open: 7, affected: 7, reasons: { issue_block: 0, schedule_conflict: 0, gitlab: 7 } });
 });

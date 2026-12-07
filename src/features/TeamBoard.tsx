@@ -299,7 +299,7 @@ export default function TeamBoard(props: Props) {
               const { issue, status, projectKey, projectName } = entry;
               const owner = issue.assigneeId ? members.get(issue.assigneeId) : undefined;
               const choices = destinations(data, issue);
-              const dateText = issue.dueDate ? `마감 ${dateLabel(issue.dueDate)}` : issue.endDate ? `종료 ${dateLabel(issue.endDate)}` : '';
+              const dateText = issue.endDate ? `종료 ${dateLabel(issue.endDate)}` : '';
               const selected = bulk.active && bulk.selectedIds.has(issue.id);
               return <li key={issue.id} className="team-board-card min-w-0 rounded-md border border-border-subtle bg-surface-1 px-[7px] py-[3px] data-[bulk-selected=true]:border-brand data-[bulk-selected=true]:bg-selected data-[bulk-selected=true]:ring-1 data-[bulk-selected=true]:ring-inset data-[bulk-selected=true]:ring-brand" data-issue-id={issue.id}
                 data-bulk-selected={selected || undefined} draggable={!bulk.active && choices.some(choice => choice.category !== status.category)}

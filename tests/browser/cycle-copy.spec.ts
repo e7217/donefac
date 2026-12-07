@@ -31,7 +31,7 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
   try {
     const parent = await createIssue('작업 준비', { status: 'done', assigneeId: peer.id, moduleId: modulePlan.id,
       startDate: '2026-11-16', endDate: '2026-11-18' });
-    const child = await createIssue('검증 업무', { parentId: parent.id, startDate: '2026-11-19', endDate: '2026-11-20', dueDate: '2026-11-23' });
+    const child = await createIssue('검증 업무', { parentId: parent.id, startDate: '2026-11-19', endDate: '2026-11-20' });
     const omitted = await createIssue('이번에는 제외할 업무', {});
     for (const link of [
       { predecessorId: parent.id, successorId: child.id, type: 'FS', lagDays: 0 },
@@ -86,13 +86,15 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     expect(first.cycle).toEqual({ name: targetName, ownerId: owner.id, startDate: '2026-11-20', endDate: '2026-11-24', targetDate: '2026-11-27' });
     expect(first.rows.map(row => row.sourceIssueId)).toEqual([parent.id, child.id]);
     expect(first.rows).toMatchObject([
-      { sourceIssueId: parent.id, statusId: initialStatus, assigneeId: peer.id, dueDate: null, parentKey: null },
-      { sourceIssueId: child.id, startDate: '2026-11-23', endDate: '2026-11-24', dueDate: '2026-11-27', parentKey: parent.key },
+      { sourceIssueId: parent.id, statusId: initialStatus, assigneeId: peer.id, parentKey: null },
+      { sourceIssueId: child.id, startDate: '2026-11-23', endDate: '2026-11-24', parentKey: parent.key },
     ]);
     expect(first.dependencies).toMatchObject([{ predecessorKey: parent.key, successorKey: child.key, type: 'FS', lagDays: 0 }]);
     expect(first.omitted).toEqual({ parents: 0, dependencies: 1 });
     const reviewSection = dialog.getByRole('region', { name: '복제 미리보기 결과', exact: true });
-    await expect(reviewSection).toContainText('마감 2026-11-27');
+    // Issues no longer carry a due date; the shifted cycle target date and issue end date are shown instead.
+    await expect(reviewSection).toContainText('목표일2026-11-27');
+    await expect(reviewSection).toContainText('시작 2026-11-23 · 종료 2026-11-24');
     await expect(reviewSection).toContainText(`상위 업무 ${parent.key}`);
     await expect(reviewSection).toContainText('의존성 1건을 제외합니다.');
     expect((await snapshot()).planningItems?.find(plan => plan.name === targetName)).toBeUndefined();
@@ -159,7 +161,7 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     const copied = saved!.issues.map(row => current.issues.find(issue => issue.id === row.id));
     expect(copied).toMatchObject([
       { cycleId: saved!.cycle.id, parentId: null, moduleId: null, status: initialStatus },
-      { cycleId: saved!.cycle.id, parentId: copied[0]!.id, title: edited.title, dueDate: '2026-11-27' },
+      { cycleId: saved!.cycle.id, parentId: copied[0]!.id, title: edited.title },
     ]);
     expect(current.dependencies.filter(link => link.predecessorId === copied[0]?.id)).toMatchObject([
       { predecessorId: copied[0]!.id, successorId: copied[1]!.id, type: 'FS', lagDays: 0 },

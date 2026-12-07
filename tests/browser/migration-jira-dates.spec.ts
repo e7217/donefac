@@ -93,7 +93,7 @@ test('Jira 날짜 선택 필드를 이관 전에 검토하고 간트의 업무 �
     const issue = (await snapshot()).issues.find(candidate => candidate.projectId === projectId && candidate.title === title);
     assert.ok(issue);
     issueId = issue.id;
-    expect(issue).toMatchObject({ key: `${key}-1`, startDate: start, endDate: end, dueDate: null });
+    expect(issue).toMatchObject({ key: `${key}-1`, startDate: start, endDate: end });
 
     const receiptLink = settings.getByRole('link', { name: `${projectName} 프로젝트 열기`, exact: true });
     await expect(receiptLink).toHaveAttribute('aria-disabled', 'false');

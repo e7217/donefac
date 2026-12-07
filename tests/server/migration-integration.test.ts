@@ -1328,13 +1328,15 @@ test('reviewed Jira deltas preserve conflicting team edits, honor workflow rules
   const oldTicket = previous.issues.find(issue => issue.key === 'SYNC-1');
   assert.ok(oldTicket);
   // Older REST imports retained duedate in the source archive and stored an empty canonical deadline.
-  oldTicket.dueDate = null;
+  // Startup normalization would fold a stored due date into the end date, so both stay empty here.
+  Object.assign(oldTicket, { endDate: null, dueDate: null });
   const upgraded = await f.call('/import', 'POST', { data: previous });
   assert.equal(upgraded.status, 200, JSON.stringify(upgraded.data));
   const snapshot = () => f.call<WorkspaceSnapshot>('/workspace').then(result => result.data);
   const currentTicket = async (key: string) => (await snapshot()).issues.find(ticket => ticket.key === key)!;
   const ticket = await currentTicket('SYNC-1');
-  assert.equal(ticket.dueDate, null);
+  assert.equal(ticket.endDate, null);
+  assert.equal(Object.hasOwn(ticket, 'dueDate'), false);
   const local = await f.call<Issue>(`/issues/${ticket.id}`, 'PATCH', {
     expectedVersion: ticket.version, title: '팀이 수정한 제목', description: '팀이 수정한 본문',
   });
@@ -1381,7 +1383,7 @@ test('reviewed Jira deltas preserve conflicting team edits, honor workflow rules
   assert.ok(reviewRow);
   assert.equal(reviewRow.sourceKey, 'HIST-1');
   assert.deepEqual(Object.fromEntries(reviewRow.fields.map(item => [item.field, item.decision])), {
-    title: 'conflict', status: 'apply', priority: 'apply', labels: 'apply', dueDate: 'apply',
+    title: 'conflict', status: 'apply', priority: 'apply', labels: 'apply', endDate: 'apply',
   });
   const freshEdit = await f.call<Issue>(`/issues/${ticket.id}`, 'PATCH', { expectedVersion: local.data.version, description: '검토 뒤 다시 편집한 본문' });
   assert.equal(freshEdit.status, 200);
@@ -1411,7 +1413,7 @@ test('reviewed Jira deltas preserve conflicting team edits, honor workflow rules
   assert.equal(refreshed.priority, 'high');
   assert.equal(refreshed.status, doneId);
   assert.ok(refreshed.completedAt);
-  assert.equal(refreshed.dueDate, '2020-01-29');
+  assert.equal(refreshed.endDate, '2020-01-29');
   assert.deepEqual(refreshed.labels, []);
   const backup = (await f.call<Backup>('/export')).data;
   assert.equal(backup.schemaVersion, NATIVE_BACKUP_SCHEMA_VERSION);
@@ -5095,7 +5097,7 @@ test('receipt compares the current Jira and Confluence primary fields with their
   assert.equal(before.integrity.status, 'verified');
   assert.deepEqual(fields(before, jira).counts, {
     title: matched, description: matched, type: matched, status: matched, priority: matched, assigneeId: matched, reporterId: noFields,
-    labels: matched, startDate: matched, endDate: matched, dueDate: matched, estimate: matched, plannedEffortMinutes: noFields,
+    labels: matched, startDate: matched, endDate: matched, estimate: matched, plannedEffortMinutes: noFields,
   });
   assert.deepEqual(fields(before, wiki).counts, { title: matched, content: matched, labels: matched });
 

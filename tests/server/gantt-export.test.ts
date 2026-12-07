@@ -34,7 +34,7 @@ function bodyRows(html: string, className: string): string[] {
 test('Gantt HTML renders ordered timeline rows with inclusive clipped bars and retained dates', () => {
   const html = renderGanttExport(report({ rows: [
     row({ kind: 'plan', kindLabel: '사이클', key: null, title: '분기 계획', startDate: '2026-11-18', endDate: '2026-11-22', targetDate: '2026-11-23' }),
-    row({ title: '개선 업무', startDate: '2026-11-27', endDate: '2026-12-05', targetDate: '2026-12-03',
+    row({ title: '개선 업무', startDate: '2026-11-27', endDate: '2026-12-05',
       baseline: { startDate: '2026-11-25', endDate: '2026-11-26', targetDate: null } }),
     row({ key: 'TEAM-2', title: '시작일만 기록', startDate: '2026-11-25' }),
     row({ key: 'TEAM-3', title: '범위 밖 업무', startDate: '2026-12-10', endDate: '2026-12-12' }),
@@ -64,7 +64,7 @@ test('Gantt HTML renders ordered timeline rows with inclusive clipped bars and r
   assert.match(rows[0], /class="date-bar is-clipped-start" style="left:0%;width:30%"/);
   assert.match(rows[0], /class="date-marker" style="left:35%"/);
   assert.match(rows[1], /TEAM-1[\s\S]*개선 업무[\s\S]*진행 중[\s\S]*김 팀원/);
-  assert.match(rows[1], /목표 마감일<\/dt><dd><time datetime="2026-12-03"/);
+  assert.doesNotMatch(rows[1], /목표/);
   assert.match(rows[1], /class="date-bar is-clipped-end" style="left:70%;width:30%"/);
   assert.match(rows[1], /class="date-bar is-baseline" style="left:50%;width:20%"/);
   assert.match(rows[2], /datetime="2026-11-25"[\s\S]*종료일<\/dt><dd>미정/);

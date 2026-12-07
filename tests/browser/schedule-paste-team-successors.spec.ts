@@ -30,9 +30,9 @@ test('360px 붙여넣은 선후행 변경을 프로젝트 간 후행에 반영�
     return json<Project>(await request.post('/api/projects', { headers, data: { key, name } }), 201);
   }
 
-  async function issue(projectId: string, title: string, startDate: string, endDate: string, dueDate: string) {
+  async function issue(projectId: string, title: string, startDate: string, endDate: string) {
     const saved = await json<Issue>(await request.post('/api/issues', {
-      headers, data: { projectId, title, startDate, endDate, dueDate, description: `기존 설명 ${token}`, labels: ['handoff'] },
+      headers, data: { projectId, title, startDate, endDate, description: `기존 설명 ${token}`, labels: ['handoff'] },
     }), 201);
     created.push(saved);
     return saved;
@@ -47,9 +47,9 @@ test('360px 붙여넣은 선후행 변경을 프로젝트 간 후행에 반영�
       ...calendar, expectedVersion: calendar.version, workingWeekdays: [1, 2, 3, 4, 5],
       exceptions: [{ date: '2026-11-27', isWorking: false, label: '받는 프로젝트 휴무' }],
     } }));
-    const source = await issue(sourceProject.id, `차트의 원래 선행 ${token}`, '2026-11-16', '2026-11-20', '2026-11-26');
-    const sender = await issue(sourceProject.id, `숨겨진 같은 프로젝트 후행 ${token}`, '2026-11-23', '2026-11-24', '2026-11-30');
-    const receiver = await issue(receiving.id, `다른 프로젝트 인계 대상 ${token}`, '2026-11-25', '2026-11-26', '2026-12-02');
+    const source = await issue(sourceProject.id, `차트의 원래 선행 ${token}`, '2026-11-16', '2026-11-20');
+    const sender = await issue(sourceProject.id, `숨겨진 같은 프로젝트 후행 ${token}`, '2026-11-23', '2026-11-24');
+    const receiver = await issue(receiving.id, `다른 프로젝트 인계 대상 ${token}`, '2026-11-25', '2026-11-26');
     const localLink = await json<Dependency>(await request.post('/api/dependencies', { headers, data: {
       predecessorId: source.id, successorId: sender.id, type: 'FS', lagDays: 0,
     } }), 201);
@@ -167,7 +167,7 @@ test('360px 붙여넣은 선후행 변경을 프로젝트 간 후행에 반영�
     for (const value of [sender, receiver]) {
       expect(afterApply.issues.get(value.id)).toMatchObject({
         ...projected.get(value.id), version: original.issues.get(value.id)!.version + 1,
-        dueDate: value.dueDate, description: value.description, labels: value.labels,
+        description: value.description, labels: value.labels,
       });
     }
 
@@ -183,7 +183,7 @@ test('360px 붙여넣은 선후행 변경을 프로젝트 간 후행에 반영�
     expect(afterUndo.issues.get(source.id)).toEqual(original.issues.get(source.id));
     for (const value of [sender, receiver]) {
       expect(afterUndo.issues.get(value.id)).toMatchObject({
-        startDate: value.startDate, endDate: value.endDate, dueDate: value.dueDate,
+        startDate: value.startDate, endDate: value.endDate,
         description: value.description, labels: value.labels, version: original.issues.get(value.id)!.version + 2,
       });
     }

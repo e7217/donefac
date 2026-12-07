@@ -32,7 +32,7 @@ export class IssueViewStatusFilterError extends Error {
 }
 
 export const ISSUE_VIEW_SORT_LABELS = {
-  dueDate: '목표 마감일', priority: '우선순위', startDate: '시작일', endDate: '종료일',
+  priority: '우선순위', startDate: '시작일', endDate: '종료일',
   createdAt: '등록일', updatedAt: '수정일', key: '업무 키', title: '제목',
 } satisfies Record<IssueViewSortField, string>;
 export const ISSUE_VIEW_SORT_FIELDS = Object.keys(ISSUE_VIEW_SORT_LABELS) as IssueViewSortField[];
@@ -42,23 +42,40 @@ export class IssueViewSortError extends Error {
   readonly status = 400;
 }
 
+/** Saved views written before #9 may still sort by the removed target due date; it now means the end date. */
+const LEGACY_SORT_FIELDS: Readonly<Record<string, IssueViewSortField>> = { dueDate: 'endDate' };
+
 export function parseIssueViewSort(value: unknown): IssueViewSortRule[] | undefined {
   if (value == null) return undefined;
-  if (!Array.isArray(value) || value.length > ISSUE_VIEW_SORT_LIMIT) {
+  const legacyCount = Array.isArray(value)
+    ? value.filter(entry => entry && typeof entry === 'object' && Object.hasOwn(LEGACY_SORT_FIELDS, (entry as Record<string, unknown>).field as string)).length : 0;
+  if (!Array.isArray(value) || value.length > ISSUE_VIEW_SORT_LIMIT + legacyCount) {
     throw new IssueViewSortError(`정렬 기준은 최대 ${ISSUE_VIEW_SORT_LIMIT}개까지 지정할 수 있습니다.`);
   }
   const rules: IssueViewSortRule[] = [];
+  const legacyMapped = new Set<IssueViewSortRule>();
   for (const entry of value) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).length !== 2) {
       throw new IssueViewSortError('정렬 기준과 방향을 확인해 주세요.');
     }
-    const { field, direction } = entry as Record<string, unknown>;
+    const { field: rawField, direction } = entry as Record<string, unknown>;
+    const legacy = typeof rawField === 'string' && Object.hasOwn(LEGACY_SORT_FIELDS, rawField);
+    const field = legacy ? LEGACY_SORT_FIELDS[rawField as string] : rawField;
     if (typeof field !== 'string' || !Object.hasOwn(ISSUE_VIEW_SORT_LABELS, field) || (direction !== 'asc' && direction !== 'desc')) {
       throw new IssueViewSortError('정렬 기준과 방향을 확인해 주세요.');
     }
     const key = field as IssueViewSortField;
-    if (rules.some(rule => rule.field === key)) throw new IssueViewSortError('같은 정렬 기준을 두 번 지정할 수 없습니다.');
-    rules.push({ field: key, direction });
+    const duplicate = rules.some(rule => rule.field === key);
+    if (duplicate && legacy) continue;
+    if (duplicate) {
+      // A legacy dueDate rule mapped to endDate before an explicit endDate rule: keep the explicit one.
+      const legacyIndex = rules.findIndex(rule => rule.field === key && legacyMapped.has(rule));
+      if (legacyIndex < 0) throw new IssueViewSortError('같은 정렬 기준을 두 번 지정할 수 없습니다.');
+      rules.splice(legacyIndex, 1);
+    }
+    const rule = { field: key, direction } as IssueViewSortRule;
+    if (legacy) legacyMapped.add(rule);
+    rules.push(rule);
   }
   return rules.length ? rules : undefined;
 }
@@ -219,31 +236,37 @@ export function issuePriorityLabelFilterLabels({ priorities, labels }: IssuePrio
   return summaries;
 }
 
-export const ISSUE_VIEW_RELATIVE_DUE_DAY_LIMIT = 3650;
+export const ISSUE_VIEW_RELATIVE_END_DAY_LIMIT = 3650;
 
-export function isIssueViewRelativeDueDay(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= ISSUE_VIEW_RELATIVE_DUE_DAY_LIMIT;
+export function isIssueViewRelativeEndDay(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= ISSUE_VIEW_RELATIVE_END_DAY_LIMIT;
 }
 
 export function issueViewToday(now = new Date()): string {
   return reservationLocalDateTime(now.toISOString()).slice(0, 10);
 }
 
+/** Target due date conditions saved before #9 now apply to the end date. */
+export const LEGACY_DATE_FILTER_MODES: Readonly<Record<string, IssueViewDateFilter['mode']>> = {
+  due: 'end', due_relative: 'end_relative', due_set: 'end_set', due_missing: 'end_missing',
+};
+
 function parseDateFilter(value: unknown): IssueViewDateFilter {
   const filter = checkedFilterObject(value, ['mode', 'from', 'to', 'fromDays', 'toDays'], '날짜 조건');
-  const mode = Object.hasOwn(filter, 'mode') ? filter.mode : undefined;
+  const rawMode = Object.hasOwn(filter, 'mode') ? filter.mode : undefined;
+  const mode = typeof rawMode === 'string' && Object.hasOwn(LEGACY_DATE_FILTER_MODES, rawMode) ? LEGACY_DATE_FILTER_MODES[rawMode] : rawMode;
   const hasFrom = Object.hasOwn(filter, 'from');
   const hasTo = Object.hasOwn(filter, 'to');
   const hasFromDays = Object.hasOwn(filter, 'fromDays');
   const hasToDays = Object.hasOwn(filter, 'toDays');
-  if (mode !== 'due_relative' && (hasFromDays || hasToDays)) {
-    throw new IssueViewPlanningFilterError('오늘 기준의 일 수는 상대 마감일에만 지정할 수 있습니다.');
+  if (mode !== 'end_relative' && (hasFromDays || hasToDays)) {
+    throw new IssueViewPlanningFilterError('오늘 기준의 일 수는 오늘 기준 종료일 조건에만 지정할 수 있습니다.');
   }
-  if (mode === 'planned' || mode === 'needs_dates' || mode === 'due_set' || mode === 'due_missing') {
+  if (mode === 'planned' || mode === 'needs_dates' || mode === 'end_set' || mode === 'end_missing') {
     if (hasFrom || hasTo) throw new IssueViewPlanningFilterError('날짜 입력 여부 조건에 날짜 범위를 지정할 수 없습니다.');
     return { mode };
   }
-  if (mode !== 'overlap' && mode !== 'due' && mode !== 'due_relative') throw new IssueViewPlanningFilterError('날짜 조건 종류를 확인해 주세요.');
+  if (mode !== 'overlap' && mode !== 'end' && mode !== 'end_relative') throw new IssueViewPlanningFilterError('날짜 조건 종류를 확인해 주세요.');
   const from = hasFrom ? filter.from : undefined;
   const to = hasTo ? filter.to : undefined;
   if ((hasFrom && !isCalendarDate(from)) || (hasTo && !isCalendarDate(to))) {
@@ -253,12 +276,12 @@ function parseDateFilter(value: unknown): IssueViewDateFilter {
     throw new IssueViewPlanningFilterError('종료 날짜는 시작 날짜보다 빠를 수 없습니다.');
   }
   const range = { ...(typeof from === 'string' ? { from } : {}), ...(typeof to === 'string' ? { to } : {}) };
-  if (mode === 'due_relative') {
+  if (mode === 'end_relative') {
     const fromDays = hasFromDays ? filter.fromDays : undefined;
     const toDays = hasToDays ? filter.toDays : undefined;
     if (!hasFromDays && !hasToDays) throw new IssueViewPlanningFilterError('오늘 기준 시작 또는 종료 일 수를 지정해 주세요.');
-    if ((hasFromDays && !isIssueViewRelativeDueDay(fromDays)) || (hasToDays && !isIssueViewRelativeDueDay(toDays))) {
-      throw new IssueViewPlanningFilterError(`오늘 기준 일 수는 -${ISSUE_VIEW_RELATIVE_DUE_DAY_LIMIT}~${ISSUE_VIEW_RELATIVE_DUE_DAY_LIMIT} 사이의 정수여야 합니다.`);
+    if ((hasFromDays && !isIssueViewRelativeEndDay(fromDays)) || (hasToDays && !isIssueViewRelativeEndDay(toDays))) {
+      throw new IssueViewPlanningFilterError(`오늘 기준 일 수는 -${ISSUE_VIEW_RELATIVE_END_DAY_LIMIT}~${ISSUE_VIEW_RELATIVE_END_DAY_LIMIT} 사이의 정수여야 합니다.`);
     }
     if (typeof fromDays === 'number' && typeof toDays === 'number' && fromDays > toDays) {
       throw new IssueViewPlanningFilterError('오늘 기준 종료 일 수는 시작 일 수보다 작을 수 없습니다.');
@@ -302,14 +325,13 @@ export function parseIssueViewPlanningFilter(value: unknown, projectId: string, 
 }
 
 function matchesDateFilter(issue: Issue, filter: IssueViewDateFilter): boolean {
-  if (filter.mode === 'due_set') return isCalendarDate(issue.dueDate);
-  if (filter.mode === 'due_missing') return !isCalendarDate(issue.dueDate);
-  if (filter.mode === 'due') {
-    const { dueDate } = issue;
-    return isCalendarDate(dueDate) && (!filter.from || dueDate >= filter.from) && (!filter.to || dueDate <= filter.to);
+  const { startDate, endDate } = issue;
+  if (filter.mode === 'end_set') return isCalendarDate(endDate);
+  if (filter.mode === 'end_missing') return !isCalendarDate(endDate);
+  if (filter.mode === 'end') {
+    return isCalendarDate(endDate) && (!filter.from || endDate >= filter.from) && (!filter.to || endDate <= filter.to);
   }
 
-  const { startDate, endDate } = issue;
   const complete = isCalendarDate(startDate) && isCalendarDate(endDate) && startDate <= endDate;
   if (filter.mode === 'planned') return complete;
   if (filter.mode === 'needs_dates') return !complete;
@@ -317,13 +339,13 @@ function matchesDateFilter(issue: Issue, filter: IssueViewDateFilter): boolean {
 }
 
 function createIssueDateMatcher(filter: IssueViewDateFilter, today?: string) {
-  if (filter.mode !== 'due_relative') return (issue: Issue) => matchesDateFilter(issue, filter);
+  if (filter.mode !== 'end_relative') return (issue: Issue) => matchesDateFilter(issue, filter);
   const reference = calendarDay(today ?? issueViewToday());
   const from = Math.max(filter.from ? calendarDay(filter.from) : -Infinity, reference + (filter.fromDays ?? -Infinity));
   const to = Math.min(filter.to ? calendarDay(filter.to) : Infinity, reference + (filter.toDays ?? Infinity));
-  return ({ dueDate }: Issue) => {
-    if (!isCalendarDate(dueDate)) return false;
-    const day = calendarDay(dueDate);
+  return ({ endDate }: Issue) => {
+    if (!isCalendarDate(endDate)) return false;
+    const day = calendarDay(endDate);
     return day >= from && day <= to;
   };
 }

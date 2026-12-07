@@ -6,7 +6,7 @@ import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
 const day = (number: number) => `2026-11-${String(number).padStart(2, '0')}`;
-const issueDates = ({ startDate, endDate, dueDate }: Issue) => ({ startDate, endDate, dueDate });
+const issueDates = ({ startDate, endDate }: Issue) => ({ startDate, endDate });
 const button = (parent: Page | Locator, name: string) => parent.getByRole('button', { name, exact: true });
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
@@ -105,7 +105,7 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     const source = await f.issue('팀 간트 검색에서 가려질 다른 프로젝트 차단 업무', {
       startDate: '2027-11-18', endDate: '2027-11-19',
     }, f.otherProject.id);
-    const target = await f.issue('종료일을 유지하는 프로젝트 간 차단 대상', { endDate: '2027-11-26', dueDate: '2027-11-29' });
+    const target = await f.issue('종료일을 유지하는 프로젝트 간 차단 대상', { endDate: '2027-11-26' });
     const relation = await json<IssueRelation>(await request.post(`/api/issues/${source.id}/relations`, {
       headers: { 'X-Actor-Id': f.actor.id }, data: { otherIssueId: target.id, type: 'blocks', direction: 'outgoing' },
     }), 201);
@@ -113,7 +113,8 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(page.locator(`[data-issue-id="${source.id}"]`)).toHaveCount(0);
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
+    // The dialog has no target due date since #9; only start and end dates are proposed and kept.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
     const useDates = button(dialog, '제안 날짜 입력');
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
@@ -126,14 +127,12 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await useDates.click();
     await expect(start).toHaveValue('2027-11-23');
     await expect(end).toHaveValue('2027-11-26');
-    await expect(due).toHaveValue('2027-11-29');
-    await due.fill('2027-11-30');
 
     const pendingPreview = waitPost(page, previewPath);
     await review.click();
     const response = await pendingPreview;
     expect(response.request().postDataJSON()).toMatchObject({
-      issue: { id: target.id, expectedVersion: target.version }, changes: { startDate: '2027-11-23', dueDate: '2027-11-30' },
+      issue: { id: target.id, expectedVersion: target.version }, changes: { startDate: '2027-11-23' },
       reviewIncomingTeamBlockers: true,
     });
     expect(await json<SchedulePastePreview>(response)).toMatchObject({ previewId: expect.any(String), errors: [] });
@@ -148,7 +147,6 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(dialog.getByRole('alert')).toContainText('날짜와 연결 입력을 유지했습니다.');
     await expect(start).toHaveValue('2027-11-23');
     await expect(end).toHaveValue('2027-11-26');
-    await expect(due).toHaveValue('2027-11-30');
     expect(issueDates((await f.current(target)).issue)).toEqual(issueDates(target));
 
     await button(dialog, '최신 업무 불러오기').click();
@@ -156,7 +154,6 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(start).toHaveValue('');
     await expect(end).toHaveValue('2027-11-26');
     await expect(length).toHaveValue('4');
-    await expect(due).toHaveValue('2027-11-30');
     await length.fill('3');
     await expect(dialog.getByText(`${source.key} 선행 조건에 따라 시작일은 2027-11-25 이후여야 합니다.`, { exact: true })).toBeVisible();
     await expect(useDates).toBeDisabled();
@@ -168,7 +165,7 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await review.click();
     const latest = await pendingNewPreview;
     expect(latest.request().postDataJSON()).toMatchObject({
-      changes: { startDate: '2027-11-25', dueDate: '2027-11-30' }, reviewIncomingTeamBlockers: true,
+      changes: { startDate: '2027-11-25' }, reviewIncomingTeamBlockers: true,
     });
     expect(await json<SchedulePastePreview>(latest)).toMatchObject({ previewId: expect.any(String), errors: [] });
     const pendingApply = waitPost(page, applyPath);
@@ -177,7 +174,7 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(dialog).toHaveCount(0);
     await expect(row).toHaveCount(0);
     await expect(search).toHaveValue(target.title);
-    expect(await f.current(target)).toMatchObject({ issue: { startDate: '2027-11-25', endDate: target.endDate, dueDate: '2027-11-30' }, links: [] });
+    expect(await f.current(target)).toMatchObject({ issue: { startDate: '2027-11-25', endDate: target.endDate }, links: [] });
     expect((await f.current(source)).issue).toEqual(changedSource);
     expect(await json<IssueRelation[]>(await request.get(`/api/issues/${target.id}/relations`))).toEqual(expect.arrayContaining([expect.objectContaining({ id: relation.id })]));
 
@@ -203,14 +200,13 @@ test('360px에서 숨은 선행 업무와 휴무일을 반영해 빈 날짜만 �
   try {
     const fs = await f.issue('검색에서 가려질 FS 선행 업무', { startDate: day(19), endDate: day(20) });
     const ff = await f.issue('검색에서 가려질 FF 선행 업무', { startDate: day(24), endDate: day(26) });
-    const anchor = await f.issue('종료일을 유지하는 일정 제안', { endDate: day(27), dueDate: day(30) });
+    const anchor = await f.issue('종료일을 유지하는 일정 제안', { endDate: day(27) });
     const firstLink = await f.link(fs, anchor, 'FS', 0);
     const secondLink = await f.link(ff, anchor, 'FF', 1);
     const { search, row, dialog, proposal, length } = await openProposal(page, anchor, f.actor.id);
     for (const issue of [fs, ff]) await expect(page.locator(`[data-issue-id="${issue.id}"]`)).toHaveCount(0);
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
     const useDates = button(dialog, '제안 날짜 입력');
@@ -229,7 +225,6 @@ test('360px에서 숨은 선행 업무와 휴무일을 반영해 빈 날짜만 �
     await useDates.click();
     await expect(start).toHaveValue(day(24));
     await expect(end).toHaveValue(day(27));
-    await expect(due).toHaveValue(day(30));
     await expect(apply).toBeDisabled();
     expect(issueDates((await f.current(anchor)).issue)).toEqual(issueDates(anchor));
 
@@ -271,7 +266,7 @@ test('360px에서 숨은 선행 업무와 휴무일을 반영해 빈 날짜만 �
     await expect(search).toHaveValue(anchor.title);
     await expect(page.getByLabel(`${anchor.key} 시작일`, { exact: true })).toHaveValue(day(24));
     const committed = await f.current(anchor);
-    expect(issueDates(committed.issue)).toEqual({ startDate: day(24), endDate: day(27), dueDate: day(30) });
+    expect(issueDates(committed.issue)).toEqual({ startDate: day(24), endDate: day(27) });
     expect(committed.links).toHaveLength(2);
     expect(committed.links).toEqual(expect.arrayContaining([firstLink, changedLink]));
 
@@ -316,7 +311,7 @@ test('날짜가 모두 비어 있으면 숨은 FS와 FF의 날짜를 종합하�
     await button(dialog, '일정과 연결 적용').click();
     expect((await json<SchedulePasteApplyResult>(await pendingApply)).updated.map(issue => issue.id)).toEqual([anchor.id]);
     await expect(dialog).toHaveCount(0);
-    expect(issueDates((await f.current(anchor)).issue)).toEqual({ startDate: day(24), endDate: day(27), dueDate: null });
+    expect(issueDates((await f.current(anchor)).issue)).toEqual({ startDate: day(24), endDate: day(27) });
     expect(issueDates((await f.current(successor)).issue)).toEqual(issueDates(successor));
   } finally {
     await f.clean();

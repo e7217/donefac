@@ -16,7 +16,7 @@ export class IssueStatusChangeError extends Error {
   readonly details?: { reason: StatusChangeReason };
 }
 
-type StatusProperties = Pick<IssueStatusChangeRequest, 'priority' | 'dueDate'>;
+type StatusProperties = Pick<IssueStatusChangeRequest, 'priority' | 'endDate'>;
 type StoredReceipt = Omit<IssueStatusChangeReceipt, 'requestId' | keyof StatusProperties> & {
   actorId: string; fingerprint: string; properties: string | null;
 };
@@ -30,7 +30,7 @@ type StatusChangeHooks = {
 };
 
 const statusChangeFields = new Set(['requestId', 'expectedVersion', 'expectedWorkflowVersion', 'restoreGeneration', 'status', 'assigneeId',
-  'priority', 'dueDate', 'description', 'customFields', 'expectedIssueSchemaVersion', 'comment']);
+  'priority', 'endDate', 'description', 'customFields', 'expectedIssueSchemaVersion', 'comment']);
 const receiptLifetimeMs = 7 * 24 * 60 * 60 * 1000;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,7 +53,7 @@ function parseStatusChange(value: unknown) {
   if (!isRecord(value) || Object.keys(value).some(key => !statusChangeFields.has(key))) {
     throw new IssueStatusChangeError(400, '업무 상태 변경 요청을 확인해 주세요.');
   }
-  const { requestId, expectedVersion, expectedWorkflowVersion, restoreGeneration, status, assigneeId, priority, dueDate, description,
+  const { requestId, expectedVersion, expectedWorkflowVersion, restoreGeneration, status, assigneeId, priority, endDate, description,
     customFields, expectedIssueSchemaVersion, comment } = value;
   if (typeof requestId !== 'string' || !creationRequestId.test(requestId) || !isVersion(expectedVersion) ||
       !isVersion(expectedWorkflowVersion) || !isIdentifier(restoreGeneration) || !isIdentifier(status) ||
@@ -69,8 +69,8 @@ function parseStatusChange(value: unknown) {
   if (priority !== undefined && !isPriority(priority)) {
     throw new IssueStatusChangeError(400, '업무 상태와 함께 저장할 우선순위를 확인해 주세요.');
   }
-  if (dueDate !== undefined && dueDate !== null && !isCalendarDate(dueDate)) {
-    throw new IssueStatusChangeError(400, '업무 상태와 함께 저장할 목표 마감일을 확인해 주세요.');
+  if (endDate !== undefined && endDate !== null && !isCalendarDate(endDate)) {
+    throw new IssueStatusChangeError(400, '업무 상태와 함께 저장할 종료일을 확인해 주세요.');
   }
   if (customFields === undefined ? expectedIssueSchemaVersion !== undefined :
     !isRecord(customFields) || Object.keys(customFields).length > 100 || !isVersion(expectedIssueSchemaVersion)) {
@@ -79,7 +79,7 @@ function parseStatusChange(value: unknown) {
   return {
     requestId: requestId.toLowerCase(), restoreGeneration, comment, expectedIssueSchemaVersion,
     transition: { expectedVersion, expectedWorkflowVersion, status, ...(assigneeId === undefined ? {} : { assigneeId }),
-      ...(priority === undefined ? {} : { priority }), ...(dueDate === undefined ? {} : { dueDate }),
+      ...(priority === undefined ? {} : { priority }), ...(endDate === undefined ? {} : { endDate }),
       ...(description === undefined ? {} : { description }), ...(isRecord(customFields) ? { customFields } : {}) },
   };
 }
@@ -132,7 +132,10 @@ export class IssueStatusChangeService {
           throw new IssueStatusChangeError(409, '상태를 변경한 업무를 현재 프로젝트에서 확인할 수 없습니다.', 'receipt_unavailable');
         }
         const { issueId: savedIssueId, projectId, appliedVersion, status, assigneeId, commentId, properties } = stored;
-        const confirmed: StatusProperties = properties === null ? {} : JSON.parse(properties) as StatusProperties;
+        // Receipts stored before #9 may confirm a target due date; only the current properties are returned.
+        const { priority: savedPriority, endDate: savedEnd } = properties === null ? {} : JSON.parse(properties) as StatusProperties;
+        const confirmed: StatusProperties = { ...(savedPriority === undefined ? {} : { priority: savedPriority }),
+          ...(savedEnd === undefined ? {} : { endDate: savedEnd }) };
         return { issue: current, receipt: { requestId, issueId: savedIssueId, projectId, appliedVersion, status, assigneeId, ...confirmed, commentId }, duplicate: true };
       }
 
@@ -147,7 +150,7 @@ export class IssueStatusChangeService {
       const commentId = draft === null ? null : hooks.saveComment(issue, draft).id;
       const properties: StatusProperties = {
         ...(transition.priority === undefined ? {} : { priority: issue.priority }),
-        ...(transition.dueDate === undefined ? {} : { dueDate: issue.dueDate }),
+        ...(transition.endDate === undefined ? {} : { endDate: issue.endDate }),
       };
       const receipt: IssueStatusChangeReceipt = {
         requestId, issueId, projectId: issue.projectId, appliedVersion: issue.version,

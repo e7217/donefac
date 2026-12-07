@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Express, Request } from 'express';
-import { isCalendarDate } from '../shared/calendar.js';
 import { hasCustomValue } from '../shared/issue-schema.js';
 import { PLANNING_FIELDS, PLANNING_META, planningFields } from '../shared/planning-helpers.js';
 import {
@@ -70,8 +69,8 @@ const TABLE = 'issue_bulk_edit_previews';
 const STALE_MESSAGE = '업무 또는 프로젝트 설정이 변경되었습니다. 다시 미리 확인해 주세요.';
 const PLANNING_KINDS = Object.keys(PLANNING_FIELDS) as PlanningKind[];
 const PLAN_ID_FIELDS = PLANNING_KINDS.map(kind => planningFields(kind).idField);
-const CHANGE_FIELDS = new Set(['status', 'priority', 'assigneeId', 'dueDate', 'parentId', ...PLAN_ID_FIELDS, 'addLabels', 'removeLabels', 'customFields']);
-const TEAM_CHANGE_FIELDS = new Set(['priority', 'assigneeId', 'dueDate', 'addLabels', 'removeLabels']);
+const CHANGE_FIELDS = new Set(['status', 'priority', 'assigneeId', 'parentId', ...PLAN_ID_FIELDS, 'addLabels', 'removeLabels', 'customFields']);
+const TEAM_CHANGE_FIELDS = new Set(['priority', 'assigneeId', 'addLabels', 'removeLabels']);
 const after = (ms: number) => new Date(Date.now() + ms).toISOString();
 
 function fail(status: number, message: string, details?: unknown): never {
@@ -155,10 +154,6 @@ function parseChanges(raw: unknown, allowedFields = CHANGE_FIELDS, allowEmpty = 
   if (Object.hasOwn(change, 'assigneeId')) {
     if (change.assigneeId !== null && !isId(change.assigneeId)) fail(400, '변경할 담당자를 확인해 주세요.');
     changes.assigneeId = change.assigneeId;
-  }
-  if (Object.hasOwn(change, 'dueDate')) {
-    if (change.dueDate !== null && !isCalendarDate(change.dueDate)) fail(400, '마감일을 YYYY-MM-DD 형식으로 입력해 주세요.');
-    changes.dueDate = change.dueDate;
   }
   if (Object.hasOwn(change, 'parentId')) {
     if (change.parentId !== null && !isId(change.parentId)) fail(400, '지정할 상위 업무를 확인해 주세요.');
@@ -263,11 +258,11 @@ function issueUpdate(before: Issue, { addLabels, removeLabels, customFields, ...
   return { ...update, labels };
 }
 
-function values(issue: Issue, update: IssueUpdate,
-  includeDueDate = Object.hasOwn(update, 'dueDate')): IssueBulkEditValues {
-  const { status, priority, assigneeId, dueDate, parentId, labels, customFields } = issue;
+/** The end date appears only when a status's automatic end date filled it. Bulk edit does not change it directly. */
+function values(issue: Issue, update: IssueUpdate, includeEndDate = false): IssueBulkEditValues {
+  const { status, priority, assigneeId, endDate, parentId, labels, customFields } = issue;
   const snapshot: IssueBulkEditValues = { status, priority, assigneeId,
-    ...(includeDueDate ? { dueDate: dueDate ?? null } : {}),
+    ...(includeEndDate ? { endDate: endDate ?? null } : {}),
     ...(Object.hasOwn(update, 'parentId') ? { parentId: parentId ?? null } : {}),
     ...(Object.hasOwn(update, 'labels') ? { labels } : {}),
     ...(update.customFields ? { customFields: Object.fromEntries(Object.keys(update.customFields).map(id => [id, customFieldValue(customFields, id)])) } : {}),
@@ -290,7 +285,7 @@ function sameCustomFields(left: Issue['customFields'], right: Issue['customField
 function sameValues(left: IssueBulkEditValues | null, right: IssueBulkEditValues | null): boolean {
   return left === null || right === null ? left === right
     : left.status === right.status && left.priority === right.priority && left.assigneeId === right.assigneeId
-      && left.dueDate === right.dueDate && left.parentId === right.parentId
+      && left.endDate === right.endDate && left.parentId === right.parentId
       && PLAN_ID_FIELDS.every(field => left[field] === right[field])
       && sameLabels(left.labels, right.labels) && sameCustomFields(left.customFields, right.customFields);
 }
@@ -311,8 +306,8 @@ function candidate<T extends { issue: Issue }>(before: Issue, changes: IssueBulk
     if (next.id !== before.id || next.projectId !== before.projectId || next.version !== before.version + 1) {
       fail(500, '일괄 변경할 업무의 식별자 또는 버전이 일치하지 않습니다.');
     }
-    const includeDueDate = Object.hasOwn(update, 'dueDate') || (next.dueDate ?? null) !== (before.dueDate ?? null);
-    const reviewed = { ...row, before: values(before, update, includeDueDate), after: values(next, update, includeDueDate) };
+    const includeEndDate = (next.endDate ?? null) !== (before.endDate ?? null);
+    const reviewed = { ...row, before: values(before, update, includeEndDate), after: values(next, update, includeEndDate) };
     if (sameValues(reviewed.before, reviewed.after)) return { before, row: { ...reviewed, outcome: 'unchanged', reason: null } };
     return { before, prepared, row: { ...reviewed, outcome: 'changed', reason: null } };
   } catch (error) {

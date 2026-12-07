@@ -246,9 +246,9 @@ function findCandidates(
     const cells = rows.get(issue.assigneeId);
     if (!project?.activeStatusIds.has(issue.status) || !cells) continue;
     const { working } = project;
-    const { startDate, endDate, dueDate, plannedEffortMinutes } = issue;
+    const { startDate, endDate, plannedEffortMinutes } = issue;
     if (!isCalendarDate(startDate) || !isCalendarDate(endDate) || startDate < rangeStart ||
-        startDate > endDate || endDate > rangeEnd || (dueDate != null && !isCalendarDate(dueDate)) ||
+        startDate > endDate || endDate > rangeEnd ||
         typeof plannedEffortMinutes !== 'number' || !Number.isSafeInteger(plannedEffortMinutes) ||
         plannedEffortMinutes <= 0 || plannedEffortMinutes > MAX_PLANNED_EFFORT_MINUTES) continue;
     const duration = working.math.count(startDate, endDate);
@@ -256,7 +256,7 @@ function findCandidates(
     candidates.push({
       issue, cells, working, originalStart: workingIndex(working.dates, startDate), duration,
       dailyMinutes: Math.floor(plannedEffortMinutes / duration), extraMinutes: plannedEffortMinutes % duration,
-      latestEnd: dueDate && dueDate < rangeEnd ? dueDate : rangeEnd,
+      latestEnd: rangeEnd,
       dependencies: byDependency.get(id) ?? [],
     });
   }

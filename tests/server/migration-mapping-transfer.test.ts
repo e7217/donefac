@@ -184,7 +184,9 @@ test('mapping transfer only binds exact re-staged source bytes and restores sett
   assert.ok(issue && wiki);
   assert.equal(issue.key, 'MAPPED-1');
   assert.equal(issue.assigneeId, newUser.id);
-  assert.equal(issue.dueDate, '2025-03-28');
+  // The Jira due date is ignored because the mapped Jira end date already fills the end date.
+  assert.equal(issue.endDate, '2025-03-14');
+  assert.equal(Object.hasOwn(issue, 'dueDate'), false);
   assert.equal(applied.planningItems?.find(item => item.id === issue.releaseId)?.name, '이관할 배포');
   assert.equal(applied.projects.find(project => project.id === wiki.projectId)?.key, 'KNOW');
   assert.ok(!applied.issues.some(value => value.title === '이관 제외 업무'));

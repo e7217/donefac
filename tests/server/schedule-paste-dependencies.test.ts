@@ -62,10 +62,10 @@ async function fixture(t: TestContext) {
         db.prepare('UPDATE schedule_paste_previews SET json=? WHERE id=?').run(JSON.stringify({ ...proposal, keyBindings }), previewId);
       } finally { db.close(); }
     },
-    async issue(title: string, { projectId = project.id, startDate = '2026-11-19', endDate = '2026-11-20', dueDate = null }:
-      { projectId?: string; startDate?: string | null; endDate?: string | null; dueDate?: string | null } = {}) {
+    async issue(title: string, { projectId = project.id, startDate = '2026-11-19', endDate = '2026-11-20' }:
+      { projectId?: string; startDate?: string | null; endDate?: string | null } = {}) {
       const result = await call<Issue>('/issues', 'POST', {
-        projectId, title, startDate, endDate, dueDate,
+        projectId, title, startDate, endDate,
       });
       assert.equal(result.status, 201, JSON.stringify(result.data));
       return result.data;
@@ -263,19 +263,20 @@ test('spreadsheet link additions, updates and removals can reflow cross-project 
   const current = await f.workspace();
   assert.equal((await f.apply(stale)).status, 409);
   assert.deepEqual(await f.workspace(), current);
+  // The legacy due column is ignored beside the end date column, so this row asks for no change.
   const plan = await f.preview([...rows, [target.key, '', '', '', '', '', '2026-11-26']], { ...options, projectId: null });
   assert.ok(plan.previewId, JSON.stringify(plan.errors));
   assert.deepEqual(new Set(plan.followUpIssueIds), new Set([relay.id, target.id, downstream.id]));
   const expected = new Map([
-    [relay.id, ['2026-11-24', '2026-11-25', null]], [target.id, ['2026-11-27', '2026-11-30', '2026-11-26']],
-    [downstream.id, ['2026-12-09', '2026-12-09', null]],
+    [relay.id, ['2026-11-24', '2026-11-25']], [target.id, ['2026-11-27', '2026-11-30']],
+    [downstream.id, ['2026-12-09', '2026-12-09']],
   ]);
-  assert.deepEqual(new Map(plan.changes.map(({ id, toStart, toEnd, toDue }) => [id, [toStart, toEnd, toDue ?? null]])), expected);
-  assert.ok(plan.warnings.some(warning => warning.includes(target.key) && warning.includes('마감일 2026-11-26')));
+  assert.deepEqual(new Map(plan.changes.map(({ id, toStart, toEnd }) => [id, [toStart, toEnd]])), expected);
+  assert.ok(!plan.warnings.some(warning => warning.includes('마감일')));
   const applied = await f.apply(plan);
   assert.equal(applied.status, 200, JSON.stringify(applied.data));
   assert.equal(applied.data.dependencyChanges, 3);
-  assert.deepEqual(new Map(applied.data.updated.map(({ id, startDate, endDate, dueDate }) => [id, [startDate, endDate, dueDate]])), expected);
+  assert.deepEqual(new Map(applied.data.updated.map(({ id, startDate, endDate }) => [id, [startDate, endDate]])), expected);
   assert.deepEqual(await f.apply(plan), applied);
   const saved = await f.workspace();
   assert.ok(byPair(saved, added, relay));
@@ -283,22 +284,22 @@ test('spreadsheet link additions, updates and removals can reflow cross-project 
   assert.equal(byPair(saved, edited, relay)?.lagDays, 1);
   const undone = await f.undo(applied.data.undoId);
   assert.equal(undone.status, 200, JSON.stringify(undone.data));
-  assert.deepEqual(new Map(undone.data.updated.map(({ id, startDate, endDate, dueDate }) => [id, [startDate, endDate, dueDate]])),
-    new Map([relay, target, downstream].map(({ id, startDate, endDate, dueDate }) => [id, [startDate, endDate, dueDate]])));
+  assert.deepEqual(new Map(undone.data.updated.map(({ id, startDate, endDate }) => [id, [startDate, endDate]])),
+    new Map([relay, target, downstream].map(({ id, startDate, endDate }) => [id, [startDate, endDate]])));
   const restored = await f.workspace();
   assert.equal(byPair(restored, added, relay), undefined);
   assert.equal(byPair(restored, removed, relay)?.id, beforeRemoval.id);
   assert.equal(byPair(restored, edited, relay)?.lagDays, beforeEdit.lagDays);
 });
 
-test('spreadsheet goal dates merge across predecessor rows and replay and undo with planned dates and links', async t => {
+test('spreadsheet dates merge across predecessor rows, ignore a legacy due column beside the end date, and replay and undo with links', async t => {
   const f = await fixture(t);
   const newPredecessor = await f.issue('추가할 선행 업무');
   const oldPredecessor = await f.issue('해제할 선행 업무');
-  const first = await f.issue('계획과 목표를 바꿀 업무', { dueDate: '2026-11-25' });
-  const second = await f.issue('목표를 새로 지정할 업무');
-  const cleared = await f.issue('목표를 해제할 업무', { dueDate: '2026-11-28' });
-  const kept = await f.issue('목표가 비어 있는 붙여넣기 셀', { dueDate: '2026-11-29' });
+  const first = await f.issue('계획을 바꿀 업무');
+  const second = await f.issue('예전 목표 마감일 열만 채운 업무');
+  const cleared = await f.issue('예전 목표 마감일 열에 해제 표시를 둔 업무');
+  const kept = await f.issue('시작일만 바꿀 업무');
   const removedLink = await f.link(oldPredecessor, first, 'SS', 1);
   const before = await f.workspace();
   const rows = [
@@ -310,13 +311,9 @@ test('spreadsheet goal dates merge across predecessor rows and replay and undo w
   ];
   const review = await f.preview(rows, { korean: true, includeDueDate: true });
   assert.deepEqual(review.errors, []);
-  assert.equal(review.unchanged, 0);
-  assert.deepEqual(review.changes.map(({ id }) => id), [first.id, second.id, cleared.id, kept.id]);
-  assert.deepEqual(review.changes.slice(0, 3).map(({ fromDue, toDue }) => [fromDue, toDue]), [
-    ['2026-11-25', '2026-11-27'], [null, '2026-11-26'], ['2026-11-28', null],
-  ]);
-  assert.equal(Object.hasOwn(review.changes[3], 'fromDue'), false);
-  assert.equal(Object.hasOwn(review.changes[3], 'toDue'), false);
+  assert.equal(review.unchanged, 2);
+  assert.deepEqual(review.changes.map(({ id }) => id), [first.id, kept.id]);
+  assert.deepEqual(review.changes.map(({ toStart, toEnd }) => [toStart, toEnd]), [['2026-11-18', '2026-11-24'], ['2026-11-18', kept.endDate]]);
   assert.deepEqual(review.dependencyChanges, [
     expectedChange(2, newPredecessor, first, null, { type: 'SS', lagDays: 0 }),
     expectedChange(3, oldPredecessor, first, { type: 'SS', lagDays: 1 }, null),
@@ -326,13 +323,14 @@ test('spreadsheet goal dates merge across predecessor rows and replay and undo w
   const applied = await f.apply(review);
   assert.equal(applied.status, 200, JSON.stringify(applied.data));
   assert.equal(applied.data.dependencyChanges, 2);
-  const dates = ({ id, version, startDate, endDate, dueDate }: Issue) => [id, version, startDate, endDate, dueDate];
+  const dates = ({ id, version, startDate, endDate }: Issue) => [id, version, startDate, endDate];
   assert.deepEqual(applied.data.updated.map(dates), [
-    dates({ ...first, version: first.version + 1, startDate: '2026-11-18', endDate: '2026-11-24', dueDate: '2026-11-27' }),
-    dates({ ...second, version: second.version + 1, dueDate: '2026-11-26' }),
-    dates({ ...cleared, version: cleared.version + 1, dueDate: null }),
+    dates({ ...first, version: first.version + 1, startDate: '2026-11-18', endDate: '2026-11-24' }),
     dates({ ...kept, version: kept.version + 1, startDate: '2026-11-18' }),
   ]);
+  for (const untouched of [second, cleared]) {
+    assert.deepEqual((await f.workspace()).issues.find(issue => issue.id === untouched.id), untouched);
+  }
   const after = await f.workspace();
   assert.ok(byPair(after, newPredecessor, first));
   assert.equal(byPair(after, oldPredecessor, first), undefined);
@@ -341,7 +339,7 @@ test('spreadsheet goal dates merge across predecessor rows and replay and undo w
 
   const undone = await f.undo(applied.data.undoId);
   assert.equal(undone.status, 200, JSON.stringify(undone.data));
-  const restored = [first, second, cleared, kept].map(issue => dates({ ...issue, version: issue.version + 2 }));
+  const restored = [first, kept].map(issue => dates({ ...issue, version: issue.version + 2 }));
   assert.deepEqual(undone.data.updated.map(dates), restored);
   const reverted = await f.workspace();
   assert.deepEqual(restored.map(([id]) => dates(reverted.issues.find(issue => issue.id === id)!)), restored);
@@ -375,13 +373,6 @@ test('merged dates still reject an invalid final range, conflicting explicit dat
   assert.match(conflicting.errors[0].message, /시작일/u);
   assert.match(conflicting.errors[1].message, /중복/u);
 
-  const conflictingDueDate = await f.preview([
-    [successor.key, '', '', a.key, '', '', '2026-11-25'],
-    [successor.key, '', '', b.key, '', '', '-'],
-  ], { includeDueDate: true });
-  assert.equal(conflictingDueDate.previewId, null);
-  assert.deepEqual(conflictingDueDate.errors.map(error => [error.line, error.key]), [[3, successor.key]]);
-  assert.match(conflictingDueDate.errors[0].message, /목표 마감일/u);
   assert.deepEqual(await f.workspace(), before);
 });
 
@@ -530,7 +521,7 @@ test('team CSV uses each project calendar and replays and undoes one batch of da
   const firstPredecessor = await f.issue('첫 프로젝트 선행');
   const firstSuccessor = await f.issue('첫 프로젝트 후행');
   const secondPredecessor = await f.issue('둘째 프로젝트 선행', { projectId: second.id });
-  const secondSuccessor = await f.issue('둘째 프로젝트 후행', { projectId: second.id, dueDate: '2026-11-26' });
+  const secondSuccessor = await f.issue('둘째 프로젝트 후행', { projectId: second.id });
   const existing = await f.link(secondPredecessor, secondSuccessor, 'SS', 0);
   const calendarPath = `/projects/${second.id}/calendar`;
   const calendar = (await f.call<WorkCalendar>(calendarPath)).data;
@@ -551,8 +542,8 @@ test('team CSV uses each project calendar and replays and undoes one batch of da
   assert.deepEqual(preview.errors, []);
   assert.equal(preview.projectId, null);
   assert.deepEqual(preview.projectIds, [f.project.id, second.id].sort());
-  assert.deepEqual(preview.changes.map(({ id, projectId, toDue }) => [id, projectId, toDue]), [
-    [firstSuccessor.id, f.project.id, '2026-11-25'], [secondSuccessor.id, second.id, null],
+  assert.deepEqual(preview.changes.map(({ id, projectId }) => [id, projectId]), [
+    [firstSuccessor.id, f.project.id], [secondSuccessor.id, second.id],
   ]);
   assert.deepEqual(preview.dependencyChanges, [
     { ...expectedChange(2, firstPredecessor, firstSuccessor, null, { type: 'FS', lagDays: 0 }), projectId: f.project.id },
@@ -566,8 +557,8 @@ test('team CSV uses each project calendar and replays and undoes one batch of da
   assert.equal(applied.status, 200, JSON.stringify(applied.data));
   assert.equal(applied.data.dependencyChanges, 2);
   assert.deepEqual(applied.data.warnings, preview.warnings);
-  assert.deepEqual(applied.data.updated.map(({ projectId, startDate, endDate, dueDate }) => [projectId, startDate, endDate, dueDate]), [
-    [f.project.id, '2026-11-23', '2026-11-24', '2026-11-25'], [second.id, '2026-11-23', '2026-11-24', null],
+  assert.deepEqual(applied.data.updated.map(({ projectId, startDate, endDate }) => [projectId, startDate, endDate]), [
+    [f.project.id, '2026-11-23', '2026-11-24'], [second.id, '2026-11-23', '2026-11-24'],
   ]);
   const after = await f.workspace();
   assert.ok(byPair(after, firstPredecessor, firstSuccessor));
@@ -583,7 +574,7 @@ test('team CSV uses each project calendar and replays and undoes one batch of da
   assert.deepEqual([restoredLink?.id, restoredLink?.type, restoredLink?.lagDays], [existing.id, 'SS', 0]);
   for (const original of [firstSuccessor, secondSuccessor]) {
     const current = restored.issues.find(issue => issue.id === original.id);
-    assert.deepEqual([current?.startDate, current?.endDate, current?.dueDate], [original.startDate, original.endDate, original.dueDate]);
+    assert.deepEqual([current?.startDate, current?.endDate], [original.startDate, original.endDate]);
   }
 });
 
@@ -591,7 +582,7 @@ test('opt-in team CSV reflows a newly linked chain with each work calendar and u
   const f = await fixture(t);
   const otherProject = await f.createProject('PASTEOTHER');
   const first = await f.issue('먼저 할 업무');
-  const middle = await f.issue('두 새 연결의 중간 업무', { dueDate: '2026-11-27' });
+  const middle = await f.issue('두 새 연결의 중간 업무');
   const last = await f.issue('두 새 연결의 마지막 업무', { startDate: '2026-11-23', endDate: '2026-11-24' });
   const alreadyFits = await f.issue('이미 조건을 충족하는 후행 업무', { startDate: '2026-11-30', endDate: '2026-12-01' });
   const otherBranch = await f.issue('새 연결과 무관한 분기');
@@ -620,35 +611,35 @@ test('opt-in team CSV reflows a newly linked chain with each work calendar and u
     `${alreadyFits.key},${alreadyFits.startDate},${alreadyFits.endDate},${last.key},FS,0,`,
   ].join('\n');
   const ordinary = await f.call<SchedulePastePreview>('/schedule/paste-preview', 'POST', { projectId: null, text });
-  assert.equal(ordinary.data.unchanged, 2);
+  assert.equal(ordinary.data.unchanged, 3);
   const response = await f.call<SchedulePastePreview>('/schedule/paste-preview', 'POST', {
     projectId: null, text, rescheduleSuccessors: true,
   });
   assert.equal(response.status, 200, JSON.stringify(response.data));
   const preview = response.data;
   const expectedDates = new Map([
-    [middle.id, ['2026-11-23', '2026-11-24', '2026-11-23']],
-    [last.id, ['2026-11-25', '2026-11-26', null]],
-    [otherMiddle.id, ['2026-11-24', '2026-11-25', null]],
-    [otherLast.id, ['2026-11-26', '2026-11-27', null]],
+    [middle.id, ['2026-11-23', '2026-11-24']],
+    [last.id, ['2026-11-25', '2026-11-26']],
+    [otherMiddle.id, ['2026-11-24', '2026-11-25']],
+    [otherLast.id, ['2026-11-26', '2026-11-27']],
   ]);
   assert.ok(preview.previewId, JSON.stringify(preview));
   assert.deepEqual(preview.errors, []);
   assert.deepEqual(new Set(preview.followUpIssueIds), new Set(expectedDates.keys()));
-  assert.deepEqual(new Map(preview.changes.map(({ id, toStart, toEnd, toDue }) => [id, [toStart, toEnd, toDue ?? null]])), expectedDates);
+  assert.deepEqual(new Map(preview.changes.map(({ id, toStart, toEnd }) => [id, [toStart, toEnd]])), expectedDates);
   assert.deepEqual(new Map(preview.changes.map(({ id, projectId }) => [id, projectId])), new Map([
     [middle.id, f.project.id], [last.id, f.project.id], [otherMiddle.id, otherProject.id], [otherLast.id, otherProject.id],
   ]));
   assert.equal(preview.dependencyChanges?.length, 3);
   assert.deepEqual(preview.retainedDependencies?.map(({ successorKey }) => successorKey), [otherLast.key, alreadyFits.key]);
   assert.equal(preview.unchanged, 1);
-  assert.ok(preview.warnings.some(warning => warning.includes(middle.key) && warning.includes('목표 마감일')));
+  assert.ok(!preview.warnings.some(warning => warning.includes('목표 마감일')));
   assert.deepEqual(await f.workspace(), before);
 
   const applied = await f.apply(preview);
   assert.equal(applied.status, 200, JSON.stringify(applied.data));
   assert.equal(applied.data.dependencyChanges, 3);
-  const dates = ({ id, startDate, endDate, dueDate }: Issue) => [id, [startDate, endDate, dueDate ?? null]] as const;
+  const dates = ({ id, startDate, endDate }: Issue) => [id, [startDate, endDate]] as const;
   assert.deepEqual(new Map(applied.data.updated.map(dates)), expectedDates);
   const after = await f.workspace();
   assert.equal(byPair(after, first, middle)?.type, 'FS');
@@ -704,7 +695,7 @@ test('paste reflow revalidates incoming links and endpoints that were outside th
     new Map([[target.id, '2026-11-23'], [downstream.id, '2026-11-25']]));
 });
 
-test('spreadsheet reflow holds genuinely edited dates fixed and leaves no-op and due-only rows out of the solver', async t => {
+test('spreadsheet reflow holds genuinely edited dates fixed and leaves no-op rows and an ignored legacy due column out of the solver', async t => {
   const f = await fixture(t);
   const source = await f.issue('선행 업무');
   const target = await f.issue('후행 업무');
@@ -732,12 +723,12 @@ test('spreadsheet reflow holds genuinely edited dates fixed and leaves no-op and
   assert.deepEqual(noop.followUpIssueIds ?? [], []);
   assert.equal(noop.unchanged, 1);
 
-  const dueOnly = await f.preview([[source.key, '', '', '', '', '', '2026-11-30']], { includeDueDate: true, rescheduleSuccessors: true });
-  assert.ok(dueOnly.previewId, JSON.stringify(dueOnly));
-  assert.deepEqual(dueOnly.followUpIssueIds ?? [], []);
-  assert.deepEqual(dueOnly.changes.map(({ id, toStart, toEnd, toDue }) => [id, toStart, toEnd, toDue]), [
-    [source.id, source.startDate, source.endDate, '2026-11-30'],
-  ]);
+  const legacyDue = await f.preview([[source.key, '', '', '', '', '', '2026-11-30']], { includeDueDate: true, rescheduleSuccessors: true });
+  assert.equal(legacyDue.previewId, null);
+  assert.deepEqual(legacyDue.errors, []);
+  assert.deepEqual(legacyDue.changes, []);
+  assert.deepEqual(legacyDue.followUpIssueIds ?? [], []);
+  assert.equal(legacyDue.unchanged, 1);
   const invalid = await f.call('/schedule/paste-preview', 'POST', {
     projectId: f.project.id, text: `key,startDate\n${source.key},2026-11-23`, rescheduleSuccessors: 'true',
   });

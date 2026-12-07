@@ -45,9 +45,9 @@ test('360px 팀 결정 후속 업무에서 선택한 근거만 새 위치에 한
   const archivedSources = new Map<string, string>();
   let committed: DocPage | undefined;
 
-  async function createIssue(name: string, dueDate: string) {
+  async function createIssue(name: string, endDate: string) {
     const result = await json<Issue>(await request.post('/api/issues', { data: {
-      projectId: reportProject.id, title: `${query} ${name}`, dueDate, assigneeId: assignee.id,
+      projectId: reportProject.id, title: `${query} ${name}`, endDate, assigneeId: assignee.id,
     } }), 201);
     issued.push(result);
     return result;
@@ -155,7 +155,7 @@ test('360px 팀 결정 후속 업무에서 선택한 근거만 새 위치에 한
     }
 
     const changed = await json<Issue>(await request.patch(`/api/issues/${issue.id}`, { data: {
-      expectedVersion: issue.version, dueDate: '2030-03-15', title: `${query} 다시 확인한 업무`,
+      expectedVersion: issue.version, endDate: '2030-03-15', title: `${query} 다시 확인한 업무`,
     } }));
     await page.route(`**${draftPath}`, async route => {
       attempts.push(route.request().postDataJSON() as DecisionFollowUpDraftRequest);
@@ -287,7 +287,7 @@ test('360px 팀 결정 후속 업무에서 선택한 근거만 새 위치에 한
     await selection.getByRole('button', { name: '선택 모두 해제', exact: true }).click();
     await chooseIssue(newlyVisible).check();
     await json<Issue>(await request.patch(`/api/issues/${newlyVisible.id}`, { data: {
-      expectedVersion: newlyVisible.version, dueDate: '2030-02-01',
+      expectedVersion: newlyVisible.version, endDate: '2030-02-01',
     } }));
     const movedOffPage = waitForDraft();
     await submit.click();

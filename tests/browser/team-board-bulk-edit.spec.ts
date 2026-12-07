@@ -26,7 +26,6 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
   const query = `${prefix} 대상`;
   const previousLabel = `기존-${suffix}`;
   const newLabel = `변경-${suffix}`;
-  const dueDate = '2031-05-14';
   const sharedStatus = `shared_${suffix}`;
   const firstReview = { id: sharedStatus, label: `왼쪽 검토 ${suffix}`, category: 'review', color: '#537ba5' } as const;
   const secondBlocked = { id: sharedStatus, label: `오른쪽 설명 검토 ${suffix}`, category: 'review', color: '#527ba3' } as const;
@@ -113,8 +112,7 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
     await expect(statusSelect(second).locator(`option[value="${sharedStatus}"]`)).toHaveText(secondBlocked.label);
     await statusSelect(second).selectOption(secondBlocked.id);
     await editor.getByRole('combobox', { name: '일괄 변경 담당자', exact: true }).selectOption(`team-member:${assignee.id}`);
-    await editor.getByRole('combobox', { name: '일괄 변경 마감일', exact: true }).selectOption('set');
-    await editor.getByLabel('지정할 마감일', { exact: true }).fill(dueDate);
+    // Bulk edit no longer sets dates (#9), so the due date step is dropped.
     await editor.getByRole('textbox', { name: '추가할 라벨', exact: true }).fill(newLabel);
     await editor.getByText('제거할 라벨 선택', { exact: true }).click();
     await editor.getByRole('checkbox', { name: `${previousLabel} 라벨 제거`, exact: true }).check();
@@ -134,7 +132,7 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
     const input = previewResponse.request().postDataJSON() as TeamIssueBulkEditPreviewInput;
     expect(input).toEqual({
       issues: expect.arrayContaining([left, right].map(({ id, projectId, version }) => ({ id, projectId, expectedVersion: version }))),
-      changes: { priority: 'high', assigneeId: assignee.id, dueDate, addLabels: [newLabel], removeLabels: [previousLabel] },
+      changes: { priority: 'high', assigneeId: assignee.id, addLabels: [newLabel], removeLabels: [previousLabel] },
       statuses: { [first.id]: firstReview.id, [second.id]: secondReady.id },
       workflowVersions: { [first.id]: firstWorkflow.version, [second.id]: secondWorkflow.version },
     });
@@ -143,7 +141,7 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
     expect(preview).toMatchObject({ changed: 2, unchanged: 0, blocked: 0, previewId: expect.any(String) });
     expect(preview.rows).toEqual(expect.arrayContaining([left, right].map(issue => expect.objectContaining({
       id: issue.id, projectId: issue.projectId,
-      after: { status: input.statuses?.[issue.projectId], priority: 'high', assigneeId: assignee.id, dueDate, labels: [newLabel] },
+      after: { status: input.statuses?.[issue.projectId], priority: 'high', assigneeId: assignee.id, labels: [newLabel] },
     }))));
     await expect(previewRegion).toContainText(firstReview.label);
     await expect(previewRegion).toContainText(secondReady.label);
@@ -179,9 +177,9 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
     await expect(card(hidden)).toHaveCount(0);
     expect(await currentIssues()).toEqual([
       expect.objectContaining({ id: left.id, version: left.version + 1, status: firstReview.id,
-        priority: 'high', assigneeId: assignee.id, dueDate, labels: [newLabel] }),
+        priority: 'high', assigneeId: assignee.id, labels: [newLabel] }),
       expect.objectContaining({ id: right.id, version: right.version + 1, status: secondReady.id,
-        priority: 'high', assigneeId: assignee.id, dueDate, labels: [newLabel] }),
+        priority: 'high', assigneeId: assignee.id, labels: [newLabel] }),
       hidden,
     ]);
   } finally {
