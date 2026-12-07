@@ -9,9 +9,9 @@ test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'America/Los_Angel
 
 const preferencePath = '/api/notifications/deadline-reminders';
 const reminderLabels = {
-  'issue-deadline-upcoming': '업무 마감 임박',
-  'issue-deadline-today': '업무 마감 당일',
-  'issue-deadline-overdue': '업무 마감 초과',
+  'issue-deadline-upcoming': '업무 종료일 임박',
+  'issue-deadline-today': '업무 종료일 당일',
+  'issue-deadline-overdue': '업무 종료일 지남',
 } as const;
 const defaultPreferences = { daysBefore: 0, onDueDate: false, overdue: false, version: null };
 
@@ -31,24 +31,24 @@ async function openSettings(page: Page, projectId: string, recipient: User) {
   await page.goto(`/#/${projectId}/settings`);
   const actor = page.getByLabel('작업자 선택', { exact: true });
   await expect(actor).toHaveValue(recipient.id, { timeout: 35_000 });
-  const settings = page.getByRole('region', { name: '업무 마감 알림', exact: true });
+  const settings = page.getByRole('region', { name: '업무 종료일 알림', exact: true });
   return {
     actor,
     settings,
-    days: settings.getByRole('combobox', { name: '마감 전 알림', exact: true }),
-    todayToggle: settings.getByRole('checkbox', { name: '마감 당일', exact: true }),
-    overdueToggle: settings.getByRole('checkbox', { name: '마감 초과', exact: true }),
-    save: settings.getByRole('button', { name: '마감 알림 설정 저장', exact: true }),
+    days: settings.getByRole('combobox', { name: '종료일 전 알림', exact: true }),
+    todayToggle: settings.getByRole('checkbox', { name: '종료일 당일', exact: true }),
+    overdueToggle: settings.getByRole('checkbox', { name: '종료일 지남', exact: true }),
+    save: settings.getByRole('button', { name: '종료일 알림 설정 저장', exact: true }),
   };
 }
 
-test('360px에서 담당 업무의 서울 기준 마감 알림을 설정하고 알림에서 업무를 연다', async ({ page, request }) => {
+test('360px에서 담당 업무의 서울 기준 종료일 알림을 설정하고 알림에서 업무를 연다', async ({ page, request }) => {
   test.setTimeout(100_000);
   const workspace = await readJson<WorkspaceSnapshot>(await request.get('/api/workspace'));
   const project = workspace.projects[0];
   const editor = workspace.users[0];
   const editorHeaders = { 'X-Actor-Id': editor.id };
-  const prefix = `마감 알림 ${randomUUID().slice(0, 8)}`;
+  const prefix = `종료일 알림 ${randomUUID().slice(0, 8)}`;
   const recipient = await makeRecipient(request, `${prefix} 담당자`);
   const recipientHeaders = { 'X-Actor-Id': recipient.id };
   const workflow = projectWorkflow(workspace, project.id);
@@ -93,12 +93,12 @@ test('360px에서 담당 업무의 서울 기준 마감 알림을 설정하고 �
     const due = await makeIssue('종료일 기준 첫 업무', { endDate: day(0) });
     const next = await makeIssue('종료일 기준 둘째 업무', { endDate: day(1) });
     const upcoming = await makeIssue('종료일 기준 셋째 업무', { endDate: day(2) });
-    const overdue = await makeIssue('이미 기한을 넘긴 업무', { endDate: day(-4) });
+    const overdue = await makeIssue('이미 종료일을 넘긴 업무', { endDate: day(-4) });
     await makeIssue('알림 범위 밖 업무', { endDate: day(10) });
     await makeIssue('완료 업무', { status: closed('done'), endDate: day(0) });
     await makeIssue('취소 업무', { status: closed('cancelled'), endDate: day(-4) });
     await makeIssue('협력 중인 업무', { assigneeId: editor.id, collaboratorIds: [recipient.id], endDate: day(0) });
-    await makeIssue('마감 미정 업무', {});
+    await makeIssue('종료일 미정 업무', {});
     expect(await reminders()).toEqual([]);
 
     const saved = page.waitForResponse(response => new URL(response.url()).pathname === preferencePath && response.request().method() === 'PUT');
@@ -125,7 +125,7 @@ test('360px에서 담당 업무의 서울 기준 마감 알림을 설정하고 �
       const kind = deadline < generatedDay ? 'issue-deadline-overdue'
         : deadline === generatedDay ? 'issue-deadline-today' : 'issue-deadline-upcoming';
       expect(notice).toMatchObject({
-        recipientId: recipient.id, actorId: null, kind, projectId: project.id, detail: expect.stringContaining(deadline), readAt: null,
+        recipientId: recipient.id, actorId: null, kind, projectId: project.id, detail: expect.stringContaining(`종료일 ${deadline}`), readAt: null,
       });
     }
     expect(new Set(notices.map(item => item.kind))).toEqual(new Set(Object.keys(reminderLabels)));
@@ -178,9 +178,9 @@ test('360px에서 담당 업무의 서울 기준 마감 알림을 설정하고 �
   }
 });
 
-test('마감 알림 설정 충돌 후 최신 설정을 불러와 편집 항목을 유지한다', async ({ page, request }) => {
+test('종료일 알림 설정 충돌 후 최신 설정을 불러와 편집 항목을 유지한다', async ({ page, request }) => {
   const workspace = await readJson<WorkspaceSnapshot>(await request.get('/api/workspace'));
-  const recipient = await makeRecipient(request, `마감 설정 충돌 ${randomUUID().slice(0, 8)}`);
+  const recipient = await makeRecipient(request, `종료일 설정 충돌 ${randomUUID().slice(0, 8)}`);
   const headers = { 'X-Actor-Id': recipient.id };
   const { settings, days, todayToggle, overdueToggle, save } = await openSettings(page, workspace.projects[0].id, recipient);
   await days.selectOption('3');
@@ -195,13 +195,13 @@ test('마감 알림 설정 충돌 후 최신 설정을 불러와 편집 항목�
     await expect(save).toBeDisabled();
     expect(await readJson<DeadlineReminderPreferences>(await request.get(preferencePath, { headers }))).toEqual(concurrent);
 
-    await settings.getByRole('button', { name: '최신 마감 알림 설정 불러오기', exact: true }).click();
+    await settings.getByRole('button', { name: '최신 종료일 알림 설정 불러오기', exact: true }).click();
     await expect(settings.getByRole('alert')).toHaveCount(0);
     await expect(days).toHaveValue('3');
     await expect(todayToggle).not.toBeChecked();
     await expect(overdueToggle).toBeChecked();
     await save.click();
-    await expect(page.getByText('마감 알림 설정을 저장했습니다.', { exact: true })).toBeVisible();
+    await expect(page.getByText('종료일 알림 설정을 저장했습니다.', { exact: true })).toBeVisible();
     await expect(save).toBeDisabled();
     const updated = await readJson<DeadlineReminderPreferences>(await request.get(preferencePath, { headers }));
     expect(updated).toMatchObject({ daysBefore: 3, onDueDate: false, overdue: true });

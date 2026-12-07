@@ -40,7 +40,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
       ['3', '라벨 없는 업무', 'Open', '', originalAssignee, originalReporter, '2026-11-25'],
       ['4', '완료 업무', 'Closed', 'api', originalAssignee, originalReporter, '2026-11-25'],
       ['5', '요청자가 다른 업무', 'Open', 'api', originalAssignee, '', '2026-11-25'],
-      ['6', '기간 밖 마감 업무', 'Open', 'api', originalAssignee, originalReporter, '2026-11-27'],
+      ['6', '기간 밖 종료 업무', 'Open', 'api', originalAssignee, originalReporter, '2026-11-27'],
     ];
     const csv = [
       'Issue id,Issue key,Project id,Project key,Project name,Summary,Created,Updated,Status,Issue Type,Labels,Assignee,Reporter,Due Date',
@@ -76,7 +76,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
     const unlabeled = issue('라벨 없는 업무');
     const closed = issue('완료 업무');
     const otherReporter = issue('요청자가 다른 업무');
-    const outsideDeadline = issue('기간 밖 마감 업무');
+    const outsideDeadline = issue('기간 밖 종료 업무');
     expect(included.labels).toEqual(['api']);
     expect(held.labels).toEqual(['hold']);
     expect(included.assigneeId).toBe(assignee.id);
@@ -131,7 +131,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
       total: 1,
       filters: { status: included.status, type: included.type, assigneeId: assignee.id,
         reporter: { kind: 'member', memberId: reporter.id }, labels: { exclude: ['hold'], presence: 'set' },
-        planning: { dates: { mode: 'due', from: '2026-11-25', to: '2026-11-26' } } },
+        planning: { dates: { mode: 'end', from: '2026-11-25', to: '2026-11-26' } } },
       orderBy: [{ field: 'Rank', direction: 'desc' }],
     });
     expect(first.issues.map(value => value.id)).toEqual([included.id]);
@@ -143,7 +143,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
     await expect(review).not.toContainText(unlabeled.title);
     await expect(review).not.toContainText(otherReporter.title);
     await expect(review).not.toContainText(outsideDeadline.title);
-    await expect(review).toContainText('목표 마감일 · 2026-11-25 ~ 2026-11-26');
+    await expect(review).toContainText('종료일(Jira 기한) · 2026-11-25 ~ 2026-11-26');
     const name = dialog.getByLabel('보기 이름', { exact: true });
     const order = dialog.getByRole('checkbox', { name: '프로젝트 정렬 사용', exact: true });
     await name.fill(viewName);
@@ -192,7 +192,7 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     for (const value of [included, held]) await expect(chart.locator(`[data-issue-id="${value.id}"]`)).toBeVisible();
     for (const value of [unlabeled, closed, otherReporter, outsideDeadline]) await expect(chart.locator(`[data-issue-id="${value.id}"]`)).toHaveCount(0);
-    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('목표 마감일 · 2026-11-25 ~ 2026-11-26');
+    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('종료일 · 2026-11-25 ~ 2026-11-26');
     await page.reload();
     await expect(chart.locator(`[data-issue-id="${included.id}"]`)).toBeVisible();
     await expect(chart.locator(`[data-issue-id="${unlabeled.id}"]`)).toHaveCount(0);
@@ -206,23 +206,23 @@ test('360px에서 Jira 원래 프로젝트와 매핑한 검색 조건을 공유 
   }
 });
 
-test('Jira 마감일 미입력 보기를 공유하고 계획 날짜와 마감일을 각각 판단한다', async ({ page, request }) => {
+test('Jira 기한 미입력 보기를 종료일 없음으로 공유하고 시작일만 있는 업무를 판단한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize({ width: 360, height: 820 });
-  const token = `due-${randomUUID().slice(0, 8)}`;
+  const token = `end-missing-${randomUUID().slice(0, 8)}`;
   const { projects: [project] } = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
   const issues: Issue[] = [];
   let view: SavedView | undefined;
-  async function makeIssue(title: string, dueDate: string | null) {
+  async function makeIssue(title: string, endDate: string | null) {
     const issue = await json<Issue>(await request.post('/api/issues', { data: {
-      projectId: project.id, title, labels: [token], startDate: '2026-11-27', endDate: '2026-11-27', dueDate,
+      projectId: project.id, title, labels: [token], startDate: '2026-11-27', endDate,
     } }), 201);
     issues.push(issue);
     return issue;
   }
   try {
-    const open = await makeIssue(`마감일 미입력 ${token}`, null);
-    const dated = await makeIssue(`마감일 입력 ${token}`, '2026-12-01');
+    const open = await makeIssue(`종료일 미입력 ${token}`, null);
+    const dated = await makeIssue(`종료일 입력 ${token}`, '2026-12-01');
     await page.goto(`/#/${project.id}/issues`);
     await chooseIssueListAction(page, 'Jira 필터 옮기기');
     const dialog = page.getByRole('dialog', { name: 'Jira 필터 옮기기', exact: true });
@@ -232,25 +232,25 @@ test('Jira 마감일 미입력 보기를 공유하고 계획 날짜와 마감일
     await dialog.getByRole('button', { name: '조건 미리보기', exact: true }).click();
     const result = await json<JiraSavedViewPreview>(await preview);
     expect(result.issues.map(issue => issue.id)).toEqual([open.id]);
-    await expect(dialog.getByRole('region', { name: 'Jira 필터 미리보기', exact: true })).toContainText('목표 마감일 없음');
-    await dialog.getByLabel('보기 이름', { exact: true }).fill(`마감일 확인 ${token}`);
+    await expect(dialog.getByRole('region', { name: 'Jira 필터 미리보기', exact: true })).toContainText('종료일 없음');
+    await dialog.getByLabel('보기 이름', { exact: true }).fill(`종료일 확인 ${token}`);
     const saved = page.waitForResponse(response => response.url().endsWith('/api/views/jira/import'));
     await dialog.getByRole('button', { name: '공유 보기 저장', exact: true }).click();
     view = await json<SavedView>(await saved, 201);
-    expect(view.filters.planning?.dates).toEqual({ mode: 'due_missing' });
+    expect(view.filters.planning?.dates).toEqual({ mode: 'end_missing' });
     await expect(dialog).toHaveCount(0);
     await openIssueDisplay(page);
     await page.getByRole('button', { name: '간트에서 열기', exact: true }).click();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     await expect(chart.locator(`[data-issue-id="${open.id}"]`)).toBeVisible();
     await expect(chart.locator(`[data-issue-id="${dated.id}"]`)).toHaveCount(0);
-    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('목표 마감일 없음');
+    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('종료일 없음');
     expect(new URL(page.url()).hash).toContain(`savedView=${view.id}`);
 
-    await json<Issue>(await request.patch(`/api/issues/${open.id}`, { data: { expectedVersion: open.version, dueDate: '2026-12-01' } }));
+    await json<Issue>(await request.patch(`/api/issues/${open.id}`, { data: { expectedVersion: open.version, endDate: '2026-12-01' } }));
     await page.reload();
     await expect(chart.locator(`[data-issue-id="${open.id}"]`)).toHaveCount(0);
-    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('목표 마감일 없음');
+    await expect(page.getByRole('list', { name: '간트에 적용된 계획·일정 조건' })).toContainText('종료일 없음');
   } finally {
     if (view) await request.delete(`/api/views/${view.id}?expectedVersion=${view.version}`);
     for (const issue of issues) {
@@ -260,19 +260,19 @@ test('Jira 마감일 미입력 보기를 공유하고 계획 날짜와 마감일
   }
 });
 
-test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 업무 목록과 간트 범위를 갱신한다', async ({ page, request }) => {
+test('Jira 상대 기한을 종료일 조건으로 저장하고 서울 날짜가 바뀌면 공유 업무 목록과 간트 범위를 갱신한다', async ({ page, request }) => {
   test.setTimeout(85_000);
   await page.setViewportSize({ width: 360, height: 820 });
-  const token = `relative-due-${randomUUID().slice(0, 8)}`;
+  const token = `relative-end-${randomUUID().slice(0, 8)}`;
   const { projects: [project] } = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
   const seoulDay = calendarDay(reservationLocalDateTime(new Date().toISOString()).slice(0, 10));
   const date = (days: number) => calendarDate(seoulDay + days);
   const list = `/#/${project.id}/issues`;
   const issues: Issue[] = [];
   let view: SavedView | undefined;
-  async function makeIssue(title: string, dueDate: string | null) {
+  async function makeIssue(title: string, endDate: string | null) {
     const created = await json<Issue>(await request.post('/api/issues', { data: {
-      projectId: project.id, title: `${title} ${token}`, labels: [token], startDate: date(0), endDate: date(0), dueDate,
+      projectId: project.id, title: `${title} ${token}`, labels: [token], startDate: date(-1), endDate,
     } }), 201);
     issues.push(created);
     return created;
@@ -282,11 +282,11 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
   const ganttRow = (issue: Issue) => chart.locator(`[data-issue-id="${issue.id}"]`);
 
   try {
-    const overdue = await makeIssue('기한 초과', date(-1));
-    const today = await makeIssue('오늘 마감', date(0));
-    const twoDays = await makeIssue('이틀 후 마감', date(2));
-    const threeDays = await makeIssue('사흘 후 마감', date(3));
-    const noDue = await makeIssue('마감일 미입력', null);
+    const overdue = await makeIssue('종료일 지남', date(-1));
+    const today = await makeIssue('오늘 종료', date(0));
+    const twoDays = await makeIssue('이틀 후 종료', date(2));
+    const threeDays = await makeIssue('사흘 후 종료', date(3));
+    const noEnd = await makeIssue('종료일 미입력', null);
     await page.clock.install({ time: new Date(`${date(-1)}T15:01:00Z`) });
     await page.goto(list);
     await chooseIssueListAction(page, 'Jira 필터 옮기기');
@@ -300,10 +300,10 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
     }
 
     const past = await preview('due < startOfDay()');
-    expect(past.filters.planning?.dates).toEqual({ mode: 'due_relative', toDays: -1 });
+    expect(past.filters.planning?.dates).toEqual({ mode: 'end_relative', toDays: -1 });
     expect(past.issues.map(issue => issue.id)).toEqual([overdue.id]);
     const next = await preview('due >= startOfDay() AND due < endOfDay("+2d")');
-    expect(next.filters.planning?.dates).toEqual({ mode: 'due_relative', fromDays: 0, toDays: 2 });
+    expect(next.filters.planning?.dates).toEqual({ mode: 'end_relative', fromDays: 0, toDays: 2 });
     expect(next.issues.map(issue => issue.id).sort()).toEqual([today.id, twoDays.id].sort());
     await dialog.getByLabel('보기 이름', { exact: true }).fill(`서울 날짜 기준 ${token}`);
     const saving = page.waitForResponse(value => value.url().endsWith('/api/views/jira/import'));
@@ -317,11 +317,11 @@ test('Jira 상대 마감일을 저장하고 서울 날짜가 바뀌면 공유 �
     await expect(listRow(today)).toBeVisible();
     await expect(listRow(twoDays)).toBeVisible();
     await expect(listRow(threeDays)).toHaveCount(0);
-    await expect(listRow(noDue)).toHaveCount(0);
+    await expect(listRow(noEnd)).toHaveCount(0);
     await openIssueFilters(page);
     await page.getByRole('button', { name: '계획·일정 필터', exact: true }).click();
     const editor = page.getByRole('region', { name: '계획·일정 필터', exact: true });
-    await expect(editor.getByLabel('일정 조건', { exact: true })).toHaveValue('due_relative');
+    await expect(editor.getByLabel('일정 조건', { exact: true })).toHaveValue('end_relative');
     await expect(editor.getByLabel('오늘 기준 시작 일수', { exact: true })).toHaveValue('0');
     const upper = editor.getByLabel('오늘 기준 종료 일수', { exact: true });
     const apply = editor.getByRole('button', { name: '적용', exact: true });
@@ -489,12 +489,12 @@ test('360px에서 Jira 날짜순을 저장하고 응답이 끊겨도 정렬한 �
   const stored: { view?: SavedView } = {};
   const previewPath = '/api/views/jira/preview';
   const importPath = '/api/views/jira/import';
-  const expectedSort = [{ field: 'dueDate', direction: 'desc' }];
+  const expectedSort = [{ field: 'endDate', direction: 'desc' }];
   const matchingRows = (id: string) => page.locator(`.issue-table tbody tr[data-issue-id="${id}"]`);
 
   try {
-    for (const [title, dueDate] of [['마감일 없이 먼저 등록한 업무', null], ['이른 마감일 업무', '2026-11-24'], ['늦은 마감일 업무', '2026-11-30']]) {
-      const issue = await json<Issue>(await request.post('/api/issues', { data: { projectId, title, labels: [label], dueDate } }), 201);
+    for (const [title, endDate] of [['종료일 없이 먼저 등록한 업무', null], ['이른 종료일 업무', '2026-11-24'], ['늦은 종료일 업무', '2026-11-30']]) {
+      const issue = await json<Issue>(await request.post('/api/issues', { data: { projectId, title, labels: [label], endDate } }), 201);
       issues.push(issue);
     }
     const expectedIds = [issues[2].id, issues[1].id, issues[0].id];
@@ -509,8 +509,8 @@ test('360px에서 Jira 날짜순을 저장하고 응답이 끊겨도 정렬한 �
     const review = await json<JiraSavedViewPreview>(await reviewed);
     expect(review.sort).toEqual(expectedSort);
     expect(review.issues.map(issue => issue.id)).toEqual(expectedIds);
-    await expect(dialog.getByText('저장할 정렬 · 목표 마감일 내림차순')).toBeVisible();
-    await expect(dialog.getByText(/목표 마감일이 비어 있으면 뒤에 표시합니다/)).toBeVisible();
+    await expect(dialog.getByText('저장할 정렬 · 종료일 내림차순')).toBeVisible();
+    await expect(dialog.getByText(/종료일이 비어 있으면 뒤에 표시합니다/)).toBeVisible();
     await expect(dialog.getByRole('checkbox', { name: '프로젝트 정렬 사용', exact: true })).toHaveCount(0);
 
     await page.route(url => url.pathname === importPath, async route => {

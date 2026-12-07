@@ -919,12 +919,12 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     await expect(card(decisionIssue)).toContainText(issueProject.name);
     await expect(card(decisionIssue)).toContainText(initialAssignee.name);
     await expect(card(decisionIssue)).toContainText('진행 중');
-    await expect(card(decisionIssue)).toContainText('목표 마감일');
+    await expect(card(decisionIssue)).toContainText('종료일');
     await expect(card(decisionIssue).locator('time')).toHaveAttribute('datetime', decisionIssue.endDate!);
-    await expect(card(ordinaryIssue)).toContainText('계획 종료일');
+    await expect(card(ordinaryIssue)).toContainText('종료일');
     await expect(card(ordinaryIssue).locator('time')).toHaveAttribute('datetime', ordinaryIssue.endDate!);
     await expect(card(closedIssue)).toContainText('후속 업무');
-    await expect(card(closedIssue)).toContainText('기한 없음');
+    await expect(card(closedIssue)).toContainText('종료일 없음');
 
     await search.fill(`  ${issueProject.name} ${decisionIssue.key.toLowerCase()}  `);
     await expect(cards).toHaveCount(1);
@@ -982,7 +982,7 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     await expect(title).toHaveValue(draftTitle);
 
     const updated = await request.patch(`/api/issues/${decisionIssue.id}`, { data: {
-      expectedVersion: decisionIssue.version, status: 'done', assigneeId: nextAssignee.id, dueDate: '2027-06-03',
+      expectedVersion: decisionIssue.version, status: 'done', assigneeId: nextAssignee.id, endDate: '2027-06-03',
     } });
     expect(updated.ok(), await updated.text()).toBe(true);
     await panel.getByRole('button', { name: '연결된 업무 새로고침', exact: true }).click();
@@ -1032,8 +1032,8 @@ test('360px 문서의 연결된 업무를 순서대로 검토하고 문서의 �
   const issues: Issue[] = [];
   let document: DocPage | undefined;
 
-  async function createIssue(projectId: string, title: string, dueDate: string, status = 'review') {
-    const response = await request.post('/api/issues', { data: { projectId, title: `${title} ${token}`, dueDate, status } });
+  async function createIssue(projectId: string, title: string, endDate: string, status = 'review') {
+    const response = await request.post('/api/issues', { data: { projectId, title: `${title} ${token}`, endDate, status } });
     expect(response.status(), await response.text()).toBe(201);
     const issue = await response.json() as Issue;
     issues.push(issue);
@@ -1195,7 +1195,7 @@ test('360px에서 프로젝트의 결정 후속 업무를 찾아 고정 원문�
   });
   const title = `프로젝트 결정 후속 검증 ${suffix}`;
   const ticketResponse = await request.post('/api/issues', { data: {
-    projectId: targetProject.id, title, assigneeId: firstAssignee.id, dueDate: '2027-08-14', endDate: '2027-08-24',
+    projectId: targetProject.id, title, assigneeId: firstAssignee.id, endDate: '2027-08-14',
   } });
   expect(ticketResponse.status(), await ticketResponse.text()).toBe(201);
   const issue = await ticketResponse.json() as Issue;
@@ -1235,7 +1235,8 @@ test('360px에서 프로젝트의 결정 후속 업무를 찾아 고정 원문�
     expect(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('q')).toBe(sourceTitle);
     expect(new URL(page.url()).hash).toContain('/reports/decision-follow-ups');
     expect(reads).toEqual([]);
-    await expect(report.locator('time[datetime="2027-08-14"]')).toBeVisible();
+    // The 종료일 column and the planned range both show the end date.
+    await expect(report.locator('time[datetime="2027-08-14"]')).toHaveCount(2);
 
     const evidence = report.getByRole('button', { name: `${issue.key} 결정 근거 열기`, exact: true });
     const frozenRequest = page.waitForResponse(response => new URL(response.url()).pathname === revisionPath);
@@ -1264,13 +1265,13 @@ test('360px에서 프로젝트의 결정 후속 업무를 찾아 고정 원문�
     const beforeChanges = (await workspace(request)).issues.find(item => item.id === issue.id)!;
     await setIssueProperty(ticket, '상태', '완료');
     await setIssueProperty(ticket, '담당자', nextAssignee.name);
-    await setIssueProperty(ticket, '목표 마감일', '2027-08-18');
+    await setIssueProperty(ticket, '종료일', '2027-08-18');
     expect((await workspace(request)).issues.find(item => item.id === issue.id)).toMatchObject({
-      status: 'done', assigneeId: nextAssignee.id, dueDate: '2027-08-18', version: beforeChanges.version + 3,
+      status: 'done', assigneeId: nextAssignee.id, endDate: '2027-08-18', version: beforeChanges.version + 3,
     });
     await ticket.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(row.getByText(nextAssignee.name, { exact: true })).toBeVisible();
-    await expect(report.locator('time[datetime="2027-08-18"]')).toBeVisible();
+    await expect(report.locator('time[datetime="2027-08-18"]')).toHaveCount(2);
     await status.selectOption('closed');
     await report.getByRole('button', { name: '조건 적용', exact: true }).click();
     await expect(openIssue).toBeVisible();
@@ -1316,7 +1317,7 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
   const documents: DocPage[] = [];
   const issues: Issue[] = [];
   let configured: ProjectWorkflow | undefined;
-  async function createIssue(projectId: string, label: string, dates: { dueDate?: string; endDate?: string }, status?: string) {
+  async function createIssue(projectId: string, label: string, dates: { endDate?: string }, status?: string) {
     const response = await request.post('/api/issues', { data: {
       projectId, title: `${query} ${label}`, assigneeId: actor.id, ...dates, status,
     } });
@@ -1355,7 +1356,7 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
     const commonSource = await createDecision(request, null, `${query} 공통 문서`, content(commonText));
     documents.push(crossSource, commonSource);
     const first = await createIssue(base.id, '첫 프로젝트 업무', { endDate: '2027-08-21' });
-    const second = await createIssue(other.id, '둘째 프로젝트 업무', { dueDate: '2027-08-14', endDate: '2027-08-25' }, statusId);
+    const second = await createIssue(other.id, '둘째 프로젝트 업무', { endDate: '2027-08-14' }, statusId);
     await connect(first, commonSource, commonText);
     const crossed = await connect(second, crossSource, originalText);
     const currentTitle = `${query} 개정 회의록`;
@@ -1421,13 +1422,13 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
     await expect(detail.locator('.issue-panel-breadcrumb')).toContainText(other.name);
     await expect.poll(urlQuery).toEqual({ ...selected, issue: second.id });
     await setIssueProperty(detail, '담당자', nextAssignee.name);
-    await setIssueProperty(detail, '목표 마감일', '2027-08-29');
-    expect((await workspace(request)).issues.find(item => item.id === second.id)).toMatchObject({ assigneeId: nextAssignee.id, dueDate: '2027-08-29' });
+    await setIssueProperty(detail, '종료일', '2027-08-29');
+    expect((await workspace(request)).issues.find(item => item.id === second.id)).toMatchObject({ assigneeId: nextAssignee.id, endDate: '2027-08-29' });
     await detail.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect.poll(urlQuery).toEqual(selected);
     await expect(opener).toBeFocused();
     await expect(row(second).getByText(nextAssignee.name, { exact: true })).toBeVisible();
-    await expect(row(second).locator('time[datetime="2027-08-29"]')).toBeVisible();
+    await expect(row(second).locator('time[datetime="2027-08-29"]')).toHaveCount(2);
     await projectPicker.selectOption('team');
     await apply.click();
     await expect.poll(urlQuery).toEqual({ scope: 'team', status: 'all', q: query });
@@ -1450,7 +1451,7 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
   }
 });
 
-test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하고 종료일을 채운 뒤 같은 조건으로 돌아온다', async ({ page, request }) => {
+test('360px 결정 후속 업무에서 종료일 미정 일정을 구분하고 종료일을 채운 뒤 같은 조건으로 돌아온다', async ({ page, request }) => {
   test.setTimeout(85_000);
   const { projects: [home, target] } = await workspace(request);
   const query = `결정 일정 ${randomUUID().slice(0, 8)}`;
@@ -1458,10 +1459,10 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
   const revisedText = '현재 문서에는 개정된 검증 절차만 남아 있다.';
   const content = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
   const source = await createDecision(request, home.id, `${query} 회의 원문`, content(excerpt));
-  const startDate = '2027-08-11', endDate = '2027-08-13', dueDate = '2027-08-17';
+  const startDate = '2027-08-11', endDate = '2027-08-13';
   const issueIds: string[] = [];
 
-  async function followUp(label: string, dates: { startDate: string; endDate?: string; dueDate: string }) {
+  async function followUp(label: string, dates: { startDate: string; endDate?: string }) {
     const created = await request.post('/api/issues', { data: { projectId: target.id, title: `${query} ${label}`, ...dates } });
     expect(created.status(), await created.text()).toBe(201);
     const issue = await created.json() as Issue;
@@ -1475,8 +1476,8 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
   }
 
   try {
-    const missing = await followUp('종료일을 정할 업무', { dueDate, startDate });
-    const planned = await followUp('이미 날짜가 있는 업무', { dueDate: '2027-08-18', startDate, endDate });
+    const missing = await followUp('종료일을 정할 업무', { startDate });
+    const planned = await followUp('이미 날짜가 있는 업무', { startDate, endDate });
     const changed = await request.patch(`/api/documents/${source.id}`, { data: { expectedVersion: source.version, content: content(revisedText) } });
     expect(changed.ok(), await changed.text()).toBeTruthy();
 
@@ -1488,8 +1489,8 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
     const missingRow = row(missing.issue);
     await expect(missingRow.getByText('계획 일정', { exact: true })).toBeVisible();
     await expect(missingRow).toContainText(`${startDate} ~ 종료일 미정`);
-    await expect(missingRow.getByText('목표 마감일', { exact: true })).toBeVisible();
-    await expect(missingRow.locator(`time[datetime="${dueDate}"]`)).toBeVisible();
+    await expect(missingRow.getByText('종료일', { exact: true })).toBeVisible();
+    await expect(missingRow.getByText('미정', { exact: true })).toBeVisible();
     const openDate = missingRow.getByRole('button', { name: '간트에서 날짜 입력', exact: true });
     await expect(openDate).toBeVisible();
     await expect(row(planned.issue).getByRole('button', { name: '간트에서 일정 보기', exact: true })).toBeVisible();
@@ -1508,7 +1509,7 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
     const filtered = await filtering;
     expect(filtered.ok(), await filtered.text()).toBeTruthy();
     expect(await filtered.json() as DecisionFollowUpPage).toMatchObject({ projectId: target.id, total: 1,
-      items: [expect.objectContaining({ issue: expect.objectContaining({ id: missing.issue.id, deadline: dueDate, startDate, endDate: null }) })],
+      items: [expect.objectContaining({ issue: expect.objectContaining({ id: missing.issue.id, deadline: null, startDate, endDate: null }) })],
     });
     await expect(row(planned.issue)).toHaveCount(0);
     const reportRoute = new URL(page.url()).hash;
@@ -1534,7 +1535,7 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
     const saved = await saving;
     expect(saved.ok(), await saved.text()).toBeTruthy();
     await expect(ending).toHaveValue(endDate);
-    await expect.poll(async () => (await workspace(request)).issues.find(issue => issue.id === missing.issue.id)).toMatchObject({ startDate, endDate, dueDate });
+    await expect.poll(async () => (await workspace(request)).issues.find(issue => issue.id === missing.issue.id)).toMatchObject({ startDate, endDate });
 
     const returning = nextUnscheduledReport();
     await page.goBack();
@@ -1551,7 +1552,9 @@ test('360px 결정 후속 업무에서 마감일과 미정 일정을 구분하�
     await apply.click();
     await expect(missingRow.getByRole('button', { name: '간트에서 일정 보기', exact: true })).toBeVisible();
     await expect(missingRow).toContainText(`${startDate} ~ ${endDate}`);
-    await expect(missingRow.locator(`time[datetime="${dueDate}"]`)).toBeVisible();
+    // The 종료일 column and the planned range now both show the filled end date.
+    await expect(missingRow.locator(`time[datetime="${endDate}"]`)).toHaveCount(2);
+    await expect(missingRow.getByText('미정', { exact: true })).toHaveCount(0);
 
     const revisionPath = `/api/documents/${source.id}/include-revisions/${missing.link.documentSource!.revisionId}`;
     const reading = page.waitForResponse(response => new URL(response.url()).pathname === revisionPath);
@@ -1670,15 +1673,14 @@ test('360px에서 체크리스트 항목을 후속 업무로 만들고 기존 �
     await expect(dialog.getByRole('textbox', { name: '업무 제목', exact: true })).toHaveValue(quote);
     await expect(dialog.getByRole('region', { name: '선택한 체크리스트 항목', exact: true }).locator('blockquote')).toHaveText(quote);
     await dialog.getByRole('combobox', { name: '담당자', exact: true }).selectOption(assignee.id);
-    await dialog.getByText('추가 속성', { exact: true }).click();
-    await dialog.getByLabel('목표 마감일', { exact: true }).fill('2027-02-16');
+    await dialog.getByLabel('종료일', { exact: true }).fill('2027-02-16');
     const followUpPath = `/api/documents/${source.id}/follow-up-issues`;
     const posting = page.waitForResponse(response => new URL(response.url()).pathname === followUpPath && response.request().method() === 'POST');
     await dialog.getByRole('button', { name: '업무 만들고 연결', exact: true }).click();
     const response = await posting;
     expect(response.status(), await response.text()).toBe(201);
     const result = await response.json() as DocumentFollowUpResult;
-    expect(result.issue).toMatchObject({ title: quote, assigneeId: assignee.id, dueDate: '2027-02-16' });
+    expect(result.issue).toMatchObject({ title: quote, assigneeId: assignee.id, endDate: '2027-02-16' });
     expect(result.link.documentSource).toMatchObject({ text: quote });
     await expect(dialog).toHaveCount(0);
     await expect(newIssue).toBeFocused();
@@ -1731,13 +1733,12 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
     const title = dialog.getByRole('textbox', { name: '업무 제목', exact: true });
     const description = dialog.getByRole('textbox', { name: '설명', exact: true });
     const assignee = dialog.getByRole('combobox', { name: '담당자', exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
+    const end = dialog.getByLabel('종료일', { exact: true });
     const submit = dialog.getByRole('button', { name: '업무 만들고 연결', exact: true });
     await title.fill(issueTitle);
     await description.fill('두 작업장의 결과를 한 표로 확인한다.');
     await assignee.selectOption(peer.id);
-    await dialog.getByText('추가 속성', { exact: true }).click();
-    await due.fill('2027-02-16');
+    await end.fill('2027-02-16');
 
     const changed = await request.patch(`/api/documents/${source.id}`, { headers: { 'X-Actor-Id': peer.id }, data: {
       expectedVersion: source.version, content: checklistBody('상위 업무', currentLabel),
@@ -1754,7 +1755,7 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
     await expect(editor.getByText(currentLabel, { exact: true })).toBeVisible();
     await cancel.click();
     await expect(excerpt.locator('blockquote')).toHaveText(originalLabel);
-    await expect(due).toHaveValue('2027-02-16');
+    await expect(end).toHaveValue('2027-02-16');
     await expect(submit).toBeDisabled();
 
     await reselect.click();
@@ -1777,7 +1778,7 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
     await expect(title).toHaveValue(issueTitle);
     await expect(description).toHaveValue('두 작업장의 결과를 한 표로 확인한다.');
     await expect(assignee).toHaveValue(peer.id);
-    await expect(due).toHaveValue('2027-02-16');
+    await expect(end).toHaveValue('2027-02-16');
 
     const attempts: unknown[] = [];
     await page.route(`**${path}`, async route => {
@@ -1866,8 +1867,8 @@ test('360px에서 같은 문구의 기존 체크리스트 항목은 앞 문단�
     // Each property saves at once.
     await setIssueProperty(drawer, '상태', '진행 중');
     await setIssueProperty(drawer, '담당자', assignee.name);
-    await setIssueProperty(drawer, '목표 마감일', '2027-10-28');
-    expect((await workspace(request)).issues.find(item => item.id === first.id)).toMatchObject({ status: 'in_progress', assigneeId: assignee.id, dueDate: '2027-10-28' });
+    await setIssueProperty(drawer, '종료일', '2027-10-28');
+    expect((await workspace(request)).issues.find(item => item.id === first.id)).toMatchObject({ status: 'in_progress', assigneeId: assignee.id, endDate: '2027-10-28' });
     await drawer.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(drawer).toHaveCount(0);
     await expect(opener(first)).toBeFocused();

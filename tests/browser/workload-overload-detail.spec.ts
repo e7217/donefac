@@ -61,7 +61,7 @@ test('360px 프로젝트 초과 일정에서 다음 날짜 페이지를 열고 �
 
   try {
     const fixed = await createIssue(request, issues, {
-      ...dates, title: '마감까지 유지할 프로젝트 업무', assigneeId: assignee.id, plannedEffortMinutes: 70, priority: 'high',
+      ...dates, title: '우선순위가 높아 유지할 프로젝트 업무', assigneeId: assignee.id, plannedEffortMinutes: 70, priority: 'high',
     });
     const moving = await createIssue(request, issues, {
       ...dates, title: '다음 근무일에 옮길 프로젝트 업무', assigneeId: assignee.id, plannedEffortMinutes: 65, priority: 'low',
@@ -151,7 +151,7 @@ test('360px 프로젝트 간 초과 일정에서 조정할 담당자와 기간·
       exceptions: originalCapacity.exceptions.filter(exception => exception.userId !== assignee.id || exception.date < periodStart || exception.date > periodEnd),
     } }));
     const fixed = await createIssue(request, issues, {
-      ...dates, projectId: fixedProject.id, title: '다른 프로젝트의 당일 마감 업무', plannedEffortMinutes: 70, priority: 'high',
+      ...dates, projectId: fixedProject.id, title: '다른 프로젝트의 우선순위 높은 업무', plannedEffortMinutes: 70, priority: 'high',
     });
     const moving = await createIssue(request, issues, {
       ...dates, projectId: movingProject.id, title: '팀 일정에서 옮길 업무', plannedEffortMinutes: 65, priority: 'low',
