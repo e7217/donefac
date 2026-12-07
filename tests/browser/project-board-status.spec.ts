@@ -73,9 +73,9 @@ async function fixture(request: APIRequestContext) {
 
   return {
     project, actor, newAssignee, prefix, ready, review, guarded, finished, restoreGeneration, fieldId,
-    async setup({ grouped = false, layout = 'board', handoffFields = false, guardedField = 'description', automaticDueDays }: {
-      grouped?: boolean; layout?: 'board' | 'list'; handoffFields?: boolean; guardedField?: 'description' | 'dueDate' | 'labels';
-      automaticDueDays?: number;
+    async setup({ grouped = false, layout = 'board', handoffFields = false, guardedField = 'description', automaticEndDays }: {
+      grouped?: boolean; layout?: 'board' | 'list'; handoffFields?: boolean; guardedField?: 'description' | 'endDate' | 'labels';
+      automaticEndDays?: number;
     } = {}) {
       const needsAssignee = layout === 'list';
       let schema: ProjectIssueSchema | undefined;
@@ -92,7 +92,7 @@ async function fixture(request: APIRequestContext) {
       }
       const workflow = await json<ProjectWorkflow>(await request.patch(path, { headers, data: {
         ...baseline, expectedVersion: baseline.version, statuses: [...baseline.statuses, ready, review,
-          { ...guarded, ...(automaticDueDays === undefined ? {} : { defaultDueWorkdays: automaticDueDays }) }, finished],
+          { ...guarded, ...(automaticEndDays === undefined ? {} : { defaultDueWorkdays: automaticEndDays }) }, finished],
         transitions: [...baseline.transitions,
           { from: ready.id, to: review.id, issueTypes: ['작업'], requiredFields: needsAssignee ? ['assigneeId'] : [] },
           { from: ready.id, to: guarded.id, issueTypes: ['작업'], requiredFields: handoffFields
@@ -304,23 +304,23 @@ test('동료가 채운 필수 속성을 재검토하고 업무 설명과 인수�
   } finally { await f.close(); }
 });
 
-test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 인수인계 요청을 한 번 저장한다', async ({ page, request }) => {
+test('보드에서 변경된 우선순위와 종료일을 검토하고 인수인계 요청을 한 번 저장한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   const f = await fixture(request);
   try {
-    const { issue, workflow, location } = await f.setup({ guardedField: 'dueDate' });
+    const { issue, workflow, location } = await f.setup({ guardedField: 'endDate' });
     const form = chooser(page);
     const apply = button(form, '상태 변경 적용');
     const priority = form.getByRole('combobox', { name: '우선순위', exact: true });
-    const dateMode = form.getByRole('combobox', { name: '목표 마감일 처리', exact: true });
-    const date = form.getByLabel('목표 마감일', { exact: true });
+    const dateMode = form.getByRole('combobox', { name: '종료일 처리', exact: true });
+    const date = form.getByLabel('종료일', { exact: true });
     const note = form.getByRole('textbox', { name: '인수인계 댓글', exact: true });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     const action = statusAction(page, issue);
     await action.click();
     await destination(page).selectOption(f.guarded.id);
-    await expect(form.getByText('이 상태는 목표 마감일이 필요합니다.')).toBeVisible();
+    await expect(form.getByText('이 상태는 종료일이 필요합니다.')).toBeVisible();
     await expect(apply).toBeDisabled();
     await dateMode.selectOption('clear');
     await expect(apply).toBeDisabled();
@@ -348,7 +348,7 @@ test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 �
     await button(form, '우선순위 저장값 사용').click();
     await expect(priority).toHaveValue('low');
     await expect(apply).toBeDisabled();
-    await button(form, '목표 마감일 입력값 사용').click();
+    await button(form, '종료일 입력값 사용').click();
     await expect(apply).toBeEnabled();
 
     const sent: IssueStatusChangeRequest[] = [];
@@ -382,15 +382,15 @@ test('보드에서 변경된 우선순위와 목표 마감일을 검토하고 �
   } finally { await f.close(); }
 });
 
-test('보드에서 필수 목표 마감일에도 기본 근무일 자동 지정을 선택할 수 있다', async ({ page, request }) => {
+test('보드에서 필수 종료일에도 기본 근무일 자동 지정을 선택할 수 있다', async ({ page, request }) => {
   test.setTimeout(75_000);
   const f = await fixture(request);
   try {
-    const { issue, workflow, location } = await f.setup({ guardedField: 'dueDate', automaticDueDays: 2 });
+    const { issue, workflow, location } = await f.setup({ guardedField: 'endDate', automaticEndDays: 2 });
     const form = chooser(page);
     const apply = button(form, '상태 변경 적용');
     const priority = form.getByRole('combobox', { name: '우선순위', exact: true });
-    const dateMode = form.getByRole('combobox', { name: '목표 마감일 처리', exact: true });
+    const dateMode = form.getByRole('combobox', { name: '종료일 처리', exact: true });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
     await page.goto(location);
     await statusAction(page, issue).click();
@@ -407,6 +407,8 @@ test('보드에서 필수 목표 마감일에도 기본 근무일 자동 지정�
     const applied = await applying;
     checkStatusRequest(applied, { restoreGeneration: f.restoreGeneration, expectedVersion: issue.version,
       expectedWorkflowVersion: workflow.version, status: f.guarded.id, priority: 'high' });
+    // An untouched end date is left out, so the server fills it from the status instead of rejecting a null required date.
+    expect(applied.request().postDataJSON()).not.toHaveProperty('endDate');
     expect(await json<IssueStatusChangeResult>(applied)).toMatchObject({ issue: { priority: 'high', endDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/u) },
       receipt: { priority: 'high' } });
     await expect(form).toHaveCount(0);

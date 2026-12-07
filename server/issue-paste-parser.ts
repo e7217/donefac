@@ -317,10 +317,10 @@ export function parseIssuePaste(text: unknown): { rows: IssuePasteInputRow[]; er
       if (isCalendarDate(value)) row[column] = value;
       else report(`${columnLabels[column]}은 유효한 YYYY-MM-DD 날짜여야 합니다.`);
     }
-    const legacyDue = cell('legacyDue').trim();
+    // A row with its own end date keeps it and ignores the due date, so an ignored due cell is never checked.
+    const legacyDue = row.endDate ? '' : cell('legacyDue').trim();
     if (legacyDue && !isCalendarDate(legacyDue)) report(`${columnLabels.legacyDue}은 유효한 YYYY-MM-DD 날짜여야 합니다.`);
-    // A row with its own end date keeps it and ignores the due date.
-    else if (legacyDue && !row.endDate) row.endDate = legacyDue;
+    else if (legacyDue) row.endDate = legacyDue;
     const predecessor = cell('predecessor');
     const keys = predecessor.trim() ? splitValues(predecessor) : [];
     linkCount += keys.length;

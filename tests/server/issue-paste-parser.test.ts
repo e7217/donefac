@@ -96,15 +96,19 @@ test('issue paste rejects invalid dates, missing titles and width mismatches at 
     '날짜,2023-02-29,2026-11-19T00:00:00Z,11/20/2026',
     '열이 부족함,2026-11-20',
     '유효한 날짜,,, 2026-11-20 ',
+    '무시할 마감일,,2026-11-21,11/22/2026',
   ].join('\n'));
   assert.deepEqual(result.rows, [
     { line: 2, title: '두\n줄', startDate: '2024-02-29', endDate: '2024-03-01' },
     { line: 7, title: '유효한 날짜', endDate: '2026-11-20' },
+    // A legacy due cell next to a valid end date is ignored, so its invalid value never fails the row.
+    { line: 8, title: '무시할 마감일', endDate: '2026-11-21' },
   ]);
   assert.deepEqual(result.errors.map(error => error.line), [4, 5, 5, 5, 6]);
   assert.match(result.errors[0].message, /제목을 입력/);
   assert.match(result.errors[1].message, /시작일.*YYYY-MM-DD/);
   assert.match(result.errors[2].message, /종료일.*YYYY-MM-DD/);
+  // The row's end date was invalid too, so the legacy due date would have been used and is checked.
   assert.match(result.errors[3].message, /목표 마감일.*YYYY-MM-DD/);
   assert.match(result.errors[4].message, /열 수/);
 });

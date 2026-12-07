@@ -3,8 +3,8 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import type { Issue, SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot } from '../../shared/types';
 import { editIssueBody, issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
 
-const original = { startDate: '2027-03-10', endDate: '2027-03-12', dueDate: '2027-03-15' };
-const edited = { startDate: '2027-03-09', endDate: '2027-03-16', dueDate: original.dueDate };
+const original = { startDate: '2027-03-10', endDate: '2027-03-12' };
+const edited = { startDate: '2027-03-09', endDate: '2027-03-16' };
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
 const undoPath = '/api/schedule/undo';
@@ -298,7 +298,7 @@ test('댓글 저장으로 갱신된 티켓에서 동료 날짜와 날짜 초안�
     expect(sentReviews[2]).toMatchObject({ expectedVersion: latest.version, startDate: edited.startDate, endDate: remote.endDate });
     const result = await json<Issue>(saveResponse);
     expect(result).toMatchObject({ id: anchor.id, version: latest.version + 1, title: draftTitle, description: latest.description,
-      startDate: edited.startDate, endDate: remote.endDate, dueDate: original.dueDate });
+      startDate: edited.startDate, endDate: remote.endDate });
     await expect(failure).toHaveCount(0);
     await expectDate(properties, '시작일', edited.startDate);
     await expectDate(properties, '종료일', remote.endDate);
@@ -320,7 +320,7 @@ test('동료 날짜를 유지하고 선후행 연결만 저장한 뒤 남은 티
     const related = await fixture.issue('새로 연결할 선행 업무', { startDate: '2027-03-05', endDate: '2027-03-08' });
     const { details, properties, scheduleButton, editor } = await openBoardTicket(page, anchor, related, fixture.actor.id);
     const draftTitle = `${anchor.title} 제목 초안`;
-    const peerDates = { startDate: '2027-03-11', endDate: '2027-03-15', dueDate: '2027-03-19' };
+    const peerDates = { startDate: '2027-03-11', endDate: '2027-03-15' };
     // The title saves on its own; there is no ticket date draft to carry into the editor any more.
     await field(details, '제목').fill(draftTitle);
     await waitIssueSaved(details);
@@ -333,7 +333,7 @@ test('동료 날짜를 유지하고 선후행 연결만 저장한 뒤 남은 티
     await expect(details.getByText('선행을 연결하기 전에 동료 일정을 다시 불러오는 댓글', { exact: true })).toBeVisible();
     // The refresh shows the colleague's dates; nothing conflicts because no date was drafted.
     await expectDate(properties, '시작일', peerDates.startDate);
-    await expectDate(properties, '목표 마감일', peerDates.dueDate);
+    await expectDate(properties, '종료일', peerDates.endDate);
     await expect(details.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' })).toHaveCount(0);
 
     await scheduleButton.click();
@@ -360,7 +360,6 @@ test('동료 날짜를 유지하고 선후행 연결만 저장한 뒤 남은 티
     await expect(field(details, '제목')).toHaveValue(draftTitle);
     await expectDate(properties, '시작일', peerDates.startDate);
     await expectDate(properties, '종료일', peerDates.endDate);
-    await expectDate(properties, '목표 마감일', peerDates.dueDate);
     const { issue: afterLinks, links } = await readSchedule(request, anchor);
     expect(afterLinks).toEqual(remote);
     expect(afterLinks).toMatchObject({ title: draftTitle, ...peerDates });
@@ -482,7 +481,6 @@ test('티켓을 다시 연 뒤 응답이 끊겨도 일정과 연결을 한 번�
     await expect(predecessor).toHaveCount(0);
     await expectDate(properties, '시작일', original.startDate);
     await expectDate(properties, '종료일', original.endDate);
-    await expectDate(properties, '목표 마감일', original.dueDate);
     await expect(field(details, '제목')).toHaveValue(anchor.title);
     await expect(field(details, '댓글 내용')).toHaveValue(draftComment);
     await expect(details.getByRole('alert').filter({ hasText: '다른 사람의 변경사항이 있습니다' })).toHaveCount(0);
