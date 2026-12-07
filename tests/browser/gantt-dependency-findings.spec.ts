@@ -217,7 +217,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
   const requiredEnd = '2026-12-16';
   const storedStart = '2026-12-10';
   const storedEnd = '2026-12-11';
-  const dueDate = '2026-12-18';
+  const missingEnd = '2026-12-18';
   async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
     expect(response.status(), await response.text()).toBe(status);
     return await response.json() as T;
@@ -253,7 +253,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
     } }));
     const source = await createIssue(sending, '가려진 선행 업무', { startDate: predecessorStart, endDate: predecessorEnd });
     const target = await createIssue(receiving, '시작이 빠른 후행 업무', { startDate: storedStart, endDate: storedEnd });
-    const missing = await createIssue(receiving, '후행 시작일 미정', { startDate: null, endDate: dueDate });
+    const missing = await createIssue(receiving, '후행 시작일 미정', { startDate: null, endDate: missingEnd });
     const completed = await createIssue(sending, '완료된 선행 업무', { startDate: predecessorStart, endDate: predecessorEnd, status: 'done' });
     const outside = await createIssue(other, '현재 범위 밖 후행 업무', { startDate: storedStart, endDate: storedEnd });
     const relation = await block(source, target), missingRelation = await block(source, missing);
