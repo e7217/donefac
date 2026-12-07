@@ -91,7 +91,7 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
 
     modifiedWorkflow = await json<ProjectWorkflow>(await request.patch(workflowPath, { data: {
       ...workflow, expectedVersion: workflow.version,
-      fieldRules: [...workflow.fieldRules, { issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['dueDate'] }],
+      fieldRules: [...workflow.fieldRules, { issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['endDate'] }],
     } }));
     await save.click();
     await expect(form.getByRole('alert')).toContainText('업무 양식이 변경되었습니다');
@@ -99,7 +99,7 @@ test('360px saved GitLab failure opens an ordinary follow-up with stale and lost
     await form.getByRole('button', { name: '최신 GitLab 근거 확인', exact: true }).click();
     await expect(save).toBeEnabled();
     await expect(form.locator('textarea[name="description"]')).toHaveValue(note);
-    await form.locator('input[name="dueDate"]').fill('2027-03-02');
+    await form.locator('input[name="endDate"]').fill('2027-03-02');
     const posts: string[] = [];
     await page.route(url => url.pathname === path, async intercepted => {
       if (intercepted.request().method() !== 'POST') return intercepted.continue();

@@ -90,7 +90,7 @@ test('360px 팀 개요의 프로젝트·팀원 조건을 적용하고 원래 업
     const wrongMember = await createIssue('다른 팀원이 담당하는 업무', {
       projectId: project.id, assigneeId: anotherMember.id, reporterId: member.id, endDate: date,
     });
-    const finished = await createIssue('기한이 지난 완료 업무', { projectId: project.id, assigneeId: member.id, status: 'done', endDate: dateBefore });
+    const finished = await createIssue('종료일이 지난 완료 업무', { projectId: project.id, assigneeId: member.id, status: 'done', endDate: dateBefore });
     const review = await requestReview('조건에 맞는 대기 문서', project.id, member.id);
     const reviewWrongProject = await requestReview('다른 프로젝트의 대기 문서', anotherProject.id, member.id);
     const reviewWrongMember = await requestReview('다른 팀원이 검토할 대기 문서', project.id, anotherMember.id);
@@ -127,7 +127,7 @@ test('360px 팀 개요의 프로젝트·팀원 조건을 적용하고 원래 업
     await dayFilter.fill(dateBefore);
     await dayFilter.fill(date);
 
-    const deadline = page.getByRole('region', { name: '마감 확인', exact: true });
+    const deadline = page.getByRole('region', { name: '종료일 확인', exact: true });
     const reviews = page.getByRole('region', { name: '검토 대기 문서', exact: true });
     const gitlabActivity = page.getByRole('region', { name: '최근 GitLab 활동', exact: true });
     const reservations = page.getByRole('region', { name: '당일 시간 배정', exact: true });

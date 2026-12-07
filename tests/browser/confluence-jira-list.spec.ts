@@ -43,7 +43,7 @@ function jiraExport(key: string, suffix: string, login: string) {
   return Buffer.from([
     'Issue id,Issue key,Project id,Project key,Project name,Summary,Created,Updated,Status,Issue Type,Assignee,Priority,Due Date,Component/s',
     ...[['1', `배포 예정 ${suffix}`, 'High', '2026-11-25', releaseComponent],
-      ['2', `다른 마감 업무 ${suffix}`, 'Low', '2026-11-27', 'Release research']].map(([id, title, priority, dueDate, component]) =>
+      ['2', `다른 종료일 업무 ${suffix}`, 'Low', '2026-11-27', 'Release research']].map(([id, title, priority, dueDate, component]) =>
       [id, `${key}-${id}`, '20800', key, 'Original Jira project', title,
         '2020-01-01T00:00:00Z', '2020-01-02T00:00:00Z', 'Open', 'Task', login, priority, dueDate, component].join(',')),
   ].join('\r\n'));
@@ -118,7 +118,7 @@ const test = base.extend<{ migratedJiraList: Fixture }>({
       const snapshot = await workspace(request);
       const original = snapshot.documents.find(doc => doc.projectId === wikiProjectId && doc.title === title);
       const matched = snapshot.issues.find(issue => issue.projectId === jiraProjectId && issue.title === `배포 예정 ${suffix}`);
-      const unmatched = snapshot.issues.find(issue => issue.projectId === jiraProjectId && issue.title === `다른 마감 업무 ${suffix}`);
+      const unmatched = snapshot.issues.find(issue => issue.projectId === jiraProjectId && issue.title === `다른 종료일 업무 ${suffix}`);
       if (!original || !matched || !unmatched) throw new Error('The source Jira tickets or Confluence page were not imported.');
       expect(original.content.content?.filter(node => node.type === 'codeBlock')).toHaveLength(2);
       expect(matched.assigneeId).toBe(assignee.id);
@@ -169,10 +169,10 @@ async function openReview(page: Page, editor: Locator, fixture: Fixture) {
   await review.getByRole('button', { name: '조건 미리보기', exact: true }).click();
   const preview = await read<JiraSavedViewPreview>(await pending);
   expect(preview.issues.map(issue => issue.id)).toEqual([fixture.matched.id]);
-  expect(preview.sort).toEqual([{ field: 'dueDate', direction: 'desc' }]);
+  expect(preview.sort).toEqual([{ field: 'endDate', direction: 'desc' }]);
   expect(preview.filters).toMatchObject({ status: fixture.matched.status, assigneeId: fixture.assignee.id, priorities: ['high'],
     fieldFilter: { rules: [{ fieldId: fixture.componentFieldId, operator: 'includes', value: fixture.componentOptionId }] },
-    planning: { dates: { mode: 'due', from: '2026-11-25', to: '2026-11-26' } } });
+    planning: { dates: { mode: 'end', from: '2026-11-25', to: '2026-11-26' } } });
   await expect(review.getByText('우선순위 · 높음', { exact: true })).toBeVisible();
   await expect(review.getByRole('list', { name: '적용할 검색 조건' })).toContainText(renamedReleaseComponent);
   await review.getByLabel('보기 이름', { exact: true }).fill(`이관한 업무 표 ${fixture.suffix}`);
@@ -225,7 +225,7 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   await expect(chooser).toHaveCount(0);
   const storedView = result.view;
   if (!storedView) throw new Error('The server did not keep the saved Jira view.');
-  expect(storedView.sort).toEqual([{ field: 'dueDate', direction: 'desc' }]);
+  expect(storedView.sort).toEqual([{ field: 'endDate', direction: 'desc' }]);
   expect((await nativeViewList(request, f.jiraProjectId)).map(view => view.id)).toEqual([storedView.id]);
   const list = editor.getByRole('region', { name: '업무 목록', exact: true });
   const ticket = list.getByRole('button', { name: `목록 업무 열기 ${f.matched.key} ${f.matched.title}`, exact: true });
@@ -251,7 +251,7 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   expect(revisions.find(revision => revision.version === f.original.version)?.content).toEqual(f.original.content);
 
   const moved = await read<Issue>(await request.patch(`/api/issues/${f.unmatched.id}`, {
-    data: { expectedVersion: f.unmatched.version, dueDate: '2026-11-26' },
+    data: { expectedVersion: f.unmatched.version, endDate: '2026-11-26' },
   }));
   const refreshButton = page.getByRole('button', { name: '참조 새로고침', exact: true });
   const [refreshed] = await Promise.all([

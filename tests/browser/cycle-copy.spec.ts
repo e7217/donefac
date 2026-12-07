@@ -92,7 +92,9 @@ test('360px에서 기존 사이클을 복제하고 변경된 원본과 유실된
     expect(first.dependencies).toMatchObject([{ predecessorKey: parent.key, successorKey: child.key, type: 'FS', lagDays: 0 }]);
     expect(first.omitted).toEqual({ parents: 0, dependencies: 1 });
     const reviewSection = dialog.getByRole('region', { name: '복제 미리보기 결과', exact: true });
-    await expect(reviewSection).toContainText('마감 2026-11-27');
+    // Issues no longer carry a due date; the shifted cycle target date and issue end date are shown instead.
+    await expect(reviewSection).toContainText('목표일2026-11-27');
+    await expect(reviewSection).toContainText('시작 2026-11-23 · 종료 2026-11-24');
     await expect(reviewSection).toContainText(`상위 업무 ${parent.key}`);
     await expect(reviewSection).toContainText('의존성 1건을 제외합니다.');
     expect((await snapshot()).planningItems?.find(plan => plan.name === targetName)).toBeUndefined();

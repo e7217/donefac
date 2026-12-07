@@ -16,8 +16,8 @@ test('내 업무 검색은 전체 페이지를 검색하고 참여 조건과 검
   const created: Issue[] = [];
   const row = (issue: Issue) => page.locator(`[data-issue-review-id="${issue.id}"]`);
 
-  async function create(label: string, projectId: string, dueDate: string, fields: Partial<Issue> = {}) {
-    const response = await request.post('/api/issues', { headers, data: { projectId, title: `${prefix} ${label}`, dueDate,
+  async function create(label: string, projectId: string, endDate: string, fields: Partial<Issue> = {}) {
+    const response = await request.post('/api/issues', { headers, data: { projectId, title: `${prefix} ${label}`, endDate,
       assigneeId: peer.id, collaboratorIds: [actor.id], reporterId: null, status: 'todo', ...fields } });
     expect(response.status(), await response.text()).toBe(201);
     const issue = await response.json() as Issue;
@@ -43,7 +43,7 @@ test('내 업무 검색은 전체 페이지를 검색하고 참여 조건과 검
     await role.selectOption('collaborating');
     await expect(row(late)).toHaveCount(0);
 
-    const pager = page.getByRole('navigation', { name: '마감 초과 페이지', exact: true });
+    const pager = page.getByRole('navigation', { name: '종료일 지남 페이지', exact: true });
     await pager.getByRole('button', { name: '다음', exact: true }).click();
     await expect(row(late)).toBeVisible();
     await search.fill(`${prefix} 일반 확인`);
@@ -113,9 +113,9 @@ test('내 업무에서 현재 페이지의 두 프로젝트 업무를 일괄 검
   const created: Issue[] = [];
   let configured: ProjectWorkflow | undefined;
 
-  async function create(projectId: string, name: string, dueDate: string, collaboratorIds = [actorId]) {
+  async function create(projectId: string, name: string, endDate: string, collaboratorIds = [actorId]) {
     const response = await request.post('/api/issues', { headers, data: {
-      projectId, title: `내 업무 일괄 ${suffix} ${name}`, dueDate, status: 'todo', priority: 'medium', reporterId: null,
+      projectId, title: `내 업무 일괄 ${suffix} ${name}`, endDate, status: 'todo', priority: 'medium', reporterId: null,
       assigneeId: peerId, collaboratorIds,
     } });
     expect(response.status(), await response.text()).toBe(201);
@@ -134,7 +134,7 @@ test('내 업무에서 현재 페이지의 두 프로젝트 업무를 일괄 검
     const earlier: Issue[] = [];
     for (let index = 1; index <= 20; index++) earlier.push(await create(first.id, `첫 페이지 ${index}`, '2026-07-10'));
     const late = await create(first.id, '둘째 페이지', '2026-07-16');
-    const today = await create(second.id, '오늘 마감', '2026-07-17');
+    const today = await create(second.id, '오늘 종료', '2026-07-17');
     const excluded = await create(second.id, '참여 범위 밖', '2026-07-17', []);
 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
@@ -145,7 +145,7 @@ test('내 업무에서 현재 페이지의 두 프로젝트 업무를 일괄 검
     const toggle = page.getByRole('button', { name: '내 업무 일괄 편집', exact: true });
     const allVisible = page.getByRole('checkbox', { name: '표시된 업무 전체 선택', exact: true });
     const selection = (issue: Issue) => page.locator('.my-work-list').getByRole('checkbox', { name: `${issue.key} 업무 선택`, exact: true });
-    const pagination = page.getByRole('navigation', { name: '마감 초과 페이지', exact: true });
+    const pagination = page.getByRole('navigation', { name: '종료일 지남 페이지', exact: true });
     const next = pagination.getByRole('button', { name: '다음', exact: true });
     const previous = pagination.getByRole('button', { name: '이전', exact: true });
     const editor = page.getByRole('region', { name: '업무 일괄 편집', exact: true });
@@ -325,7 +325,7 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
   }
 });
 
-test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한을 확인하고 원래 티켓을 연다', async ({ page, request }) => {
+test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 종료일을 확인하고 원래 티켓을 연다', async ({ page, request }) => {
   test.setTimeout(65_000);
   const prefix = `내 업무 검사 ${randomUUID()}`;
   const response = await request.get('/api/workspace');
@@ -344,7 +344,7 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
   const row = (issue: Issue) => page.locator(`[data-issue-review-id="${issue.id}"]`);
 
   try {
-    const priorityDate = await create('별도 목표 마감일', {
+    const priorityDate = await create('종료일이 지난 진행 중 업무', {
       projectId: projectA.id, assigneeId: actor.id, collaboratorIds: [actor.id],
       status: 'in_progress', endDate: '2026-07-16',
     });
@@ -355,16 +355,16 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
       projectId: projectB.id, assigneeId: otherActor.id, collaboratorIds: [actor.id],
       status: 'review', endDate: '2026-07-17',
     });
-    const soon = await create('곧 마감할 업무', {
+    const soon = await create('곧 종료할 업무', {
       projectId: projectA.id, assigneeId: actor.id, endDate: '2026-07-23',
     });
-    const later = await create('나중에 마감할 업무', {
+    const later = await create('나중에 종료할 업무', {
       projectId: projectB.id, assigneeId: actor.id, endDate: '2026-07-26',
     });
-    const noDate = await create('기한이 없는 업무', {
+    const noDate = await create('종료일이 없는 업무', {
       projectId: projectB.id, collaboratorIds: [actor.id],
     });
-    const done = await create('기한을 지난 완료 업무', {
+    const done = await create('종료일이 지난 완료 업무', {
       projectId: projectA.id, assigneeId: actor.id, status: 'done', endDate: '2026-07-15',
     });
     const cancelled = await create('취소한 협력 업무', {
@@ -386,12 +386,12 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
     const includeTerminal = page.getByRole('checkbox', { name: '완료·취소 포함', exact: true });
     const allProjects = await project.inputValue();
 
-    const overdue = section('마감 초과');
+    const overdue = section('종료일 지남');
     const overdueRows = overdue.getByRole('button').filter({ hasText: prefix });
     await expect(overdueRows).toHaveCount(2);
     await expect(overdueRows.nth(0)).toContainText(older.title);
     await expect(overdueRows.nth(1)).toContainText(priorityDate.title);
-    await expect(row(priorityDate)).toContainText('목표 마감일');
+    await expect(row(priorityDate)).toContainText('종료일 2026-07-16');
     const bounds = await row(priorityDate).boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -399,13 +399,13 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
     await expect(row(priorityDate)).toContainText(projectA.name);
     await expect(row(priorityDate)).toContainText('진행 중');
     await expect(row(priorityDate)).toContainText('담당');
-    await expect(section('오늘 마감').getByRole('button').filter({ hasText: today.title })).toBeVisible();
-    await expect(row(today)).toContainText('계획 종료일');
+    await expect(section('오늘 종료').getByRole('button').filter({ hasText: today.title })).toBeVisible();
+    await expect(row(today)).toContainText('종료일 2026-07-17');
     await expect(row(today)).toContainText(projectB.name);
     await expect(row(today)).toContainText('협력');
     await expect(section('7일 이내').getByRole('button').filter({ hasText: soon.title })).toBeVisible();
     await expect(section('이후').getByRole('button').filter({ hasText: later.title })).toBeVisible();
-    await expect(section('기한 없음').getByRole('button').filter({ hasText: noDate.title })).toBeVisible();
+    await expect(section('종료일 없음').getByRole('button').filter({ hasText: noDate.title })).toBeVisible();
     for (const hidden of [done, cancelled, other]) await expect(row(hidden)).toHaveCount(0);
 
     await includeTerminal.check();
@@ -413,7 +413,7 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 기한�
     await grouping.selectOption({ label: '상태 기준' });
     await expect(section('검토').getByRole('button').filter({ hasText: today.title })).toBeVisible();
     await expect(section('취소').getByRole('button').filter({ hasText: cancelled.title })).toBeVisible();
-    await grouping.selectOption({ label: '마감 기준' });
+    await grouping.selectOption({ label: '종료일 기준' });
     await includeTerminal.uncheck();
 
     await scope.selectOption({ label: '담당 업무' });
@@ -560,9 +560,9 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
   const actorId = actor.id, peerId = peer.id;
   const headers = { 'X-Actor-Id': actorId };
   const created: Issue[] = [];
-  async function create(label: string, projectId: string, dueDate: string, fields: Partial<Issue> = {}) {
+  async function create(label: string, projectId: string, endDate: string, fields: Partial<Issue> = {}) {
     const response = await request.post('/api/issues', { headers, data: {
-      projectId, title: `${prefix} ${label}`, dueDate, reporterId: null,
+      projectId, title: `${prefix} ${label}`, endDate, reporterId: null,
       assigneeId: peerId, collaboratorIds: [actorId], ...fields,
     } });
     expect(response.status(), await response.text()).toBe(201);
@@ -575,7 +575,7 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     const earlier: Issue[] = [];
     for (let index = 1; index <= 20; index++) earlier.push(await create(`이전 페이지 ${index}`, projectA.id, '2026-07-10'));
     const opener = await create('두 번째 페이지에서 검토 시작', projectB.id, '2026-07-16', { status: 'review' });
-    const today = await create('오늘 마감하는 다른 프로젝트 업무', projectA.id, '2026-07-17');
+    const today = await create('오늘 종료하는 다른 프로젝트 업무', projectA.id, '2026-07-17');
     const excluded = await create('협력 역할 필터 밖 업무', projectB.id, '2026-07-17', { assigneeId: actor.id, collaboratorIds: [] });
     const queueHash = `#/${projectA.id}/mywork`;
     const issueHash = (issue: Issue) => `${queueHash}?issue=${issue.id}`;
@@ -597,8 +597,8 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     await expect(heading).toBeVisible({ timeout: 25_000 });
     await worker.selectOption(actor.id);
     await role.selectOption('collaborating');
-    const overdue = page.getByRole('region', { name: '마감 초과', exact: true });
-    const paging = overdue.getByRole('navigation', { name: '마감 초과 페이지', exact: true });
+    const overdue = page.getByRole('region', { name: '종료일 지남', exact: true });
+    const paging = overdue.getByRole('navigation', { name: '종료일 지남 페이지', exact: true });
     await expect(overdue.locator('[data-issue-review-id]')).toHaveCount(20);
     await expect(row(earlier[0])).toBeVisible();
     await expect(row(opener)).toHaveCount(0);

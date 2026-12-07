@@ -177,17 +177,17 @@ test('360px 문서에서 공유 보기 업무 목록을 삽입하고 현재 상�
 test('문서의 업무 목록과 현황 상세에 공유 보기의 최신 정렬을 반영한다', async ({ page, blocks: f }) => {
   const projectId = f.source.projectId!;
   const query = `${f.prefix} 정렬 업무`;
-  async function create(suffix: string, dueDate: string | null) {
-    const response = await f.requests.post('/api/issues', { data: { projectId, title: `${query} ${suffix}`, status: 'todo', dueDate } });
+  async function create(suffix: string, endDate: string | null) {
+    const response = await f.requests.post('/api/issues', { data: { projectId, title: `${query} ${suffix}`, status: 'todo', endDate } });
     expect(response.status(), await response.text()).toBe(201);
     return response.json() as Promise<Issue>;
   }
-  const later = await create('늦은 마감일', '2027-02-03');
-  const noDate = await create('마감일 미정', null);
-  const earlier = await create('이른 마감일', '2027-02-01');
+  const later = await create('늦은 종료일', '2027-02-03');
+  const noDate = await create('종료일 미정', null);
+  const earlier = await create('이른 종료일', '2027-02-01');
   const viewResponse = await f.requests.post('/api/views', { data: {
-    projectId, name: `${f.prefix} 마감일순`, layout: 'list',
-    sort: [{ field: 'dueDate', direction: 'asc' }],
+    projectId, name: `${f.prefix} 종료일순`, layout: 'list',
+    sort: [{ field: 'endDate', direction: 'asc' }],
     filters: { query, status: 'all', assigneeId: 'all', type: 'all' },
   } });
   expect(viewResponse.status(), await viewResponse.text()).toBe(201);
@@ -214,7 +214,7 @@ test('문서의 업무 목록과 현황 상세에 공유 보기의 최신 정렬
     await expectOrder([earlier, later, noDate]);
 
     const changed = await f.requests.patch(`/api/views/${view.id}`, { data: {
-      expectedVersion: view.version, sort: [{ field: 'dueDate', direction: 'desc' }],
+      expectedVersion: view.version, sort: [{ field: 'endDate', direction: 'desc' }],
     } });
     expect(changed.status(), await changed.text()).toBe(200);
     view = await changed.json() as SavedView;
