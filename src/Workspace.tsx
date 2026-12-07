@@ -1621,7 +1621,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
             onCopySubmissionLink={() => copyIntakeLink()} onCopyRequestLink={copyIntakeLink}
             issueOverlayOpen={Boolean(issueId)} onOpenLinkedIssue={openIntakeIssue} />
         </Suspense>}
-        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>사이클 계획을 불러오는 중입니다.</p></div>}>
+        {view === 'backlog' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>스프린트 계획을 불러오는 중입니다.</p></div>}>
           <CycleBoard key={`${projectId}:${actorId}`} {...props} initialCycleId={planningId} onChangeCycle={id => openPlanIn('backlog', id)}
             filters={cycleFilters} onFiltersChange={changeCycleFilters} onOpenIssueSchedule={openPlannedIssueSchedule}
             onOpenIssueForReview={openIssueForReview}

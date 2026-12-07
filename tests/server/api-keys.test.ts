@@ -132,7 +132,7 @@ test('read-only public routes enforce project scope, minimal users, supported lo
     const { token } = await f.create(); const headers = bearer(token);
     const shared = await f.call<DocPage>('/documents', 'POST', { title: '공통 문서', projectId: null });
     const outside = await f.call<DocPage>('/documents', 'POST', { title: '다른 프로젝트 문서', projectId: 'project-team' });
-    const outsidePlan = await f.call<PlanningItem>('/planning-items', 'POST', { projectId: 'project-team', kind: 'cycle', name: '다른 프로젝트 사이클' });
+    const outsidePlan = await f.call<PlanningItem>('/planning-items', 'POST', { projectId: 'project-team', kind: 'cycle', name: '다른 프로젝트 스프린트' });
     assert.deepEqual((await f.call<Project[]>('/v1/projects', 'GET', undefined, headers)).data.map(project => project.id), ['project-neo']);
     const issues = (await f.call<Issue[]>('/v1/issues', 'GET', undefined, headers)).data; assert.ok(issues.length); assert.ok(issues.every(issue => issue.projectId === 'project-neo'));
     const docs = (await f.call<DocPage[]>('/v1/documents', 'GET', undefined, headers)).data; assert.ok(docs.every(document => document.projectId === 'project-neo'));

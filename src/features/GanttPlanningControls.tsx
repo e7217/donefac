@@ -103,7 +103,7 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
         {!isProject ? (
           <span>프로젝트를 선택하면 계획 일정을 수정할 수 있습니다.</span>
         ) : (
-          <span>사이클 · 모듈 · 릴리스 {items.length}개</span>
+          <span>스프린트 · 모듈 · 릴리스 {items.length}개</span>
         )}
       </div>
 
@@ -212,7 +212,7 @@ function ProjectPlanningControls(props: GanttPlanningControlsProps) {
                 <p className="gantt-planning-empty">
                   {items.length
                     ? '조건에 맞는 계획이 없습니다.'
-                    : '등록된 계획이 없습니다. 사이클·모듈·릴리스 화면에서 계획을 만드세요.'}
+                    : '등록된 계획이 없습니다. 스프린트·모듈·릴리스 화면에서 계획을 만드세요.'}
                 </p>
               )}
               {visible.length > PAGE_SIZE && (

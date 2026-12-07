@@ -1700,15 +1700,15 @@ export function createApp(options: {
     if (Object.keys(req.query).some(key => !['cycleId', 'cursor', 'limit'].includes(key)) ||
       (cycleId !== undefined && !isId(cycleId)) || (cursor !== undefined && !isId(cursor)) ||
       typeof limit !== 'string' || !/^(?:[1-9]|[1-4][0-9]|50)$/u.test(limit)) {
-      return fail('사이클 완료 기록의 조회 조건을 확인해 주세요.');
+      return fail('스프린트 완료 기록의 조회 조건을 확인해 주세요.');
     }
     res.set('Cache-Control', 'no-store').json(cycleCompletionRecords.list(id, { cycleId, cursor, limit: Number(limit) }));
   });
   app.get(`${cycleCompletionRecordsPath}/:recordId`, (req, res) => {
-    if (Object.keys(req.query).length) return fail('사이클 완료 기록 상세에는 조회 조건을 사용할 수 없습니다.');
+    if (Object.keys(req.query).length) return fail('스프린트 완료 기록 상세에는 조회 조건을 사용할 수 없습니다.');
     const { id } = get<Project>('projects', req.params.projectId);
     const record = cycleCompletionRecords.get(id, req.params.recordId);
-    if (!record) return fail('사이클 완료 기록을 찾을 수 없습니다.', 404);
+    if (!record) return fail('스프린트 완료 기록을 찾을 수 없습니다.', 404);
     const retrospective = store.get<DocPage>('documents', cycleRetrospectiveId(id, record.id));
     const scope = apiKeys.projectScope(req);
     const retrospectiveDocumentId = retrospective && (!scope || retrospective.projectId && scope.includes(retrospective.projectId))
@@ -1717,11 +1717,11 @@ export function createApp(options: {
   });
   app.post(`${cycleCompletionRecordsPath}/:recordId/retrospective`, (req, res) => {
     if (Object.keys(req.query).length || !req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Object.keys(req.body).length) {
-      return fail('사이클 회고 문서 요청을 확인해 주세요.');
+      return fail('스프린트 회고 문서 요청을 확인해 주세요.');
     }
     const project = get<Project>('projects', req.params.projectId);
     const record = cycleCompletionRecords.get(project.id, req.params.recordId);
-    if (!record) return fail('사이클 완료 기록을 찾을 수 없습니다.', 404);
+    if (!record) return fail('스프린트 완료 기록을 찾을 수 없습니다.', 404);
     const id = cycleRetrospectiveId(project.id, record.id);
     const result = store.transaction(() => {
       const existing = store.get<DocPage>('documents', id);
@@ -1732,7 +1732,7 @@ export function createApp(options: {
       const document = validateDocument({ id, projectId: project.id, parentId: null, title, content, plainText: '', icon: '📝',
         status: 'draft', version: 1, authorId, createdAt: timestamp, updatedAt: timestamp });
       store.put('documents', document);
-      revision(document, authorId, '사이클 완료 기록에서 회고 문서 생성');
+      revision(document, authorId, '스프린트 완료 기록에서 회고 문서 생성');
       activity(req, 'document', document.id, '문서 생성', document.title);
       notifyDocumentCreated(document);
       return { document, created: true };
@@ -1748,10 +1748,10 @@ export function createApp(options: {
         (expectedRevision !== undefined && (typeof expectedRevision !== 'string' || !/^[a-f0-9]{64}$/u.test(expectedRevision))) ||
         (date === undefined && (offset !== undefined || expectedRevision !== undefined)) ||
         (Number(offset) > 0 && expectedRevision === undefined)) {
-      return fail('사이클 진행 추이의 날짜와 조회 위치를 확인해 주세요.');
+      return fail('스프린트 진행 추이의 날짜와 조회 위치를 확인해 주세요.');
     }
     const cycle = store.get<PlanningItem>('planning_items', cycleId);
-    if (!cycle || cycle.kind !== 'cycle' || cycle.projectId !== projectId) return fail('프로젝트의 사이클을 찾을 수 없습니다.', 404);
+    if (!cycle || cycle.kind !== 'cycle' || cycle.projectId !== projectId) return fail('프로젝트의 스프린트를 찾을 수 없습니다.', 404);
     const latest = cycle.status === 'completed' ? cycleCompletionRecords.list(projectId, { cycleId, limit: 1 }).items[0] : undefined;
     // Native restore may renew a plan's version while preserving its last edit time.
     const completedAt = latest && latest.completedAt === cycle.updatedAt && latest.cycle.version <= cycle.version
@@ -1768,7 +1768,7 @@ export function createApp(options: {
     const revision = createHash('sha256').update(JSON.stringify([projectId, cycleId, cycle.version, progress.completedAt,
       progress.windowStart, progress.windowEnd, ledger.coverage, newest?.id, newest?.sequence])).digest('hex');
     if (expectedRevision !== undefined && expectedRevision !== revision) {
-      return fail('사이클 진행 추이가 바뀌었습니다. 최신 결과를 다시 불러와 주세요.', 409, { reason: 'stale_cycle_progress', revision });
+      return fail('스프린트 진행 추이가 바뀌었습니다. 최신 결과를 다시 불러와 주세요.', 409, { reason: 'stale_cycle_progress', revision });
     }
     if (date !== undefined && !progress.evidence) return fail('현재 조회 기간에 속하는 날짜를 선택해 주세요.');
     res.set('Cache-Control', 'no-store').json({ ...progress, revision });
@@ -1842,7 +1842,7 @@ export function createApp(options: {
       const cycleLabel = targetCycle?.name ?? '백로그';
       const membership = sourceId !== targetId ? `${sourceCycle?.name ?? '백로그'} → ${cycleLabel}` : cycleLabel;
       const rank = orderChanged && anchor ? ` · ${anchor.key} ${position === 'before' ? '앞으로' : '뒤로'} 이동` : '';
-      const history = { action: '사이클 보드 이동', detail: `${issue.key} · ${membership}${rank}` };
+      const history = { action: '스프린트 보드 이동', detail: `${issue.key} · ${membership}${rank}` };
       if (sourceId !== targetId) {
         const prepared = prepareIssueUpdate(issue, { cycleId: targetId });
         const { cycleId, cycle, version, updatedAt } = prepared.issue;
@@ -2065,7 +2065,7 @@ export function createApp(options: {
     const result = cycleCopy.apply(String(req.params.id), actorId, req.body, {
       cycle: item => {
         planning.persistCycleCopy(item);
-        recordActivity(actorId, 'planning', item.id, '사이클 복제', item.name);
+        recordActivity(actorId, 'planning', item.id, '스프린트 복제', item.name);
       },
       issue: issue => commitIssueCreation(actorId, issue),
       dependency: (link, batch) => saveNewDependency(req, link, batch),
@@ -2127,7 +2127,7 @@ export function createApp(options: {
     const input = req.body as Record<string, unknown>;
     if (!input || typeof input !== 'object' || Array.isArray(input) ||
         Object.keys(input).some(key => !['requestId', 'targetCycle', 'issue'].includes(key))) {
-      return fail('사이클 보드의 업무 생성 요청을 확인해 주세요.');
+      return fail('스프린트 보드의 업무 생성 요청을 확인해 주세요.');
     }
     const projectId = String(req.params.projectId);
     const { issue } = input;
@@ -2135,7 +2135,7 @@ export function createApp(options: {
     const fields = issue as Record<string, unknown>;
     if ((Object.hasOwn(fields, 'projectId') && fields.projectId !== projectId) ||
         Object.hasOwn(fields, 'cycleId') || Object.hasOwn(fields, 'cycle')) {
-      return fail('업무의 프로젝트와 사이클은 선택한 보드에서 지정합니다.');
+      return fail('업무의 프로젝트와 스프린트는 선택한 보드에서 지정합니다.');
     }
     const target = parseCycleBoardDestination(input.targetCycle);
     const result = issueCreation.create(() => actor(req), input, () => {

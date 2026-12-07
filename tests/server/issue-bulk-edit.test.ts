@@ -129,8 +129,8 @@ function customField(id: string, name: string, kind: CustomFieldDefinition['kind
 test('project bulk planning assigns and clears touched memberships together and replays its receipt', async t => {
   const f = await fixture(t);
   const [oldCycle, oldModule, oldRelease, cycle, module, release] = await Promise.all([
-    f.createPlan('cycle', '기존 사이클'), f.createPlan('module', '기존 모듈'), f.createPlan('release', '기존 릴리스'),
-    f.createPlan('cycle', '새 사이클'), f.createPlan('module', '새 모듈'), f.createPlan('release', '새 릴리스'),
+    f.createPlan('cycle', '기존 스프린트'), f.createPlan('module', '기존 모듈'), f.createPlan('release', '기존 릴리스'),
+    f.createPlan('cycle', '새 스프린트'), f.createPlan('module', '새 모듈'), f.createPlan('release', '새 릴리스'),
   ]);
   const old = { cycleId: oldCycle.id, moduleId: oldModule.id, releaseId: oldRelease.id };
   const next = { cycleId: cycle.id, moduleId: module.id, releaseId: release.id };
@@ -185,7 +185,7 @@ test('project bulk planning assigns and clears touched memberships together and 
 
 test('project bulk planning rejects wrong-kind, foreign and new archived memberships without partial changes', async t => {
   const f = await fixture(t);
-  const cycle = await f.createPlan('cycle', '보관할 사이클');
+  const cycle = await f.createPlan('cycle', '보관할 스프린트');
   const wrongKind = await f.createPlan('module', '다른 종류');
   const foreign = await f.createPlan('release', '다른 프로젝트의 릴리스', otherProjectId);
   const existing = await f.createIssue('보관 전 연결한 업무', { cycleId: cycle.id });

@@ -14,7 +14,7 @@ const FIELD_LABELS = {
   type: '유형', status: '상태', priority: '우선순위', assigneeId: '담당자', reporterId: '요청자',
   collaboratorIds: '참여자', parentId: '상위 업무', labels: '라벨', startDate: '시작일', endDate: '종료일',
   estimate: '예상 소요 (포인트)', plannedEffortMinutes: '계획 작업 시간 (분)',
-  cycleId: '사이클', moduleId: '모듈', releaseId: '릴리스',
+  cycleId: '스프린트', moduleId: '모듈', releaseId: '릴리스',
 } satisfies Record<Exclude<IssueChangeHistoryField, `custom:${string}`>, string>;
 const PLAN_FIELDS = { cycleId: 'cycle', moduleId: 'module', releaseId: 'release' } as const;
 /** Fields that older history entries may still name although issues no longer have them (#9 removed `dueDate`). */

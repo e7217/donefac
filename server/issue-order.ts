@@ -45,7 +45,7 @@ function parseMove(value: Record<string, unknown>): IssueOrderMove {
 export function parseCycleBoardDestination(value: unknown): CycleBoardDestination {
   if (value === null) return null;
   if (!isRecord(value) || Object.keys(value).length !== 2 || !isBoardId(value.id) || !isVersion(value.expectedVersion)) {
-    return fail('사이클 ID와 조회한 버전을 확인해 주세요.');
+    return fail('스프린트 ID와 조회한 버전을 확인해 주세요.');
   }
   return { id: value.id, expectedVersion: value.expectedVersion };
 }
@@ -55,7 +55,7 @@ export function readCycleBoardDestination(store: Store, projectId: string, refer
   const current = store.get<PlanningItem>('planning_items', reference.id);
   const matching = current?.projectId === projectId && current.kind === 'cycle';
   if (!matching || (current.status !== 'planned' && current.status !== 'active') || current.version !== reference.expectedVersion) {
-    return fail('사이클의 버전이나 상태가 변경되었습니다. 최신 보드를 확인해 주세요.', 409, {
+    return fail('스프린트의 버전이나 상태가 변경되었습니다. 최신 보드를 확인해 주세요.', 409, {
       reason: role === 'source' ? 'source_cycle_changed' : 'target_cycle_changed',
       ...(matching ? { currentCycleVersion: current.version } : {}),
     });
@@ -65,9 +65,9 @@ export function readCycleBoardDestination(store: Store, projectId: string, refer
 
 function parseCycleBoardMove(value: unknown): CycleBoardMoveInput {
   if (!isRecord(value) || Object.keys(value).some(key => !['requestId', 'issueId', 'expectedVersion', 'expectedIssueVersion',
-    'sourceCycle', 'targetCycle', 'anchorId', 'position'].includes(key))) return fail('사이클 보드 이동 요청을 확인해 주세요.');
+    'sourceCycle', 'targetCycle', 'anchorId', 'position'].includes(key))) return fail('스프린트 보드 이동 요청을 확인해 주세요.');
   const { requestId, issueId, expectedVersion, expectedIssueVersion, anchorId, position } = value;
-  if (!isId(requestId) || !creationRequestId.test(requestId)) return fail('사이클 보드 이동 요청 ID를 확인해 주세요.');
+  if (!isId(requestId) || !creationRequestId.test(requestId)) return fail('스프린트 보드 이동 요청 ID를 확인해 주세요.');
   if (!isBoardId(issueId) || (anchorId !== null && !isBoardId(anchorId)) || issueId === anchorId || (position !== 'before' && position !== 'after')) {
     return fail('이동할 업무와 기준 업무를 확인해 주세요.');
   }
@@ -230,7 +230,7 @@ export class IssueOrderService {
     if (move.anchorId !== null) {
       const anchor = this.store.get<Issue>('issues', move.anchorId);
       if (anchor?.projectId !== order.projectId || laneId(anchor) !== targetId) {
-        return fail('기준 업무의 사이클이 변경되었습니다. 최신 보드를 확인해 주세요.', 409, { reason: 'anchor_changed' });
+        return fail('기준 업무의 스프린트가 변경되었습니다. 최신 보드를 확인해 주세요.', 409, { reason: 'anchor_changed' });
       }
       return anchor;
     }
@@ -251,7 +251,7 @@ export class IssueOrderService {
         .get(move.requestId) as MoveReceipt | undefined;
       if (receipt) {
         if (receipt.project_id !== projectId || receipt.issue_id !== move.issueId || receipt.actor_id !== actorId || receipt.fingerprint !== fingerprint) {
-          return fail('이미 사용한 사이클 보드 이동 요청입니다.', 409, { reason: 'request_reused' });
+          return fail('이미 사용한 스프린트 보드 이동 요청입니다.', 409, { reason: 'request_reused' });
         }
         const current = this.store.get<Issue>('issues', receipt.issue_id);
         if (current?.projectId !== projectId) {
@@ -261,7 +261,7 @@ export class IssueOrderService {
       }
       const order = this.get(projectId);
       if (order.version !== move.expectedVersion) {
-        return fail('프로젝트 업무 순서나 사이클 배정이 변경되었습니다. 최신 보드를 확인해 주세요.', 409,
+        return fail('프로젝트 업무 순서나 스프린트 배정이 변경되었습니다. 최신 보드를 확인해 주세요.', 409,
           { reason: 'order_changed', currentVersion: order.version });
       }
       const source = this.store.get<Issue>('issues', move.issueId);
@@ -274,7 +274,7 @@ export class IssueOrderService {
       }
       const sourceCycle = readCycleBoardDestination(this.store, projectId, move.sourceCycle, 'source');
       if (laneId(source) !== (sourceCycle?.id ?? null)) {
-        return fail('이동할 업무의 사이클이 변경되었습니다. 최신 보드를 확인해 주세요.', 409, { reason: 'source_cycle_changed' });
+        return fail('이동할 업무의 스프린트가 변경되었습니다. 최신 보드를 확인해 주세요.', 409, { reason: 'source_cycle_changed' });
       }
       const targetCycle = readCycleBoardDestination(this.store, projectId, move.targetCycle, 'target');
       const anchor = this.cycleAnchor(order, move);
@@ -290,7 +290,7 @@ export class IssueOrderService {
   }
 
   clearCycleMovesForImport(): void {
-    if (!this.store.db.isTransaction) fail('사이클 보드 이동 기록 초기화에는 트랜잭션이 필요합니다.', 500);
+    if (!this.store.db.isTransaction) fail('스프린트 보드 이동 기록 초기화에는 트랜잭션이 필요합니다.', 500);
     this.store.db.exec('DELETE FROM cycle_board_move_requests');
   }
 

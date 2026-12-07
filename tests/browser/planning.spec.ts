@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Issue, PlanningItem, PlanningKind, WorkspaceSnapshot } from '../../shared/types';
 import { editIssueBody, issueDialog, revealIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 
-const labels = { cycle: '사이클', module: '모듈', release: '릴리스' };
+const labels = { cycle: '스프린트', module: '모듈', release: '릴리스' };
 const dateAt = (offset: number) => { const date = new Date(); date.setUTCDate(date.getUTCDate() + offset); return date.toISOString().slice(0, 10); };
 const snapshot = async (request: APIRequestContext) => await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
 async function plan(request: APIRequestContext, projectId: string, kind: PlanningKind, name: string) { const response = await request.post('/api/planning-items', { data: { projectId, kind, name } }); expect(response.ok()).toBeTruthy(); return await response.json() as PlanningItem; }
@@ -135,12 +135,12 @@ test('360px에서 선택한 릴리스를 다시 열고 간트에서 연결 업�
   }
 });
 
-test('사이클·모듈·릴리스를 생성하고 책임자와 날짜 및 상태를 저장한다', async ({ page, request }) => {
+test('스프린트·모듈·릴리스를 생성하고 책임자와 날짜 및 상태를 저장한다', async ({ page, request }) => {
   const initial = await snapshot(request), project = initial.projects[0];
   const created: PlanningItem[] = [];
   try {
     await page.goto(`/#/${project.id}/planning`);
-    await expect(page.getByRole('heading', { name: '사이클 · 모듈 · 릴리스', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '스프린트 · 모듈 · 릴리스', exact: true })).toBeVisible();
     for (const kind of ['cycle', 'module', 'release'] as const) {
       await page.locator('.planning-kind-tabs button').filter({ hasText: labels[kind] }).click();
       await page.getByRole('button', { name: `${labels[kind]} 만들기`, exact: true }).first().click();
@@ -176,7 +176,7 @@ test('업무 일괄 배정의 충돌은 전체 취소되고 선택은 유지되�
     for (let index = 0; index < 2; index++) { const response = await request.post('/api/issues', { data: { projectId: project.id, title: `${prefix}-${index}` } }); expect(response.ok()).toBeTruthy(); issues.push(await response.json() as Issue); }
     await page.goto(`/#/${project.id}/planning`);
     await page.locator('.planning-item-card').filter({ hasText: item.name }).click();
-    const editor = page.getByRole('region', { name: '사이클 상세' });
+    const editor = page.getByRole('region', { name: '스프린트 상세' });
     await editor.getByRole('button', { name: '업무 연결·해제', exact: true }).click();
     await editor.getByLabel('연결할 업무 검색', { exact: true }).fill(prefix);
     for (const issue of issues) await editor.getByRole('checkbox', { name: `${issue.key} 계획 연결`, exact: true }).check();
@@ -208,7 +208,7 @@ test('업무 일괄 배정의 충돌은 전체 취소되고 선택은 유지되�
     await expect(editor.getByLabel('계획 상태', { exact: true })).toHaveValue('archived');
     await editor.locator('.planning-linked-issue').filter({ hasText: issues[1].title }).click();
     const panel = issueDialog(page);
-    const cycleSelect = await openPlanPicker(panel, '사이클');
+    const cycleSelect = await openPlanPicker(panel, '스프린트');
     await expect(cycleSelect).toHaveValue(item.id);
     await expect(cycleSelect.locator('option:checked')).toContainText('보관됨');
     await page.keyboard.press('Escape');
@@ -227,11 +227,11 @@ test('업무 일괄 배정의 충돌은 전체 취소되고 선택은 유지되�
   } finally { for (const issue of issues) await request.delete(`/api/issues/${issue.id}`); await cleanPlan(request, item.id); }
 });
 
-test('완료된 사이클은 기존 업무에서 확인하고 해제할 수 있으며 새 연결 후보에는 나타나지 않는다', async ({ page, request }) => {
+test('완료된 스프린트는 기존 업무에서 확인하고 해제할 수 있으며 새 연결 후보에는 나타나지 않는다', async ({ page, request }) => {
   const { projects: [project] } = await snapshot(request);
   const suffix = randomUUID().slice(0, 8);
   const response = await request.post('/api/planning-items', { data: {
-    projectId: project.id, kind: 'cycle', name: `완료할 사이클 ${suffix}`, status: 'active',
+    projectId: project.id, kind: 'cycle', name: `완료할 스프린트 ${suffix}`, status: 'active',
     startDate: dateAt(-7), endDate: dateAt(0),
   } });
   expect(response.status(), await response.text()).toBe(201);
@@ -256,9 +256,9 @@ test('완료된 사이클은 기존 업무에서 확인하고 해제할 수 있�
     expect(completed.status(), await completed.text()).toBe(200);
 
     await page.goto(`/#/${project.id}/planning/${cycle.id}`);
-    const editor = page.getByRole('region', { name: '사이클 상세', exact: true });
+    const editor = page.getByRole('region', { name: '스프린트 상세', exact: true });
     await expect(editor.getByLabel('계획 상태', { exact: true })).toHaveValue('completed');
-    await expect(editor.getByText('완료된 사이클에는 새 업무를 연결할 수 없습니다.', { exact: false })).toBeVisible();
+    await expect(editor.getByText('완료된 스프린트에는 새 업무를 연결할 수 없습니다.', { exact: false })).toBeVisible();
     await editor.getByRole('button', { name: '업무 연결·해제', exact: true }).click();
     await editor.getByLabel('연결할 업무 검색', { exact: true }).fill(suffix);
     const checkbox = (issue: Issue) => editor.getByRole('checkbox', { name: `${issue.key} 계획 연결`, exact: true });
@@ -268,14 +268,14 @@ test('완료된 사이클은 기존 업무에서 확인하고 해제할 수 있�
     const panel = page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
     const openIssue = (issue: Issue) => editor.locator('.planning-linked-issue').filter({ hasText: issue.title }).click();
     await openIssue(linked);
-    let selector = await openPlanPicker(panel, '사이클');
+    let selector = await openPlanPicker(panel, '스프린트');
     await expect(selector).toHaveValue(cycle.id);
     await expect(selector.locator('option:checked')).toContainText('완료 · 현재 연결');
     await page.keyboard.press('Escape');
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await expect(panel).toHaveCount(0);
     await openIssue(unassigned);
-    selector = await openPlanPicker(panel, '사이클');
+    selector = await openPlanPicker(panel, '스프린트');
     await expect(selector.locator(`option[value="${cycle.id}"]`)).toHaveCount(0);
     await expect(selector.locator(`option[value="${openCycle.id}"]`)).toHaveCount(1);
     await page.keyboard.press('Escape');
@@ -290,7 +290,7 @@ test('완료된 사이클은 기존 업무에서 확인하고 해제할 수 있�
     await expect(page.getByRole('status').filter({ hasText: '1개 업무의 연결을 변경했습니다.' })).toBeVisible();
     await page.goto(`/#/${project.id}/gantt/${cycle.id}`);
     await page.getByRole('button', { name: '업무 추가', exact: true }).click();
-    const inlineCycle = page.getByLabel('추가할 업무 사이클', { exact: true });
+    const inlineCycle = page.getByLabel('추가할 업무 스프린트', { exact: true });
     await expect(inlineCycle).toHaveValue('');
     await expect(inlineCycle.locator(`option[value="${cycle.id}"]`)).toHaveCount(0);
     await expect(inlineCycle.locator(`option[value="${openCycle.id}"]`)).toHaveCount(1);
@@ -341,7 +341,7 @@ test('계획 편집은 검색과 탐색 취소 및 버전 충돌에서 유지되
     await page.goto(`/#/${project.id}/planning`); await page.locator('.planning-kind-tabs button').filter({ hasText: '릴리스' }).click(); await page.locator('.planning-item-card').filter({ hasText: item.name }).click();
     const editor = page.getByRole('region', { name: '릴리스 상세' }), name = editor.getByLabel('계획 이름', { exact: true });
     await name.fill('보존할 릴리스 편집'); await page.getByLabel('계획 항목 검색').fill('검색 결과 없는 문자열'); await expect(name).toHaveValue('보존할 릴리스 편집');
-    page.once('dialog', dialog => dialog.dismiss()); await page.locator('.planning-kind-tabs button').filter({ hasText: '사이클' }).click(); await expect(name).toHaveValue('보존할 릴리스 편집');
+    page.once('dialog', dialog => dialog.dismiss()); await page.locator('.planning-kind-tabs button').filter({ hasText: '스프린트' }).click(); await expect(name).toHaveValue('보존할 릴리스 편집');
     expect((await request.patch(`/api/planning-items/${item.id}`, { data: { expectedVersion: item.version, description: '서버 변경' } })).ok()).toBeTruthy();
     const conflict = page.waitForResponse(value => value.url().endsWith(`/planning-items/${item.id}`) && value.request().method() === 'PATCH'); await editor.getByRole('button', { name: '계획 저장', exact: true }).click(); expect((await conflict).status()).toBe(409); await expect(name).toHaveValue('보존할 릴리스 편집');
     page.once('dialog', dialog => dialog.accept()); await editor.getByRole('button', { name: '최신 정보', exact: true }).click(); await expect(editor.getByLabel('계획 설명', { exact: true })).toHaveValue('서버 변경');
@@ -365,7 +365,7 @@ test('연결 업무 상세를 열 때 취소하면 계획 편집을 유지하고
   try {
     await page.goto(`/#/${project.id}/planning`);
     await page.locator('.planning-item-card').filter({ hasText: item.name }).click();
-    const editor = page.getByRole('region', { name: '사이클 상세' });
+    const editor = page.getByRole('region', { name: '스프린트 상세' });
     const name = editor.getByLabel('계획 이름', { exact: true });
     const linkedIssue = editor.locator('.planning-linked-issue').filter({ hasText: issue.title });
     const checkbox = editor.getByRole('checkbox', { name: `${issue.key} 계획 연결`, exact: true });

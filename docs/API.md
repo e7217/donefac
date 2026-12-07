@@ -33,9 +33,9 @@ curl --fail-with-body \
 | `GET /projects/:id/workload` · `GET /projects/:id/workload-capacity` | 조회 기간의 담당자별 계획 시간·가용 시간·초과 및 프로젝트 설정 |
 | `POST /projects/:id/field-breakdown` · `POST /projects/:id/field-breakdown/issues` | 기본·사용자 정의 필드의 현재 값별 집계, 두 기준의 교차 집계와 해당 업무 조회 |
 | `GET /users` | 요청자·담당자 지정에 필요한 팀원 ID·이름·색상 |
-| `GET /planning-items?projectId=...&kind=cycle` | 프로젝트별 사이클·모듈·릴리스 조회 |
+| `GET /planning-items?projectId=...&kind=cycle` | 프로젝트별 스프린트·모듈·릴리스 조회 |
 | `GET /planning-items/:id` | 계획 항목 조회 |
-| `POST /planning-items/:id/complete/preview` · `POST /planning-items/:id/complete` | 진행 중 사이클 완료와 미완료 업무 이월 검토·적용 |
+| `POST /planning-items/:id/complete/preview` · `POST /planning-items/:id/complete` | 진행 중 스프린트 완료와 미완료 업무 이월 검토·적용 |
 | `GET /issues?projectId=...&reporterId=...` · `GET /issues/:id` | 업무 조회, 선택적인 프로젝트·요청자 조건 |
 | `GET /issues/:id/change-history` | 티켓의 필드 변경 전후 값과 당시 표시 이름 조회 |
 | `GET`·`POST /issues/:id/relations` · `PATCH`·`DELETE /issues/:id/relations/:relationId` | 양쪽이 키 범위에 있는 업무 관계 조회와 직접 만든 관계의 추가·수정·해제 |
@@ -65,7 +65,7 @@ curl --fail-with-body \
 
 표의 경로 앞에는 `/api/v1`이 붙는다. 읽기 키는 조회만 허용하며 쓰기 키는 조회와 표의 변경 요청을 허용한다. 프로젝트 범위는 조회·원래 대상·이동 대상·상위 항목·계획 참조에 적용한다. 공통 문서는 전체 프로젝트 키로 접근한다.
 
-백업·가져오기·연동 설정·키 관리·팀 알림함·휴지통 관리·공동 편집 소켓 등 표에 없는 경로는 자동화 API에서 허용하지 않는다. 계획 항목은 관리 화면에서 생성한다. 자동화 API로 계획을 조회하고 티켓에 연결하며 이월과 함께 사이클을 완료할 수 있다.
+백업·가져오기·연동 설정·키 관리·팀 알림함·휴지통 관리·공동 편집 소켓 등 표에 없는 경로는 자동화 API에서 허용하지 않는다. 계획 항목은 관리 화면에서 생성한다. 자동화 API로 계획을 조회하고 티켓에 연결하며 이월과 함께 스프린트를 완료할 수 있다.
 
 업무와 문서의 `DELETE`는 휴지통으로 이동하며 응답의 `trashEntryId`는 해당 이동을 식별한다. 복원과 영구 삭제는 워크스페이스의 **휴지통**에서 처리한다. 연결된 외부 웹훅에서는 휴지통 이동이 기존 `*.deleted`, 복원이 `*.created`와 `origin: "restore"`로 전달된다.
 
@@ -235,7 +235,7 @@ Jira 이관 원본에서 양쪽 업무와 방향을 확인하면 응답에 `veri
   "type": "버그",
   "assigneeId": "담당자 ID",
   "reporterId": "요청자 ID",
-  "cycleId": "사이클 ID",
+  "cycleId": "스프린트 ID",
   "moduleId": null,
   "releaseId": null
 }
@@ -352,7 +352,7 @@ Confluence 이관에서는 `space IN (...)`으로 이름을 지정한 페이지 
 
 Jira 이관 업무의 `jira_origin_preserved` 경고는 원본 링크와 영수증을 유지하는 이동임을 알려 준다. 기존 상태 이력, 원본에서 확인한 관계와 초 단위 작업 시간을 보존한다. 차단 관계와 작업 시간의 조회 권한은 현재 프로젝트를 사용한다. 출발 프로젝트로 후속 이관을 적용할 때 이동한 업무의 원본은 보관 대상으로 표시한다. 자체 백업 형식 109는 출발·도착의 이동 기록과 당시 원본 영수증을 대조해 원본 연결을 복원한다.
 
-기준선·완료 사이클·이정표 이력과 일부 휴지통 관계는 미리보기에서 이동을 막는다. 자체 백업 형식 83부터 출발·도착 프로젝트의 관측 기록과 이전 업무 키를 보존한다.
+기준선·완료 스프린트·이정표 이력과 일부 휴지통 관계는 미리보기에서 이동을 막는다. 자체 백업 형식 83부터 출발·도착 프로젝트의 관측 기록과 이전 업무 키를 보존한다.
 
 이동 이력이 있는 활성 업무가 있으면 브라우저의 `GET /api/workspace`에 `issueMoveOrigins`가 포함된다. 업무 ID별 출발 프로젝트 ID 목록이며, 이전 프로젝트의 간트 위치 주소를 현재 프로젝트로 연결하는 데 사용한다. 백업을 복원하면 이동 이력에서 목록을 다시 구성한다.
 
@@ -684,19 +684,19 @@ ZIP 안의 HTML 표는 셀의 범위가 격자와 일치하고 지원하는 마�
 
 요청자와 검토자가 다르면 등록·중복 연결·반려의 팀 알림을 검토 저장과 함께 만든다. 알림 종류는 `intake-accepted`, `intake-duplicate`, `intake-rejected`이며 `targetId`는 접수 ID다. 형식 130 백업은 해당 접수와 알림의 프로젝트, 요청자, 검토자와 결정 종류를 확인해 읽음 상태를 함께 복원한다.
 
-## 백로그 또는 사이클에서 업무 생성
+## 백로그 또는 스프린트에서 업무 생성
 
-브라우저의 `POST /api/projects/:id/cycle-board/issues`에 `{requestId,targetCycle,issue}`를 보낸다. `requestId`는 UUID v4다. 백로그는 `targetCycle:null`을 보내고, 사이클은 `{id,expectedVersion}`을 보낸다. `issue`는 일반 생성 양식의 필드를 사용하며, 프로젝트 ID를 보내면 주소의 프로젝트와 같아야 한다. 사이클은 `targetCycle`로 지정한다.
+브라우저의 `POST /api/projects/:id/cycle-board/issues`에 `{requestId,targetCycle,issue}`를 보낸다. `requestId`는 UUID v4다. 백로그는 `targetCycle:null`을 보내고, 스프린트는 `{id,expectedVersion}`을 보낸다. `issue`는 일반 생성 양식의 필드를 사용하며, 프로젝트 ID를 보내면 주소의 프로젝트와 같아야 한다. 스프린트는 `targetCycle`로 지정한다.
 
-사이클은 같은 프로젝트의 `planned` 또는 `active` 상태여야 한다. 현재 상태·소속·버전이 선택한 대상과 다르면 `409`와 `details.reason: 'target_cycle_changed'`를 반환한다. 확인한 사이클이 같은 프로젝트에 있으면 `details.currentCycleVersion`도 반환한다. 유효한 요청은 일반 생성 규칙과 템플릿을 적용하고 업무·사이클 배정·프로젝트 순서·생성 이력을 한 트랜잭션에 저장한 뒤 `201`과 업무를 반환한다.
+스프린트는 같은 프로젝트의 `planned` 또는 `active` 상태여야 한다. 현재 상태·소속·버전이 선택한 대상과 다르면 `409`와 `details.reason: 'target_cycle_changed'`를 반환한다. 확인한 스프린트가 같은 프로젝트에 있으면 `details.currentCycleVersion`도 반환한다. 유효한 요청은 일반 생성 규칙과 템플릿을 적용하고 업무·스프린트 배정·프로젝트 순서·생성 이력을 한 트랜잭션에 저장한 뒤 `201`과 업무를 반환한다.
 
-응답을 받지 못한 경우 같은 작업자·프로젝트·요청 ID·입력으로 다시 보낸다. 이미 저장한 요청은 `200`과 현재 업무를 반환한다. 사이클이 그 뒤 완료되거나 업무가 같은 프로젝트 안에서 다른 그룹으로 이동한 경우에도 읽을 수 있다. 같은 요청 ID에 다른 입력이나 프로젝트를 지정하면 `409`를 반환한다.
+응답을 받지 못한 경우 같은 작업자·프로젝트·요청 ID·입력으로 다시 보낸다. 이미 저장한 요청은 `200`과 현재 업무를 반환한다. 스프린트가 그 뒤 완료되거나 업무가 같은 프로젝트 안에서 다른 그룹으로 이동한 경우에도 읽을 수 있다. 같은 요청 ID에 다른 입력이나 프로젝트를 지정하면 `409`를 반환한다.
 
-## 백로그와 사이클 사이에서 업무 이동
+## 백로그와 스프린트 사이에서 업무 이동
 
-브라우저의 `POST /api/projects/:id/cycle-board/move`에 `requestId`(UUID v4), `issueId`, 조회한 프로젝트 순서의 `expectedVersion`, `expectedIssueVersion`, `sourceCycle`, `targetCycle`, `anchorId`, `position`을 보낸다. 사이클은 `{id,expectedVersion}`으로 지정한다. `null`은 사이클 미지정 백로그다. 출발·도착 사이클은 같은 프로젝트의 `planned` 또는 `active` 상태여야 한다.
+브라우저의 `POST /api/projects/:id/cycle-board/move`에 `requestId`(UUID v4), `issueId`, 조회한 프로젝트 순서의 `expectedVersion`, `expectedIssueVersion`, `sourceCycle`, `targetCycle`, `anchorId`, `position`을 보낸다. 스프린트는 `{id,expectedVersion}`으로 지정한다. `null`은 스프린트 미지정 백로그다. 출발·도착 스프린트는 같은 프로젝트의 `planned` 또는 `active` 상태여야 한다.
 
-`position`은 `before` 또는 `after`다. `anchorId`가 있으면 같은 프로젝트의 대상 그룹에 속한 업무여야 한다. `null`과 `before` 또는 `after`를 사용하면 실제 대상 그룹의 처음 또는 끝으로 이동한다. 대상 그룹이 비어 있으면 기존 프로젝트 순위를 유지한다. 순서와 업무·사이클의 버전이 일치할 때 배정·순서·이력을 한 트랜잭션에 기록한다. 다른 경로에서 사이클 배정이 바뀌어도 업무 순서 비교 버전이 갱신된다.
+`position`은 `before` 또는 `after`다. `anchorId`가 있으면 같은 프로젝트의 대상 그룹에 속한 업무여야 한다. `null`과 `before` 또는 `after`를 사용하면 실제 대상 그룹의 처음 또는 끝으로 이동한다. 대상 그룹이 비어 있으면 기존 프로젝트 순위를 유지한다. 순서와 업무·스프린트의 버전이 일치할 때 배정·순서·이력을 한 트랜잭션에 기록한다. 다른 경로에서 스프린트 배정이 바뀌어도 업무 순서 비교 버전이 갱신된다.
 
 응답은 `{order,issue,duplicate}`다. 같은 작업자·프로젝트·요청 ID·입력으로 7일 이내에 재전송하면 현재 업무와 순서에 `duplicate:true`를 반환한다. 이전 이동이나 이력을 다시 쓰지 않는다. 현재 업무를 찾을 수 없거나 요청 ID·버전·배정이 충돌하면 `409`를 반환한다. 자체 JSON 복원은 배정과 순서를 보존하며 이동 요청 기록을 초기화한다. 물리 백업은 이동 요청 기록도 보존한다.
 
@@ -1524,35 +1524,35 @@ Jira 패키지가 있는 영수증의 `jiraStatusHistory`는 보관 원본에서
 
 `POST /api/schedule/blocker-links/apply`에 `{previewId}`를 보낸다. 원래 관계나 확인한 원본 방향, 업무·소속·관련 연결·일정 규칙이 바뀌면 `409`를 반환한다. 모든 대상 프로젝트의 새 연결은 한 트랜잭션에 저장된다. 같은 작업자가 같은 ID로 저장 결과를 확인할 수 있다. 결과의 `{undoId}`를 `POST /api/schedule/undo`에 보내 추가한 일정 연결만 한 번에 해제한다.
 
-## 사이클과 업무 복제
+## 스프린트와 업무 복제
 
-브라우저에서 `POST /api/planning-items/:id/copy-preview`에 `{expectedVersion,name,dateShiftDays,issues:[{id,expectedVersion}]}`을 보낸다. 같은 사이클의 활성 업무를 1~100개 지정하고 날짜 이동은 달력 일수 −3650~3650을 보낸다. 서버는 새 사이클 이름과 날짜, 새 티켓의 초기 상태와 날짜·상위 키, 선택 범위 안의 선후행 관계 최대 1,000개를 `cycle`, `rows`, `dependencies`로 돌려준다. `omitted`는 선택 범위 밖 상위 업무와 선후행 관계의 개수를 담는다. 잘못된 업무 양식과 순환은 `errors`에 보고하고 `previewId`는 `null`이다. 적용할 수 있는 미리보기는 30분간 유효하다.
+브라우저에서 `POST /api/planning-items/:id/copy-preview`에 `{expectedVersion,name,dateShiftDays,issues:[{id,expectedVersion}]}`을 보낸다. 같은 스프린트의 활성 업무를 1~100개 지정하고 날짜 이동은 달력 일수 −3650~3650을 보낸다. 서버는 새 스프린트 이름과 날짜, 새 티켓의 초기 상태와 날짜·상위 키, 선택 범위 안의 선후행 관계 최대 1,000개를 `cycle`, `rows`, `dependencies`로 돌려준다. `omitted`는 선택 범위 밖 상위 업무와 선후행 관계의 개수를 담는다. 잘못된 업무 양식과 순환은 `errors`에 보고하고 `previewId`는 `null`이다. 적용할 수 있는 미리보기는 30분간 유효하다.
 
-`POST /api/planning-items/:id/copy`에 `{previewId}`를 보낸다. 서버가 원본 사이클·업무·연결과 달력·양식·워크플로를 다시 확인한다. 첫 저장의 상태 코드는 `201`이며 `{cycle,issues:[{sourceIssueId,id,key}],dependencies,duplicate:false}`를 반환한다. 같은 작업자가 같은 사이클에서 7일 안에 저장 결과를 다시 확인하면 `200`과 `duplicate:true`를 받는다. 원본이 바뀐 미적용 미리보기는 `stale_preview`, 이미 저장했으나 생성한 항목을 확인할 수 없는 결과는 `result_unavailable` 사유의 `409`를 돌려준다. 자체 JSON 복원은 복제 미리보기와 저장 재확인 기록을 초기화한다.
+`POST /api/planning-items/:id/copy`에 `{previewId}`를 보낸다. 서버가 원본 스프린트·업무·연결과 달력·양식·워크플로를 다시 확인한다. 첫 저장의 상태 코드는 `201`이며 `{cycle,issues:[{sourceIssueId,id,key}],dependencies,duplicate:false}`를 반환한다. 같은 작업자가 같은 스프린트에서 7일 안에 저장 결과를 다시 확인하면 `200`과 `duplicate:true`를 받는다. 원본이 바뀐 미적용 미리보기는 `stale_preview`, 이미 저장했으나 생성한 항목을 확인할 수 없는 결과는 `result_unavailable` 사유의 `409`를 돌려준다. 자체 JSON 복원은 복제 미리보기와 저장 재확인 기록을 초기화한다.
 
-## 사이클 완료와 업무 이월
+## 스프린트 완료와 업무 이월
 
-`POST /api/planning-items/:id/complete/preview`는 `{expectedVersion,destinationId}`를 받는다. 원래 사이클은 진행 중이어야 한다. 같은 프로젝트의 다른 계획·진행 중 사이클로 보내려면 ID를, 백로그에 두려면 명시적으로 `null`을 보낸다. `/api/v1`의 두 완료 경로에는 해당 프로젝트의 쓰기 키가 필요하다.
+`POST /api/planning-items/:id/complete/preview`는 `{expectedVersion,destinationId}`를 받는다. 원래 스프린트는 진행 중이어야 한다. 같은 프로젝트의 다른 계획·진행 중 스프린트로 보내려면 ID를, 백로그에 두려면 명시적으로 `null`을 보낸다. `/api/v1`의 두 완료 경로에는 해당 프로젝트의 쓰기 키가 필요하다.
 
 미리보기의 `cycle`과 `destination`은 ID·이름·버전을 담으며 백로그의 `destination`은 `null`이다. `issues`의 각 업무는 상태 라벨과 `disposition`을 담는다. 프로젝트 워크플로의 완료(`done`)·취소(`cancelled`) 업무는 유지하고 나머지 업무는 이월(`carry`)한다. `counts.blocked`는 `carry` 중 필수 속성 등의 검증을 통과하지 못한 건수다. 차단 사유는 업무의 `blockedReason`에 포함되며 적용 ID는 `null`이다. 적용 가능한 `previewId`는 30분간 유효하다.
 
-`POST /api/planning-items/:id/complete`에 `{previewId}`를 보낸다. 작업자·사이클과 미리보기 이후의 연결 업무·계획 버전·업무 설정을 확인한다. 업무의 사이클 연결과 이력, 이전 사이클의 완료 상태, 당시 업무 기록과 적용 결과를 한 번에 저장한다. 새 응답은 `cycle`, `destination`, `counts`, `recordId`를 담는다. 같은 작업자가 같은 ID의 결과를 7일간 다시 받을 수 있으며, 이전 버전에서 발급한 결과에는 `recordId`가 없을 수 있다. 자체 JSON 복원은 미리보기와 재확인 기록을 초기화한다.
+`POST /api/planning-items/:id/complete`에 `{previewId}`를 보낸다. 작업자·스프린트와 미리보기 이후의 연결 업무·계획 버전·업무 설정을 확인한다. 업무의 스프린트 연결과 이력, 이전 스프린트의 완료 상태, 당시 업무 기록과 적용 결과를 한 번에 저장한다. 새 응답은 `cycle`, `destination`, `counts`, `recordId`를 담는다. 같은 작업자가 같은 ID의 결과를 7일간 다시 받을 수 있으며, 이전 버전에서 발급한 결과에는 `recordId`가 없을 수 있다. 자체 JSON 복원은 미리보기와 재확인 기록을 초기화한다.
 
-### 사이클 완료 기록
+### 스프린트 완료 기록
 
-`GET /api/projects/:projectId/cycle-completion-records`는 `{items, nextCursor}`를 반환한다. `cycleId`를 보내면 그 사이클, 생략하면 프로젝트의 모든 완료 기록을 최신순으로 읽는다. 페이지의 `limit`은 기본 20이고 1~50을 지원한다. 다음 페이지 요청에는 같은 `cycleId` 조건과 응답의 `nextCursor`를 `cursor`로 보낸다. 마지막 페이지의 `nextCursor`는 `null`이다.
+`GET /api/projects/:projectId/cycle-completion-records`는 `{items, nextCursor}`를 반환한다. `cycleId`를 보내면 그 스프린트, 생략하면 프로젝트의 모든 완료 기록을 최신순으로 읽는다. 페이지의 `limit`은 기본 20이고 1~50을 지원한다. 다음 페이지 요청에는 같은 `cycleId` 조건과 응답의 `nextCursor`를 `cursor`로 보낸다. 마지막 페이지의 `nextCursor`는 `null`이다.
 
-`GET /api/projects/:projectId/cycle-completion-records/:recordId`는 해당 기록의 `issues`를 포함한다. 기록에는 당시 사이클 이름·버전·기간, `destination`의 ID·이름·버전 또는 백로그를 뜻하는 `null`, 완료한 작업자와 시각, 분류별 건수를 저장한다. 각 업무에는 당시 업무 키·제목·상태·담당자와 `done`, `cancelled`, `carry` 중 하나의 결과를 저장한다. 해당 프로젝트에서 보관한 기록은 원래 사이클이나 업무가 사라진 뒤에도 조회할 수 있다. `/api/v1`의 같은 경로는 해당 프로젝트의 읽기 또는 쓰기 키를 사용한다. 자체 백업 형식 80의 `cycleCompletionRecords`가 이 기록을 보존한다.
+`GET /api/projects/:projectId/cycle-completion-records/:recordId`는 해당 기록의 `issues`를 포함한다. 기록에는 당시 스프린트 이름·버전·기간, `destination`의 ID·이름·버전 또는 백로그를 뜻하는 `null`, 완료한 작업자와 시각, 분류별 건수를 저장한다. 각 업무에는 당시 업무 키·제목·상태·담당자와 `done`, `cancelled`, `carry` 중 하나의 결과를 저장한다. 해당 프로젝트에서 보관한 기록은 원래 스프린트가나 업무가 사라진 뒤에도 조회할 수 있다. `/api/v1`의 같은 경로는 해당 프로젝트의 읽기 또는 쓰기 키를 사용한다. 자체 백업 형식 80의 `cycleCompletionRecords`가 이 기록을 보존한다.
 
 브라우저의 `POST /api/projects/:projectId/cycle-completion-records/:recordId/retrospective`에 빈 객체를 보내면 회고 문서의 `{id}`와 `201`을 받는다. 같은 완료 기록에 이미 활성 회고 문서가 있으면 같은 문서 ID와 `200`을 반환한다. 문서가 휴지통에 있으면 `409`, 프로젝트에 기록이 없으면 `404`를 반환한다. 완료 기록 상세의 `retrospectiveDocumentId`에는 현재 조회 범위에서 열 수 있는 활성 회고 문서 ID를 포함한다. 문서는 일반 문서 및 버전 이력과 같은 백업에 저장한다.
 
-### 사이클 진행 추이
+### 스프린트 진행 추이
 
-`GET /api/projects/:projectId/cycles/:cycleId/progress`와 `GET /api/v1/projects/:projectId/cycles/:cycleId/progress`는 해당 프로젝트의 사이클을 서울 날짜별로 조회한다. 자동화 경로에서는 해당 프로젝트의 읽기 또는 쓰기 키를 사용한다. `throughDate`를 생략하면 마지막 날짜에서 최대 92일을 반환한다. 그보다 이전 기간은 원하는 마지막 날짜를 `YYYY-MM-DD`로 보낸다. 시작일을 지정하지 않은 사이클은 생성일을 첫 날짜로 사용한다. 완료 기록에서 현재 완료 상태를 저장한 시각을 확인할 수 있으면 당시 완료 시각까지 조회한다. 자체 백업 복원에서 버전만 갱신된 경우에도 이 시각을 보존한다. 이 조건을 만족하는 기록이 없으면 조회 시각까지의 관측을 반환한다.
+`GET /api/projects/:projectId/cycles/:cycleId/progress`와 `GET /api/v1/projects/:projectId/cycles/:cycleId/progress`는 해당 프로젝트의 스프린트를 서울 날짜별로 조회한다. 자동화 경로에서는 해당 프로젝트의 읽기 또는 쓰기 키를 사용한다. `throughDate`를 생략하면 마지막 날짜에서 최대 92일을 반환한다. 그보다 이전 기간은 원하는 마지막 날짜를 `YYYY-MM-DD`로 보낸다. 시작일을 지정하지 않은 스프린트는 생성일을 첫 날짜로 사용한다. 완료 기록에서 현재 완료 상태를 저장한 시각을 확인할 수 있으면 당시 완료 시각까지 조회한다. 자체 백업 복원에서 버전만 갱신된 경우에도 이 시각을 보존한다. 이 조건을 만족하는 기록이 없으면 조회 시각까지의 관측을 반환한다.
 
 `days`에는 `date`, `coverage`, `state`, `changes`가 있다. `coverage`는 `complete`, `partial`, `unobserved`다. `state`는 조회일 종료 시각 또는 당일 조회·완료 시각에 관측한 범위·남은 업무, 완료·취소 업무와 입력한 스토리 포인트를 나타낸다. 해당 시각을 관측하지 못했으면 `null`이다. 포인트 미입력 건수는 범위와 남은 업무에 따로 기록한다. `changes`는 관측한 추가·제외·완료·취소·재개·추정치 변경·워크플로 분류 변경 횟수이며 미관측 날짜에는 `null`이다. 한 업무의 반복 변경은 각각 센다.
 
-선택한 날짜가 현재 기간에 포함되면 `date=YYYY-MM-DD`로 `evidence`를 함께 받을 수 있다. 관측 시각과 순서대로 최대 50건씩 응답하며 각 이벤트의 당시 업무 키·제목과 변경 분류, 추정치 전후 값을 담는다. 다음 페이지에는 `offset`과 이전 응답의 `revision`을 `expectedRevision`으로 보낸다. 조회 기간이나 관측 데이터가 바뀌면 `409`와 `details.reason: "stale_cycle_progress"`를 반환한다. 자체 백업 형식 97의 `reportingLedger`가 사이클 소속·추정치와 관측 시작 시점을 보존한다.
+선택한 날짜가 현재 기간에 포함되면 `date=YYYY-MM-DD`로 `evidence`를 함께 받을 수 있다. 관측 시각과 순서대로 최대 50건씩 응답하며 각 이벤트의 당시 업무 키·제목과 변경 분류, 추정치 전후 값을 담는다. 다음 페이지에는 `offset`과 이전 응답의 `revision`을 `expectedRevision`으로 보낸다. 조회 기간이나 관측 데이터가 바뀌면 `409`와 `details.reason: "stale_cycle_progress"`를 반환한다. 자체 백업 형식 97의 `reportingLedger`가 스프린트 소속·추정치와 관측 시작 시점을 보존한다.
 
 ## 계획과 연결 업무 일정 이동
 
@@ -1641,7 +1641,7 @@ Jira 원본 이관 미리보기와 영수증에는 `worklogs` 및 `archivedWorkl
 
 ## 공유 보기의 계획·일정 조건
 
-브라우저의 `POST /api/views`와 `PATCH /api/views/:id`는 `filters.planning`에 사이클·모듈·릴리스와 날짜 조건을 저장한다. 아래 조건은 릴리스의 업무 중 사이클에 배정되지 않았고 계획 기간이 지정한 날짜 범위와 겹치는 업무에 적용된다. 지정한 조건은 기존 업무 필터와 함께 모두 일치해야 한다.
+브라우저의 `POST /api/views`와 `PATCH /api/views/:id`는 `filters.planning`에 스프린트·모듈·릴리스와 날짜 조건을 저장한다. 아래 조건은 릴리스의 업무 중 스프린트에 배정되지 않았고 계획 기간이 지정한 날짜 범위와 겹치는 업무에 적용된다. 지정한 조건은 기존 업무 필터와 함께 모두 일치해야 한다.
 
 ```json
 {

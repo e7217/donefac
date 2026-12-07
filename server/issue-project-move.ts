@@ -174,7 +174,7 @@ export class IssueProjectMoveService {
       "SELECT selected.id FROM milestones, json_each(milestones.json, '$.issueIds') member JOIN selected ON selected.id=member.value WHERE milestones.project_id=?", projectId);
     record('baselines', '기준선에 남은 업무는 현재 프로젝트에 유지해야 합니다.',
       "SELECT selected.id FROM baselines, json_each(baselines.json, '$.issues') member JOIN selected ON selected.id=json_extract(member.value,'$.issueId') WHERE baselines.project_id=?", projectId);
-    record('cycle_completion', '사이클 완료 기록에 남은 업무는 현재 프로젝트에 유지해야 합니다.',
+    record('cycle_completion', '스프린트 완료 기록에 남은 업무는 현재 프로젝트에 유지해야 합니다.',
       "SELECT selected.id FROM cycle_completion_records receipt, json_each(receipt.json, '$.issues') member JOIN selected ON selected.id=json_extract(member.value,'$.id') WHERE receipt.project_id=?", projectId);
     record('trashed_children', '휴지통의 하위 업무를 먼저 복원하거나 정리해 주세요.',
       "SELECT selected.id FROM trash_entries JOIN selected ON selected.id=trash_entries.parent_id WHERE trash_entries.resource_type='issue' AND trash_entries.project_id=?", projectId);

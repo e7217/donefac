@@ -129,7 +129,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
       if (!draft.current && !uncertain) return;
       if (!window.confirm(uncertain
         ? '업무가 이미 이동했을 수 있습니다. 이동 결과 확인을 닫고 나갈까요?'
-        : '입력한 사이클 이동을 버리고 나갈까요?')) {
+        : '입력한 스프린트 이동을 버리고 나갈까요?')) {
         event.preventDefault();
         return;
       }
@@ -339,7 +339,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
         await refresh();
         if (controller.signal.aborted) return;
         keep(null);
-        setFeedback({ text: '최신 업무와 사이클을 불러왔습니다. 이동을 다시 선택하세요.' });
+        setFeedback({ text: '최신 업무와 스프린트를 불러왔습니다. 이동을 다시 선택하세요.' });
         requestAnimationFrame(() => searchInput.current?.focus({ preventScroll: true }));
       }
     } catch {
@@ -354,7 +354,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
     if ((cycleIdOf(issue) !== null && !source) || (target.cycleId !== null && !destination)) {
       closeMove(true);
       keep({ stage: 'conflict' });
-      setFeedback({ text: '업무 또는 사이클이 바뀌었습니다. 최신 업무를 불러와 주세요.', error: true });
+      setFeedback({ text: '업무 또는 스프린트가 바뀌었습니다. 최신 업무를 불러와 주세요.', error: true });
       return;
     }
     const input: CycleBoardMoveInput = {
@@ -407,10 +407,10 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
   }
 
 
-  if (!project) return <section className={cn('cycle-board', BOARD)}><h1 className={TITLE}>백로그 · 사이클</h1><p>프로젝트를 선택해 주세요.</p></section>;
+  if (!project) return <section className={cn('cycle-board', BOARD)}><h1 className={TITLE}>백로그 · 스프린트</h1><p>프로젝트를 선택해 주세요.</p></section>;
   return <><section className={cn('cycle-board', BOARD)} aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
     <header className="flex items-start justify-between gap-3 max-[720px]:flex-wrap">
-      <div><h1 id={`${uid}-title`} className={TITLE}>백로그 · 사이클</h1><p className={SUBTITLE}>{project.name}</p></div>
+      <div><h1 id={`${uid}-title`} className={TITLE}>백로그 · 스프린트</h1><p className={SUBTITLE}>{project.name}</p></div>
       <div className="flex flex-wrap justify-end gap-1.5">
         <Toggle type="button" variant="outline" className={TOUCH} ref={bulkToggle} pressed={bulk.active}
           disabled={!actorId || pending || Boolean(hold || moveIssue || creation || statusEdit) || bulk.busy || (!bulk.active && !visibleIssues.length)}
@@ -426,10 +426,10 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
             placeholder="업무 키 또는 제목" disabled={bulk.locked} onChange={event => onFiltersChange({ ...filters, query: event.currentTarget.value })} /></div>
       </div>
       <div>
-        <label className={LABEL} htmlFor={`${uid}-cycle`}>보고 있는 사이클</label>
+        <label className={LABEL} htmlFor={`${uid}-cycle`}>보고 있는 스프린트</label>
         <NativeSelect id={`${uid}-cycle`} wrapperClassName="w-full" className={FIELD} value={cycleId ?? ''} disabled={pending || bulk.locked || !cycles.length}
           onChange={event => { if (event.currentTarget.value) onChangeCycle(event.currentTarget.value); }}>
-          {!cycle && <option value="">{cycles.length ? '다른 사이클 선택' : '선택할 사이클 없음'}</option>}
+          {!cycle && <option value="">{cycles.length ? '다른 스프린트 선택' : '선택할 스프린트 없음'}</option>}
           {cycles.map(item => <option key={item.id} value={item.id}>{item.name} · {item.status === 'active' ? '진행 중' : '계획'}</option>)}
         </NativeSelect>
       </div>
@@ -465,7 +465,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
       {feedback && <p className="m-0 flex items-center gap-2 text-base [overflow-wrap:anywhere]" role={feedback.error ? 'alert' : 'status'}>{pending && <Loader2 size={15} className="spin" aria-hidden="true" />}{feedback.text}
         {hiddenCreated && (createdInLane
           ? (hasFieldFilters ? ' 현재 조건에서 숨겨져 있습니다.' : ' 현재 검색 조건에서 숨겨져 있습니다.')
-          : ' 현재 선택한 사이클 밖에 있습니다.')}</p>}
+          : ' 현재 선택한 스프린트 밖에 있습니다.')}</p>}
       {hiddenCreated && <Button ref={showCreatedButton} variant="outline" className={TOUCH} type="button" disabled={pending}
         onClick={() => revealCreated(hiddenCreated)}>만든 업무 보기</Button>}
       {hold?.stage === 'uncertain' ? <Button className={TOUCH} type="button" disabled={pending}
@@ -477,7 +477,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
         <IssueBulkSelectVisible editor={bulk} label="표시된 업무 전체 선택" />
       </div>
       <IssueBulkEdit editor={bulk} statuses={workflow.statuses} users={data.users} onClose={closeBulkEdit}
-        selectionNote="현재 백로그와 선택한 사이클에 표시된 업무를 선택할 수 있습니다." />
+        selectionNote="현재 백로그와 선택한 스프린트에 표시된 업무를 선택할 수 있습니다." />
     </>}
     {cycle && <CycleProgress cycle={cycle} actorId={actorId} data={data} projectId={projectId} openIssue={openIssue} />}
     <div className="grid grid-cols-2 items-start gap-3.5 max-[720px]:grid-cols-1">
@@ -487,7 +487,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
           const dateRange = targetCycle && [targetCycle.startDate, targetCycle.endDate].some(Boolean)
             ? `${targetCycle.startDate ?? '시작일 미정'} ~ ${targetCycle.endDate ?? '종료일 미정'}` : '일정 미정';
           return <section className={LANE} key={targetCycle ? `cycle:${targetCycle.id}` : BACKLOG}
-            aria-label={targetCycle ? '선택한 사이클' : '백로그'}
+            aria-label={targetCycle ? '선택한 스프린트' : '백로그'}
             data-cycle-id={targetId ?? ''} data-drop-lane={drop?.cycleId === targetId || undefined}
             onDragOver={event => dragOver(event, targetId)} onDrop={event => dropOn(event, targetId)}
             onDragLeave={event => {
@@ -496,16 +496,16 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
             <div className={LANE_HEADER}>
               <div className="min-w-0">
                 <h2 className={LANE_TITLE}>{targetCycle ? targetCycle.name : '백로그'}</h2>
-                <p className={SUBTITLE}>{targetCycle ? <>{targetCycle.status === 'active' ? '진행 중' : '계획'} · {dateRange}</> : '사이클 미지정'}
+                <p className={SUBTITLE}>{targetCycle ? <>{targetCycle.status === 'active' ? '진행 중' : '계획'} · {dateRange}</> : '스프린트 미지정'}
                   {' · '}{filtered ? `${visible.length}/${items.length}` : items.length}개{targetCycle && ` · 완료 ${done}개`}</p>
               </div>
               <div className="flex flex-[0_1_auto] flex-wrap justify-end gap-1 max-[720px]:justify-start">
-                {targetCycle && <Button variant="ghost" className={TOUCH} type="button" onClick={() => onOpenPlanning(targetCycle.id)}>사이클 상세</Button>}
+                {targetCycle && <Button variant="ghost" className={TOUCH} type="button" onClick={() => onOpenPlanning(targetCycle.id)}>스프린트 상세</Button>}
                 <Button className={TOUCH} type="button" aria-haspopup="dialog" disabled={!actorId || pending || bulk.active || Boolean(hold || moveIssue)}
                   onClick={event => {
                     setFeedback(null);
                     setCreation({ cycle: targetCycle ?? null, opener: event.currentTarget });
-                  }}><Plus aria-hidden="true" />{targetCycle ? '사이클에 업무 만들기' : '백로그에 업무 만들기'}</Button>
+                  }}><Plus aria-hidden="true" />{targetCycle ? '스프린트에 업무 만들기' : '백로그에 업무 만들기'}</Button>
               </div>
             </div>
             {visible.length ? <ol className="m-0 grid list-none gap-[7px] p-0">{visible.map((issue, index) => {
@@ -562,20 +562,20 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
                     <ArrowDown aria-hidden="true" />
                   </Button>
                   <Button variant="outline" size="sm" className={cn(ROW_ACTION, 'h-8 text-sm')} type="button" disabled={!writable || (targetId === null && !cycles.length)}
-                    aria-label={`${issue.key} 사이클 이동`} onClick={event => {
+                    aria-label={`${issue.key} 스프린트 이동`} onClick={event => {
                       moveOpener.current = event.currentTarget;
                       setMoveIssue(issue);
-                    }}>사이클 이동</Button>
+                    }}>스프린트 이동</Button>
                 </div>}
               </li>;
             })}</ol> : <p className={EMPTY}>{filtered ? '현재 조건에 맞는 업무가 없습니다.' : '아직 배정된 업무가 없습니다.'}</p>}
           </section>;
         })}
-      {!cycle && <section className={LANE} aria-label="선택한 사이클">
-        <div className={LANE_HEADER}><h2 className={LANE_TITLE}>사이클</h2></div>
+      {!cycle && <section className={LANE} aria-label="선택한 스프린트">
+        <div className={LANE_HEADER}><h2 className={LANE_TITLE}>스프린트</h2></div>
         <p className={EMPTY} role={requestedCycleUnavailable ? 'status' : undefined}>{requestedCycleUnavailable
-          ? '선택한 사이클에 업무를 등록할 수 없습니다. 다른 사이클을 선택해 주세요.'
-          : '계획 또는 진행 중인 사이클이 없습니다.'}</p>
+          ? '선택한 스프린트에 업무를 등록할 수 없습니다. 다른 스프린트를 선택해 주세요.'
+          : '계획 또는 진행 중인 스프린트가 없습니다.'}</p>
       </section>}
     </div>
     {moveIssue && <CycleAssignmentDialog issue={moveIssue} cycles={cycles} onClose={() => closeMove(true)}
@@ -610,12 +610,12 @@ function CycleAssignmentDialog({ issue, cycles, onClose, onDraft, onMove }: {
       onOpenAutoFocus={event => { event.preventDefault(); select.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <div className="mb-[15px] flex justify-between gap-2.5">
-        <DialogHeader className="pr-0"><DialogTitle className="text-xl">사이클 이동</DialogTitle>
+        <DialogHeader className="pr-0"><DialogTitle className="text-xl">스프린트 이동</DialogTitle>
           <DialogDescription className={SUBTITLE}>{nameOf(issue)}</DialogDescription></DialogHeader>
-        <Button type="button" variant="ghost" size="icon" className="max-[720px]:size-11" aria-label="사이클 이동 닫기" onClick={onClose}><X className="size-[18px]" aria-hidden="true" /></Button>
+        <Button type="button" variant="ghost" size="icon" className="max-[720px]:size-11" aria-label="스프린트 이동 닫기" onClick={onClose}><X className="size-[18px]" aria-hidden="true" /></Button>
       </div>
       <form onSubmit={submit}>
-        <label className={LABEL} htmlFor={`${uid}-destination`}>이동할 사이클</label>
+        <label className={LABEL} htmlFor={`${uid}-destination`}>이동할 스프린트</label>
         <NativeSelect id={`${uid}-destination`} wrapperClassName="w-full" className={FIELD} ref={select} value={destination}
           onChange={event => { setDestination(event.currentTarget.value); onDraft(Boolean(event.currentTarget.value)); }}>
           <option value="">이동할 곳 선택</option>

@@ -78,14 +78,14 @@ function adminPackage(): Buffer {
     <CustomField id="${sprintField}" cfname="Sprint" customfieldtypekey="com.pyxis.greenhopper.jira:gh-sprint"/>
     <Version id="6301" project="${originalProject}" vname="통합 계획" released="false"/>
     <Version id="6302" project="${originalProject}" vname="별도 릴리스" released="false"/>
-    ${issue('4401', 1, '과거 이력과 진행 스프린트')}${issue('4402', 2, '후보가 있는 업무')}${issue('4498', 98, '지난 사이클에만 있던 업무')}
+    ${issue('4401', 1, '과거 이력과 진행 스프린트')}${issue('4402', 2, '후보가 있는 업무')}${issue('4498', 98, '지난 스프린트에만 있던 업무')}
     ${hasSprint(1, '4401', '5101')}${hasSprint(2, '4401', '5102')}
     ${hasSprint(3, '4402', '5102')}${hasSprint(4, '4402', '5103')}${hasSprint(5, '4498', '5101')}
     ${hasFixVersion('6301')}${hasFixVersion('6302')}</entity-engine-xml>`;
   const activeObjects = `<backup xmlns="http://www.atlassian.com/ao"><data tableName="AO_60DB71_SPRINT">
     <column name="ID"/><column name="NAME"/><column name="START_DATE"/><column name="END_DATE"/>
     <column name="STARTED"/><column name="CLOSED"/><column name="RAPID_VIEW_ID"/>
-    ${sprint('5101', '지난 사이클', true)}${sprint('5102', '통합 계획', false)}${sprint('5103', '선택할 사이클', false)}
+    ${sprint('5101', '지난 스프린트', true)}${sprint('5102', '통합 계획', false)}${sprint('5103', '선택할 스프린트', false)}
     </data></backup>`;
   return zip([{ path: 'entities.xml', bytes: Buffer.from(entities) }, { path: 'activeobjects.xml', bytes: Buffer.from(activeObjects) }]);
 }
@@ -101,8 +101,8 @@ function restPackage(): Buffer {
   });
   return Buffer.from(JSON.stringify({ issues: [
     task('4401', 1, '과거 이력과 진행 스프린트', 5102, 'Jira에서 바뀐 이름', 'active'),
-    task('4403', 3, '기존 사이클에 붙일 업무', 5102, 'Jira에서 바뀐 이름', 'active'),
-    task('4404', 4, '새 사이클에 붙일 업무', 5104, '새 REST 사이클', 'future'),
+    task('4403', 3, '기존 스프린트에 붙일 업무', 5102, 'Jira에서 바뀐 이름', 'active'),
+    task('4404', 4, '새 스프린트에 붙일 업무', 5104, '새 REST 스프린트', 'future'),
   ] }));
 }
 
@@ -134,7 +134,7 @@ test('Jira sprint and version choices survive restore and append preserves team 
     return item;
   };
   const [active, previous, selected, release] = await Promise.all([
-    plan('cycle', '통합 계획'), plan('cycle', '지난 사이클'), plan('cycle', '선택할 사이클'), plan('release', '통합 계획'),
+    plan('cycle', '통합 계획'), plan('cycle', '지난 스프린트'), plan('cycle', '선택할 스프린트'), plan('release', '통합 계획'),
   ]);
   const sprintIdentity = createHash('sha256').update(JSON.stringify([instance, '5102', projectId])).digest('hex');
   assert.equal(active.id, `jira_sprint_${sprintIdentity}`);
@@ -142,7 +142,7 @@ test('Jira sprint and version choices survive restore and append preserves team 
   assert.equal(active.startDate, start);
   assert.equal(active.endDate, end);
   assert.equal(previous.status, 'completed');
-  assert.equal((await issue('지난 사이클에만 있던 업무')).cycleId, previous.id);
+  assert.equal((await issue('지난 스프린트에만 있던 업무')).cycleId, previous.id);
   const first = await issue('과거 이력과 진행 스프린트');
   assert.equal(first.cycleId, active.id);
   const another = await issue('후보가 있는 업무');
@@ -150,7 +150,7 @@ test('Jira sprint and version choices survive restore and append preserves team 
   assert.equal(another.releaseId, release.id);
 
   await f.call<Issue>(`/issues/${first.id}`, 'PATCH', { expectedVersion: first.version, cycleId: selected.id });
-  await f.call<PlanningItem>(`/planning-items/${active.id}`, 'PATCH', { expectedVersion: active.version, name: '팀이 바꾼 사이클' });
+  await f.call<PlanningItem>(`/planning-items/${active.id}`, 'PATCH', { expectedVersion: active.version, name: '팀이 바꾼 스프린트' });
   await f.call('/import', 'POST', { data: await f.call('/export') });
   const restored = (await f.call<SourceImport[]>('/source-imports')).find(value => value.id === receipt.id);
   assert.deepEqual(restored?.configuration.jiraSprintSelections, { [choice]: '5103' });
@@ -172,9 +172,9 @@ test('Jira sprint and version choices survive restore and append preserves team 
   };
   const stale = await f.preview(appendConfig);
   assert.ok(stale.canApply, JSON.stringify(stale.notices));
-  const renamed = await plan('cycle', '팀이 바꾼 사이클');
+  const renamed = await plan('cycle', '팀이 바꾼 스프린트');
   await f.call<PlanningItem>(`/planning-items/${active.id}`, 'PATCH', { expectedVersion: renamed.version, status: 'completed', endDate: '2025-01-21' });
-  assert.match((await f.apply<{ error: string }>(stale, 409)).error, /사이클이 변경/);
+  assert.match((await f.apply<{ error: string }>(stale, 409)).error, /스프린트가 변경/);
   const fresh = await f.preview(appendConfig);
   assert.ok(fresh.canApply, JSON.stringify(fresh.notices));
   const currentRelease = await plan('release', '통합 계획');
@@ -183,24 +183,24 @@ test('Jira sprint and version choices survive restore and append preserves team 
   const db = new DatabaseSync(join(f.dataDir, 'donefac.sqlite'));
   try {
     db.exec(`CREATE TRIGGER reject_jira_sprint_issue BEFORE INSERT ON issues
-      WHEN json_extract(NEW.json,'$.title')='새 사이클에 붙일 업무'
+      WHEN json_extract(NEW.json,'$.title')='새 스프린트에 붙일 업무'
       BEGIN SELECT RAISE(ABORT,'synthetic sprint issue write failure'); END`);
     await f.apply(fresh, 500);
-    assert.equal((await snapshot()).planningItems?.some(value => value.name === '새 REST 사이클'), false);
-    assert.equal((await snapshot()).issues.some(value => value.title === '기존 사이클에 붙일 업무'), false);
+    assert.equal((await snapshot()).planningItems?.some(value => value.name === '새 REST 스프린트'), false);
+    assert.equal((await snapshot()).issues.some(value => value.title === '기존 스프린트에 붙일 업무'), false);
     assert.deepEqual((await f.call<SourceImport[]>('/source-imports')).map(value => value.id), [receipt.id]);
   } finally {
     db.exec('DROP TRIGGER IF EXISTS reject_jira_sprint_issue');
     db.close();
   }
   await f.apply(fresh);
-  const reuse = await issue('기존 사이클에 붙일 업무');
+  const reuse = await issue('기존 스프린트에 붙일 업무');
   assert.equal(reuse.cycleId, active.id);
-  assert.equal(reuse.cycle, '팀이 바꾼 사이클');
-  assert.equal((await plan('cycle', '팀이 바꾼 사이클')).status, 'completed');
+  assert.equal(reuse.cycle, '팀이 바꾼 스프린트');
+  assert.equal((await plan('cycle', '팀이 바꾼 스프린트')).status, 'completed');
   assert.equal((await issue('과거 이력과 진행 스프린트')).cycleId, selected.id);
-  assert.equal((await plan('cycle', '팀이 바꾼 사이클')).endDate, '2025-01-21');
-  assert.equal((await issue('새 사이클에 붙일 업무')).cycleId, (await plan('cycle', '새 REST 사이클')).id);
+  assert.equal((await plan('cycle', '팀이 바꾼 스프린트')).endDate, '2025-01-21');
+  assert.equal((await issue('새 스프린트에 붙일 업무')).cycleId, (await plan('cycle', '새 REST 스프린트')).id);
   assert.equal((await snapshot()).planningItems?.filter(value => value.projectId === projectId && value.kind === 'cycle').length, 4);
 });
 

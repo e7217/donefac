@@ -22,7 +22,7 @@ function validTime(value:unknown):value is string{return typeof value==='string'
 function parseItem(value:unknown,projects:Project[],users:User[]):PlanningItem{
   const v=object(value);const id=name(v.id,'계획 ID',100),projectId=name(v.projectId,'프로젝트 ID',100);
   if(!projects.some(project=>project.id===projectId))fail('계획 항목의 프로젝트를 찾을 수 없습니다.');
-  if(!kinds.includes(v.kind))fail('사이클·모듈·릴리스 중 하나를 선택해 주세요.');
+  if(!kinds.includes(v.kind))fail('스프린트·모듈·릴리스 중 하나를 선택해 주세요.');
   if(!statuses.includes(v.status))fail('계획 항목의 상태를 확인해 주세요.');
   if(typeof v.description!=='string'||v.description.length>20000)fail('설명은 20,000자 이하여야 합니다.');
   if(v.ownerId!==null&&(typeof v.ownerId!=='string'||!users.some(user=>user.id===v.ownerId)))fail('책임자를 찾을 수 없습니다.');
@@ -39,7 +39,7 @@ const jiraImportedPlanIds = { release: /^jira_release_[a-f0-9]{64}$/, cycle: /^j
 function assertAssignable(item: PlanningItem): void {
   const block = planningAssignmentBlock(item);
   if (block === 'archived') fail('보관된 계획 항목에 새 업무를 배정할 수 없습니다.', 422);
-  if (block === 'completed') fail('완료된 사이클에 새 업무를 배정할 수 없습니다.', 422);
+  if (block === 'completed') fail('완료된 스프린트에 새 업무를 배정할 수 없습니다.', 422);
 }
 type Hooks = {
   actor: (request: Request) => string;
@@ -143,7 +143,7 @@ export class PlanningService{
   /** Writes the reviewed Jira plans before issue references are validated in the same transaction. */
   persistMigratedJiraPlans(items: PlanningItem[], projectIds: ReadonlySet<string>): PlanningItem[] {
     if (!this.store.db.isTransaction) fail('Jira 계획 이관에는 적용 트랜잭션이 필요합니다.', 500);
-    if (!Array.isArray(items) || items.length > 20_000) fail('이관할 Jira 사이클·릴리스 목록을 확인해 주세요.', 409);
+    if (!Array.isArray(items) || items.length > 20_000) fail('이관할 Jira 스프린트·릴리스 목록을 확인해 주세요.', 409);
     if (!items.length) return [];
     const projects = this.store.all<Project>('projects'), users = this.store.all<User>('users');
     const existing = this.all();
@@ -154,7 +154,7 @@ export class PlanningService{
       const nameKey = key(item.projectId, item.kind, item.name);
       if (item.kind === 'module' || !jiraImportedPlanIds[item.kind].test(item.id) || !projectIds.has(item.projectId) || item.version !== 1 ||
           ids.has(item.id) || names.has(nameKey)) {
-        fail('이관할 Jira 사이클·릴리스의 대상 범위 또는 이름이 변경되었습니다. 새 미리보기를 만들어 주세요.', 409);
+        fail('이관할 Jira 스프린트·릴리스의 대상 범위 또는 이름이 변경되었습니다. 새 미리보기를 만들어 주세요.', 409);
       }
       ids.add(item.id);
       names.add(nameKey);
@@ -188,14 +188,14 @@ export class PlanningService{
     return copy;
   }
   persistCycleCopy(copy: PlanningItem): void {
-    if (!this.store.db.isTransaction) fail('사이클 복제에는 적용 트랜잭션이 필요합니다.', 500);
+    if (!this.store.db.isTransaction) fail('스프린트 복제에는 적용 트랜잭션이 필요합니다.', 500);
     this.put(copy);
   }
   completeCycle(id: string, expectedVersion: number, updatedAt: string): PlanningItem {
-    if (!this.store.db.isTransaction) fail('사이클 완료에는 적용 트랜잭션이 필요합니다.', 500);
+    if (!this.store.db.isTransaction) fail('스프린트 완료에는 적용 트랜잭션이 필요합니다.', 500);
     const cycle = this.get(id);
     version(expectedVersion, cycle.version);
-    if (cycle.kind !== 'cycle' || cycle.status !== 'active') fail('진행 중인 사이클을 다시 확인해 주세요.', 409);
+    if (cycle.kind !== 'cycle' || cycle.status !== 'active') fail('진행 중인 스프린트를 다시 확인해 주세요.', 409);
     const completed = this.parse({ ...cycle, status: 'completed', version: cycle.version + 1, updatedAt });
     this.put(completed);
     return completed;

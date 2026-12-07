@@ -10,7 +10,7 @@ function dateAt(offset: number) {
   return day.toISOString().slice(0, 10);
 }
 
-test('Jira 스프린트 이관은 현재 사이클과 과거 이력을 보존하고 간트에서 연결 업무를 연다', async ({ page, request }) => {
+test('Jira 스프린트 이관은 현재 스프린트와 과거 이력을 보존하고 간트에서 연결 업무를 연다', async ({ page, request }) => {
   test.setTimeout(110_000);
   await page.setViewportSize({ width: 360, height: 820 });
 
@@ -23,7 +23,7 @@ test('Jira 스프린트 이관은 현재 사이클과 과거 이력을 보존하
   const closedName = `지난 스프린트 ${suffix}`;
   const assignedTitle = `현재와 과거 스프린트가 있는 업무 ${suffix}`;
   const historicalTitle = `과거 스프린트만 있는 업무 ${suffix}`;
-  const ambiguousTitle = `사이클과 릴리스를 함께 검토할 업무 ${suffix}`;
+  const ambiguousTitle = `스프린트와 릴리스를 함께 검토할 업무 ${suffix}`;
   const releaseName = `대표 릴리스 견본 ${suffix}`;
   const sprintField = 'customfield_501';
   const sprint = (id: number, name: string, state: 'active' | 'closed', start: number, end: number) => ({
@@ -101,16 +101,16 @@ test('Jira 스프린트 이관은 현재 사이클과 과거 이력을 보존하
       await review.getByLabel(`이관 확인 ${code}`, { exact: true }).check();
     }
     await expect(applyButton).toBeEnabled();
-    const sprintReview = review.getByRole('group', { name: 'Jira 대표 사이클 선택', exact: true });
-    const cycleSelect = sprintReview.getByRole('combobox', { name: `대표 사이클 ${ambiguousKey}`, exact: true });
+    const sprintReview = review.getByRole('group', { name: 'Jira 대표 스프린트 선택', exact: true });
+    const cycleSelect = sprintReview.getByRole('combobox', { name: `대표 스프린트 ${ambiguousKey}`, exact: true });
     const releaseReview = review.getByRole('group', { name: 'Jira 대표 릴리스 선택', exact: true });
     const releaseSelect = releaseReview.getByRole('combobox', { name: `대표 릴리스 ${ambiguousKey}`, exact: true });
     await cycleSelect.selectOption({ label: activeName });
     await expect(applyButton).toBeDisabled();
-    await expect(sprintReview.getByRole('button', { name: '선택한 사이클로 다시 검토', exact: true })).toBeEnabled();
+    await expect(sprintReview.getByRole('button', { name: '선택한 스프린트로 다시 검토', exact: true })).toBeEnabled();
     await releaseSelect.selectOption({ label: releaseName });
     await expect(cycleSelect).toHaveValue('9301');
-    await review.getByRole('button', { name: '선택한 사이클·릴리스로 다시 검토', exact: true }).click();
+    await review.getByRole('button', { name: '선택한 스프린트·릴리스로 다시 검토', exact: true }).click();
     await expect(review).toHaveCount(0);
     const preview = await makePreview();
     expect(preview.id).not.toBe(firstPreview.id);
@@ -163,7 +163,7 @@ test('Jira 스프린트 이관은 현재 사이클과 과거 이력을 보존하
     await receiptLink.click();
     await expect(page).toHaveURL(url => url.hash === `#/${projectId}/overview`);
     await page.goto(`/#/${projectId}/planning/${current!.id}`);
-    const planning = page.getByRole('region', { name: '사이클 상세', exact: true });
+    const planning = page.getByRole('region', { name: '스프린트 상세', exact: true });
     await expect(planning.getByLabel('계획 이름', { exact: true })).toHaveValue(activeName);
     await expect(planning.getByLabel('계획 시작일', { exact: true })).toHaveValue(start);
     await expect(planning.getByLabel('계획 종료일', { exact: true })).toHaveValue(end);
@@ -173,7 +173,7 @@ test('Jira 스프린트 이관은 현재 사이클과 과거 이력을 보존하
     await page.getByRole('link', { name: '간트에서 열기', exact: true }).click();
     await expect(page).toHaveURL(url => url.hash === `#/${projectId}/gantt/${current!.id}`);
     const ganttPlan = page.getByRole('region', { name: '간트 계획 일정', exact: true });
-    await expect(ganttPlan.getByRole('button', { name: `사이클 ${activeName} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(ganttPlan.getByRole('button', { name: `스프린트 ${activeName} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('checkbox', { name: '연결된 업무만', exact: true }).check();
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const rows = chart.locator('.gantt-row[data-issue-id]');

@@ -57,12 +57,12 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await expect(workspace.getByRole('button', { name: /^내 업무 \d+$/u })).toBeVisible();
   await expect(workspace.getByRole('button')).toHaveCount(3);
   const projectMenu = projectNav(page, project);
-  for (const name of ['개요', '사이클', '업무 접수', '문서', '더보기']) await expect(projectMenu.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['개요', '스프린트', '업무 접수', '문서', '더보기']) await expect(projectMenu.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(projectMenu.getByRole('button', { name: /^업무 \d+$/u })).toBeVisible();
   await expectCurrent(projectMenu, '개요');
   await expect(projectMenu.getByRole('button', { name: '보고서', exact: true })).toHaveCount(0);
   for (const name of ['휴지통', '워크스페이스 설정']) await expect(sidebar(page).getByRole('button', { name, exact: true })).toBeVisible();
-  for (const removed of ['전체 프로젝트 보드', '전체 프로젝트 간트', '팀 결정 후속 업무', '간트 · 일정', '백로그 · 사이클', '검토함 · 발행본']) {
+  for (const removed of ['전체 프로젝트 보드', '전체 프로젝트 간트', '팀 결정 후속 업무', '간트 · 일정', '백로그 · 스프린트', '검토함 · 발행본']) {
     await expect(sidebar(page).getByRole('button', { name: removed, exact: true })).toHaveCount(0);
   }
   await expect(page.getByRole('navigation', { name: /화면$/u })).toHaveCount(0);
@@ -81,15 +81,15 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await expectCurrent(projectMenu, /^업무 \d+$/u);
   await expect(work.getByRole('button', { name: '간트', exact: true })).toHaveAttribute('data-gantt-focus-control', '');
 
-  await projectMenu.getByRole('button', { name: '사이클', exact: true }).click();
+  await projectMenu.getByRole('button', { name: '스프린트', exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/backlog`);
-  const cycle = tabs(page, '사이클');
-  await expectCurrent(cycle, '백로그 · 사이클 보드');
-  await cycle.getByRole('button', { name: '사이클 · 모듈 · 릴리스', exact: true }).click();
+  const cycle = tabs(page, '스프린트');
+  await expectCurrent(cycle, '백로그 · 스프린트 보드');
+  await cycle.getByRole('button', { name: '스프린트 · 모듈 · 릴리스', exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/planning`);
-  await expectCurrent(cycle, '사이클 · 모듈 · 릴리스');
+  await expectCurrent(cycle, '스프린트 · 모듈 · 릴리스');
   // A group entry re-opens the page of its group that is already open.
-  await projectMenu.getByRole('button', { name: '사이클', exact: true }).click();
+  await projectMenu.getByRole('button', { name: '스프린트', exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/planning`);
 
   await projectMenu.getByRole('button', { name: '문서', exact: true }).click();
@@ -123,8 +123,8 @@ test('이전 주소는 해당 화면과 탭을 열고 더보기는 보고서에�
   const { project } = navigationGroups;
   const projectMenu = projectNav(page, project);
   await page.goto(`/#/${project.id}/backlog`);
-  await expectCurrent(tabs(page, '사이클'), '백로그 · 사이클 보드');
-  await expectCurrent(projectMenu, '사이클');
+  await expectCurrent(tabs(page, '스프린트'), '백로그 · 스프린트 보드');
+  await expectCurrent(projectMenu, '스프린트');
 
   await page.goto(`/#/${project.id}/publication`);
   await expectCurrent(tabs(page, '문서'), '검토함 · 발행본');
@@ -297,7 +297,7 @@ test('360px 화면은 가로 스크롤 없이 탭 줄과 설정 섹션을 보여
   await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
   await expect(sidebar(page)).toHaveClass(/is-open/u);
   await expect(sidebar(page)).toHaveAttribute('data-mobile', 'true');
-  await projectNav(page, project).getByRole('button', { name: '사이클', exact: true }).click();
+  await projectNav(page, project).getByRole('button', { name: '스프린트', exact: true }).click();
   await expect(sidebar(page)).toHaveCount(0);
-  await expectCurrent(tabs(page, '사이클'), '백로그 · 사이클 보드');
+  await expectCurrent(tabs(page, '스프린트'), '백로그 · 스프린트 보드');
 });

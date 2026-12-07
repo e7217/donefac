@@ -800,7 +800,7 @@ export function Issues(props: FeatureProps & {
                 <RefreshCw aria-hidden="true" />업무 새로고침
               </DropdownMenuItem>
               {projectSelected && props.onOpenCycleBoard && <DropdownMenuItem onSelect={props.onOpenCycleBoard}>
-                <CalendarRange aria-hidden="true" />백로그 · 사이클
+                <CalendarRange aria-hidden="true" />백로그 · 스프린트
               </DropdownMenuItem>}
               {projectSelected && view === 'list' && <DropdownMenuItem disabled={Boolean(busy) || bulk.busy} onSelect={() => { menuAction.current = beginPaste; }}>
                 <ClipboardPaste aria-hidden="true" />업무 붙여넣기

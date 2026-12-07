@@ -83,7 +83,7 @@ const aliases = new Map<string, Column>([
   ['연결유형', 'dependencyType'], ['dependencytype', 'dependencyType'], ['dependencytypes', 'dependencyType'],
   ['근무일간격', 'lag'], ['lag', 'lag'], ['lagdays', 'lag'],
 ]);
-const exportOnlyHeaders = new Set(['프로젝트', 'project', '사이클', 'cycle', '모듈', 'module', '릴리스', 'release']);
+const exportOnlyHeaders = new Set(['프로젝트', 'project', '스프린트', '사이클', 'cycle', '모듈', 'module', '릴리스', 'release']);
 const textColumns = ['description', 'type', 'status', 'priority', 'assignee'] as const;
 const dateColumns = ['startDate', 'endDate'] as const;
 const requiredTitle = '제목 헤더(제목, title, summary)가 필요합니다.';

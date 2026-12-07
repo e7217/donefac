@@ -6,7 +6,7 @@ import { issueListMenuItem, openIssueDisplay, openIssueFilters } from './issue-t
 
 const columns = [
   '업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자',
-  '시작일', '종료일', '라벨', '사이클', '모듈', '릴리스',
+  '시작일', '종료일', '라벨', '스프린트', '모듈', '릴리스',
 ];
 
 function parseCsv(bytes: Buffer): string[][] {

@@ -36,7 +36,7 @@ export class CycleCopyError extends Error {
   }
 }
 
-function stale(message = '이 사이클 복제 미리보기를 사용할 수 없습니다. 다시 검토해 주세요.'): never {
+function stale(message = '이 스프린트 복제 미리보기를 사용할 수 없습니다. 다시 검토해 주세요.'): never {
   throw new CycleCopyError(409, message, { reason: 'stale_preview' });
 }
 
@@ -44,7 +44,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(v
 const isVersion = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
 
 function parseInput(value: unknown): CycleCopyInput {
-  const invalid = () => new CycleCopyError(400, '사이클 이름·날짜 이동과 선택한 업무 버전을 확인해 주세요.');
+  const invalid = () => new CycleCopyError(400, '스프린트 이름·날짜 이동과 선택한 업무 버전을 확인해 주세요.');
   if (!isRecord(value) || Object.keys(value).some(field => !['expectedVersion', 'name', 'dateShiftDays', 'issues'].includes(field))) throw invalid();
   const { expectedVersion, name, dateShiftDays, issues } = value;
   if (!isVersion(expectedVersion) || typeof name !== 'string' || !name.trim() || name.length > 120 || /[\p{Cc}]/u.test(name) ||
@@ -82,12 +82,12 @@ export class CycleCopyService {
 
   private prepare(cycleId: string, input: CycleCopyInput) {
     const source = this.store.get<PlanningItem>('planning_items', cycleId);
-    if (source?.kind !== 'cycle') throw new CycleCopyError(404, '복제할 사이클을 찾을 수 없습니다.');
-    if (source.version !== input.expectedVersion) stale('원본 사이클이 변경되었습니다. 최신 계획을 확인해 주세요.');
+    if (source?.kind !== 'cycle') throw new CycleCopyError(404, '복제할 스프린트를 찾을 수 없습니다.');
+    if (source.version !== input.expectedVersion) stale('원본 스프린트가 변경되었습니다. 최신 계획을 확인해 주세요.');
     const selected = new Map(input.issues.map(({ id, expectedVersion }) => {
       const issue = this.store.get<Issue>('issues', id);
       if (!issue || issue.version !== expectedVersion || issue.projectId !== source.projectId || issue.cycleId !== source.id) {
-        stale('선택한 업무가 변경되었거나 원본 사이클을 벗어났습니다. 최신 업무를 확인해 주세요.');
+        stale('선택한 업무가 변경되었거나 원본 스프린트를 벗어났습니다. 최신 업무를 확인해 주세요.');
       }
       return [id, issue];
     }));
@@ -173,7 +173,7 @@ export class CycleCopyService {
 
   apply(cycleId: string, actorId: string, value: unknown, writes: Writes): CycleCopyResult {
     if (!isRecord(value) || Object.keys(value).length !== 1 || typeof value.previewId !== 'string' || !creationRequestId.test(value.previewId)) {
-      throw new CycleCopyError(400, '적용할 사이클 복제 미리보기 ID를 확인해 주세요.');
+      throw new CycleCopyError(400, '적용할 스프린트 복제 미리보기 ID를 확인해 주세요.');
     }
     const id = value.previewId.toLowerCase();
     return this.store.transaction(() => {
@@ -186,7 +186,7 @@ export class CycleCopyService {
         const { cycle, issues } = record.result;
         const saved = this.store.get<PlanningItem>('planning_items', cycle.id);
         if (!saved || saved.projectId !== cycle.projectId || issues.some(issue => this.store.get<Issue>('issues', issue.id)?.projectId !== cycle.projectId)) {
-          throw new CycleCopyError(409, '복제를 적용했습니다. 생성된 사이클과 업무의 현재 위치를 확인해 주세요.', { reason: 'result_unavailable' });
+          throw new CycleCopyError(409, '복제를 적용했습니다. 생성된 스프린트와 업무의 현재 위치를 확인해 주세요.', { reason: 'result_unavailable' });
         }
         return { ...record.result, cycle: saved, duplicate: true };
       }

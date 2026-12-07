@@ -69,7 +69,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
   const dirty = !resultConfirmed && Boolean(name !== initialName || days !== '0' || selected !== initialSelection || review || unknown);
   const discard = unknown
     ? '복제 요청의 결과를 아직 확인하지 못했습니다. 결과를 다시 확인할 정보를 버리고 닫을까요?'
-    : '입력한 사이클 복제 조건과 미리보기를 버리고 닫을까요?';
+    : '입력한 스프린트 복제 조건과 미리보기를 버리고 닫을까요?';
   const path = `/planning-items/${encodeURIComponent(id)}`;
   const headers = { 'X-Actor-Id': actorId };
   const person = (userId: string | null) => userId ? data.users.find(user => user.id === userId)?.name ?? userId : '미지정';
@@ -90,7 +90,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
       if (event.defaultPrevented) return;
       if (request.current) {
         event.preventDefault();
-        notify('사이클 복제 요청이 끝난 뒤 이동해 주세요.', 'error');
+        notify('스프린트 복제 요청이 끝난 뒤 이동해 주세요.', 'error');
       } else if (dirty && !window.confirm(discard)) event.preventDefault();
       else afterAcceptedNavigation(event, onClose);
     };
@@ -212,7 +212,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
       if (signal.aborted) return;
       setUnknown(false);
       setResult(saved);
-      notify(`${saved.cycle.name} 사이클을 만들었습니다.`);
+      notify(`${saved.cycle.name} 스프린트를 만들었습니다.`);
       await reflectSaved(signal);
     });
   }
@@ -231,29 +231,29 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
       onOpenAutoFocus={event => { event.preventDefault(); nameInput.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <header className={cn(EDGE, 'justify-between border-b border-border-subtle')}>
-        <DialogTitle className="text-xl [overflow-wrap:anywhere]">사이클 업무와 함께 복제</DialogTitle>
-        <Button variant="ghost" size="icon" type="button" aria-label="사이클 복제 닫기" disabled={Boolean(busy)} onClick={close}><X className="size-[19px]" aria-hidden="true" /></Button>
+        <DialogTitle className="text-xl [overflow-wrap:anywhere]">스프린트 업무와 함께 복제</DialogTitle>
+        <Button variant="ghost" size="icon" type="button" aria-label="스프린트 복제 닫기" disabled={Boolean(busy)} onClick={close}><X className="size-[19px]" aria-hidden="true" /></Button>
       </header>
       <div className="flex min-w-0 flex-col gap-3.5 overflow-y-auto overscroll-contain px-[clamp(12px,4vw,22px)] py-4 text-base leading-[1.55]" aria-busy={Boolean(busy)}>
-        <DialogDescription className="text-base text-fg-primary"><strong>{cycle?.name ?? source.name}</strong>의 업무로 같은 프로젝트에 새 계획 사이클을 만듭니다.</DialogDescription>
+        <DialogDescription className="text-base text-fg-primary"><strong>{cycle?.name ?? source.name}</strong>의 업무로 같은 프로젝트에 새 계획 스프린트를 만듭니다.</DialogDescription>
         {resultConfirmed ? <>
           <div className="rounded-md bg-success-subtle px-3 py-2.5 [overflow-wrap:anywhere]">
             <p ref={resultHeading} tabIndex={-1} role="status">
-              {result ? <><strong>{result.cycle.name}</strong> 사이클을 만들었습니다.</> : unavailableResult}
+              {result ? <><strong>{result.cycle.name}</strong> 스프린트를 만들었습니다.</> : unavailableResult}
             </p>
             {result && <p>새 업무 {result.issues.length}건 · 의존성 {result.dependencies}건</p>}
           </div>
           {refreshFailed && <div className={FEEDBACK}>
             <p role="alert">복제를 저장했습니다. 계획 목록의 최신 정보를 불러오지 못했습니다.</p>
             <Button variant="outline" className="mt-1.5" type="button" disabled={Boolean(busy)} onClick={() => void run('refresh', reflectSaved)}>
-              <RefreshCw aria-hidden="true" />새 사이클 정보 다시 불러오기
+              <RefreshCw aria-hidden="true" />새 스프린트 정보 다시 불러오기
             </Button>
           </div>}
         </> : <>
           <form onSubmit={reviewCopy}>
             <fieldset className="m-0 min-w-0 border-0 p-0" disabled={Boolean(busy || unknown || !cycle)}>
               <div className="mb-1.5 grid grid-cols-[minmax(0,1fr)_minmax(0,145px)] gap-2.5 max-[500px]:grid-cols-1">
-                <label className="grid gap-1 font-semibold">새 사이클 이름
+                <label className="grid gap-1 font-semibold">새 스프린트 이름
                   <Input ref={nameInput} value={name} required maxLength={MAX_NAME_LENGTH}
                     onChange={event => { setName(event.target.value); setReview(null); setError(''); }} />
                 </label>
@@ -274,7 +274,7 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
                   </div>
                 </div>
                 {members.length > MAX_CYCLE_COPY_ISSUES && <p className={cn(NOTE, 'mt-1.5!')}>한 번에 업무를 최대 {MAX_CYCLE_COPY_ISSUES}건 복제할 수 있습니다.</p>}
-                {selected.size > issues.length && <p className={cn(NOTE, 'mt-1.5!')} role="status">현재 사이클에 없는 업무 {selected.size - issues.length}건을 제외했습니다.</p>}
+                {selected.size > issues.length && <p className={cn(NOTE, 'mt-1.5!')} role="status">현재 스프린트에 없는 업무 {selected.size - issues.length}건을 제외했습니다.</p>}
                 {members.length ? <ul className="mt-1.5 mb-0 max-h-[min(220px,34dvh)] list-none overflow-y-auto p-0 pr-[5px]">
                   {members.map(issue => <li key={issue.id} className="border-t border-border-subtle [overflow-wrap:anywhere]">
                     <label className="flex min-h-9 cursor-pointer items-center gap-[9px]">
@@ -291,12 +291,12 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
               </div>
             </fieldset>
           </form>
-          {!cycle && <p className={FORM_ERROR} role="alert">원본 사이클을 찾을 수 없습니다.</p>}
+          {!cycle && <p className={FORM_ERROR} role="alert">원본 스프린트를 찾을 수 없습니다.</p>}
           {error && <p className={FORM_ERROR} role="alert">{error}</p>}
           {!unknown && (needsLatest || previewChanged || expired) && <div className={FEEDBACK}>
             <p role="status">최신 정보를 불러온 뒤 미리보기를 다시 만들어 주세요. 입력과 업무 선택은 유지됩니다.</p>
             <Button type="button" variant="outline" className="mt-1.5" disabled={Boolean(busy)} onClick={loadLatest}>
-              <RefreshCw aria-hidden="true" />최신 사이클 및 업무 확인
+              <RefreshCw aria-hidden="true" />최신 스프린트 및 업무 확인
             </Button>
           </div>}
           {preview && <section className="flex flex-col gap-2.5 border-t border-border-subtle pt-3.5" aria-labelledby={`${titleId}-preview`}>
@@ -338,10 +338,10 @@ export function CycleCopyDialog({ source, cycle, data, actorId, notify, refresh,
       <footer className={cn(EDGE, 'flex-wrap justify-end border-t border-border-subtle max-[500px]:[&>button]:flex-1')}>
         <Button variant="ghost" type="button" disabled={Boolean(busy)} onClick={close}>닫기</Button>
         {result ? <Button type="button" disabled={Boolean(busy || refreshFailed)} onClick={() => onOpenCycle(result.cycle)}>
-          새 사이클 열기<ArrowRight aria-hidden="true" />
+          새 스프린트 열기<ArrowRight aria-hidden="true" />
         </Button> : !resultConfirmed && <Button type="button" disabled={Boolean(busy || !mayApply)} onClick={apply}>
           {unknown ? <RefreshCw aria-hidden="true" /> : <Copy aria-hidden="true" />}
-          {unknown ? '같은 복제 요청 다시 확인' : '사이클 복제 적용'}
+          {unknown ? '같은 복제 요청 다시 확인' : '스프린트 복제 적용'}
         </Button>}
       </footer>
     </DialogContent>

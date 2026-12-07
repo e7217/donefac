@@ -346,7 +346,7 @@ test('native backup preserves saved view definitions and rejects bad restore ato
 test('shared planning filters validate exact project and kind, allow archived plans and prevent deleting references', async () => {
   const f = await fixture();
   try {
-    const cycle = await addPlanningItem(f, 'cycle', '필터로 참조할 사이클');
+    const cycle = await addPlanningItem(f, 'cycle', '필터로 참조할 스프린트');
     const release = await addPlanningItem(f, 'release', '필터로 참조할 릴리스');
     const foreign = await addPlanningItem(f, 'cycle', cycle.name, 'project-team');
     const planning = {cycleId: cycle.id, moduleId: null, releaseId: release.id, dates: {mode: 'overlap', from: '2024-02-29', to: '2024-03-01'}};
@@ -368,10 +368,10 @@ test('shared planning filters validate exact project and kind, allow archived pl
     const deletion = await f.request(`${planPath}?expectedVersion=${cycle.version}`, 'DELETE');
     assert.equal(deletion.status, 409);
     assert.equal(deletion.data.details.viewId, created.data.id);
-    const archived = await f.request(planPath, 'PATCH', {expectedVersion: cycle.version, status: 'archived', name: '같은 ID의 보관 사이클'});
+    const archived = await f.request(planPath, 'PATCH', {expectedVersion: cycle.version, status: 'archived', name: '같은 ID의 보관 스프린트'});
     assert.equal(archived.status, 200);
     assert.equal(archived.data.status, 'archived');
-    const renamed = await f.request(viewPath, 'PATCH', {expectedVersion: 1, name: '보관 사이클 보기', filters: definition.filters});
+    const renamed = await f.request(viewPath, 'PATCH', {expectedVersion: 1, name: '보관 스프린트 보기', filters: definition.filters});
     assert.equal(renamed.status, 200);
     assert.deepEqual(renamed.data.filters, filters);
     assert.equal((await f.request(`${planPath}?expectedVersion=${archived.data.version}`, 'DELETE')).status, 409);
@@ -452,7 +452,7 @@ test('native restore validates planning views against the imported workspace and
 test('custom field reporting combines saved planning, date overlap, priority and exact label criteria', async () => {
   const f = await fixture();
   try {
-    const cycle = await addPlanningItem(f, 'cycle', '집계할 사이클');
+    const cycle = await addPlanningItem(f, 'cycle', '집계할 스프린트');
     const schemaPath = `/projects/${cycle.projectId}/issue-schema`;
     const {data: schema} = await f.request(schemaPath);
     const saved = await f.request(schemaPath, 'PATCH', {...schema, expectedVersion: schema.version, fields: [...schema.fields, {

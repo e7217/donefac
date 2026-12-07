@@ -36,7 +36,7 @@ function parseState(value: unknown): ReportIssueState {
   const estimate = source.estimate;
   if (hasCycle !== hasEstimate || hasEstimate && estimate !== null &&
     (typeof estimate !== 'number' || !Number.isFinite(estimate) || estimate < 0 || estimate > 100_000)) {
-    invalid('보고 이력의 사이클과 예상 작업량을 확인해 주세요.');
+    invalid('보고 이력의 스프린트와 예상 작업량을 확인해 주세요.');
   }
   return {
     issueId: text(source.issueId, '업무 ID'), projectId: text(source.projectId, '프로젝트 ID'),
@@ -44,7 +44,7 @@ function parseState(value: unknown): ReportIssueState {
     statusId: text(source.statusId, '상태 ID'), statusLabel: text(source.statusLabel, '상태 이름', 300), category: source.category as ReportIssueState['category'],
     assigneeId: nullableText(source.assigneeId, '담당자 ID'), startDate: date(source.startDate), endDate: date(source.endDate),
     ...(Object.hasOwn(source, 'dueDate') ? { dueDate: date(source.dueDate) } : {}),
-    ...(hasCycle ? { cycleId: nullableText(source.cycleId, '사이클 ID'), estimate: estimate as number | null } : {}),
+    ...(hasCycle ? { cycleId: nullableText(source.cycleId, '스프린트 ID'), estimate: estimate as number | null } : {}),
   };
 }
 function withoutLegacyDueDate(state: ReportIssueState | null): ReportIssueState | null {
@@ -198,12 +198,12 @@ export class ReportingLedger {
       )`).all(active.id));
     const previous = new Map(lastObserved.flatMap(event => event.after ? [[event.issueId, event.after] as const] : []));
     const issues = this.states();
-    if (previous.size !== issues.length) invalid('기존 보고 이력과 현재 업무가 일치해야 사이클 수집을 시작할 수 있습니다.');
+    if (previous.size !== issues.length) invalid('기존 보고 이력과 현재 업무가 일치해야 스프린트 수집을 시작할 수 있습니다.');
     for (const issue of issues) {
       const workflow = this.lookup(issue.projectId);
       const after = this.state(issue, workflow);
       const before = previous.get(issue.id) ?? null;
-      if (!same(before, weeklyState(after))) invalid('기존 보고 이력과 현재 업무가 일치해야 사이클 수집을 시작할 수 있습니다.');
+      if (!same(before, weeklyState(after))) invalid('기존 보고 이력과 현재 업무가 일치해야 스프린트 수집을 시작할 수 있습니다.');
       this.append('cycle_baseline', before, after, { actorId: null, origin: 'system' }, workflow.version, startedAt);
     }
   }
@@ -243,7 +243,7 @@ export class ReportingLedger {
   }
   readCycle(projectId: string, cycleId: string, through?: string): ReportingLedgerData {
     this.requireProject(projectId);
-    text(cycleId, '사이클 ID');
+    text(cycleId, '스프린트 ID');
     const at = through === undefined ? this.time() : instant(through, '조회 기준 시각');
     // Separate indexed branches cover removals and additions without duplicating in-cycle updates.
     const events = jsonRows<IssueReportEvent>(this.store.db.prepare(`
@@ -284,9 +284,9 @@ export class ReportingLedger {
     const coverage: ReportingCoverage[] = source.coverage.map(raw => {
       const value = object(raw), id = text(value.id, '수집 구간 ID'), startedAt = instant(value.startedAt, '수집 시작 시각'), endedAt = instant(value.endedAt, '수집 종료 시각');
       if (coverageIds.has(id) || endedAt < startedAt || endedAt > exported || endedAt > restore || lastEnd !== null && startedAt < lastEnd || value.reason !== 'initial' && value.reason !== 'restore') invalid('백업의 보고 수집 구간이 중복되거나 겹치거나 시각 범위를 벗어납니다.');
-      const cycleStartedAt = Object.hasOwn(value, 'cycleStartedAt') ? instant(value.cycleStartedAt, '사이클 수집 시작 시각') : undefined;
+      const cycleStartedAt = Object.hasOwn(value, 'cycleStartedAt') ? instant(value.cycleStartedAt, '스프린트 수집 시작 시각') : undefined;
       if (cycleStartedAt !== undefined && (cycleStartedAt < startedAt || cycleStartedAt > endedAt)) {
-        invalid('사이클 수집 시작 시각이 보고 구간을 벗어납니다.');
+        invalid('스프린트 수집 시작 시각이 보고 구간을 벗어납니다.');
       }
       coverageIds.add(id); lastEnd = endedAt;
       return { id, startedAt, endedAt, reason: value.reason, ...(cycleStartedAt === undefined ? {} : { cycleStartedAt }) };
@@ -314,12 +314,12 @@ export class ReportingLedger {
       if (kind === 'cycle_baseline') {
         if (occurredAt !== epoch.cycleStartedAt || value.origin !== 'system' || actorId !== null ||
           !before || !after || hasCycleState(before) || !hasCycleState(after) || !same(before, weeklyState(after))) {
-          invalid('사이클 수집 기준 상태를 확인해 주세요.');
+          invalid('스프린트 수집 기준 상태를 확인해 주세요.');
         }
       } else if (cycleStates.includes(true) && cycleStates.includes(false) ||
         cycleStates.includes(true) && (epoch.cycleStartedAt === undefined || occurredAt < epoch.cycleStartedAt) ||
         cycleStates.includes(false) && epoch.cycleStartedAt !== undefined && occurredAt > epoch.cycleStartedAt) {
-        invalid('사이클 관측 상태와 수집 시각이 일치하지 않습니다.');
+        invalid('스프린트 관측 상태와 수집 시각이 일치하지 않습니다.');
       }
       if (transfer || kind === 'moved_in') {
         if (!transfer || kind !== 'moved_in' || value.origin !== 'user' || !after || transfer.state.issueId !== issueId ||
@@ -341,7 +341,7 @@ export class ReportingLedger {
       return { id, sequence, coverageId, projectId, issueId, occurredAt, kind, actorId, origin: value.origin as MutationOrigin, workflowVersion, before, after };
     });
     if (transfer) invalid('업무 프로젝트 이동의 도착 보고 기록이 없습니다.');
-    if (missingCycleStates.size) invalid('사이클 수집을 시작한 구간에 관측하지 않은 업무 상태가 남아 있습니다.');
+    if (missingCycleStates.size) invalid('스프린트 수집을 시작한 구간에 관측하지 않은 업무 상태가 남아 있습니다.');
     return { coverage, events };
   }
   replaceRestored(data: ReportingLedgerData, at: string): void {

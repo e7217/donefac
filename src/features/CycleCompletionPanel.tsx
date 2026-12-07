@@ -12,7 +12,7 @@ import { NativeSelect } from '@/src/components/ui/native-select';
 import { cn } from '@/src/lib/utils';
 
 const BACKLOG = 'backlog';
-const BACKLOG_LABEL = '백로그 (사이클 미지정)';
+const BACKLOG_LABEL = '백로그 (스프린트 미지정)';
 const cycleOption = (id: string) => `cycle:${id}`;
 const GROUPS = [
   ['carry', '이동할 업무'], ['done', '완료 상태 업무'], ['cancelled', '취소 상태 업무'],
@@ -72,7 +72,7 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
       if (event.defaultPrevented) return;
       if (request.current) {
         event.preventDefault();
-        notify('사이클 완료 요청이 끝난 뒤 이동해 주세요.', 'error');
+        notify('스프린트 완료 요청이 끝난 뒤 이동해 주세요.', 'error');
       } else if (dirty && !window.confirm(discardMessage(unknown))) event.preventDefault();
       else afterAcceptedNavigation(event, onClose);
     };
@@ -170,7 +170,7 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
       setResult(saved);
       setUnknown(false);
       onSaved(saved.cycle);
-      notify(`${saved.cycle.name} 사이클을 완료했습니다.`);
+      notify(`${saved.cycle.name} 스프린트를 완료했습니다.`);
       await refreshWorkspace(signal);
     });
   }
@@ -199,15 +199,15 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
       onOpenAutoFocus={event => { event.preventDefault(); destinationInput.current?.focus({ preventScroll: true }); }}
       onCloseAutoFocus={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
       <header className={cn(EDGE, 'justify-between border-b border-border-subtle')}>
-        <DialogTitle className="text-xl">사이클 완료</DialogTitle>
-        <Button variant="ghost" size="icon" type="button" aria-label="사이클 완료 닫기" disabled={Boolean(busy)} onClick={close}><X className="size-[19px]" /></Button>
+        <DialogTitle className="text-xl">스프린트 완료</DialogTitle>
+        <Button variant="ghost" size="icon" type="button" aria-label="스프린트 완료 닫기" disabled={Boolean(busy)} onClick={close}><X className="size-[19px]" /></Button>
       </header>
       <div className="flex flex-col items-start gap-3 overflow-y-auto overscroll-contain px-[clamp(12px,4vw,22px)] py-3 text-base [&>*]:max-w-full [&>*]:shrink-0 [&_p]:m-0 [&_p]:leading-[1.55] [&_p]:[overflow-wrap:anywhere]"
         aria-busy={Boolean(busy)}>
-        <DialogDescription className="text-base text-fg-primary"><strong>{current.name}</strong> 사이클의 미완료 업무 이동을 검토합니다. 완료·취소 상태의 업무는 현재 사이클에 남습니다.</DialogDescription>
+        <DialogDescription className="text-base text-fg-primary"><strong>{current.name}</strong> 스프린트의 미완료 업무 이동을 검토합니다. 완료·취소 상태의 업무는 현재 스프린트에 남습니다.</DialogDescription>
         {result ? <>
           <div className="w-full rounded-md bg-success-subtle px-3 py-2.5">
-            <p ref={outcome} tabIndex={-1} role="status" className="mb-1! font-semibold focus:outline-offset-[3px]">사이클을 완료했습니다.</p>
+            <p ref={outcome} tabIndex={-1} role="status" className="mb-1! font-semibold focus:outline-offset-[3px]">스프린트를 완료했습니다.</p>
             <p>{result.counts.carry}건 이동 · 완료 {result.counts.done}건 유지 · 취소 {result.counts.cancelled}건 유지</p>
             {result.counts.carry > 0 && <p>이동 대상 {result.destination?.name ?? BACKLOG_LABEL}</p>}
           </div>
@@ -231,11 +231,11 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
               {busy === 'preview' ? '업무 확인 중…' : '완료 미리보기'}
             </Button>
           </form>
-          {inactive && <p className={FORM_ERROR} role="alert">{missingCycle ? '사이클을 찾을 수 없습니다.' : '사이클 상태가 변경되었습니다. 진행 중인 사이클에서 완료를 시작할 수 있습니다.'}</p>}
+          {inactive && <p className={FORM_ERROR} role="alert">{missingCycle ? '스프린트를 찾을 수 없습니다.' : '스프린트 상태가 변경되었습니다. 진행 중인 스프린트에서 완료를 시작할 수 있습니다.'}</p>}
           {error && <p className={FORM_ERROR} role="alert">{error}</p>}
-          {needsLatest && !missingCycle && <Button type="button" variant="ghost" disabled={Boolean(busy)} onClick={loadLatest}><RefreshCw />최신 사이클 확인</Button>}
+          {needsLatest && !missingCycle && <Button type="button" variant="ghost" disabled={Boolean(busy)} onClick={loadLatest}><RefreshCw />최신 스프린트 확인</Button>}
           {preview && <div className="w-full border-t border-border-subtle pt-[11px]">
-            <h3 ref={previewHeading} tabIndex={-1} className="mt-0 mb-1 text-lg focus:outline-offset-[3px]">사이클 완료 미리보기</h3>
+            <h3 ref={previewHeading} tabIndex={-1} className="mt-0 mb-1 text-lg focus:outline-offset-[3px]">스프린트 완료 미리보기</h3>
             <p>이동 대상 {preview.destination?.name ?? BACKLOG_LABEL}</p>
             {preview.counts.blocked > 0 && <p className="text-danger-fg" role="alert">업무 {preview.counts.blocked}건을 이동할 수 없습니다. 아래 사유를 확인해 주세요.</p>}
             {GROUPS.map(([key, label]) => <section className="mt-3" key={key}>
@@ -258,7 +258,7 @@ export function CycleCompletionPanel({ cycle, plans, actorId, notify, refresh, o
           <History aria-hidden="true" />완료 기록 보기
         </Button>}
         {!result && preview && <Button type="button" disabled={Boolean(busy || needsLatest || !preview.previewId || preview.counts.blocked)} onClick={apply}>
-          {unknown ? <RefreshCw /> : <Check />}{unknown ? '같은 완료 요청 다시 확인' : '사이클 완료 적용'}
+          {unknown ? <RefreshCw /> : <Check />}{unknown ? '같은 완료 요청 다시 확인' : '스프린트 완료 적용'}
         </Button>}
       </footer>
     </DialogContent>

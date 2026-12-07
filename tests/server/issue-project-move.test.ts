@@ -57,7 +57,7 @@ async function fixture(t: TestContext) {
 
 test('group movement preserves issue identity, native relations and relative order; apply is versioned and durable', async t => {
   const f = await fixture(t);
-  const plan = await f.request<PlanningItem>('/planning-items', 201, 'POST', { projectId: f.source.id, kind: 'cycle', name: '기존 사이클' });
+  const plan = await f.request<PlanningItem>('/planning-items', 201, 'POST', { projectId: f.source.id, kind: 'cycle', name: '기존 스프린트' });
   const root = await f.issue('이동을 시작한 상위 업무', { cycleId: plan.id, startDate: '2026-11-23', endDate: '2026-11-24', description: '그대로 유지할 설명' });
   const child = await f.issue('같이 이동할 하위 업무', { parentId: root.id });
   const successor = await f.issue('같이 이동할 후행 업무');
@@ -131,8 +131,8 @@ test('a transfer cannot strand milestones, cycle receipts, baselines or archived
   await f.request(`/issues/${child.id}`, 200, 'DELETE', { expectedVersion: child.version });
   const milestone = await f.request<Milestone>('/milestones', 201, 'POST', { projectId: f.source.id,
     title: '역사적 연결 검증 이정표', date: '2026-11-24', issueIds: [issue.id] });
-  const cycle = await f.request<PlanningItem>('/planning-items', 201, 'POST', { projectId: f.source.id, kind: 'cycle', name: '닫을 사이클', status: 'active' });
-  const completed = await f.issue('사이클 실적에 남긴 업무', { cycleId: cycle.id, status: 'done' });
+  const cycle = await f.request<PlanningItem>('/planning-items', 201, 'POST', { projectId: f.source.id, kind: 'cycle', name: '닫을 스프린트', status: 'active' });
+  const completed = await f.issue('스프린트 실적에 남긴 업무', { cycleId: cycle.id, status: 'done' });
   const completion = await f.request<CycleCompletionPreview>(`/planning-items/${cycle.id}/complete/preview`, 200, 'POST', { expectedVersion: cycle.version, destinationId: null });
   assert.ok(completion.previewId);
   await f.request(`/planning-items/${cycle.id}/complete`, 200, 'POST', { previewId: completion.previewId });

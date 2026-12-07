@@ -32,7 +32,7 @@ const ISSUE_FIELDS = ['id', 'key', 'title', 'statusId', 'statusLabel', 'disposit
 const RECORD_FIELDS = ['id', 'projectId', 'cycle', 'destination', 'actorId', 'actorName', 'completedAt', 'counts', 'issues'];
 
 function invalid(): never {
-  throw new CycleCompletionRecordsError(400, '백업의 사이클 완료 기록을 확인해 주세요.');
+  throw new CycleCompletionRecordsError(400, '백업의 스프린트 완료 기록을 확인해 주세요.');
 }
 
 function object(value: unknown, fields: readonly string[]): Record<string, unknown> {
@@ -152,7 +152,7 @@ export class CycleCompletionRecords {
   validateRestore(raw: unknown, { schemaVersion, exportedAt, projects, planningItems, issues }: RestoreOptions): CycleCompletionRecord[] {
     if (schemaVersion < BACKUP_FORMAT) {
       if (raw !== undefined && (!Array.isArray(raw) || raw.length)) {
-        throw new CycleCompletionRecordsError(400, `사이클 완료 기록을 포함한 백업은 schemaVersion ${BACKUP_FORMAT}이 필요합니다.`);
+        throw new CycleCompletionRecordsError(400, `스프린트 완료 기록을 포함한 백업은 schemaVersion ${BACKUP_FORMAT}이 필요합니다.`);
       }
       return [];
     }
@@ -191,7 +191,7 @@ export class CycleCompletionRecords {
   }
 
   private requireTransaction(): void {
-    if (!this.store.db.isTransaction) throw new CycleCompletionRecordsError(500, '사이클 완료 기록을 저장·복원하려면 트랜잭션이 필요합니다.');
+    if (!this.store.db.isTransaction) throw new CycleCompletionRecordsError(500, '스프린트 완료 기록을 저장·복원하려면 트랜잭션이 필요합니다.');
   }
 
   private insertRow(snapshot: CycleCompletionRecord): void {

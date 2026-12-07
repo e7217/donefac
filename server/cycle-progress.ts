@@ -27,13 +27,13 @@ export class CycleProgressError extends Error {
 
 function time(value: string): number {
   const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) throw new CycleProgressError(422, '사이클 진행의 관측 시각을 확인해 주세요.');
+  if (!Number.isFinite(timestamp)) throw new CycleProgressError(422, '스프린트 진행의 관측 시각을 확인해 주세요.');
   return timestamp;
 }
 
 function localDate(instant: string): string {
   const date = reservationLocalDateTime(instant, timeZone).slice(0, 10);
-  if (!isCalendarDate(date)) throw new CycleProgressError(422, '사이클 진행의 관측 날짜를 확인해 주세요.');
+  if (!isCalendarDate(date)) throw new CycleProgressError(422, '스프린트 진행의 관측 날짜를 확인해 주세요.');
   return date;
 }
 
@@ -119,7 +119,7 @@ export function aggregateCycleProgress(cycle: Cycle, ledger: ReportingLedgerData
     const recordedFrom = time(coverage.cycleStartedAt);
     const ended = coverage.endedAt === null ? Infinity : time(coverage.endedAt);
     if (ended < recordedFrom || (observations.at(-1)?.ended ?? -Infinity) > recordedFrom || byCoverage.has(coverage.id)) {
-      throw new CycleProgressError(422, '사이클 진행의 관측 구간을 확인해 주세요.');
+      throw new CycleProgressError(422, '스프린트 진행의 관측 구간을 확인해 주세요.');
     }
     const started = Math.max(recordedFrom, created);
     if (ended < started) continue;
@@ -144,7 +144,7 @@ export function aggregateCycleProgress(cycle: Cycle, ledger: ReportingLedgerData
   for (let day = calendarDay(windowStart); day <= finalDay; day++) {
     const date = calendarDate(day);
     const boundary = reservationDayRange(date, timeZone);
-    if (!boundary) throw new CycleProgressError(422, '사이클 진행의 날짜 경계를 확인해 주세요.');
+    if (!boundary) throw new CycleProgressError(422, '스프린트 진행의 날짜 경계를 확인해 주세요.');
     const started = time(boundary.startAt);
     const last = time(boundary.endAt) - 1;
     const asOf = Math.min(through, last);

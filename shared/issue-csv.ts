@@ -5,7 +5,7 @@ import { projectStatuses } from './workflow-helpers.js';
 
 type IssueCsvData = Pick<WorkspaceSnapshot, 'issueSchemas' | 'workflows' | 'projects' | 'users' | 'planningItems'>;
 
-const headers = ['업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자', '시작일', '종료일', '라벨', '사이클', '모듈', '릴리스'];
+const headers = ['업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자', '시작일', '종료일', '라벨', '스프린트', '모듈', '릴리스'];
 const spreadsheetPrefix = /^\p{Cc}|^[\p{White_Space}\p{Cc}\p{Default_Ignorable_Code_Point}]*[=+\-@＝＋－＠−]/u;
 
 function csvRow(cells: readonly string[]): string {

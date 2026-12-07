@@ -24,12 +24,12 @@ export function cycleRetrospectiveDraft(record: CycleCompletionRecord, hasActive
   }
 
   const content: RichContent[] = [
-    heading('사이클 완료 기록'),
-    { type: 'paragraph', content: [{ type: 'text', text: '원래 사이클 완료 기록 열기',
+    heading('스프린트 완료 기록'),
+    { type: 'paragraph', content: [{ type: 'text', text: '원래 스프린트 완료 기록 열기',
       marks: [{ type: 'link', attrs: { href: cycleCompletionRecordHash(record.projectId, record.id), target: '_self' } }] }] },
     paragraph(`완료 시각 ${completed} (서울) · 완료 작업자 ${actorName}`),
     paragraph(`당시 일정 ${cycle.startDate ?? '미정'} ~ ${cycle.endDate ?? '미정'} · 목표일 ${cycle.targetDate ?? '미정'}`),
-    paragraph(`이월 대상 ${destination?.name ?? '백로그 (사이클 미지정)'}`),
+    paragraph(`이월 대상 ${destination?.name ?? '백로그 (스프린트 미지정)'}`),
   ];
   for (const [disposition, label] of groups) {
     content.push(heading(`${label} ${counts[disposition]}건`));
@@ -41,8 +41,8 @@ export function cycleRetrospectiveDraft(record: CycleCompletionRecord, hasActive
       return { type: 'listItem', content: blocks };
     }) });
     const omitted = counts[disposition] - visible.length;
-    if (omitted) content.push(paragraph(`나머지 ${omitted}건은 프로젝트의 사이클 완료 기록에서 확인하세요.`));
+    if (omitted) content.push(paragraph(`나머지 ${omitted}건은 프로젝트의 스프린트 완료 기록에서 확인하세요.`));
   }
-  content.push(heading('잘된 점'), { type: 'paragraph' }, heading('다음 사이클에서 개선할 점'), { type: 'paragraph' });
+  content.push(heading('잘된 점'), { type: 'paragraph' }, heading('다음 스프린트에서 개선할 점'), { type: 'paragraph' });
   return { title: `${cycle.name} 회고 · ${completed}`, content: { type: 'doc', content } satisfies RichContent };
 }

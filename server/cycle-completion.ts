@@ -37,7 +37,7 @@ interface Proposal extends PreviewInput {
 }
 
 const TABLE = 'cycle_completion_previews';
-const STALE = '사이클·연결 업무 또는 프로젝트 설정이 변경되었습니다. 새로 검토해 주세요.';
+const STALE = '스프린트·연결 업무 또는 프로젝트 설정이 변경되었습니다. 새로 검토해 주세요.';
 const collator = new Intl.Collator('ko-KR', { numeric: true });
 const after = (milliseconds: number) => new Date(Date.now() + milliseconds).toISOString();
 
@@ -52,7 +52,7 @@ function id(value: unknown): value is string {
 function requestBody(value: unknown, fields: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
     Object.keys(value).some(field => field !== 'actorId' && !fields.includes(field))) {
-    fail(400, '사이클 완료 요청을 확인해 주세요.');
+    fail(400, '스프린트 완료 요청을 확인해 주세요.');
   }
   return value as Record<string, unknown>;
 }
@@ -62,14 +62,14 @@ function parsePreview(value: unknown): PreviewInput {
   const { expectedVersion, destinationId } = input;
   if (typeof expectedVersion !== 'number' || !Number.isSafeInteger(expectedVersion) ||
     expectedVersion < 1 || (destinationId !== null && !id(destinationId))) {
-    fail(400, '사이클 버전과 이월할 사이클 또는 미지정을 확인해 주세요.');
+    fail(400, '스프린트 버전과 이월할 스프린트 또는 미지정을 확인해 주세요.');
   }
   return { expectedVersion, destinationId };
 }
 
 function parseApply(value: unknown): string {
   const input = requestBody(value, ['previewId']);
-  if (!id(input.previewId)) fail(400, '적용할 사이클 완료 미리보기 ID를 확인해 주세요.');
+  if (!id(input.previewId)) fail(400, '적용할 스프린트 완료 미리보기 ID를 확인해 주세요.');
   return input.previewId;
 }
 
@@ -121,7 +121,7 @@ export class CycleCompletionService {
         const { issue } = prepared;
         if (issue.id !== before.id || issue.projectId !== before.projectId || issue.version !== before.version + 1 ||
           issue.cycleId !== (destination?.id ?? null) || issue.cycle !== (destination?.name ?? null)) {
-          fail(500, '이월할 업무의 식별자·버전 또는 사이클이 일치하지 않습니다.');
+          fail(500, '이월할 업무의 식별자·버전 또는 스프린트가 일치하지 않습니다.');
         }
         updates.push({ before, prepared });
       } catch (error) {
@@ -158,11 +158,11 @@ export class CycleCompletionService {
       this.prune();
       const cycle = this.store.get<PlanningItem>('planning_items', cycleId);
       if (!cycle) fail(404, '계획 항목을 찾을 수 없습니다.');
-      if (cycle.kind !== 'cycle') fail(422, '사이클을 선택해 주세요.');
+      if (cycle.kind !== 'cycle') fail(422, '스프린트를 선택해 주세요.');
       if (cycle.version !== input.expectedVersion || cycle.status !== 'active') fail(409, STALE, { currentVersion: cycle.version });
       const destination = input.destinationId === null ? null : this.store.get<PlanningItem>('planning_items', input.destinationId);
       if (destination !== null && !canReceive(cycle, destination)) {
-        fail(422, '같은 프로젝트의 다른 계획 또는 진행 중 사이클을 선택해 주세요.');
+        fail(422, '같은 프로젝트의 다른 계획 또는 진행 중 스프린트를 선택해 주세요.');
       }
       const members = this.members(cycle);
       const { counts, issues } = this.review(cycle, destination, members, hooks);
@@ -189,7 +189,7 @@ export class CycleCompletionService {
     return this.store.transaction(() => {
       const proposal = this.store.get<Proposal>(TABLE, previewId);
       if (!proposal || proposal.cycleId !== cycleId || proposal.actorId !== actorId) fail(404, '적용할 미리보기를 찾을 수 없습니다.');
-      if (proposal.removeAfter <= after(0)) fail(409, '사이클 완료 미리보기가 만료되었습니다. 새로 검토해 주세요.');
+      if (proposal.removeAfter <= after(0)) fail(409, '스프린트 완료 미리보기가 만료되었습니다. 새로 검토해 주세요.');
       if (proposal.result) return proposal.result;
 
       const cycle = this.store.get<PlanningItem>('planning_items', cycleId);
@@ -206,10 +206,10 @@ export class CycleCompletionService {
 
       const targetName = destination?.name ?? '미지정';
       for (const { before, prepared } of updates) {
-        hooks.commit(request, before, prepared, { action: '사이클 이월', detail: `${cycle.name} → ${targetName}` });
+        hooks.commit(request, before, prepared, { action: '스프린트 이월', detail: `${cycle.name} → ${targetName}` });
       }
       const completed = hooks.closeCycle(cycle.id, cycle.version, after(0));
-      hooks.activity(request, 'planning', cycle.id, '사이클 완료', `${cycle.name} · ${targetName}에 ${counts.carry}개 이월`);
+      hooks.activity(request, 'planning', cycle.id, '스프린트 완료', `${cycle.name} · ${targetName}에 ${counts.carry}개 이월`);
       const target = destination ? summary(destination) : null;
       const record = this.completionRecord(completed, target, actorId, counts, issues, members);
       this.records.insert(record);
@@ -220,7 +220,7 @@ export class CycleCompletionService {
   }
 
   resetForImport(): void {
-    if (!this.store.db.isTransaction) fail(500, '사이클 미리보기 초기화에는 트랜잭션이 필요합니다.');
+    if (!this.store.db.isTransaction) fail(500, '스프린트 미리보기 초기화에는 트랜잭션이 필요합니다.');
     this.store.db.exec(`DELETE FROM ${TABLE}`);
   }
 

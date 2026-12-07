@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 import type { Issue, PlanningItem, PlanningKind, Project, WorkspaceSnapshot } from '../../shared/types';
 
-const labels: Record<PlanningKind, string> = { cycle: '사이클', module: '모듈', release: '릴리스' };
+const labels: Record<PlanningKind, string> = { cycle: '스프린트', module: '모듈', release: '릴리스' };
 const today = new Date().toISOString().slice(0, 10);
 const day = (offset: number) => {
   return new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
@@ -107,7 +107,7 @@ test('계획 기간·목표를 간트에 표시하고 종류별 업무를 필터
 
   const cycle = f.plans.cycle;
   await kind.selectOption('cycle');
-  await panel.getByRole('button', { name: `사이클 ${cycle.name} 간트 선택`, exact: true }).click();
+  await panel.getByRole('button', { name: `스프린트 ${cycle.name} 간트 선택`, exact: true }).click();
   const editor = panel.getByRole('form', { name: '선택한 계획 일정 편집', exact: true });
   const start = editor.getByLabel('계획 간트 시작일', { exact: true });
   const end = editor.getByLabel('계획 간트 종료일', { exact: true });
@@ -154,13 +154,13 @@ test('계획 기간·목표를 간트에 표시하고 종류별 업무를 필터
 
   await editor.getByRole('button', { name: '계획 상세 열기', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/#/${f.project.id}/planning/${cycle.id}$`));
-  const detail = page.getByRole('region', { name: '사이클 상세', exact: true });
+  const detail = page.getByRole('region', { name: '스프린트 상세', exact: true });
   await expect(detail.getByLabel('계획 이름', { exact: true })).toHaveValue(cycle.name);
   await expect(detail.getByLabel('계획 시작일', { exact: true })).toHaveValue(changedDates.startDate);
   await expect(detail.getByLabel('계획 종료일', { exact: true })).toHaveValue(changedDates.endDate);
   await page.getByRole('link', { name: '간트에서 열기', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/#/${f.project.id}/gantt/${cycle.id}$`));
-  await expect(panel.getByRole('button', { name: `사이클 ${cycle.name} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: `스프린트 ${cycle.name} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   await onlyLinked.uncheck();
   await expect(issueRows).toHaveCount(4);
   await page.getByRole('checkbox', { name: `${f.unlinked.key} 선택`, exact: true }).check();
@@ -194,12 +194,12 @@ test('계획 기간·목표를 간트에 표시하고 종류별 업무를 필터
   expect(linkedIssue.releaseId ?? null).toBeNull();
 });
 
-test('360px에서 계획 목표일 이동이 타임라인을 실제로 보이고 새 업무는 선택한 사이클에 연결된다', async ({ page, planning: f }) => {
+test('360px에서 계획 목표일 이동이 타임라인을 실제로 보이고 새 업무는 선택한 스프린트에 연결된다', async ({ page, planning: f }) => {
   const cycle = f.plans.cycle;
   await page.setViewportSize({ width: 360, height: 820 });
   await page.goto(`/#/${f.project.id}/gantt/${cycle.id}`);
   const panel = page.getByRole('region', { name: '간트 계획 일정', exact: true });
-  await expect(panel.getByRole('button', { name: `사이클 ${cycle.name} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(panel.getByRole('button', { name: `스프린트 ${cycle.name} 간트 선택`, exact: true })).toHaveAttribute('aria-pressed', 'true');
   const planRow = page.locator(`[data-planning-id="${cycle.id}"]`);
   await planRow.getByRole('button', { name: `목표 ${cycle.targetDate}`, exact: true }).click();
   const scroller = page.locator('.gantt-scroll');
@@ -218,8 +218,8 @@ test('360px에서 계획 목표일 이동이 타임라인을 실제로 보이고
   await expect(page.locator('.gantt-row[data-issue-id]')).toHaveCount(1);
   await page.getByRole('button', { name: '업무 추가', exact: true }).click();
   const create = page.getByRole('form', { name: '간트에서 업무 만들기', exact: true });
-  await expect(create.getByLabel('추가할 업무 사이클', { exact: true })).toHaveValue(cycle.id);
-  const title = `${f.project.key} 모바일 사이클 업무`;
+  await expect(create.getByLabel('추가할 업무 스프린트', { exact: true })).toHaveValue(cycle.id);
+  const title = `${f.project.key} 모바일 스프린트 업무`;
   await create.getByLabel('추가할 업무 제목', { exact: true }).fill(title);
   await create.getByLabel('추가할 업무 시작일', { exact: true }).fill(day(1));
   await create.getByLabel('추가할 업무 종료일', { exact: true }).fill(day(3));

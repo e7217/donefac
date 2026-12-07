@@ -44,7 +44,7 @@ test('planning CRUD validates metadata, uses canonical IDs and exact names, prop
     assert.equal((await f.request(`/planning-items/${item.id}`,'PATCH',{expectedVersion:99,name:'stale'})).status,409);
     const a=await issue(f,'계획 연결',{cycleId:item.id,cycle:'클라이언트의 오래된 표시 이름',startDate:'2026-11-17',endDate:'2026-11-19'});assert.equal(a.cycle,item.name);assert.equal(a.cycleId,item.id);
     const viaLabel=await issue(f,'기존 이름 호환',{cycle:item.name});assert.equal(viaLabel.cycleId,item.id);
-    assert.equal((await f.request('/issues','POST',{projectId:'project-neo',title:'이름 자동 생성 금지',cycle:'없는 사이클'})).status,400);
+    assert.equal((await f.request('/issues','POST',{projectId:'project-neo',title:'이름 자동 생성 금지',cycle:'없는 스프린트'})).status,400);
     assert.equal((await f.request('/issues','POST',{projectId:'project-neo',title:'종류 불일치',moduleId:item.id})).status,400);
     assert.equal((await f.request('/issues','POST',{projectId:'project-team',title:'프로젝트 불일치',cycleId:item.id})).status,400);
     const renamed=await f.request(`/planning-items/${item.id}`,'PATCH',{expectedVersion:1,name:'  이름 보존 '.padEnd(110,'장')});assert.equal(renamed.status,200);const afterRename=await snapshot(f),a2=afterRename.issues.find(value=>value.id===a.id)!;assert.equal(a2.cycle,renamed.data.name);assert.equal(a2.cycleId,item.id);assert.equal(a2.version,a.version+1);assert.equal(a2.startDate,a.startDate);assert.equal(a2.endDate,a.endDate);assert.equal(a2.status,a.status);
@@ -82,7 +82,7 @@ test('bulk membership changes check every version and shared workflow rules befo
 test('completed cycles preserve and remove historical membership while blocking new assignments', async () => {
   const source = await fixture(), restored = await fixture(undefined, false);
   try {
-    const cycle = await create(source, 'cycle', '완료할 사이클', {
+    const cycle = await create(source, 'cycle', '완료할 스프린트', {
       status: 'active', startDate: '2026-11-09', endDate: '2026-11-20',
     });
     const linked = await issue(source, '완료된 업무', { cycleId: cycle.id, status: 'done' });
@@ -97,26 +97,26 @@ test('completed cycles preserve and remove historical membership while blocking 
     const before = await snapshot(source);
 
     for (const fields of [{ cycleId: cycle.id }, { cycle: cycle.name }]) {
-      const rejected = await source.request('/issues', 'POST', { projectId: cycle.projectId, title: '완료된 사이클로 생성', ...fields });
+      const rejected = await source.request('/issues', 'POST', { projectId: cycle.projectId, title: '완료된 스프린트로 생성', ...fields });
       assert.equal(rejected.status, 422);
-      assert.match(rejected.data.error, /완료된 사이클/);
+      assert.match(rejected.data.error, /완료된 스프린트/);
     }
     const rejectedUpdate = await source.request(`/issues/${unassigned.id}`, 'PATCH', { expectedVersion: unassigned.version, cycleId: cycle.id });
     assert.equal(rejectedUpdate.status, 422);
-    assert.match(rejectedUpdate.data.error, /완료된 사이클/);
+    assert.match(rejectedUpdate.data.error, /완료된 스프린트/);
     const batch = await source.request(`/planning-items/${cycle.id}/issues`, 'POST', { expectedVersion: current.version, assignments: [
       { issueId: linked.id, expectedVersion: linked.version, assigned: false },
       { issueId: unassigned.id, expectedVersion: unassigned.version, assigned: true },
     ] });
     assert.equal(batch.status, 422);
-    assert.match(batch.data.error, /완료된 사이클/);
+    assert.match(batch.data.error, /완료된 스프린트/);
     const bulk = await source.request(`/projects/${cycle.projectId}/issues/bulk-preview`, 'POST', {
       issues: [linked, unassigned].map(value => ({ id: value.id, expectedVersion: value.version })),
       changes: { cycleId: cycle.id, priority: 'high' },
     });
     assert.equal(bulk.status, 200);
     assert.deepEqual([bulk.data.previewId, bulk.data.changed, bulk.data.blocked], [null, 1, 1]);
-    assert.match(bulk.data.rows.find((row: { id: string }) => row.id === unassigned.id).reason, /완료된 사이클/);
+    assert.match(bulk.data.rows.find((row: { id: string }) => row.id === unassigned.id).reason, /완료된 스프린트/);
     assert.deepEqual(await snapshot(source), before);
 
     const retained = await source.request(`/issues/${linked.id}`, 'PATCH', { expectedVersion: linked.version, cycleId: cycle.id, title: '기존 연결 유지' });
@@ -144,7 +144,7 @@ test('completed cycles preserve and remove historical membership while blocking 
     assert.equal(otherPlanning.moduleId, module.id);
     assert.equal(otherPlanning.releaseId, release.id);
     assert.equal((await source.request(`/planning-items/${cycle.id}`, 'PATCH', { expectedVersion: current.version, status: 'planned' })).status, 200);
-    assert.equal((await issue(source, '다시 계획 중인 사이클', { cycleId: cycle.id })).cycleId, cycle.id);
+    assert.equal((await issue(source, '다시 계획 중인 스프린트', { cycleId: cycle.id })).cycleId, cycle.id);
   } finally {
     await source.close(); await restored.close();
     source.remove(); restored.remove();
