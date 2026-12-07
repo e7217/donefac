@@ -22,9 +22,10 @@ async function downloadSheet(page: Page, projectKey: string) {
   const bytes = await readFile(await download.path());
   expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
   const [header, ...lines] = bytes.toString('utf8', 3).replace(/\r?\n$/, '').split(/\r?\n/);
-  expect(header).toBe('업무 키\t시작일\t종료일\t목표 마감일\t선행 업무\t연결 유형\t근무일 간격\t내보낸 기준');
+  // The sheet has no target due date column since #9.
+  expect(header).toBe('업무 키\t시작일\t종료일\t선행 업무\t연결 유형\t근무일 간격\t내보낸 기준');
   const rows = lines.map(line => line.split('\t'));
-  for (const row of rows) expect(row).toHaveLength(8);
+  for (const row of rows) expect(row).toHaveLength(7);
   return { header, rows };
 }
 
@@ -42,14 +43,11 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
   const successorStart = day(7);
   const originalEnd = day(10);
   const editedEnd = day(15);
-  const originalDue = day(17);
-  const editedDue = day(21);
-  const originalPartialDue = day(20);
   const created: Issue[] = [];
 
-  async function createIssue(projectId: string, title: string, startDate: string | null, endDate: string | null, dueDate: string | null = null) {
+  async function createIssue(projectId: string, title: string, startDate: string | null, endDate: string | null) {
     const issue = await json<Issue>(await request.post('/api/issues', {
-      data: { projectId, title, startDate, endDate, dueDate },
+      data: { projectId, title, startDate, endDate },
     }), 201);
     created.push(issue);
     return issue;
@@ -58,8 +56,8 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
   try {
     const hidden = await createIssue(targetProject.id, `검색에 걸리지 않는 선행 ${randomUUID()}`, day(0), day(3));
     const visible = await createIssue(targetProject.id, `${prefix} 선행`, day(0), day(3));
-    const successor = await createIssue(targetProject.id, `${prefix} 후행`, successorStart, originalEnd, originalDue);
-    const partial = await createIssue(targetProject.id, `${prefix} 시작일 미정`, null, originalEnd, originalPartialDue);
+    const successor = await createIssue(targetProject.id, `${prefix} 후행`, successorStart, originalEnd);
+    const partial = await createIssue(targetProject.id, `${prefix} 시작일 미정`, null, originalEnd);
     const other = await createIssue(routeProject.id, `${prefix} 다른 프로젝트`, successorStart, originalEnd);
     const dependency = async (predecessor: Issue, type: Dependency['type'], lagDays: number) =>
       json<Dependency>(await request.post('/api/dependencies', {
@@ -85,22 +83,23 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
     for (const issue of [other, hidden]) await expect(row(issue)).toHaveCount(0);
     const all = await downloadSheet(page, targetProject.key);
     expect([...new Set(all.rows.map(([key]) => key))].sort()).toEqual([visible.key, successor.key, partial.key].sort());
-    expect(all.rows.find(([key]) => key === partial.key)?.slice(1, 4)).toEqual(['', originalEnd, originalPartialDue]);
+    expect(all.rows.find(([key]) => key === partial.key)?.slice(1, 3)).toEqual(['', originalEnd]);
 
     await row(successor).getByRole('checkbox', { name: `${successor.key} 선택`, exact: true }).check();
     await row(partial).getByRole('checkbox', { name: `${partial.key} 선택`, exact: true }).check();
     const selected = await downloadSheet(page, targetProject.key);
     expect(selected.rows.map(([key]) => key).sort()).toEqual([successor.key, successor.key, partial.key].sort());
     const successorRows = selected.rows.filter(([key]) => key === successor.key);
-    expect(successorRows.map(cells => cells.slice(1, 4))).toEqual([[successorStart, originalEnd, originalDue], ['', '', '']]);
-    expect(successorRows.map(cells => cells.slice(4, 7))).toEqual(expect.arrayContaining([
+    expect(successorRows.map(cells => cells.slice(1, 3))).toEqual([[successorStart, originalEnd], ['', '']]);
+    expect(successorRows.map(cells => cells.slice(3, 6))).toEqual(expect.arrayContaining([
       [hidden.key, 'FF', '-1'],
       [visible.key, 'SS', '2'],
     ]));
 
-    const edited = selected.rows.map(([key, startDate, endDate, dueDate, predecessor, type, lag, baseline]) => [
-      key, startDate, key === successor.key && endDate ? editedEnd : endDate,
-      dueDate ? (key === partial.key ? '-' : editedDue) : '', predecessor, type, predecessor === hidden.key ? '3' : lag, baseline,
+    // The edit that used to change and clear target due dates now changes one end date and clears the other with "-".
+    const edited = selected.rows.map(([key, startDate, endDate, predecessor, type, lag, baseline]) => [
+      key, startDate, endDate ? (key === partial.key ? '-' : editedEnd) : '',
+      predecessor, type, predecessor === hidden.key ? '3' : lag, baseline,
     ].join('\t'));
     const text = `\uFEFF${[selected.header, ...edited].join('\n')}`;
     await (await ganttAction(page, '일정 붙여넣기')).click();
@@ -108,7 +107,7 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
     await expect(dialog).toContainText(`대상 프로젝트 ${targetProject.key} · ${targetProject.name}`);
     await expect(projectFilter).toBeDisabled();
     const input = dialog.getByRole('textbox', { name: '붙여넣을 일정표' });
-    const mixed = `${text}\n${[other.key, successorStart, editedEnd, '', '', '', '', ''].join('\t')}`;
+    const mixed = `${text}\n${[other.key, successorStart, editedEnd, '', '', '', ''].join('\t')}`;
     await input.fill(mixed);
     const discard = page.waitForEvent('dialog');
     await page.evaluate(() => history.back());
@@ -133,8 +132,8 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
       projectId: targetProject.id,
       errors: [],
       changes: expect.arrayContaining([
-        expect.objectContaining({ id: successor.id, fromEnd: originalEnd, toEnd: editedEnd, fromDue: originalDue, toDue: editedDue }),
-        expect.objectContaining({ id: partial.id, fromEnd: originalEnd, toEnd: originalEnd, fromDue: originalPartialDue, toDue: null }),
+        expect.objectContaining({ id: successor.id, fromStart: successorStart, toStart: successorStart, fromEnd: originalEnd, toEnd: editedEnd }),
+        expect.objectContaining({ id: partial.id, fromStart: null, toStart: null, fromEnd: originalEnd, toEnd: null }),
       ]),
       dependencyChanges: [{ predecessorKey: hidden.key, successorKey: successor.key,
         before: { type: 'FF', lagDays: -1 }, after: { type: 'FF', lagDays: 3 } }],
@@ -142,19 +141,19 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
     expect(preview.changes).toHaveLength(2);
     const dateTable = dialog.getByRole('table', { name: '붙여넣기 일정 변경 목록' });
     await expect(dateTable).toContainText(editedEnd);
-    await expect(dateTable.getByRole('columnheader', { name: '목표 마감일', exact: true })).toBeVisible();
-    const newDeadline = dateTable.getByRole('row', { name: new RegExp(successor.key) })
-      .getByRole('cell', { name: new RegExp(`${originalDue}.*${editedDue}`) });
-    await newDeadline.scrollIntoViewIfNeeded();
-    await expect(newDeadline).toBeInViewport();
+    await expect(dateTable.getByRole('columnheader', { name: '변경 종료일', exact: true })).toBeVisible();
+    const newEnd = dateTable.getByRole('row', { name: new RegExp(successor.key) })
+      .getByRole('cell', { name: new RegExp(`${editedEnd}.*변경`) });
+    await newEnd.scrollIntoViewIfNeeded();
+    await expect(newEnd).toBeInViewport();
     await expect(dateTable.getByRole('row', { name: new RegExp(partial.key) })
-      .getByRole('cell', { name: new RegExp(`${originalPartialDue}.*미정.*삭제`) })).toBeVisible();
+      .getByRole('cell', { name: /미정.*삭제/ })).toBeVisible();
     await expect(dialog.getByRole('table', { name: '붙여넣기 업무 연결 변경 목록' })).toContainText('+3근무일');
 
-    async function expectStored(endDate: string, lagDays: number, dueDate = originalDue, partialDue: string | null = originalPartialDue) {
+    async function expectStored(endDate: string, lagDays: number, partialEnd: string | null = originalEnd) {
       const snapshot = await workspace();
-      expect(snapshot.issues.find(issue => issue.id === successor.id)).toMatchObject({ startDate: successorStart, endDate, dueDate });
-      expect(snapshot.issues.find(issue => issue.id === partial.id)).toMatchObject({ startDate: null, endDate: originalEnd, dueDate: partialDue });
+      expect(snapshot.issues.find(issue => issue.id === successor.id)).toMatchObject({ startDate: successorStart, endDate });
+      expect(snapshot.issues.find(issue => issue.id === partial.id)).toMatchObject({ startDate: null, endDate: partialEnd });
       expect(snapshot.dependencies.find(link => link.id === hiddenLink.id)).toMatchObject({ type: 'FF', lagDays });
       expect(snapshot.dependencies.find(link => link.id === visibleLink.id)).toEqual(visibleLink);
     }
@@ -162,11 +161,11 @@ test('360px 전체 프로젝트 간트에서 선택 업무의 TSV를 편집해 �
     await expectStored(originalEnd, -1);
     await dialog.getByRole('button', { name: '검토한 일정 적용', exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await expectStored(editedEnd, 3, editedDue, null);
+    await expectStored(editedEnd, 3, null);
     await projectFilter.selectOption(routeProject.id);
     await expect(row(successor)).toHaveCount(0);
     const otherSheet = await downloadSheet(page, routeProject.key);
-    expect(otherSheet.rows.map(cells => cells.slice(0, 7))).toEqual([[other.key, successorStart, originalEnd, '', '', '', '']]);
+    expect(otherSheet.rows.map(cells => cells.slice(0, 6))).toEqual([[other.key, successorStart, originalEnd, '', '', '']]);
     await page.getByRole('button', { name: '되돌리기', exact: true }).click();
     await projectFilter.selectOption(targetProject.id);
     await expect(row(successor).getByLabel(`${successor.key} 종료일`, { exact: true })).toHaveValue(originalEnd);
@@ -228,13 +227,13 @@ test('360px 전체 프로젝트 일정표의 여러 날짜와 프로젝트별 �
     for (const task of [left, right]) await chart.getByRole('checkbox', { name: `${task.key} 선택`, exact: true }).check();
     const sheet = await downloadSheet(page, 'all');
     expect(sheet.rows).toHaveLength(2);
-    expect(sheet.rows.map(cells => cells.slice(0, 7))).toEqual(expect.arrayContaining([
-      [left.key, originalStart, originalEnd, '', firstLead.key, 'SS', '0'],
-      [right.key, originalStart, originalEnd, '', secondLead.key, 'FF', '0'],
+    expect(sheet.rows.map(cells => cells.slice(0, 6))).toEqual(expect.arrayContaining([
+      [left.key, originalStart, originalEnd, firstLead.key, 'SS', '0'],
+      [right.key, originalStart, originalEnd, secondLead.key, 'FF', '0'],
     ]));
-    const edited = [sheet.header, ...sheet.rows.map(([key, start, end, , predecessor, type, , baseline]) => [
+    const edited = [sheet.header, ...sheet.rows.map(([key, start, end, predecessor, type, , baseline]) => [
       key, key === left.key ? updatedStart : start, key === right.key ? updatedEnd : end,
-      '', predecessor, key === right.key ? '-' : type, key === right.key ? '' : '2', baseline,
+      predecessor, key === right.key ? '-' : type, key === right.key ? '' : '2', baseline,
     ].join('\t'))].join('\n');
     const peerEnd = '2026-12-07';
     const peerLeft = await json<Issue>(await request.patch(`/api/issues/${left.id}`, {
@@ -260,7 +259,7 @@ test('360px 전체 프로젝트 일정표의 여러 날짜와 프로젝트별 �
       return json<SchedulePastePreview>(response);
     }
 
-    const crossProject = [left.key, '', '', '', secondLead.key, 'FS', '0', ''].join('\t');
+    const crossProject = [left.key, '', '', secondLead.key, 'FS', '0', ''].join('\t');
     const rejected = await review(`${edited}\n${crossProject}`);
     expect(rejected.previewId).toBeNull();
     expect(rejected.errors).toEqual(expect.arrayContaining([expect.objectContaining({ key: left.key, line: 4, message: expect.stringMatching(/프로젝트/) })]));
@@ -270,7 +269,7 @@ test('360px 전체 프로젝트 일정표의 여러 날짜와 프로젝트별 �
       const cells = line.split('\t');
       if (cells[0] === left.key) {
         cells[2] = updatedEnd;
-        cells[5] = 'FF';
+        cells[4] = 'FF';
       }
       return cells.join('\t');
     }).join('\n');

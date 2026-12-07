@@ -95,7 +95,8 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     const dialog = page.getByRole('dialog', { name: '업무 일정과 연결 편집', exact: true });
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
+    // Since #9 the dialog has no target due date for the calculator to leave alone; start and end are checked below.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
     const outgoing: string[] = [];
@@ -124,7 +125,6 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     await reflect.click();
     await expect(start).toHaveValue(day(20));
     await expect(end).toHaveValue(day(25));
-    await expect(due).toHaveValue(day(30));
     await expect(apply).toBeDisabled();
     expect(outgoing).toEqual([previewPath]);
     expect(await readAnchor()).toEqual(anchor);
@@ -136,7 +136,6 @@ test('360px 간트 업무 행에서 휴일과 토요일 근무를 적용해 양�
     await reflect.click();
     await expect(start).toHaveValue(day(19));
     await expect(end).toHaveValue(day(23));
-    await expect(due).toHaveValue(day(30));
     expect(outgoing).toEqual([previewPath]);
     expect(await readAnchor()).toEqual(anchor);
 

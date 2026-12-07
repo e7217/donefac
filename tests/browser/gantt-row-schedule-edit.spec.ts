@@ -182,7 +182,8 @@ test('360px 간트에서 날짜와 숨은 선행 업무를 저장하고 화면�
     await dialog.getByLabel('연결 유형', { exact: true }).selectOption('FS');
     await dialog.getByRole('button', { name: '가장 이른 날짜 사용', exact: true }).click();
     await expect(start).toHaveValue(date(23));
-    await dialog.getByRole('button', { name: '목표 마감일 비우기', exact: true }).click();
+    // The due date the row used to clear here was removed in #9; the dialog edits only start and end dates.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
 
     const pendingPreview = waitPost(page, previewPath);
     await dialog.getByRole('button', { name: '변경 미리보기', exact: true }).click();

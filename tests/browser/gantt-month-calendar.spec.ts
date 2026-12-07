@@ -68,7 +68,7 @@ test('360px 월간 일정은 윤일에 저장된 날짜와 마일스톤을 모�
   test.setTimeout(80_000);
   const f = await fixture(request);
   try {
-    const delivery = await f.issue('윤일 종료와 마감', { startDate: '2028-01-31', endDate: '2028-02-29' });
+    const delivery = await f.issue('윤일 종료', { startDate: '2028-01-31', endDate: '2028-02-29' });
     const review = await f.issue('윤일 시작', { startDate: '2028-02-29', endDate: '2028-03-03' });
     const outside = await f.issue('검색 밖 업무', { endDate: '2028-02-29' }, f.project, false);
     const milestone = await f.milestone('공개 준비', '2028-02-29', [delivery.id]);
@@ -90,7 +90,6 @@ test('360px 월간 일정은 윤일에 저장된 날짜와 마일스톤을 모�
     await expect(g.calendar.locator('[data-calendar-date]')).toHaveCount(29);
     await expect(g.agenda.getByRole('listitem')).toHaveCount(3);
     await expect(g.agenda.getByRole('button', { name: `${delivery.key} 종료일 수정`, exact: true })).toBeVisible();
-    await expect(g.agenda.getByRole('button', { name: `${delivery.key} 목표 마감일 수정`, exact: true })).toBeVisible();
     await expect(g.agenda.getByRole('button', { name: `${review.key} 시작일 수정`, exact: true })).toBeVisible();
     await expect(g.agendaIssue(outside)).toHaveCount(0);
     await expect(g.agenda.getByRole('button', { name: milestone.title, exact: true })).toBeVisible();
@@ -129,7 +128,10 @@ test('360px 월간 일정은 윤일에 저장된 날짜와 마일스톤을 모�
     await expect(modal).toHaveCount(0);
     await expect(g.toggle).toBeFocused();
     await expect(g.agenda.getByRole('button', { name: `${delivery.key} 종료일 수정`, exact: true })).toHaveCount(0);
-    await expect(g.agenda.getByRole('button', { name: `${delivery.key} 목표 마감일 수정`, exact: true })).toBeVisible();
+    // Without a target due date (#9) the moved issue leaves the leap day entirely.
+    await expect(g.agendaIssue(delivery)).toHaveCount(0);
+    await expect(febEnd).toHaveAccessibleName('2028년 2월 29일 화요일 일정 2건');
+    await expect(g.agenda.getByRole('listitem')).toHaveCount(2);
     await expect(otherEnd).toHaveValue('2028-03-06');
     expect(await f.stored(review)).toMatchObject({ version: review.version, endDate: review.endDate });
 
@@ -301,10 +303,10 @@ test('전체 프로젝트 월간 일정은 프로젝트 필터를 적용하고 1
   const f = await fixture(request);
   const denseDate = '2028-06-15';
   try {
-    const local = await f.issue('제외할 첫 프로젝트 마감일', { endDate: denseDate });
+    const local = await f.issue('제외할 첫 프로젝트 종료일', { endDate: denseDate });
     const external: Issue[] = [];
     for (let index = 1; index <= 11; index++) {
-      external.push(await f.issue(`다른 프로젝트 마감 ${index}`, { endDate: denseDate }, f.otherProject));
+      external.push(await f.issue(`다른 프로젝트 종료 ${index}`, { endDate: denseDate }, f.otherProject));
     }
     const g = await openGantt(page, f, denseDate, true);
     await g.toggle.click();
@@ -335,8 +337,8 @@ test('월간 일정에서 작업 날짜를 다시 열고 선택한 프로젝트�
   const recipient = await browser.newContext({ viewport: { width: 360, height: 820 } });
   try {
     const selectedDate = '2028-02-29';
-    const local = await f.issue('필터 밖의 마감', { endDate: selectedDate });
-    const shared = await f.issue('함께 확인할 마감', { endDate: selectedDate }, f.otherProject);
+    const local = await f.issue('필터 밖의 종료', { endDate: selectedDate });
+    const shared = await f.issue('함께 확인할 종료', { endDate: selectedDate }, f.otherProject);
     const g = await openGantt(page, f, '2028-01-31', true);
     await page.getByRole('combobox', { name: '프로젝트 필터', exact: true }).selectOption(f.otherProject.id);
     const start = g.row(shared).getByLabel(`${shared.key} 시작일`, { exact: true });

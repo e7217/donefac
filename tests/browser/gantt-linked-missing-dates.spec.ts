@@ -113,7 +113,8 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(page.locator(`[data-issue-id="${source.id}"]`)).toHaveCount(0);
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
+    // The dialog has no target due date since #9; only start and end dates are proposed and kept.
+    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveCount(0);
     const useDates = button(dialog, '제안 날짜 입력');
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
@@ -126,8 +127,6 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await useDates.click();
     await expect(start).toHaveValue('2027-11-23');
     await expect(end).toHaveValue('2027-11-26');
-    await expect(due).toHaveValue('2027-11-29');
-    await due.fill('2027-11-30');
 
     const pendingPreview = waitPost(page, previewPath);
     await review.click();
@@ -148,7 +147,6 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(dialog.getByRole('alert')).toContainText('날짜와 연결 입력을 유지했습니다.');
     await expect(start).toHaveValue('2027-11-23');
     await expect(end).toHaveValue('2027-11-26');
-    await expect(due).toHaveValue('2027-11-30');
     expect(issueDates((await f.current(target)).issue)).toEqual(issueDates(target));
 
     await button(dialog, '최신 업무 불러오기').click();
@@ -156,7 +154,6 @@ test('360px 팀 간트에서 다른 프로젝트의 숨은 차단 업무와 후�
     await expect(start).toHaveValue('');
     await expect(end).toHaveValue('2027-11-26');
     await expect(length).toHaveValue('4');
-    await expect(due).toHaveValue('2027-11-30');
     await length.fill('3');
     await expect(dialog.getByText(`${source.key} 선행 조건에 따라 시작일은 2027-11-25 이후여야 합니다.`, { exact: true })).toBeVisible();
     await expect(useDates).toBeDisabled();
@@ -210,7 +207,6 @@ test('360px에서 숨은 선행 업무와 휴무일을 반영해 빈 날짜만 �
     for (const issue of [fs, ff]) await expect(page.locator(`[data-issue-id="${issue.id}"]`)).toHaveCount(0);
     const start = dialog.getByLabel('시작일', { exact: true });
     const end = dialog.getByLabel('종료일', { exact: true });
-    const due = dialog.getByLabel('목표 마감일', { exact: true });
     const review = button(dialog, '변경 미리보기');
     const apply = button(dialog, '일정과 연결 적용');
     const useDates = button(dialog, '제안 날짜 입력');
@@ -229,7 +225,6 @@ test('360px에서 숨은 선행 업무와 휴무일을 반영해 빈 날짜만 �
     await useDates.click();
     await expect(start).toHaveValue(day(24));
     await expect(end).toHaveValue(day(27));
-    await expect(due).toHaveValue(day(30));
     await expect(apply).toBeDisabled();
     expect(issueDates((await f.current(anchor)).issue)).toEqual(issueDates(anchor));
 

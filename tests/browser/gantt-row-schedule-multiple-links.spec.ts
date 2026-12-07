@@ -93,7 +93,6 @@ const lag = (group: Locator) => group.getByRole('spinbutton', { name: '간격 (�
 async function edit(dialog: Locator, { first, update, remove }: Awaited<ReturnType<typeof network>>) {
   await dialog.getByLabel('시작일', { exact: true }).fill(revised.startDate);
   await dialog.getByLabel('종료일', { exact: true }).fill(revised.endDate);
-  await button(dialog, '목표 마감일 비우기').click();
 
   const add = row(dialog, 1);
   await action(add).selectOption('add');
@@ -238,7 +237,6 @@ test('여러 연결 중 하나가 바뀌면 전체 적용을 멈추고 날짜와
     expect(await state(request, anchor)).toEqual(before);
     await expect(dialog.getByLabel('시작일', { exact: true })).toHaveValue(revised.startDate);
     await expect(dialog.getByLabel('종료일', { exact: true })).toHaveValue(revised.endDate);
-    await expect(dialog.getByLabel('목표 마감일', { exact: true })).toHaveValue('');
     await expect(row(dialog, 1).getByText(`${first.key} · ${first.title}`, { exact: true })).toBeVisible();
     await expect(target(row(dialog, 2))).toHaveValue(update.id);
     await expect(type(row(dialog, 2))).toHaveValue('SS');
