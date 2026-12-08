@@ -1398,6 +1398,15 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       document.removeEventListener('visibilitychange', refreshVisible);
     };
   }, [documentId, commentsPanelVisible]);
+  // The closed panel's toggle shows the comment count, so returning to the tab refreshes it too.
+  useEffect(() => {
+    if (!documentId || commentsPanelVisible) return;
+    const refreshReturned = () => {
+      if (document.visibilityState === 'visible') loadCommentList.current?.('automatic');
+    };
+    document.addEventListener('visibilitychange', refreshReturned);
+    return () => document.removeEventListener('visibilitychange', refreshReturned);
+  }, [documentId, commentsPanelVisible]);
 
   useEffect(() => {
     if (!focusCommentId.current || !sidebarOpen || sideTab !== 'comments' || issueDrawerOpen || publicationOpen || documentAction || newOpen || templateManager) return;
@@ -2799,7 +2808,13 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <ListOrdered aria-hidden="true" />
               </Button>
               </>}
-              <Button type="button" variant="ghost" size="icon" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} onClick={() => setSidebarOpen(value => !value)}>{sidebarOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}</Button>
+              {/* The panel starts closed, so its toggle shows the comment count (the same as the 댓글 tab) until it opens. */}
+              <Button type="button" variant="ghost" size="icon" className="relative" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'}
+                aria-description={!sidebarOpen && comments.length ? `댓글 ${comments.length}개` : undefined} onClick={() => setSidebarOpen(value => !value)}>
+                {sidebarOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+                {!sidebarOpen && comments.length > 0 && <span aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground">{comments.length > 99 ? '99+' : comments.length}</span>}
+              </Button>
               {!reading && <Button type="button" size="sm" className="docs-save-button" disabled={saving || (!confirmingSave && (!draft.dirty || manualRecovery || Boolean(metadataReview) || (liveMode && (liveState?.pending || liveState?.phase !== 'connected'))))} onClick={() => void saveDraft()}><Save aria-hidden="true" /> {confirmingSave ? '저장 결과 다시 확인' : liveMode ? '속성 저장' : '저장'}</Button>}
             </div>
           </div>

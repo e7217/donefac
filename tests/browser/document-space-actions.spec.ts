@@ -84,3 +84,40 @@ test('문서 화면은 페이지 머리 없이 가득 차고 공간 동작은 �
     await purge(request, document.id);
   }
 });
+
+test('닫힌 정보 패널 버튼은 문서 댓글 수를 알린다', async ({ page, request }) => {
+  const snapshot = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+  const project = snapshot.projects[0];
+  const author = snapshot.users[0];
+  const created = await request.post('/api/documents', { data: { projectId: project.id, title: `댓글 수 검사 ${randomUUID().slice(0, 8)}` } });
+  expect(created.status(), await created.text()).toBe(201);
+  const document = await created.json() as DocPage;
+  try {
+    await page.goto(`/#/${project.id}/documents/${document.id}`);
+    const toggle = page.getByRole('button', { name: '정보 패널 열기', exact: true });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).not.toHaveAttribute('aria-description');
+    await expect(toggle).toHaveText('');
+
+    for (const body of ['첫 번째 합성 의견', '두 번째 합성 의견']) {
+      const comment = await request.post('/api/comments', { headers: { 'X-Actor-Id': author.id }, data: { resourceType: 'document', resourceId: document.id, body } });
+      expect(comment.status(), await comment.text()).toBe(201);
+    }
+    // With the panel closed the list is not polled; returning to the tab reloads it.
+    await page.evaluate(() => {
+      Object.defineProperty(globalThis.document, 'visibilityState', { configurable: true, get: () => 'visible' });
+      globalThis.document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await expect(toggle).toHaveAttribute('aria-description', '댓글 2개');
+    await expect(toggle).toHaveText('2');
+
+    await toggle.click();
+    const details = page.getByRole('complementary', { name: '문서 상세 정보', exact: true });
+    await expect(details.locator('.docs-detail-tabs').getByRole('button', { name: /^댓글/ })).toContainText('2');
+    const close = page.getByRole('button', { name: '정보 패널 닫기', exact: true });
+    await expect(close).toHaveText('');
+    await expect(close).not.toHaveAttribute('aria-description');
+  } finally {
+    await purge(request, document.id);
+  }
+});
