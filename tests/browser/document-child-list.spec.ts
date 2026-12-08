@@ -114,7 +114,7 @@ test('360px에서 목록의 사용자 지정 순서를 저장하고 같은 순�
   await page.locator('.docs-save-button').click();
   const reply = await saving;
   expect(reply.ok(), await reply.text()).toBe(true);
-  expect(reply.request().postDataJSON().contentSchemaVersion).toBe(14);
+  expect(reply.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
   const saved = await reply.json() as DocPage;
   expect(saved.content.content?.find(node => node.type === 'documentChildList')?.attrs?.sort).toBe('manual');
   await expect(page.locator('.docs-save-state')).toHaveText('저장됨');

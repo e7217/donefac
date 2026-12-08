@@ -301,6 +301,8 @@ test('360px에서 따로 이관한 Jira 프로젝트 간 관계를 열고 후행
       await expect(receipt.getByRole('link', { name: `${project.name} 프로젝트 열기`, exact: true })).toBeVisible();
     }
 
+    // The screen refreshes the workspace after showing the result and blocks navigation until that finishes.
+    await expect(settings.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
     await page.goto(`/#/${blocker.projectId}/issues?issue=${blocker.id}`);
     const panel = page.getByRole('dialog', { name: blocker.title, exact: true });
     const relations = panel.getByRole('region', { name: '업무 관계', exact: true });

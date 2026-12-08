@@ -443,6 +443,8 @@ test('360px 팀 보드의 GitLab 조건은 프로젝트·담당자·검색과 �
     expect(Object.fromEntries(new URLSearchParams(clipboard.hash.split('?')[1]))).toEqual(shared);
     await page.goto(`/#/${base.id}/overview`);
     await page.goto(copied);
+    // Let the hash route settle before reloading the shared link.
+    await expect.poll(filters).toEqual(shared);
     await page.reload();
     await expect.poll(filters).toEqual(shared);
     await expect(gitlab).toHaveValue('failed_pipeline');
@@ -456,6 +458,8 @@ test('360px 팀 보드의 GitLab 조건은 프로젝트·담당자·검색과 �
     const detail = page.getByRole('dialog', { name: failed.title, exact: true });
     await expect(detail.locator('.gitlab-activity-row[data-gitlab-kind="pipeline"][data-gitlab-state="failed"]')).toHaveCount(1);
     await expect.poll(filters).toEqual({ ...shared, issue: failed.id });
+    // At 360px the properties, including the schedule actions, start folded.
+    await issueProperties(detail);
     await button(detail, '간트에서 일정 보기').click();
     await expect(page).toHaveURL(value => value.hash.startsWith(`#/${base.id}/gantt?`));
     await expect.poll(filters).toEqual({ scope: 'team', ganttProject: other.id, ganttAssignee: actor.id,

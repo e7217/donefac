@@ -61,6 +61,8 @@ test('360px 이관 미리보기에서 문서 그룹의 순서를 확인하고 �
 
     const receiptDetail = migration.locator('[aria-label="이관 영수증 상세"]');
     await expect(receiptDetail.getByText('원본 순서를 적용할 문서 그룹 2', { exact: true })).toBeVisible();
+    // The screen refreshes the workspace after showing the receipt and blocks navigation until that finishes.
+    await expect(migration.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
     const home = imported.find(document => document.title === 'Z 원본 앞 그룹')!;
     await page.goto(`/#/${projectId}/documents/${home.id}`);
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });

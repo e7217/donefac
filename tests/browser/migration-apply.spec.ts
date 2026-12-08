@@ -3508,6 +3508,8 @@ test('별도 Jira REST 댓글과 작업 시간 페이지를 이관하고 티켓�
     const applied = await response;
     expect(applied.ok(), await applied.text()).toBe(true);
     await expect(settings.getByLabel('이관 영수증 상세', {exact:true})).toBeVisible();
+    // The screen refreshes the workspace after showing the result and blocks navigation until that finishes.
+    await expect(settings.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
     const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     const issue = workspace.issues.find(row => row.title === title)!;
     expect(issue).toBeTruthy();
