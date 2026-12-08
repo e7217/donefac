@@ -57,6 +57,12 @@ function action(page: Page, direction: '위로' | '아래로') {
     .getByRole('button', { name: `블록 ${direction} 이동`, exact: true });
 }
 
+/* The buttons follow the caret, which updates after a click; a disabled button cannot take focus and Enter would split the block. */
+async function moveBlock(page: Page, direction: '위로' | '아래로') {
+  await expect(action(page, direction)).toBeEnabled();
+  await action(page, direction).press('Enter');
+}
+
 test('360px에서 표와 제목 블록을 이동하고 선택·절 링크·저장본을 유지한다', async ({ page, request }) => {
   test.setTimeout(75_000);
   await page.setViewportSize(viewport);
@@ -73,7 +79,7 @@ test('360px에서 표와 제목 블록을 이동하고 선택·절 링크·저�
     await editor.getByText(introText, { exact: true }).click();
     await expect(action(page, '위로')).toBeDisabled();
     await editor.getByRole('cell', { name: '왼쪽 셀', exact: true }).click();
-    await action(page, '위로').press('Enter');
+    await moveBlock(page, '위로');
     const firstOrder = [introText, tableText, headingText, checklistText];
     await expect.poll(() => order(page)).toEqual(firstOrder);
     await expect(editor).toBeFocused();
@@ -145,7 +151,7 @@ test('공동 편집에서 블록을 옮겨도 같은 절의 동료 입력과 커
     await peer.keyboard.press('Home');
     await heading(page).click();
     await expect(action(page, '아래로')).toBeEnabled();
-    await action(page, '아래로').press('Enter');
+    await moveBlock(page, '아래로');
     await expect.poll(() => order(peer)).toEqual([introText, tableText, headingText, checklistText]);
     const selection = (tab: Page) => tab.evaluate(() => ({
       block: window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent,

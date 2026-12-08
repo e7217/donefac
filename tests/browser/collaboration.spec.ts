@@ -162,7 +162,8 @@ test('공동 편집에서 링크 입력 중 동료가 선택 양쪽에 글을 �
     await editor.press('Control+Home');
     await author.keyboard.press('Shift+End');
     await expect.poll(() => author.evaluate(() => window.getSelection()?.toString())).toBe(fixture.initialText);
-    await author.getByRole('toolbar', { name: '문서 서식' }).getByRole('button', { name: '링크', exact: true }).click();
+    // At 360px text formatting comes from the selection menu.
+    await author.getByRole('toolbar', { name: '선택한 본문', exact: true }).getByRole('button', { name: '링크', exact: true }).click();
     const href = 'https://example.test/guide';
     const url = author.getByRole('textbox', { name: '링크 URL', exact: true });
     await url.fill(href);

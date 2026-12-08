@@ -5,6 +5,7 @@ import type {
   MigrationOptions, MigrationPreview, ProjectIssueSchema, SavedView, User, WorkspaceSnapshot,
 } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const beforeList = '공유할 운영 절차입니다.';
 const afterList = '업무 표 다음의 회의 기록입니다.';
@@ -216,7 +217,8 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   await expect(retry).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await expect(archivedQuery).toHaveCount(1);
-  await expect(title).toHaveValue(draftTitle);
+  // The chooser is modal, so the page behind it is hidden from role queries; read the title field directly.
+  await expect(page.locator('input.docs-title-input')).toHaveValue(draftTitle);
   await retry.click();
   const replace = chooser.getByRole('button', { name: '원본을 업무 목록으로 바꾸기', exact: true });
   await expect(replace).toBeEnabled();
@@ -253,23 +255,23 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   const moved = await read<Issue>(await request.patch(`/api/issues/${f.unmatched.id}`, {
     data: { expectedVersion: f.unmatched.version, endDate: '2026-11-26' },
   }));
-  const refreshButton = page.getByRole('button', { name: '참조 새로고침', exact: true });
-  const [refreshed] = await Promise.all([
-    page.waitForResponse(response => new URL(response.url()).pathname === '/api/workspace'), refreshButton.click(),
-  ]);
-  expect(refreshed.ok()).toBe(true);
-  await expect(refreshButton).toBeEnabled();
+  const refresh = async () => {
+    const [refreshed] = await Promise.all([
+      page.waitForResponse(response => new URL(response.url()).pathname === '/api/workspace'), runDocumentEditAction(page, '참조 새로고침'),
+    ]);
+    expect(refreshed.ok()).toBe(true);
+  };
+  await refresh();
   await expect(list).not.toContainText(f.unmatched.title);
   const prioritized = await read<Issue>(await request.patch(`/api/issues/${f.unmatched.id}`, {
     data: { expectedVersion: moved.version, priority: 'high' },
   }));
-  await refreshButton.click();
-  await expect(refreshButton).toBeEnabled();
+  await refresh();
   await expect(list).not.toContainText(f.unmatched.title);
   await read<Issue>(await request.patch(`/api/issues/${f.unmatched.id}`, {
     data: { expectedVersion: prioritized.version, customFields: { [f.componentFieldId]: [f.componentOptionId] } },
   }));
-  await refreshButton.click();
+  await refresh();
   await expect(list).toContainText(f.unmatched.title);
   await expect(list.getByRole('button', { name: /^목록 업무 열기 / })).toHaveText([
     new RegExp(f.unmatched.title), new RegExp(f.matched.title),

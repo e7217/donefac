@@ -69,7 +69,8 @@ test('360px 문장 댓글은 응답 유실을 복구하고 일반 댓글 초안�
     const action = page.getByRole('button', { name: actionLabel, exact: true });
     const titleInput = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(editor).toContainText(originalOnly, { timeout: 25_000 });
-    await expect(action).toBeDisabled();
+    // Selected-text actions live in the selection menu, which appears only for a selection.
+    await expect(action).toHaveCount(0);
     await titleInput.fill(unsavedTitle);
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const generalComment = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });

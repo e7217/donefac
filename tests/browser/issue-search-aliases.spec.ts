@@ -9,6 +9,7 @@ import type {
 import { applyGanttLink, reviewGanttLink } from './gantt-link-review';
 import { ganttAction } from './gantt-menus';
 import { waitIssueSaved } from './issue-detail-helpers';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text'>, expected = 200): Promise<T> {
   const body = await response.text();
@@ -146,7 +147,6 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     ]);
     await aside.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
 
-    const inlineOpen = page.getByRole('button', { name: '업무 참조 삽입', exact: true });
     const chooser = page.getByRole('dialog', { name: '업무 참조 삽입', exact: true });
     const inlineRows = chooser.locator('.doc-reference-results button');
     for (const [candidate, query, alias, count] of [
@@ -154,7 +154,7 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     ] as const) {
       await prose.locator('p').last().click();
       await page.keyboard.press('Control+End');
-      await inlineOpen.click();
+      await insertDocumentBlock(page, '업무 참조');
       await chooser.getByRole('textbox', { name: '참조할 항목 검색', exact: true }).fill(query);
       await expect(inlineRows).toHaveCount(count);
       if (count === 3) await expect(inlineRows.first()).toContainText(current.title);

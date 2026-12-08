@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import type { DocPage, Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
 import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간트, 문서에서 함께 사용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -161,7 +162,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     expect(changedPriority.status(), await changedPriority.text()).toBe(200);
     const changedLabels = await request.patch(`/api/issues/${blocked.id}`, { data: { expectedVersion: blocked.version, labels: releaseLabels } });
     expect(changedLabels.status(), await changedLabels.text()).toBe(200);
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(documentIssue(high)).toBeVisible();
     await expect(documentIssue(blocked)).toBeVisible();
     await expect(documentIssue(urgent)).toHaveCount(0);

@@ -62,9 +62,13 @@ function checklistIssues(work: ChecklistWork, range: DocumentSourceSelection): I
   return [...matches.values()];
 }
 
-export function DocumentSelectionActions({ editor, unavailable, issueUnavailable, onCreate, onLink, onComment,
+export function DocumentSelectionActions({ part, compact = false, editor, unavailable, issueUnavailable, onCreate, onLink, onComment,
   onCreateChecklist, checklistReselecting, onCancelChecklistReselect, checklistWork, onShowDocumentLinks,
 }: {
+  /* 'selection' renders the selected-text actions (the floating selection menu); 'checklist' the checklist item actions (the toolbar's context line). */
+  part: 'selection' | 'checklist';
+  /* Icon buttons with the full action as their name, for the compact selection menu. */
+  compact?: boolean;
   editor: Editor | null;
   unavailable: string | null;
   issueUnavailable: string | null;
@@ -102,7 +106,7 @@ export function DocumentSelectionActions({ editor, unavailable, issueUnavailable
   const issues = activeChecklist && checklistWork ? checklistIssues(checklistWork, activeChecklist) : [];
 
   return <>
-    {!showChecklist && <>
+    {part === 'selection' && !showChecklist && <>
       {[
         { label: '선택한 본문에 댓글 남기기', Icon: MessageSquarePlus, open: onComment },
         { label: '선택한 본문으로 후속 업무 만들기', Icon: ListPlus, open: onCreate, requiresProject: true },
@@ -110,17 +114,18 @@ export function DocumentSelectionActions({ editor, unavailable, issueUnavailable
       ].map(({ label, Icon, open, requiresProject }) => {
         const blocked = unavailable || (requiresProject && issueUnavailable);
         const description = hint ? hintId : requiresProject && issueHint ? issueHintId : undefined;
-        return <Button key={label} type="button" variant="outline" className={docsToolbarActionClass}
+        return <Button key={label} type="button" variant={compact ? 'ghost' : 'outline'} size={compact ? 'icon-sm' : 'default'}
+          className={compact ? 'text-fg-tertiary hover:text-brand-fg' : docsToolbarActionClass} title={compact ? label : undefined} aria-label={compact ? label : undefined}
           disabled={selection?.state !== 'ready' || Boolean(blocked)} aria-describedby={description}
           onMouseDown={event => event.preventDefault()} onClick={event => {
             const current = readSelection(editor);
             if (current.state === 'ready' && !blocked) open(current.range, event.currentTarget);
-          }}><Icon aria-hidden="true" />{label}</Button>;
+          }}><Icon aria-hidden="true" />{compact ? null : label}</Button>;
       })}
       {hint && <span id={hintId} className="basis-full px-1 py-0.5 text-xs text-fg-tertiary" role="status">{hint}</span>}
       {issueHint && <span id={issueHintId} className="basis-full px-1 py-0.5 text-xs text-fg-tertiary" role="status">{issueHint}</span>}
     </>}
-    {showChecklist && <>
+    {part === 'checklist' && showChecklist && <>
       {checklistActions.map(({ label, Icon, open }) => <Button key={label} type="button" variant="outline" className={docsToolbarActionClass}
         disabled={checklist?.state !== 'ready' || Boolean(checklistBlocked)} aria-describedby={checklistHint ? checklistHintId : undefined}
         onMouseDown={event => event.preventDefault()} onClick={event => {

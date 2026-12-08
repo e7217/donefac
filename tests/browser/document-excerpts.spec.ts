@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Page } fro
 import { COLLABORATION_SCHEMA, type CollaborationSession } from '../../shared/collaboration';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const documentBody = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -49,7 +50,6 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
   test.setTimeout(105_000);
   const { author, reviewer, headers, suffix, create, close } = await createFixture(request);
   const editor = page.locator('.docs-prose[contenteditable=true]');
-  const referenceRefresh = page.getByRole('button', { name: '참조 새로고침', exact: true });
 
   async function save(document: DocPage) {
     const pending = page.waitForResponse(response =>
@@ -99,10 +99,11 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
 
     await editor.getByText(outside, { exact: true }).click();
     await page.keyboard.press('End');
-    await page.getByRole('button', { name: '발췌 구역 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '발췌 구역');
     const definition = editor.locator('[data-donefac-node="documentExcerpt"]');
     await definition.locator('[data-node-view-content] p').first().click();
-    await page.getByRole('button', { name: '굵게', exact: true }).click();
+    // At 360px the toolbar has no text formatting; the editor shortcut turns bold on at the caret.
+    await page.keyboard.press('Control+b');
     await page.keyboard.insertText(excerpt);
     const hidden = definition.getByRole('checkbox', { name: '원본에서 숨기기', exact: true });
     await hidden.check();
@@ -118,7 +119,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     }]);
 
     await openDocument(page, host);
-    await page.getByRole('button', { name: '발췌 포함 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '발췌 포함');
     const chooser = page.getByRole('dialog', { name: '문서 발췌 포함', exact: true });
     const search = chooser.getByRole('textbox', { name: '참조할 항목 검색', exact: true });
     const results = chooser.locator('.doc-reference-results');
@@ -134,7 +135,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     await expect(included).not.toContainText(outside);
     await expect(included.getByRole('button', { name: sourceButton, exact: true })).toHaveCount(0);
 
-    await page.getByRole('button', { name: '문서 포함 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '문서 포함');
     const fullChooser = page.getByRole('dialog', { name: '문서 포함 삽입', exact: true });
     await fullChooser.getByRole('textbox', { name: '참조할 항목 검색', exact: true }).fill(source.title);
     await fullChooser.locator('.doc-reference-results').getByRole('button').filter({ hasText: source.title }).click();
@@ -159,7 +160,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
       ] },
       { type: 'documentExcerpt', attrs: { hidden: false }, content: [paragraph(laterDefinition)] },
     ));
-    await referenceRefresh.click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(included).toContainText(changedExcerpt);
     await expect(included).not.toContainText(excerpt);
     await expect(included).not.toContainText(outside);
@@ -185,7 +186,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     await page.reload();
     await expect(included).toContainText(changedExcerpt);
     await updateSource(changedSource, documentBody(paragraph(outside)));
-    await referenceRefresh.click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(editor.locator('.doc-include-notice').filter({ hasText: '발췌 구역을 찾을 수 없습니다' })).toBeVisible();
     await expect(included).toHaveCount(0);
     await expect(fullDocument).toContainText(outside);
@@ -217,7 +218,7 @@ test('공동 편집에서 선택한 발췌의 본문과 원본 숨김 설정이 
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+End');
     await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(text);
-    await page.getByRole('button', { name: '발췌 구역 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '발췌 구역');
 
     const definition = (client: Page) => client.locator('.docs-live-prose [data-donefac-node="documentExcerpt"]');
     const checkbox = (client: Page) => definition(client).getByRole('checkbox', { name: '원본에서 숨기기', exact: true });

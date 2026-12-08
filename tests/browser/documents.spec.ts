@@ -4,6 +4,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 const richParagraph = (text: string): RichContent => ({
   type: 'doc',
@@ -397,12 +398,13 @@ test('360px에서 문서 링크를 삽입하고 선택한 글의 서식을 유�
   expect(seeded.ok(), await seeded.text()).toBe(true);
   await openDocument(page, document);
   const editor = page.locator('.docs-prose[contenteditable="true"]');
-  const linkButton = page.getByRole('toolbar', { name: '문서 서식' }).getByRole('button', { name: '링크', exact: true });
+  // At 360px the toolbar hides text formatting: a link goes in from the insert menu, or from the selection menu for selected text.
+  const selectionLink = page.getByRole('toolbar', { name: '선택한 본문', exact: true }).getByRole('button', { name: '링크', exact: true });
   const url = page.getByRole('textbox', { name: '링크 URL', exact: true });
   const insert = page.getByRole('button', { name: '삽입', exact: true });
   await editor.locator('p').first().click();
   await editor.press('Control+Home');
-  await linkButton.click();
+  await insertDocumentBlock(page, '링크');
   await url.fill(inserted);
   await insert.click();
   await expect(editor.getByRole('link', { name: inserted, exact: true })).toHaveAttribute('href', inserted);
@@ -413,7 +415,7 @@ test('360px에서 문서 링크를 삽입하고 선택한 글의 서식을 유�
   await editor.press('Control+End');
   await page.keyboard.press('Shift+Home');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(linkedTitle);
-  await linkButton.click();
+  await selectionLink.click();
   await url.fill(initial);
   await insert.click();
   const titleLink = editor.getByRole('link', { name: linkedTitle, exact: true });
@@ -421,7 +423,7 @@ test('360px에서 문서 링크를 삽입하고 선택한 글의 서식을 유�
   await expect(editor.locator('p').last().locator('strong')).toHaveText(linkedTitle);
   await editor.press('Control+End');
   await page.keyboard.press('ArrowLeft');
-  await linkButton.click();
+  await insertDocumentBlock(page, '링크');
   await expect(url).toHaveValue(initial);
   await url.fill(edited);
   await insert.click();

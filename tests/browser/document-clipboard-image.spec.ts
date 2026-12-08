@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page, type Response } from '@playwright/test';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const viewport = { width: 360, height: 820 };
 const lead = '스크린샷 앞의 문장';
@@ -259,7 +260,7 @@ test('업로드 중에 다른 문서를 열면 원본의 첨부파일에서 이�
       await openDocument(page, original);
       await expect(editor.locator('img')).toHaveCount(0);
       await placeCaret(page, editor, anchor, 'End');
-      await page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+      await runDocumentEditAction(page, '파일 첨부');
       const file = page.locator('.attachment-row').filter({ hasText: filename });
       await expect(file).toBeVisible();
       await file.getByRole('button', { name: '본문에 삽입', exact: true }).click();

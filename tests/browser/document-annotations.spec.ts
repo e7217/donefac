@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { DocPage, DocRevision, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
 const paragraph = (...content: RichContent[]): RichContent => ({ type: 'paragraph', ...(content.length ? { content } : {}) });
@@ -53,7 +54,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     await page.keyboard.insertText('승인 ');
     await expect(callout.locator('p')).toHaveText('승인 ');
 
-    await page.getByRole('button', { name: '상태 배지 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '상태 배지');
     const insertBadge = page.getByRole('dialog', { name: '상태 배지 삽입', exact: true });
     await insertBadge.getByLabel('배지 이름', { exact: true }).fill('대기 중');
     await insertBadge.getByRole('combobox', { name: '배지 색상', exact: true }).selectOption('amber');

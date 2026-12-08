@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 async function read<T>(request: APIRequestContext, path: string) {
   const response = await request.get(path);
@@ -45,7 +46,7 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title, { timeout: 30_000 });
     const editor = page.locator('.docs-prose[contenteditable=true]');
     await editor.locator('p').first().click();
-    await page.getByRole('button', { name: '라벨별 문서 목록 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '라벨별 문서 목록');
     const list = editor.getByRole('region', { name: '라벨별 문서 목록', exact: true });
     const open = (target: DocPage) => list.getByRole('button', { name: `목록 문서 열기 ${target.title}`, exact: true });
     const settings = list.getByRole('button', { name: '문서 목록 설정', exact: true });
@@ -105,7 +106,7 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
 
     await changeLabels(matching, [labelA]);
     await changeLabels(partial, bothLabels);
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(open(partial)).toBeVisible();
     await expect(open(matching)).toHaveCount(0);
     const after = await read<WorkspaceSnapshot>(request, '/api/workspace');
@@ -124,7 +125,7 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     const outer = await create('다른 문서에 포함한 색인', project.id, [], { type: 'doc', content: [
       { type:'documentInclude', attrs:{ documentId:document.id, label:document.title } },
     ] });
-    await page.getByRole('button', { name:'참조 새로고침', exact:true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     const outerInTree = page.getByRole('complementary', { name:'문서 목록' }).locator('.docs-tree-link').filter({ hasText:outer.title });
     await outerInTree.click();
     const included = page.getByRole('region', { name: `포함된 문서 ${document.title}`, exact: true });

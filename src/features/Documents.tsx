@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { BubbleMenu } from '@tiptap/react/menus';
 import { getMarkRange, type EditorEvents, type MappablePosition } from '@tiptap/core';
 import { CollaborationMappablePosition } from '@tiptap/extension-collaboration';
 import Placeholder from '@tiptap/extension-placeholder';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { history } from '@tiptap/pm/history';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { createAbsolutePositionFromRelativePosition, createRelativePositionFromTypeIndex } from 'yjs';
 import {
   ArrowDownToLine, Bold, BookOpen, ChartBar, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
@@ -509,6 +510,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   /* The space actions menu trigger: dialogs opened from it return focus here. */
   const spaceActionsTrigger = useRef<HTMLButtonElement>(null);
   const spaceMenuAction = useRef<(() => void) | null>(null);
+  const insertMenuTrigger = useRef<HTMLButtonElement>(null);
+  const editMenuTrigger = useRef<HTMLButtonElement>(null);
+  const toolbarMenuAction = useRef<(() => void) | null>(null);
   const archiveImportNavigation = useRef<ArchiveImportNavigation>('ready');
   const [archiveImport, setArchiveImport] = useState(false);
   const recordArchiveImportNavigation = useCallback((state: ArchiveImportNavigation) => {
@@ -2291,6 +2295,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       action: () => editor?.chain().focus().toggleHeading({ level }).run(),
     })),
     { label: '글머리 목록', search: 'list bullet 목록', action: () => editor?.chain().focus().toggleBulletList().run() },
+    { label: '번호 목록', search: 'list ordered numbered 번호 목록', action: () => editor?.chain().focus().toggleOrderedList().run() },
     { label: '체크리스트', search: 'task check 할일 체크', action: () => editor?.chain().focus().toggleTaskList().run() },
     { label: '인용', search: 'quote 인용', action: () => editor?.chain().focus().toggleBlockquote().run() },
     { label: '코드 블록', search: 'code 코드', action: () => editor?.chain().focus().toggleCodeBlock().run() },
@@ -2314,6 +2319,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     { label: '상태 배지', search: 'status badge 상태 배지', annotation: 'statusBadge' },
     { label: '접기 블록', search: 'details expand collapse 접기 펼치기', action: () => insertDetails(editor) },
     { label: '구분선', search: 'divider 구분선', action: () => editor?.chain().focus().setHorizontalRule().run() },
+    { label: '이미지 URL', search: 'image picture url 이미지 그림', action: () => { setInsertKind('image'); setInsertUrl(''); } },
+    { label: '파일 첨부', search: 'file attachment upload 파일 첨부', action: () => { setSidebarOpen(true); setSideTab('attachments'); } },
   ];
 
   const matchingSlashCommands = slashQuery === null ? [] : slashCommands.filter(command => `${command.label} ${command.search}`.toLowerCase().includes(slashQuery.toLowerCase()));
@@ -2566,6 +2573,59 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }
   const button = (label: string, icon: React.ReactNode, onClick: (event: React.MouseEvent<HTMLButtonElement>) => unknown, active = false) => <Button disabled={bodyReadOnly} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} data-active={active || undefined} title={label} aria-label={label} onMouseDown={event => event.preventDefault()} onClick={onClick}>{icon}</Button>;
   const activeHeadingLevel = DOCUMENT_HEADING_LEVELS.find(level => editor?.isActive('heading', { level }));
+  const paragraphStyle = <NativeSelect size="sm" wrapperClassName="w-[84px]" className="border-transparent bg-transparent text-xs text-fg-tertiary hover:bg-layer-1-hover" disabled={bodyReadOnly} aria-label="문단 서식" value={activeHeadingLevel ? `h${activeHeadingLevel}` : 'p'}
+  onChange={event => {
+    const { value } = event.target;
+    if (value === 'p') {
+      editor?.chain().focus().setParagraph().run();
+      return;
+    }
+    const level = Number(value.slice(1));
+    if (isDocumentHeadingLevel(level)) editor?.chain().focus().setHeading({ level }).run();
+  }}>
+  <NativeSelectOption value="p">본문</NativeSelectOption>
+  {DOCUMENT_HEADING_LEVELS.map(level => <NativeSelectOption key={level} value={`h${level}`}>제목 {level}</NativeSelectOption>)}
+</NativeSelect>;
+  const markButtons = <>
+    {button('굵게', <Bold size={15} />, () => editor?.chain().focus().toggleBold().run(), editor?.isActive('bold'))}
+    {button('기울임', <Italic size={15} />, () => editor?.chain().focus().toggleItalic().run(), editor?.isActive('italic'))}
+    {button('취소선', <Strikethrough size={15} />, () => editor?.chain().focus().toggleStrike().run(), editor?.isActive('strike'))}
+    {button('링크', <Link2 size={15} />, openDocumentLink, editor?.isActive('link'))}
+    {editor?.isActive('link') && button('링크 해제', <Unlink size={14} />, () => editor?.chain().focus().unsetLink().run())}
+  </>;
+  /* Menu actions run after the menu closes: editor commands take the focus back, and dialogs remember the menu button as their opener. */
+  function runToolbarMenuAction(event: Event) {
+    const action = toolbarMenuAction.current;
+    toolbarMenuAction.current = null;
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
+  const insertMenuItems: ('separator' | { label: string; icon: React.ReactNode; run: () => void })[] = [
+    { label: '링크', icon: <Link2 aria-hidden="true" />, run: openDocumentLink },
+    { label: '표', icon: <Table2 aria-hidden="true" />, run: () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
+    { label: '이미지 URL', icon: <ImageIcon aria-hidden="true" />, run: () => { setInsertKind('image'); setInsertUrl(''); } },
+    { label: '2단 구역', icon: <Columns2 aria-hidden="true" />, run: () => insertColumns(2) },
+    { label: '3단 구역', icon: <Columns3 aria-hidden="true" />, run: () => insertColumns(3) },
+    { label: '접기 블록', icon: <ChevronDown aria-hidden="true" />, run: () => insertDetails(editor) },
+    { label: '안내 상자', icon: <Info aria-hidden="true" />, run: () => { if (editor) openAnnotation(editor, 'callout', insertMenuTrigger.current); } },
+    { label: '상태 배지', icon: <Tag aria-hidden="true" />, run: () => { if (editor) openAnnotation(editor, 'statusBadge', insertMenuTrigger.current); } },
+    { label: '본문 목차', icon: <TableOfContents aria-hidden="true" />, run: () => insertDocumentToc(editor) },
+    'separator',
+    { label: '업무 참조', icon: <Link2 aria-hidden="true" />, run: () => openReference('issueReference') },
+    { label: '업무 목록', icon: <ListFilter aria-hidden="true" />, run: () => { if (editor) openIssueBlock(editor, 'issueList'); } },
+    { label: '업무 현황', icon: <ChartBar aria-hidden="true" />, run: () => { if (editor) openIssueBlock(editor, 'issueSummary'); } },
+    'separator',
+    { label: '문서 참조', icon: <FileText aria-hidden="true" />, run: () => openReference('documentReference') },
+    { label: '문서 포함', icon: <FilePlus2 aria-hidden="true" />, run: () => openReference('documentInclude') },
+    { label: '문서 버전 포함', icon: <FileClock aria-hidden="true" />, run: () => openReference('documentRevisionInclude') },
+    { label: '발췌 구역', icon: <Scissors aria-hidden="true" />, run: insertExcerpt },
+    { label: '발췌 포함', icon: <FileInput aria-hidden="true" />, run: () => openReference('documentExcerptInclude') },
+    { label: '라벨별 문서 목록', icon: <Files aria-hidden="true" />, run: () => insertDocumentList('documentLabelList') },
+    { label: '하위 문서 목록', icon: <ListTree aria-hidden="true" />, run: () => insertDocumentList('documentChildList') },
+    { label: '문서 속성', icon: <TableProperties aria-hidden="true" />, run: () => insertPropertyBlock('documentProperties') },
+    { label: '문서 속성 보고서', icon: <Table2 aria-hidden="true" />, run: () => insertPropertyBlock('documentPropertyReport') },
+  ];
   const inColumnLayout = editor?.isActive('documentColumnLayout');
   function openFind() {
     if (!canFind) return;
@@ -2891,24 +2951,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <Button ref={findOpener} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} data-active={findOpen || undefined}
                   title="본문에서 찾기" aria-label="본문에서 찾기" aria-expanded={findOpen} aria-keyshortcuts="Control+F Meta+F"
                   disabled={!canFind} onClick={() => findOpen ? closeFind() : openFind()}><Search aria-hidden="true" /></Button>
-                <NativeSelect size="sm" wrapperClassName="w-[84px]" className="border-transparent bg-transparent text-xs text-fg-tertiary hover:bg-layer-1-hover" disabled={bodyReadOnly} aria-label="문단 서식" value={activeHeadingLevel ? `h${activeHeadingLevel}` : 'p'}
-                  onChange={event => {
-                    const { value } = event.target;
-                    if (value === 'p') {
-                      editor?.chain().focus().setParagraph().run();
-                      return;
-                    }
-                    const level = Number(value.slice(1));
-                    if (isDocumentHeadingLevel(level)) editor?.chain().focus().setHeading({ level }).run();
-                  }}>
-                  <NativeSelectOption value="p">본문</NativeSelectOption>
-                  {DOCUMENT_HEADING_LEVELS.map(level => <NativeSelectOption key={level} value={`h${level}`}>제목 {level}</NativeSelectOption>)}
-                </NativeSelect><span className="docs-toolbar-separator" />
-                {button('굵게', <Bold size={15} />, () => editor?.chain().focus().toggleBold().run(), editor?.isActive('bold'))}
-                {button('기울임', <Italic size={15} />, () => editor?.chain().focus().toggleItalic().run(), editor?.isActive('italic'))}
-                {button('취소선', <Strikethrough size={15} />, () => editor?.chain().focus().toggleStrike().run(), editor?.isActive('strike'))}
-                {button('링크', <Link2 size={15} />, openDocumentLink, editor?.isActive('link'))}
-                {editor?.isActive('link') && button('링크 해제', <Unlink size={14} />, () => editor?.chain().focus().unsetLink().run())}
+                {/* Like Plane, the toolbar is one line: basic formatting on wide screens, the rest in the insert menu, the slash menu and the selection menu. */}
+                <span className="docs-toolbar-wide">
+                <span className="docs-toolbar-separator" />
+                {paragraphStyle}<span className="docs-toolbar-separator" />
+                {markButtons}
                 <span className="docs-toolbar-separator" />
                 {button('글머리 목록', <List size={16} />, () => editor?.chain().focus().toggleBulletList().run(), editor?.isActive('bulletList'))}
                 {button('번호 목록', <ListOrdered size={16} />, () => editor?.chain().focus().toggleOrderedList().run(), editor?.isActive('orderedList'))}
@@ -2916,49 +2963,70 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {button('인용', <Quote size={15} />, () => editor?.chain().focus().toggleBlockquote().run(), editor?.isActive('blockquote'))}
                 {button('코드 블록', <Code2 size={16} />, () => editor?.chain().focus().toggleCodeBlock().run(), editor?.isActive('codeBlock'))}
                 {button('표 삽입', <Table2 size={15} />, () => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run())}
+                {button('이미지 URL 삽입', <ImageIcon size={15} />, () => { setInsertKind('image'); setInsertUrl(''); })}
+                </span>
+                <span className="docs-toolbar-separator" />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button ref={insertMenuTrigger} type="button" variant="ghost" size="sm" className={`gap-1 px-2 text-xs ${docsToolbarButtonClass}`} disabled={bodyReadOnly}
+                      title="블록 삽입" aria-label="블록 삽입" onMouseDown={event => event.preventDefault()}><Plus aria-hidden="true" />삽입</Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="max-h-[min(70vh,520px)] overflow-y-auto" onCloseAutoFocus={event => runToolbarMenuAction(event)}>
+                    {insertMenuItems.map((item, index) => item === 'separator' ? <DropdownMenuSeparator key={`separator-${index}`} />
+                      : <DropdownMenuItem key={item.label} onSelect={() => { toolbarMenuAction.current = item.run; }}>{item.icon}{item.label}</DropdownMenuItem>)}
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <DocumentTablePaste key={`${actorId}:${draft.id}`} editor={editor} canEdit={clipboardWritable && !saving && !restoring}
                   onActiveChange={setTablePasteActive} />
-                {button('2단 구역 삽입', <Columns2 size={15} />, () => insertColumns(2))}
-                {button('3단 구역 삽입', <Columns3 size={15} />, () => insertColumns(3))}
-                {button('이미지 URL 삽입', <ImageIcon size={15} />, () => { setInsertKind('image'); setInsertUrl(''); })}
-                <Button type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} aria-label="참조 새로고침" title="참조 새로고침" disabled={referencesRefreshing} onMouseDown={event => event.preventDefault()} onClick={() => void refreshReferences()}>{referencesRefreshing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}</Button>
-                {button('업무 참조 삽입', <Link2 size={15} />, () => openReference('issueReference'))}
-                {button('업무 목록 삽입', <ListFilter size={15} />, () => { if (editor) openIssueBlock(editor, 'issueList'); })}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button ref={editMenuTrigger} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass}
+                      title="편집 동작 더 보기" aria-label="편집 동작 더 보기" onMouseDown={event => event.preventDefault()}><Ellipsis aria-hidden="true" /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" onCloseAutoFocus={event => runToolbarMenuAction(event)}>
+                    <DropdownMenuItem disabled={referencesRefreshing} onSelect={() => { toolbarMenuAction.current = () => void refreshReferences(); }}>
+                      {referencesRefreshing ? <Loader2 className="animate-spin" aria-hidden="true" /> : <RefreshCw aria-hidden="true" />}참조 새로고침</DropdownMenuItem>
+                    <DropdownMenuItem disabled={bodyReadOnly} onSelect={() => { toolbarMenuAction.current = () => unfoldDetails(editor); }}><ChevronRight aria-hidden="true" />접기 블록 모두 펼치기</DropdownMenuItem>
+                    <DropdownMenuItem disabled={bodyReadOnly || !editor?.isActive('details')} onSelect={() => { toolbarMenuAction.current = () => unwrapDetails(editor); }}><Unlink aria-hidden="true" />접기 블록 해제</DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => { toolbarMenuAction.current = () => { setSidebarOpen(true); setSideTab('attachments'); }; }}><Paperclip aria-hidden="true" />파일 첨부</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 {jiraMacro && <Button type="button" variant="outline" className={docsToolbarActionClass} onMouseDown={event => event.preventDefault()}
                   onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter aria-hidden="true" />보관된 Jira 목록 복원</Button>}
-                {button('업무 현황 삽입', <ChartBar size={15} />, () => { if (editor) openIssueBlock(editor, 'issueSummary'); })}
-                {button('문서 참조 삽입', <FileText size={15} />, () => openReference('documentReference'))}
-                {button('라벨별 문서 목록 삽입', <Files size={15} />, () => insertDocumentList('documentLabelList'))}
-                {button('하위 문서 목록 삽입', <ListTree size={15} />, () => insertDocumentList('documentChildList'))}
-                {button('문서 속성 삽입', <TableProperties size={15} />, () => insertPropertyBlock('documentProperties'))}
-                {button('문서 속성 보고서 삽입', <Table2 size={15} />, () => insertPropertyBlock('documentPropertyReport'))}
-                {button('문서 포함 삽입', <FilePlus2 size={15} />, () => openReference('documentInclude'))}
-                {button('발췌 구역 삽입', <Scissors size={15} />, insertExcerpt)}
-                {button('발췌 포함 삽입', <FileInput size={15} />, () => openReference('documentExcerptInclude'))}
-                {button('문서 버전 포함 삽입', <FileClock size={15} />, () => openReference('documentRevisionInclude'))}
-                {button('본문 목차 삽입', <TableOfContents size={15} />, () => insertDocumentToc(editor))}
-                {button('안내 상자 삽입', <Info size={15} />, event => { if (editor) openAnnotation(editor, 'callout', event.currentTarget); })}
-                {button('상태 배지 삽입', <Tag size={15} />, event => { if (editor) openAnnotation(editor, 'statusBadge', event.currentTarget); })}
-                {button('접기 블록 삽입', <ChevronDown size={15} />, () => insertDetails(editor))}
-                {button('접기 블록 모두 펼치기', <ChevronRight size={15} />, () => unfoldDetails(editor))}
-                {editor?.isActive('details') && button('접기 블록 해제', <Unlink size={15} />, () => unwrapDetails(editor))}
-                {button('파일 첨부', <Paperclip size={15} />, () => { setSidebarOpen(true); setSideTab('attachments'); })}
                 </>}
                 {checklistReselecting && !liveMode && draft.bodyDirty && <Button variant="outline" className={docsToolbarActionClass} type="button"
                   disabled={saving || manualRecovery || Boolean(metadataReview)} onClick={() => void saveDraft()}>
                   <Save aria-hidden="true" />본문 저장
                 </Button>}
                 {editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
-                  <DocumentBlockOrder editor={editor} collaborative={liveMode} />}
-                <DocumentSelectionActions key={`${draft.id}:${liveMode}`} editor={editor} unavailable={selectionUnavailable} issueUnavailable={selectionIssueUnavailable}
+                  <span className="ms-auto"><DocumentBlockOrder editor={editor} collaborative={liveMode} /></span>}
+                {/* The caret in a checklist item (or reselecting one) adds its actions as a second line; selected text uses the selection menu. */}
+                <div className="docs-toolbar-context">
+                  <DocumentSelectionActions key={`${draft.id}:${liveMode}:checklist`} part="checklist" editor={editor} unavailable={selectionUnavailable} issueUnavailable={selectionIssueUnavailable}
+                    onCreate={(selection, opener) => { if (selectionDocument) openFollowUp(selectionDocument, opener, selection); }}
+                    onLink={(selection, opener) => { if (selectionDocument) openDecisionLink(selectionDocument, opener, selection); }}
+                    onComment={(selection, opener) => { if (selectionDocument) openSelectionComment(selectionDocument, opener, selection); }}
+                    onCreateChecklist={openChecklistFollowUp} checklistReselecting={checklistReselecting}
+                    checklistWork={checklistWork.links ? { links: checklistWork.links, data, openIssue } : undefined}
+                    onShowDocumentLinks={checklistWork.hasPinnedLinks ? showChecklistDocumentLinks : undefined}
+                    onCancelChecklistReselect={cancelChecklistReselect} />
+                </div>
+              </div>
+              {editor && !checklistReselecting && <BubbleMenu editor={editor} className="docs-selection-menu" aria-label="선택한 본문" role="toolbar"
+                shouldShow={({ state, view, element }) => !state.selection.empty && state.selection instanceof TextSelection &&
+                  (view.hasFocus() || element.contains(document.activeElement))}
+                options={{ placement: 'top', offset: 8 }}>
+                {/* Narrow screens have no paragraph style in the toolbar, so the selection menu offers it, like Plane's block type selector. */}
+                <span className="docs-selection-narrow">{paragraphStyle}<span className="docs-toolbar-separator" /></span>
+                {markButtons}
+                <span className="docs-toolbar-separator" />
+                <DocumentSelectionActions key={`${draft.id}:${liveMode}:selection`} part="selection" compact editor={editor} unavailable={selectionUnavailable} issueUnavailable={selectionIssueUnavailable}
                   onCreate={(selection, opener) => { if (selectionDocument) openFollowUp(selectionDocument, opener, selection); }}
                   onLink={(selection, opener) => { if (selectionDocument) openDecisionLink(selectionDocument, opener, selection); }}
                   onComment={(selection, opener) => { if (selectionDocument) openSelectionComment(selectionDocument, opener, selection); }}
-                  onCreateChecklist={openChecklistFollowUp} checklistReselecting={checklistReselecting}
-                  checklistWork={checklistWork.links ? { links: checklistWork.links, data, openIssue } : undefined}
-                  onShowDocumentLinks={checklistWork.hasPinnedLinks ? showChecklistDocumentLinks : undefined}
-                  onCancelChecklistReselect={cancelChecklistReselect} />
-              </div>
+                  onCreateChecklist={openChecklistFollowUp} />
+              </BubbleMenu>}
               {!checklistReselecting && findOpen && editor && <DocumentFindPanel editor={editor} inputRef={findInput}
                 canReplace={!bodyReadOnly && !saving && !conflict} onClose={closeFind} />}
               {!reading && migratedIssueNotice}

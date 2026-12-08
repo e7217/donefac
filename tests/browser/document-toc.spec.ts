@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { documentSectionHash, isDocumentSectionId } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 const firstHeading = '배포 계획';
 const renamedHeading = '수정한 배포 계획';
@@ -68,7 +69,7 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     const title = editor.getByRole('heading', { name: firstHeading, exact: true, level: 1 });
     await expect(title).toBeVisible({ timeout: 25_000 });
     await editor.locator(':scope > p').first().click();
-    await page.getByRole('button', { name: '본문 목차 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '본문 목차');
     const toc = tocIn(editor);
     await expect(headingInToc(toc, firstHeading)).toBeVisible();
     await expect(headingInToc(toc, `${repeatedHeading} (1/2)`)).toBeVisible();
@@ -253,6 +254,11 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     const style = page.getByRole('combobox', { name: '문단 서식', exact: true });
     for (const [label, level] of [[fourth, 4], [sixth, 6]] as const) {
       await editor.getByText(label, { exact: true }).click();
+      // At 360px the paragraph style is in the selection menu, so select the block's text first.
+      await page.keyboard.press('Home');
+      await page.keyboard.press('Shift+End');
+      // Wait until the menu follows the new selection (still a paragraph) before changing its style.
+      await expect(style).toHaveValue('p');
       await style.selectOption(`h${level}`);
       await expect(editor.getByRole('heading', { name: label, exact: true, level })).toBeVisible();
     }
@@ -263,7 +269,7 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     await expect(editor.getByRole('heading', { name: fifth, exact: true, level: 5 })).toBeVisible();
 
     await editor.locator(':scope > p').first().click();
-    await page.getByRole('button', { name: '본문 목차 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '본문 목차');
     const toc = tocIn(editor);
     await expect(headingInToc(toc, shallow)).toBeVisible();
     await expect(headingInToc(toc, fourth)).toHaveCount(0);
@@ -314,7 +320,11 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     const peerHeading = peerEditor.getByRole('heading', { name: sixth, exact: true, level: 6 });
     await expect(peerHeading).toBeFocused();
     await peerHeading.click();
-    await peer.getByRole('combobox', { name: '문단 서식', exact: true }).selectOption('h5');
+    await peer.keyboard.press('Home');
+    await peer.keyboard.press('Shift+End');
+    const peerStyle = peer.getByRole('combobox', { name: '문단 서식', exact: true });
+    await expect(peerStyle).toHaveValue('h6');
+    await peerStyle.selectOption('h5');
     await expect(liveEditor.getByRole('heading', { name: sixth, exact: true, level: 5 })).toHaveAttribute('data-document-section-id', sectionId!);
     await expect.poll(async () => (await workspace(request)).documents.find(item => item.id === original.id)?.content.content).toEqual(expect.arrayContaining([
       { ...heading(5, sixth), attrs: { level: 5, sectionId } },

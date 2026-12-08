@@ -214,6 +214,8 @@ test('공동 편집에서 키보드로 셀을 선택하고 다른 편집자와 �
 
     await b.bringToFront();
     await byText(bTable, first).click();
+    // The table tools follow the caret; wait for the click to reach them so Enter presses the button, not the editor.
+    await expect(action(b, '셀 범위 시작')).toBeEnabled();
     await action(b, '셀 범위 시작').press('Enter');
     await expect(b.locator('.docs-live-prose')).toBeFocused();
     await b.keyboard.press('Shift+ArrowRight');

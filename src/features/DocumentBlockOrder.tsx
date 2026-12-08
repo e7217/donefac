@@ -9,7 +9,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react';
 import { collaborationBlockMoveCapacity } from '../../shared/collaboration-block-order';
 import { moveCollaborationEditorBlock } from '../lib/collaboration-order-binding';
 import { Button } from '@/src/components/ui/button';
-import { docsToolbarActionClass } from './document-ui';
+import { docsToolbarButtonClass } from './document-ui';
 
 function activeBlock(editor: Editor | null) {
   if (!editor || editor.isDestroyed || !editor.isEditable || editor.view.composing) return null;
@@ -65,14 +65,14 @@ export function DocumentBlockOrder({ editor, collaborative }: { editor: Editor; 
   } });
   if (!available) return null;
 
-  return <span role="group" aria-label="본문 블록 순서">
-    <Button type="button" variant="outline" className={docsToolbarActionClass} aria-label="블록 위로 이동" disabled={!available.up}
+  return <span role="group" aria-label="본문 블록 순서" className="inline-flex items-center">
+    <Button type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} aria-label="블록 위로 이동" title="블록 위로 이동" disabled={!available.up}
       onMouseDown={event => event.preventDefault()} onClick={() => moveBlock(editor, -1, collaborative)}>
-      <ArrowUp aria-hidden="true" />블록 위로
+      <ArrowUp aria-hidden="true" />
     </Button>
-    <Button type="button" variant="outline" className={docsToolbarActionClass} aria-label="블록 아래로 이동" disabled={!available.down}
+    <Button type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} aria-label="블록 아래로 이동" title="블록 아래로 이동" disabled={!available.down}
       onMouseDown={event => event.preventDefault()} onClick={() => moveBlock(editor, 1, collaborative)}>
-      <ArrowDown aria-hidden="true" />블록 아래로
+      <ArrowDown aria-hidden="true" />
     </Button>
     {available.atLimit && <span role="status">이 문서의 블록 이동 기록이 한도에 도달했습니다.</span>}
   </span>;

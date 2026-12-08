@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import type { Attachment, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanelTab } from './document-panel-helpers';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const containsImage = (node: RichContent, src: string): boolean => (node.type === 'image' && node.attrs?.src === src) || Boolean(node.content?.some(child => containsImage(child, src)));
 
@@ -27,7 +28,7 @@ test('문서 첨부파일은 실제 바이트로 저장·다운로드되고 본�
     const document = created;
     await page.goto(`/#/${document.projectId}/documents/${document.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(prefix);
-    await page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    await runDocumentEditAction(page, '파일 첨부');
     await expect(page.getByRole('heading', { name: '문서에 자료 모으기', exact: true })).toBeVisible();
 
     const uploadedResponse = page.waitForResponse(response => response.url().includes('/api/attachments?') && response.request().method() === 'POST');

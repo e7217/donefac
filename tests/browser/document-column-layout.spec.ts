@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 const layoutSelector = '[data-donefac-node="documentColumnLayout"]';
 const columnSelector = ':scope > [data-layout-grid] > [data-donefac-node="documentColumn"]';
@@ -58,7 +59,7 @@ test('360px에서 다단 구역을 만들고 키보드로 나온 뒤 저장본�
       return Boolean(first && second && Math.abs(first.y - second.y) < 1 && Math.abs(first.width - second.width) < 1 && first.x + first.width <= second.x);
     }).toBe(true);
 
-    await page.getByRole('button', { name: '3단 구역 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '3단 구역');
     const secondLayout = editor.locator(layoutSelector).nth(1);
     const secondColumns = secondLayout.locator(columnSelector);
     await expect(secondLayout).toHaveAttribute('data-layout-weights', '1,1,1');
