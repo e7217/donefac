@@ -6,6 +6,7 @@ import type {
   RichContent, WorkspaceSnapshot,
 } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { editorCaret } from './document-editor-helpers';
 
 const viewport = { width: 360, height: 820 };
 const horizontal = '가로 병합 머리글';
@@ -214,10 +215,13 @@ test('공동 편집에서 키보드로 셀을 선택하고 다른 편집자와 �
 
     await b.bringToFront();
     await byText(bTable, first).click();
-    // The table tools follow the caret; wait for the click to reach them so Enter presses the button, not the editor.
+    // The table tools follow the editor's caret, which can still be in another cell right after the click.
+    await expect.poll(async () => (await editorCaret(b))?.block).toBe(first);
     await expect(action(b, '셀 범위 시작')).toBeEnabled();
     await action(b, '셀 범위 시작').press('Enter');
     await expect(b.locator('.docs-live-prose')).toBeFocused();
+    // The range start is applied after the editor takes focus; extend it only once the start cell shows as selected.
+    await expect(bTable.locator('td.selectedCell')).toHaveCount(1);
     await b.keyboard.press('Shift+ArrowRight');
     await expect(bTable.locator('td.selectedCell')).toHaveCount(2);
     await b.keyboard.press('Shift+Tab');
