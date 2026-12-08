@@ -26,3 +26,16 @@ export const documentEditAction = (page: Page, action: DocumentEditAction) => ({
   menuItem: page.getByRole('menuitem', { name: action, exact: true }),
   open: () => page.getByRole('button', { name: '편집 동작 더 보기', exact: true }).click(),
 });
+
+/*
+ * The editor's own caret: the text of the block holding it and the offset in that block.
+ * ProseMirror learns about a click or a script-set DOM selection from the browser's `selectionchange` event, which Chrome
+ * queues behind input events. A key sent right after a click can therefore act on the previous caret, so wait for this first.
+ */
+export function editorCaret(page: Page, editorSelector = '.docs-live-prose') {
+  return page.evaluate(selector => {
+    const host = document.querySelector(selector) as (Element & { editor?: { state: { selection: { $head: { parent: { textContent: string }; parentOffset: number } } } } }) | null;
+    const head = host?.editor?.state.selection.$head;
+    return head ? { block: head.parent.textContent, offset: head.parentOffset } : null;
+  }, editorSelector);
+}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { editorCaret } from './document-editor-helpers';
 
 const viewport = { width: 360, height: 820 };
 const headingText = '연결된 검토 절';
@@ -150,7 +151,8 @@ test('공동 편집에서 블록을 옮겨도 같은 절의 동료 입력과 커
     await heading(peer).click();
     await peer.keyboard.press('Home');
     await heading(page).click();
-    await expect(action(page, '아래로')).toBeEnabled();
+    // Move the heading only once the editor's caret has followed the click into it.
+    await expect.poll(async () => (await editorCaret(page))?.block).toBe(headingText);
     await moveBlock(page, '아래로');
     await expect.poll(() => order(peer)).toEqual([introText, tableText, headingText, checklistText]);
     const selection = (tab: Page) => tab.evaluate(() => ({
@@ -183,6 +185,8 @@ test('공동 편집에서 블록을 옮겨도 같은 절의 동료 입력과 커
       selection?.removeAllRanges();
       selection?.addRange(range);
     });
+    // Split only once the editor has read the caret at the end of the merged heading.
+    await expect.poll(() => editorCaret(page)).toEqual({ block: mergedHeading, offset: mergedHeading.length });
     await page.keyboard.press('Enter');
     await page.keyboard.insertText('옮긴 절 아래의 새 문단');
     const final = [introText, tableText, mergedHeading, '옮긴 절 아래의 새 문단', checklistText];
