@@ -83,8 +83,9 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
     const downloaded = { name: download.suggestedFilename(), mimeType: 'application/zip', buffer: await readFile(await download.path()) };
     await exportDialog.getByRole('button', { name: '내보내기 닫기', exact: true }).click();
 
-    const importButton = page.getByRole('button', { name: 'Markdown ZIP 가져오기', exact: true });
-    await importButton.click();
+    const spaceActions = page.getByRole('button', { name: '문서 동작 더 보기', exact: true });
+    await spaceActions.click();
+    await page.getByRole('menuitem', { name: 'Markdown ZIP 가져오기', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Markdown ZIP 가져오기', exact: true });
     await expect(dialog).toBeVisible();
     const bounds = await dialog.boundingBox();
@@ -162,7 +163,7 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
 
     await close.click();
     await expect(dialog).toHaveCount(0);
-    await expect(importButton).toBeFocused();
+    await expect(spaceActions).toBeFocused();
     await expect(page).toHaveURL(new RegExp(`/documents/${root.id}$`));
     await expect(sourceParagraph).toContainText(localDraft.trim());
     expect((await readWorkspace()).documents.find(item => item.id === root.id)).toEqual(root);

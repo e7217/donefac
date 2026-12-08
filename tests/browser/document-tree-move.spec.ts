@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { documentLabelKey } from '../../shared/document-labels';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 function moveResponse(page: Page, path: string) {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
@@ -409,6 +410,7 @@ test('다른 사용자가 문서를 옮겨도 공동 편집 연결과 열린 초
     await expect(editor).toHaveText(initialText);
     const titleInput = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const comment = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
+    await openDocumentPanel(page);
     const draftTitle = `${title} 내 제목 초안`;
     const unsent = '같은 문서에서 이어 쓸 댓글 초안';
     await titleInput.fill(draftTitle);

@@ -11,7 +11,7 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { createAbsolutePositionFromRelativePosition, createRelativePositionFromTypeIndex } from 'yjs';
 import {
   ArrowDownToLine, Bold, BookOpen, ChartBar, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
-  Code2, Columns2, Columns3, Copy, CornerDownRight, FileCheck2, FileClock, FileInput, FilePlus2, FileStack, Files, FileText, FolderInput, GripVertical, History, House, ImageIcon, Info, Italic, Link2, List,
+  Code2, Columns2, Columns3, Copy, CornerDownRight, Ellipsis, FileCheck2, FileClock, FileInput, FilePlus2, FileStack, Files, FileText, FolderInput, GripVertical, History, House, ImageIcon, Info, Italic, Link2, List,
   ListChecks, ListFilter, ListOrdered, ListTree, Loader2, MessageSquare, PanelRightClose,
   PanelRightOpen, Paperclip, Pencil, Plus, Quote, RefreshCw, Save, Scissors, Search, Send, Strikethrough,
   RotateCcw, Table2, TableOfContents, TableProperties, Tag, Trash2, Unlink, X,
@@ -92,6 +92,7 @@ import { hasPendingCollaboration, type CollaborationView } from '../lib/collabor
 import type { OpenIssueForReview } from '../lib/issue-review';
 import { Button } from '@/src/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import { Toggle } from '@/src/components/ui/toggle';
@@ -131,8 +132,6 @@ type Draft = DocumentMetadata & {
   baseMetadata?: DocumentMetadata;
   baseProjectId?: string | null;
 };
-/* Heading actions shrink on phones (the old max-width:560px .docs-heading .btn rule). */
-const headingActionClass = 'max-[560px]:px-2 max-[560px]:text-xs';
 const exportItemClass = 'w-full justify-start px-2.5 text-xs font-normal text-fg-secondary hover:text-brand-fg';
 const commentActionClass = 'text-xs text-fg-secondary aria-disabled:cursor-default aria-disabled:opacity-65 max-[560px]:min-h-11 max-[560px]:min-w-11';
 const noticeAction = { type: 'button', variant: 'link', size: 'xs', className: docsNoticeActionClass } as const;
@@ -381,7 +380,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const reply = useDocumentCommentReply(actorId, draft?.id, reportReplyStorageProblem);
   const { isSending: isReplySending, hasDraft: hasReplyDraft, clearDocument: clearReplyDrafts } = reply;
   const [search, setSearch] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sideTab, setSideTab] = useState<SideTab>('comments');
   const linksTab = useRef<HTMLButtonElement>(null);
   const [comments, setComments] = useState<Comment[]>([]);
@@ -507,7 +506,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     setOfflineExport(null);
     requestAnimationFrame(() => { if (opener?.isConnected) opener.focus({ preventScroll: true }); });
   }
-  const archiveImportOpener = useRef<HTMLButtonElement>(null);
+  /* The space actions menu trigger: dialogs opened from it return focus here. */
+  const spaceActionsTrigger = useRef<HTMLButtonElement>(null);
+  const spaceMenuAction = useRef<(() => void) | null>(null);
   const archiveImportNavigation = useRef<ArchiveImportNavigation>('ready');
   const [archiveImport, setArchiveImport] = useState(false);
   const recordArchiveImportNavigation = useCallback((state: ArchiveImportNavigation) => {
@@ -515,7 +516,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }, []);
   function closeArchiveImport() {
     setArchiveImport(false);
-    requestAnimationFrame(() => archiveImportOpener.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => spaceActionsTrigger.current?.focus({ preventScroll: true }));
   }
   const [insertKind, setInsertKind] = useState<'link' | 'image' | null>(null);
   const [insertUrl, setInsertUrl] = useState('');
@@ -721,7 +722,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const activeLabel = documentLabel && (labelOptions.get(documentLabel)
     || draft?.labels.find(label => documentLabelKey(label) === documentLabel) || documentLabel);
 
-  useEffect(() => { if (window.matchMedia('(max-width: 1180px)').matches) setSidebarOpen(false); }, []);
   useEffect(() => {
     if (liveLocationChanged) void refresh().catch(() => {});
   }, [liveLocationChanged, liveDocument?.id, liveDocument?.projectId, liveDocument?.parentId, refresh]);
@@ -2651,19 +2651,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     editorReadOnly={bodyReadOnly || archivedLiveRecovery}
     openIssueBlock={bodyReadOnly || checklistReselecting ? undefined : openIssueBlock} onListDraftChange={trackListDraft}>
     <DocumentAnnotationProvider value={bodyReadOnly || checklistReselecting ? undefined : openAnnotation}><section className="documents-feature">
-    <div className="docs-heading" inert={newOpen || archiveImport || checklistReselecting || Boolean(templateManager || offlineExport)}><div><div className="docs-eyebrow">KNOWLEDGE</div><h1>문서 <span>{scoped.length}</span></h1><p>아이디어부터 결정까지, 팀의 지식을 한곳에.</p></div>
-      <div className="flex flex-wrap items-center justify-end gap-2 max-[560px]:gap-1">
-        <Button variant="outline" className={headingActionClass} type="button" onClick={event => openOfflineExport(currentProject ? 'project' : 'common', event.currentTarget)}>
-          <ArrowDownToLine aria-hidden="true" />Markdown ZIP 내보내기
-        </Button>
-        <Button ref={archiveImportOpener} variant="outline" className={headingActionClass} type="button" disabled={saving || restoring || creating}
-          onClick={() => { setExportOpen(false); setArchiveImport(true); }}>
-          <FileInput aria-hidden="true" />Markdown ZIP 가져오기
-        </Button>
-        <Button variant="outline" className={headingActionClass} type="button" onClick={event => manageTemplates(event.currentTarget)}><FileStack aria-hidden="true" />팀 템플릿 관리</Button>
-        <Button type="button" className={headingActionClass} onClick={() => openNew()}><Plus aria-hidden="true" /> 새 문서</Button>
-      </div>
-    </div>
+    <h1 className="sr-only">문서</h1>
     {!newOpen && createAttempt && <section className="docs-notice" aria-label="새 문서 생성 결과">
       <p><strong>{createAttempt.input.title}</strong> · {createAttempt.documentId ? '저장 확인됨 · 문서 열기 필요' : '저장 결과 확인 필요'}</p>
       <Button variant="outline" size="sm" type="button" onClick={() => reopenCreateDocument(createAttempt)}>생성 결과 열기</Button>
@@ -2678,10 +2666,39 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       }}>
       <aside className="docs-tree" aria-label="문서 목록" aria-describedby={helpId} inert={checklistReselecting}>
         <p id={helpId} className="sr-only">순서나 위치를 바꾸려면 문서의 순서 편집 또는 이동 버튼을 사용하세요. 문서 목록의 손잡이를 끌어 배치할 수도 있습니다.</p>
-        <label className="relative mx-[13px] mt-[17px] mb-3.5 block max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
-          <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
-        </label>
+        <div className="mx-[13px] mt-[17px] mb-3.5 flex items-center gap-1 max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]">
+          <label className="relative block min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
+            <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
+          </label>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button ref={spaceActionsTrigger} variant="ghost" size="icon" type="button" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
+                aria-label="문서 동작 더 보기" title="문서 동작 더 보기"><Ellipsis aria-hidden="true" /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+              // Dialogs opened from the menu remember the focused element as their opener, so focus the trigger first.
+              const action = spaceMenuAction.current;
+              spaceMenuAction.current = null;
+              if (!action) return;
+              event.preventDefault();
+              spaceActionsTrigger.current?.focus({ preventScroll: true });
+              action();
+            }}>
+              <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => openNew(); }}><Plus aria-hidden="true" />새 문서</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => { if (spaceActionsTrigger.current) manageTemplates(spaceActionsTrigger.current); }; }}>
+                <FileStack aria-hidden="true" />팀 템플릿 관리
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem disabled={saving || restoring || creating} onSelect={() => { spaceMenuAction.current = () => { setExportOpen(false); setArchiveImport(true); }; }}>
+                <FileInput aria-hidden="true" />Markdown ZIP 가져오기
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => openOfflineExport(currentProject ? 'project' : 'common', spaceActionsTrigger.current); }}>
+                <ArrowDownToLine aria-hidden="true" />Markdown ZIP 내보내기
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
         {onChangeDocumentLabel && <div className="docs-label-filters">
           <NativeSelect wrapperClassName="w-full" aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => onChangeDocumentLabel(event.target.value || null)}>
             <NativeSelectOption value="">모든 라벨</NativeSelectOption>
@@ -2696,7 +2713,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             <div className="docs-tree-group-actions">
               {projectHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="프로젝트 문서 홈 열기"
                 title={projectHome.title} onClick={() => openSpaceHome(projectHome)}><House aria-hidden="true" /></Button>}
-              {currentProject && <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(currentProject.id)} notify={notify} />}
+              {currentProject && <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(currentProject.id)} notify={notify} compact />}
               <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="프로젝트 문서 추가" onClick={() => openNew()}><Plus aria-hidden="true" /></Button>
             </div>
           </div>
@@ -2706,7 +2723,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             <div className="docs-tree-group-actions">
               {teamHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="팀 공통 문서 홈 열기"
                 title={teamHome.title} onClick={() => openSpaceHome(teamHome)}><House aria-hidden="true" /></Button>}
-              <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(null)} notify={notify} />
+              <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(null)} notify={notify} compact />
               <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="팀 공통 문서 추가" onClick={() => { openNew(); setNewProject(''); }}><Plus aria-hidden="true" /></Button>
             </div>
           </div>

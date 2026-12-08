@@ -2212,6 +2212,8 @@ test('360px에서 Confluence 상위 문서 변경을 검토하고 문서 트리�
     const response = await applied;
     expect(response.status(), await response.text()).toBe(201);
     await expect(settings.getByRole('heading', { name: '기존 프로젝트의 Confluence 이관 결과', exact: true })).toBeVisible();
+    // The screen refreshes the workspace after showing the result and blocks navigation until that finishes.
+    await expect(settings.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
 
     const after = await snapshot();
     expect(after.documents.find(document => document.id === moving.id)).toMatchObject({ parentId: newParentId, plainText: body, version: moving.version + 1 });

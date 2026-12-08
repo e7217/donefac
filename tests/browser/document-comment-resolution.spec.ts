@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Dialog, type Page } from '@playwright/test';
 import type { Comment, DocPage, DocumentCommentReplyResult, DocumentSelectionCommentResult, RichContent, TeamNotificationPage, User, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 const actor = ({ id }: User) => ({ 'X-Actor-Id': id });
 const documentBody = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
@@ -193,7 +194,7 @@ test('문서 댓글을 새로고침하는 동안 등록한 댓글을 보존하�
   try {
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
-    const panel = page.getByRole('complementary', { name: '문서 상세 정보', exact: true });
+    const panel = await openDocumentPanel(page);
     await expect(panel.getByText('아직 댓글이 없어요', { exact: true })).toBeVisible({ timeout: 30_000 });
     await page.route(url => url.pathname === '/api/comments' && url.searchParams.get('resourceId') === source.id, async route => {
       if (route.request().method() !== 'GET') return route.continue();

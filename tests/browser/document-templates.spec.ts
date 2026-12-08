@@ -55,7 +55,8 @@ function captureDialog(page: Page) {
 }
 
 async function openNew(page: Page) {
-  await page.getByRole('button', { name: '새 문서', exact: true }).click();
+  await page.getByRole('button', { name: '문서 동작 더 보기', exact: true }).click();
+  await page.getByRole('menuitem', { name: '새 문서', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '새 문서 만들기', exact: true });
   await expect(dialog).toBeVisible();
   return {

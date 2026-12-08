@@ -24,7 +24,8 @@ async function removeTestDocuments(request: APIRequestContext, prefix: string) {
 async function openImport(page: Page, projectId: string, parentId?: string) {
   await page.setViewportSize({ width: 360, height: 820 });
   await page.goto(`/#/${projectId}/documents${parentId ? `/${parentId}` : ''}`);
-  await page.getByRole('button', { name: '새 문서', exact: true }).click();
+  await page.getByRole('button', { name: '문서 동작 더 보기', exact: true }).click();
+  await page.getByRole('menuitem', { name: '새 문서', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '새 문서 만들기', exact: true });
   await dialog.getByRole('button', { name: /Markdown 가져오기/u }).click();
   if (parentId) await dialog.getByRole('combobox', { name: '상위 문서', exact: true }).selectOption(parentId);

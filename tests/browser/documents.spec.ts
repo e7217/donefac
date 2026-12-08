@@ -3,6 +3,7 @@ import { test as base, expect, type APIRequestContext, type Dialog, type Page, t
 import { documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 const richParagraph = (text: string): RichContent => ({
   type: 'doc',
@@ -223,6 +224,7 @@ test('문서 편집·댓글이 저장되고 이전 내용 복구는 새 버전�
   }).toBe(editedText);
 
   const comment = '저장된 설계에 대한 합성 검증 의견입니다.';
+  await openDocumentPanelTab(page, '댓글');
   await page.getByRole('textbox', { name: '새 문서 댓글', exact: true }).fill(comment);
   await page.getByRole('button', { name: '댓글 남기기', exact: true }).click();
   await expect(page.locator('.docs-comment p')).toHaveText(comment);
@@ -232,6 +234,7 @@ test('문서 편집·댓글이 저장되고 이전 내용 복구는 새 버전�
   await page.reload();
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(editedTitle);
   await expect(page.locator('.docs-prose')).toContainText(editedText);
+  await openDocumentPanel(page);
   await expect(page.locator('.docs-comment p')).toHaveText(comment);
   await page.getByRole('button', { name: '이력', exact: true }).click();
   await expect(page.locator('.docs-revision')).toHaveCount(2);
@@ -314,7 +317,7 @@ test('이력 조회가 실패하면 같은 문서에서 다시 불러올 수 있
   expect(response.status()).toBe(201);
   const other = await response.json() as DocPage;
   await openDocument(page, document);
-  await page.getByRole('button', { name: '이력', exact: true }).click();
+  await openDocumentPanelTab(page, '이력');
   await page.locator('.docs-revision').click();
   await expect(page.locator('.docs-history-preview')).toContainText(document.title);
 
@@ -513,6 +516,7 @@ test('문서의 미저장 편집은 새로고침과 409 충돌에도 유지되�
   expect(remote.status()).toBe(200);
   // Posting a comment calls refresh(), reproducing a new server snapshot while
   // the rich-text buffer is dirty. Saving must retain its original base version.
+  await openDocumentPanelTab(page, '댓글');
   await page.getByRole('textbox', { name: '새 문서 댓글', exact: true }).fill('스냅샷을 새로 불러오는 합성 댓글');
   await page.getByRole('button', { name: '댓글 남기기', exact: true }).click();
   await expect(page.locator('.docs-comment p')).toContainText('스냅샷을 새로 불러오는 합성 댓글');
@@ -624,7 +628,7 @@ test('편집 사본이 최신 목록에서 잠시 빠져도 원래 초안과 확
   const editor = page.locator('.docs-prose');
   const body = '문서 목록이 갱신되기 전에 보관할 초안';
   await editor.fill(body);
-  await page.getByRole('button', { name: '이력', exact: true }).click();
+  await openDocumentPanelTab(page, '이력');
   let copy: DocPage | undefined;
   let hideCopy = false;
   let posts = 0;
@@ -737,6 +741,7 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   const commentB = '두 번째 문서에서 아직 보내지 않은 의견';
   const commentOtherActor = '다른 작업자에게만 보이는 임시 의견';
   const commentInput = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
+  await openDocumentPanel(page);
   await commentInput.fill(commentA);
   await expect(page.locator('.docs-save-button')).toBeDisabled();
 
@@ -770,6 +775,7 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   await expect(page.locator('.documents-feature')).toHaveCount(0);
   await page.getByRole('button', { name: '문서', exact: true }).click();
   await page.locator('.docs-tree-link').getByText(document.title, { exact: true }).click();
+  await openDocumentPanel(page);
   await expect(commentInput).toHaveValue(commentA);
   expect(await (await requests.get(`/api/comments?resourceType=document&resourceId=${document.id}`)).json()).toEqual([]);
 
@@ -777,6 +783,7 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   await expect(page.locator('.docs-comment p')).toHaveText(commentA);
   await expect(commentInput).toHaveValue('');
   await page.reload();
+  await openDocumentPanel(page);
   await expect(commentInput).toHaveValue('');
   await expect(page.locator('.docs-comment p')).toHaveText(commentA);
 });

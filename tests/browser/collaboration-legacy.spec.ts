@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import { createApp } from '../../server/app.js';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 interface LegacyFixture { requests: APIRequestContext; apiOrigin: string; document: DocPage; backup: Record<string, unknown> }
 // Native legacy import replaces this private in-process SQLite instance only.
@@ -73,6 +74,7 @@ test('이전 형식 가져오기로 공동 편집이 해제되면 확인 후 수
     await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     await page.getByRole('textbox', { name: '문서 제목', exact: true }).fill('아직 저장하지 않은 내 제목');
     const comment = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
+    await openDocumentPanel(page);
     await comment.fill('보내지 않은 의견도 그대로 유지합니다.');
     expect((await legacy.requests.post('/api/import', { data: { data: legacy.backup } })).status()).toBe(200);
     await expect(page.locator('.docs-collaboration-recovery')).toBeVisible();
