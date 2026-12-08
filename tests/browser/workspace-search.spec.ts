@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Page } fro
 import type { DocPage, GitlabLink, Issue, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview,
   ProjectIssueSchema, ProjectWorkflow, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { documentSaveState, failDocumentSaves, waitCollaborationStarted } from './document-save-helpers';
 
 async function json<T>(response: APIResponse, expected = 200): Promise<T> {
   const data = await response.text();
@@ -548,9 +549,13 @@ test('작성 중인 문서에서 통합 검색 이동을 제어하고 업무 키
     await page.goto(`/${documentPath}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(editing.title);
+    await waitCollaborationStarted(page);
+    // The title draft must stay unsaved so leaving the document asks first.
+    const failedSaves = await failDocumentSaves(page, editing.id);
     const changed = `${editing.title} 초안`;
     await title.fill(changed);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
+    expect(failedSaves.count()).toBeGreaterThan(0);
     await title.press('Control+k');
     const quick = page.getByRole('dialog', { name: '통합 검색', exact: true });
     const all = quick.getByRole('button', { name: '전체 검색 결과', exact: true });

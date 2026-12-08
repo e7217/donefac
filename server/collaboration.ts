@@ -85,9 +85,19 @@ function decodeState(bytes:Buffer) {
   try{Y.applyUpdate(doc,bytes);return doc;}catch{doc.destroy();return invalid('Yjs 데이터가 올바르지 않습니다.',422,'INVALID_UPDATE');}
 }
 
+export const AUTO_CHECKPOINT_INTERVAL_MS = 10 * 60_000;
+export const AUTO_CHECKPOINT_SUMMARY = '자동 버전 기록';
+type PendingCheckpoint = { actorId: string; since: number };
+export type AutoCheckpointListener = (document: DocPage, revision: DocRevision) => void;
+
 /** Yjs BLOB is authoritative. DocPage.content is committed only as its derived snapshot. */
 export class CollaborationService {
   private peers=new Set<Peer>();
+  /** Live edits not yet captured by a revision: last editor and when the unrecorded run began. */
+  private pendingCheckpoints = new Map<string, PendingCheckpoint>();
+  private closed = false;
+  onAutoCheckpoint?: AutoCheckpointListener;
+  clock: () => number = () => Date.now();
   private servers=new Map<HttpServer,{wss:WebSocketServer;upgrade:(req:IncomingMessage,socket:Duplex,head:Buffer)=>void}>();
   constructor(private readonly store:Store,private readonly documentContent:DocumentContentService=new DocumentContentService(store)){
     store.db.exec(`CREATE TABLE IF NOT EXISTS collaboration_documents(
@@ -164,6 +174,7 @@ export class CollaborationService {
       if(typeof summary!=='undefined'&&(typeof summary!=='string'||summary.length>500))invalid('이력 설명은 500자 이하여야 합니다.');
       const prior=this.store.all<DocRevision>('revisions').find(r=>r.documentId===document.id&&r.version===document.version&&
         r.confluenceSourceVersion===undefined&&r.title===document.title&&JSON.stringify(r.content)===JSON.stringify(document.content));
+      this.pendingCheckpoints.delete(documentId);
       if(prior)return prior;
       const revision:DocRevision={id:randomUUID(),documentId,version:document.version,title:document.title,content:document.content,plainText:document.plainText,authorId:actorId,createdAt:iso(),summary:(summary as string)?.trim()||'공동 편집 체크포인트'};
       this.store.put('revisions',revision);this.store.put('activities',{id:randomUUID(),resourceType:'document',resourceId:documentId,actorId,action:'문서 이력 저장',detail:`버전 ${document.version}`,createdAt:iso()});
@@ -171,12 +182,34 @@ export class CollaborationService {
       return revision;
     });
   }
+  private recordEdit(documentId: string, actorId: string): void {
+    const now = this.clock();
+    const pending = this.pendingCheckpoints.get(documentId);
+    this.pendingCheckpoints.set(documentId, { actorId, since: pending?.since ?? now });
+    if (pending && now - pending.since >= AUTO_CHECKPOINT_INTERVAL_MS) this.autoCheckpoint(documentId);
+  }
+  /** Records the live body as a revision unless it already matches the latest one. Never throws. */
+  private autoCheckpoint(documentId: string): void {
+    const pending = this.pendingCheckpoints.get(documentId);
+    if (!pending || this.closed) return;
+    this.pendingCheckpoints.delete(documentId);
+    try {
+      const document = this.store.get<DocPage>('documents', documentId);
+      if (!document || !this.state(documentId) || !this.store.get('users', pending.actorId)) return;
+      const latest = this.store.all<DocRevision>('revisions').filter(revision => revision.documentId === documentId)
+        .reduce<DocRevision | undefined>((last, revision) => !last || revision.version > last.version ? revision : last, undefined);
+      if (latest && latest.title === document.title && JSON.stringify(latest.content) === JSON.stringify(document.content)) return;
+      this.store.withMutationContext({ actorId: pending.actorId, origin: 'user' },
+        () => this.checkpoint(documentId, pending.actorId, undefined, AUTO_CHECKPOINT_SUMMARY, this.onAutoCheckpoint));
+    } catch { /* An automatic version is best effort; the live body stays saved. */ }
+  }
   /** Caller owns the surrounding REST transaction; notifications occur only after commit. */
   replaceBody(document:DocPage,options:{allowMissing?:boolean}={}):DocPage {
     if(!this.state(document.id))return document;
     const previous=this.deriveSnapshot(document).content;
     contentOperation(()=>this.documentContent.validate(document.id,document.content,previous,options));
     const seeded=this.fromContent(document);this.write(seeded.state);this.store.put('documents',seeded.document);
+    this.pendingCheckpoints.delete(document.id);
     this.store.db.prepare('DELETE FROM collaboration_requests WHERE document_id=?').run(document.id);return seeded.document;
   }
   deriveSnapshot(document:DocPage):DocPage {
@@ -240,6 +273,7 @@ export class CollaborationService {
   }
   notifyMetadata(documentId:string){const state=this.state(documentId);if(!state)return;const document=this.document(documentId);for(const peer of this.ready(documentId))this.send(peer,{type:'update',epoch:state.epoch,update:Buffer.from([0,0]).toString('base64'),document});}
   reset(documentId:string,reason:string){
+    this.pendingCheckpoints.delete(documentId);
     const state=this.state(documentId),document=this.store.get<DocPage>('documents',documentId);
     for(const peer of [...this.peers].filter(peer=>peer.documentId===documentId)){
       this.clearCursor(peer,false);
@@ -330,6 +364,7 @@ export class CollaborationService {
         if(changed){document={...document,...normalized,version:document.version+1,updatedAt:iso()};this.write({...state,state:encoded});this.store.put('documents',document);}
         if(!prior)this.store.db.prepare('INSERT INTO collaboration_requests(document_id,epoch,request_id,hash) VALUES(?,?,?,?)').run(peer.documentId,state.epoch,message.requestId,digest);
       });
+      if(changed)this.recordEdit(peer.documentId,peer.actorId);
       this.send(peer,{type:'ack',epoch:state.epoch,requestId:message.requestId,stateVector:Buffer.from(Y.encodeStateVector(candidate)).toString('base64'),document});
       if(changed)for(const other of this.ready(peer.documentId))if(other!==peer)this.send(other,{type:'update',epoch:state.epoch,update:message.update,document});
     }finally{candidate.destroy();}
@@ -356,10 +391,13 @@ export class CollaborationService {
           try{if(isBinary)invalid('JSON 텍스트 메시지를 사용해 주세요.');this.store.withMutationContext({actorId:peer.actorId,origin:'user'},()=>this.handle(peer,Buffer.isBuffer(data)?data:Buffer.from(data as ArrayBuffer)));}
           catch(error){const e=error instanceof CollaborationError?error:new CollaborationError(500,'공동 편집을 저장하지 못했습니다. 다시 연결해 주세요.','SERVER_ERROR');this.send(peer,{type:'error',code:e.code,message:e.message});if(e.code==='SCHEMA_MISMATCH'||e.code==='SERVER_ERROR')ws.close(e.code==='SCHEMA_MISMATCH'?4400:4500,e.code);}
         });
-        ws.on('close',()=>{clearTimeout(timer);this.peers.delete(peer);this.clearCursor(peer,true);this.broadcastPresence(documentId);});
+        ws.on('close',()=>{
+          clearTimeout(timer);this.peers.delete(peer);this.clearCursor(peer,true);this.broadcastPresence(documentId);
+          if(!this.ready(documentId).length)this.autoCheckpoint(documentId);
+        });
       });
     };
     server.on('upgrade',upgrade);this.servers.set(server,{wss,upgrade});
   }
-  close(){for(const peer of this.peers){this.clearCursor(peer,false);peer.socket.terminate();}this.peers.clear();for(const [server,{wss,upgrade}]of this.servers){server.removeListener('upgrade',upgrade);wss.close();}this.servers.clear();}
+  close(){for(const documentId of [...this.pendingCheckpoints.keys()])this.autoCheckpoint(documentId);this.closed=true;for(const peer of this.peers){this.clearCursor(peer,false);peer.socket.terminate();}this.peers.clear();for(const [server,{wss,upgrade}]of this.servers){server.removeListener('upgrade',upgrade);wss.close();}this.servers.clear();}
 }

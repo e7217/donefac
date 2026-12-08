@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const layoutSelector = '[data-donefac-node="documentColumnLayout"]';
 const columnSelector = ':scope > [data-layout-grid] > [data-donefac-node="documentColumn"]';
@@ -34,7 +35,10 @@ test('360px에서 다단 구역을 만들고 키보드로 나온 뒤 저장본�
   const path = `/#/${project.id}/documents/${source.id}`;
   try {
     await page.setViewportSize({ width: 360, height: 820 });
+    // The saved body is read back from a revision, which manual saves record, so keep the manual editor.
+    await blockCollaborationStart(page);
     await page.goto(path);
+    await waitManualEditor(page);
     const editor = page.locator('.docs-prose[contenteditable="true"]');
     await editor.locator(':scope > p').last().click();
     await page.keyboard.insertText('/2cols');
@@ -72,16 +76,20 @@ test('360px에서 다단 구역을 만들고 키보드로 나온 뒤 저장본�
     await page.keyboard.insertText('전체 뒤 본문');
     await expect(editor.locator(':scope > p')).toHaveText(['구역 앞의 본문', '구역 다음 본문', '전체 뒤 본문']);
 
-    const saveResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${source.id}`) && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
-    const saved = await saveResponse;
-    expect(saved.status(), await saved.text()).toBe(200);
-    const savedDocument = await saved.json() as DocPage;
-    expect(savedDocument.content.content?.map(node => node.type)).toEqual(['paragraph', 'documentColumnLayout', 'paragraph', 'documentColumnLayout', 'paragraph']);
+    // The body is saved on its own shortly after the last edit.
+    const savedBody = async () => (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot)
+      .documents.find(document => document.id === source.id)!;
+    let savedDocument = source;
+    await expect(async () => {
+      await waitDocumentSaved(page);
+      savedDocument = await savedBody();
+      expect(savedDocument.content.content?.map(node => node.type)).toEqual(['paragraph', 'documentColumnLayout', 'paragraph', 'documentColumnLayout', 'paragraph']);
+      expect(savedDocument.plainText).toContain('전체 뒤 본문');
+    }).toPass({ timeout: 15_000 });
     expect(savedDocument.plainText).toContain('왼쪽 내용\n오른쪽 내용');
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
 
     await page.reload();
+    await waitManualEditor(page);
     await expect(firstColumns).toHaveText(['왼쪽 내용', '오른쪽 내용']);
     await expect(secondColumns).toHaveText(['첫 단', '', '마지막 단']);
     const history = page.getByRole('button', { name: '이력', exact: true });
@@ -98,8 +106,10 @@ test('360px에서 다단 구역을 만들고 키보드로 나온 뒤 저장본�
     await page.keyboard.insertText(' 유지');
     await expect(editor.locator(layoutSelector)).toHaveCount(1);
     await expect(editor.locator(':scope > p')).toHaveText(['구역 앞의 본문', '왼쪽 내용', '오른쪽 내용 유지', '구역 다음 본문', '전체 뒤 본문']);
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await expect(async () => {
+      await waitDocumentSaved(page);
+      expect((await savedBody()).plainText).toContain('오른쪽 내용 유지');
+    }).toPass({ timeout: 15_000 });
     await page.reload();
     await expect(editor.locator(layoutSelector)).toHaveCount(1);
     await expect(editor.locator(':scope > p')).toHaveText(['구역 앞의 본문', '왼쪽 내용', '오른쪽 내용 유지', '구역 다음 본문', '전체 뒤 본문']);

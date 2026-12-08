@@ -4,6 +4,7 @@ import { COLLABORATION_SCHEMA, type CollaborationSession } from '../../shared/co
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const documentBody = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -51,15 +52,28 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
   const { author, reviewer, headers, suffix, create, close } = await createFixture(request);
   const editor = page.locator('.docs-prose[contenteditable=true]');
 
-  async function save(document: DocPage) {
-    const pending = page.waitForResponse(response =>
-      new URL(response.url()).pathname === `/api/documents/${document.id}` && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
-    const response = await pending;
-    const saved = await expectJson<DocPage>(response, 200);
-    expect(response.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-    return saved;
+  // The manual editor saves the body on its own; every save carries the content schema version.
+  const bodySaves: { documentId: string; contentSchemaVersion: unknown }[] = [];
+  page.on('request', request => {
+    const match = /^\/api\/documents\/([^/]+)$/.exec(new URL(request.url()).pathname);
+    if (!match || request.method() !== 'PATCH') return;
+    const body = request.postDataJSON() as { content?: unknown; contentSchemaVersion?: unknown };
+    if (body.content !== undefined) bodySaves.push({ documentId: match[1], contentSchemaVersion: body.contentSchemaVersion });
+  });
+
+  async function save(document: DocPage, check: (saved: DocPage) => void) {
+    let saved: DocPage | undefined;
+    await expect(async () => {
+      await waitDocumentSaved(page);
+      const snapshot = await expectJson<WorkspaceSnapshot>(await request.get('/api/workspace'), 200);
+      saved = snapshot.documents.find(value => value.id === document.id);
+      expect(saved?.version).toBeGreaterThan(document.version);
+      check(saved!);
+    }).toPass({ timeout: 15_000 });
+    const writes = bodySaves.filter(write => write.documentId === document.id);
+    expect(writes.length).toBeGreaterThan(0);
+    for (const write of writes) expect(write.contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
+    return saved!;
   }
 
   async function updateSource(document: DocPage, content: RichContent) {
@@ -94,7 +108,10 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     const withoutExcerpt = await create('발췌가 없는 참고 문서', '일반 본문만 있는 문서');
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    // This check reads saved bodies and refreshes the source through the API, so it keeps the manual editor.
+    await blockCollaborationStart(page);
     await openDocument(page, source);
+    await waitManualEditor(page);
     await expect(editor).toBeVisible();
 
     await editor.getByText(outside, { exact: true }).click();
@@ -110,15 +127,17 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     await expect(hidden).toBeChecked();
     await expect(definition.locator('[data-node-view-content] strong')).toHaveText(excerpt);
 
-    const savedSource = await save(source);
-    expect(savedSource.content.content).toContainEqual(paragraph(outside));
-    const savedDefinition = savedSource.content.content?.find(block => block.type === 'documentExcerpt');
-    expect(savedDefinition?.attrs).toEqual({ hidden: true });
-    expect(savedDefinition?.content).toEqual([{
-      type: 'paragraph', content: [{ type: 'text', text: excerpt, marks: [{ type: 'bold' }] }],
-    }]);
+    const savedSource = await save(source, savedSource => {
+      expect(savedSource.content.content).toContainEqual(paragraph(outside));
+      const savedDefinition = savedSource.content.content?.find(block => block.type === 'documentExcerpt');
+      expect(savedDefinition?.attrs).toEqual({ hidden: true });
+      expect(savedDefinition?.content).toEqual([{
+        type: 'paragraph', content: [{ type: 'text', text: excerpt, marks: [{ type: 'bold' }] }],
+      }]);
+    });
 
     await openDocument(page, host);
+    await waitManualEditor(page);
     await insertDocumentBlock(page, '발췌 포함');
     const chooser = page.getByRole('dialog', { name: '문서 발췌 포함', exact: true });
     const search = chooser.getByRole('textbox', { name: '참조할 항목 검색', exact: true });
@@ -144,10 +163,12 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     await expect(fullDocument).not.toContainText(excerpt);
     await expect(fullDocument.getByRole('button', { name: sourceButton, exact: true })).toBeVisible();
 
-    const savedHost = await save(host);
-    expect(savedHost.content.content).toContainEqual({ type: 'documentExcerptInclude', attrs: {
-      documentId: source.id, label: source.title, noPanel: true,
-    } });
+    const savedHost = await save(host, savedHost => {
+      expect(savedHost.content.content).toContainEqual({ type: 'documentExcerptInclude', attrs: {
+        documentId: source.id, label: source.title, noPanel: true,
+      } });
+      expect(savedHost.content.content?.some(block => block.type === 'documentInclude')).toBe(true);
+    });
     expect(savedHost.plainText).not.toContain(excerpt);
     await publish(savedHost);
     const beforeRefresh = await expectJson<WorkspaceSnapshot>(await request.get('/api/workspace'), 200);
@@ -169,6 +190,8 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     await expect(included.getByRole('link', { name: hostChild.title, exact: true })).toHaveCount(0);
     await expect(fullDocument).not.toContainText(changedExcerpt);
     await expect(fullDocument).toContainText(laterDefinition);
+    // Refreshing references changes nothing to save.
+    await waitDocumentSaved(page);
     const afterRefresh = await expectJson<WorkspaceSnapshot>(await request.get('/api/workspace'), 200);
     expect(afterRefresh.documents.find(document => document.id === host.id)?.version)
       .toBe(beforeRefresh.documents.find(document => document.id === host.id)?.version);

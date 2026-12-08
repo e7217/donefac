@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from '@playwright/test';
 import type { CollaborationSession } from '../../shared/collaboration';
 import { documentContentSchemaVersion } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
 import { issueDialog, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { DecisionFollowUpPage, DocPage, DocRevision, DocumentChecklistWork, DocumentFollowUpResult, DocumentIssueLinkResult, DocumentSelectionCommentResult, Issue,
   LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, Project, ProjectWorkflow, ResourceLink, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock } from './document-editor-helpers';
+import { editorCaret, insertDocumentBlock } from './document-editor-helpers';
+import { blockCollaborationStart, documentSaveState, holdDocumentSaves, waitCollaborationStarted, waitDocumentEditable, waitDocumentSaved } from './document-save-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -37,7 +38,18 @@ async function openDecision(page: Page, document: DocPage, routeProjectId: strin
   await page.setViewportSize({ width: 360, height: 820 });
   await page.goto(`/#/${routeProjectId}/documents/${document.id}`);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title, { timeout: 20_000 });
+  await waitDocumentEditable(page);
 }
+
+/** The server copy, e.g. after opening a document started collaboration and raised its version. */
+async function savedDocument(request: APIRequestContext, documentId: string): Promise<DocPage> {
+  const document = (await workspace(request)).documents.find(value => value.id === documentId);
+  expect(document).toBeDefined();
+  return document!;
+}
+
+/** An automatic save is held, so the edit stays unsaved while the test works around it. */
+const unsavedState = /^\s*(저장 중|저장 대기)$/;
 
 async function openFollowUp(page: Page) {
   await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
@@ -94,10 +106,13 @@ test('360px 문서에서 새로고침 후 선택한 티켓의 결정 근거 연�
       }
     });
     await openDecision(page, document, project.id);
+    const opened = await savedDocument(request, document.id);
+    // The title draft stays unsaved while the link is made and the page reloads.
+    await holdDocumentSaves(page, document.id);
     const draftTitle = `${document.title} 다음 회의 준비`;
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await title.fill(draftTitle);
-    await selectFirstParagraph(page.locator('.docs-prose'), 0, document.plainText.length);
+    await selectFirstParagraph(page.locator('.docs-live-prose'), 0, document.plainText.length);
     await page.getByRole('button', { name: '선택한 본문을 기존 업무에 연결', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: '기존 업무에 결정 근거 연결', exact: true });
     await dialog.getByRole('textbox', { name: '업무 키 또는 제목 검색', exact: true }).fill(issue.key);
@@ -118,7 +133,7 @@ test('360px 문서에서 새로고침 후 선택한 티켓의 결정 근거 연�
     await expect(resume).toHaveCount(0);
     await expect(title).toHaveValue(draftTitle);
     expect(attempts).toEqual([attempts[0], attempts[0]]);
-    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: document.version,
+    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: opened.version,
       expectedRestoreGeneration: snapshot.restoreGeneration });
     const current = await workspace(request);
     expect(current.resourceLinks.filter(link => link.documentId === document.id)).toMatchObject([{ issueId: issue.id, documentSource: { text: document.plainText } }]);
@@ -258,12 +273,15 @@ test('360px 문장 댓글을 기존 업무에 연결하고 응답 유실 뒤 원
     const latest = await changed.json() as DocPage;
 
     await openDecision(page, latest, project.id);
-    const editor = page.locator('.docs-prose');
+    const editor = page.locator('.docs-live-prose');
     await expect(editor).toHaveText(latestBody);
-    const draftBody = '아직 저장하지 않은 다음 회의록';
+    const draftBody = '이어서 작성한 다음 회의록';
     const commentDraftText = '팀에게 보낼 다른 문서 댓글 초안';
     await editor.fill(draftBody);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    // The body is saved on its own before the comment is linked; the link still uses the comment's pinned text.
+    await waitDocumentSaved(page);
+    const edited = await savedDocument(request, source.id);
+    expect(edited.plainText).toBe(draftBody);
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const commentDraft = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
     await commentDraft.fill(commentDraftText);
@@ -295,7 +313,7 @@ test('360px 문장 댓글을 기존 업무에 연결하고 응답 유실 뒤 원
     expect(response.status(), await response.text()).toBe(200);
     const result = await response.json() as DocumentIssueLinkResult;
     expect(attempts).toHaveLength(2);
-    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: latest.version,
+    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: edited.version,
       sourceComment: { commentId: comment.id, revisionId: pinned.revisionId },
     });
     expect(attempts[0]).not.toHaveProperty('sourceSelection');
@@ -307,7 +325,7 @@ test('360px 문장 댓글을 기존 업무에 연결하고 응답 유실 뒤 원
     await expect(commentDraft).toHaveValue(commentDraftText);
     const snapshot = await workspace(request);
     expect(snapshot.resourceLinks.filter(link => link.documentId === source.id)).toEqual([result.link]);
-    expect(snapshot.documents.find(item => item.id === source.id)).toEqual(latest);
+    expect(snapshot.documents.find(item => item.id === source.id)).toEqual(edited);
     expect(snapshot.activities.filter(activity => activity.resourceId === issue.id && activity.action === '문서 결정 근거 연결')).toHaveLength(1);
 
     issuePage = await context.newPage();
@@ -338,13 +356,16 @@ test('360px 문서에서 후속 업무 응답을 잃어도 같은 요청으로 �
   try {
     await openDecision(page, document, project.id);
     const documentTitle = page.getByRole('textbox', { name: '문서 제목', exact: true });
-    const editor = page.locator('.docs-prose');
+    const editor = page.locator('.docs-live-prose');
     await expect(editor).toContainText('저장된 합성 결정');
-    const unsavedTitle = `${title} 미저장 제목`;
+    const unsavedTitle = `${title} 편집한 제목`;
     const unsavedBody = '후속 업무를 만들면서 편집 중인 합성 결정 본문';
     await documentTitle.fill(unsavedTitle);
     await editor.fill(unsavedBody);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    // The edits are saved on their own; the follow-up flow must keep them in the editor.
+    await waitDocumentSaved(page);
+    const edited = await savedDocument(request, document.id);
+    expect(edited).toMatchObject({ title: unsavedTitle, plainText: unsavedBody });
     page.on('dialog', async dialog => { unwantedConfirmations.push(dialog.message()); await dialog.dismiss(); });
     const dialog = await openFollowUp(page);
     const projectPicker = dialog.getByRole('combobox', { name: '프로젝트', exact: true });
@@ -375,12 +396,12 @@ test('360px 문서에서 후속 업무 응답을 잃어도 같은 요청으로 �
     await expect(page.locator('.docs-linked-issue').filter({ hasText: issueTitle })).toHaveCount(1);
     await expect(documentTitle).toHaveValue(unsavedTitle);
     await expect(editor).toContainText(unsavedBody);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await waitDocumentSaved(page);
     expect(page.url()).toContain(`/documents/${document.id}`);
     expect(unwantedConfirmations).toEqual([]);
     expect(attempts).toHaveLength(2);
     expect(attempts[0].requestId).toMatch(/^[a-f0-9-]{36}$/);
-    expect(attempts[0]).toMatchObject({ expectedDocumentVersion: document.version, issue: { projectId: project.id, title: issueTitle } });
+    expect(attempts[0]).toMatchObject({ expectedDocumentVersion: edited.version, issue: { projectId: project.id, title: issueTitle } });
     expect(attempts[1]).toEqual(attempts[0]);
     const snapshot = await workspace(request);
     const issues = snapshot.issues.filter(issue => issue.title === issueTitle);
@@ -388,7 +409,7 @@ test('360px 문서에서 후속 업무 응답을 잃어도 같은 요청으로 �
     expect(snapshot.resourceLinks.filter(link => link.documentId === document.id)).toEqual([
       expect.objectContaining({ issueId: issues[0].id, documentId: document.id, kind: '후속 업무' }),
     ]);
-    expect(snapshot.documents.find(page => page.id === document.id)).toEqual(document);
+    expect(snapshot.documents.find(page => page.id === document.id)).toEqual(edited);
   } finally {
     await cleanupDecision(request, document.id, issueTitle);
   }
@@ -450,7 +471,8 @@ test('360px 문서에서 고른 본문을 후속 업무에 첨부하고 최초 �
     expect(revisions.ok(), await revisions.text()).toBeTruthy();
     const [original] = await revisions.json() as DocRevision[];
     await openDecision(page, document, project.id);
-    const editor = page.locator('.docs-prose');
+    const opened = await savedDocument(request, document.id);
+    const editor = page.locator('.docs-live-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     const action = page.getByRole('button', { name: '선택한 본문으로 후속 업무 만들기', exact: true });
     // Selected-text actions live in the selection menu, which appears only for a selection.
@@ -482,16 +504,18 @@ test('360px 문서에서 고른 본문을 후속 업무에 첨부하고 최초 �
     const response = await submitted;
     expect(response.status(), await response.text()).toBe(201);
     const sourceSelection = { from: 1 + prefix.length, to: prefix.length + marked.length + ending.length + 3 + next.length, text: quote };
-    expect(response.request().postDataJSON()).toMatchObject({ sourceSelection, expectedDocumentVersion: document.version });
+    expect(response.request().postDataJSON()).toMatchObject({ sourceSelection, expectedDocumentVersion: opened.version });
     const created = await response.json() as DocumentFollowUpResult;
-    expect(created.link.documentSource).toEqual({ ...sourceSelection, revisionId: original.id });
+    // Opening the document started collaboration, so the source is pinned to a saved copy of the opened version.
+    expect(created.link.documentSource).toEqual({ ...sourceSelection, revisionId: expect.any(String) });
+    const pinnedRevisionId = created.link.documentSource!.revisionId;
     await expect(dialog).toHaveCount(0);
-    expect((await workspace(request)).documents.find(page => page.id === document.id)).toEqual(document);
+    expect((await workspace(request)).documents.find(page => page.id === document.id)).toEqual(opened);
 
     const latestTitle = '개정된 결정 원문';
     const latestText = '나중에 수정한 실측 조건';
     const edited = await request.patch(`/api/documents/${document.id}`, { data: {
-      expectedVersion: document.version, title: latestTitle,
+      expectedVersion: opened.version, title: latestTitle,
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: latestText }] }] },
     } });
     expect(edited.ok(), await edited.text()).toBeTruthy();
@@ -502,11 +526,11 @@ test('360px 문서에서 고른 본문을 후속 업무에 첨부하고 최초 �
     await expect(issue.getByRole('button', { name: latestTitle, exact: true })).toBeVisible();
     const evidence = issue.getByRole('region', { name: '결정 근거', exact: true });
     expect(await evidence.locator('blockquote').textContent()).toBe(quote);
-    const opening = page.waitForResponse(result => result.url().endsWith(`/api/documents/${document.id}/include-revisions/${original.id}`));
+    const opening = page.waitForResponse(result => result.url().endsWith(`/api/documents/${document.id}/include-revisions/${pinnedRevisionId}`));
     await evidence.getByRole('button', { name: '원문 저장본 열기', exact: true }).click();
     const stored = await opening;
     expect(stored.ok(), await stored.text()).toBeTruthy();
-    expect(await stored.json()).toEqual(original);
+    expect(await stored.json()).toMatchObject({ id: pinnedRevisionId, title: original.title, content: original.content });
     const revision = evidence.getByRole('region', { name: `결정 근거 원문 ${title}`, exact: true });
     await expect(revision.getByText('담당자는 회의록에 기록한다.', { exact: false })).toBeVisible();
     await expect(revision).not.toContainText(latestText);
@@ -543,13 +567,16 @@ test('기존 티켓에 결정 근거를 추가하고 응답 유실 뒤 같은 �
     const plain = await plainResponse.json() as ResourceLink;
     const [original] = await (await request.get(`/api/documents/${source.id}/revisions`)).json() as DocRevision[];
     await openDecision(page, source, documentProject.id);
+    const opened = await savedDocument(request, source.id);
+    // The title draft stays unsaved while the link is made.
+    const saves = await holdDocumentSaves(page, source.id);
     const action = page.getByRole('button', { name: '선택한 본문을 기존 업무에 연결', exact: true });
     // Selected-text actions live in the selection menu, which appears only for a selection.
     await expect(action).toHaveCount(0);
     const documentTitle = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const draftTitle = `${title} 미저장 제목`;
     await documentTitle.fill(draftTitle);
-    const editor = page.locator('.docs-prose');
+    const editor = page.locator('.docs-live-prose');
     await selectFirstParagraph(editor, prefix.length, prefix.length + quote.length);
     await expect(action).toBeEnabled();
     await action.click();
@@ -584,17 +611,20 @@ test('기존 티켓에 결정 근거를 추가하고 응답 유실 뒤 같은 �
     const result = await response.json() as DocumentIssueLinkResult;
     const sourceSelection = { from: 1 + prefix.length, to: 1 + prefix.length + quote.length, text: quote };
     expect(attempts).toHaveLength(2);
-    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: source.version, sourceSelection });
+    expect(attempts[0]).toMatchObject({ issueId: issue.id, expectedDocumentVersion: opened.version, sourceSelection });
     expect(attempts[1]).toEqual(attempts[0]);
-    expect(result).toEqual({ issue, duplicate: true, link: { ...plain, documentSource: { ...sourceSelection, revisionId: original.id } } });
+    expect(result).toEqual({ issue, duplicate: true, link: { ...plain, documentSource: { ...sourceSelection, revisionId: expect.any(String) } } });
+    const pinned = await (await request.get(`/api/documents/${source.id}/include-revisions/${result.link.documentSource!.revisionId}`)).json() as DocRevision;
+    expect(pinned).toMatchObject({ title: original.title, content: original.content });
     await expect(dialog).toHaveCount(0);
     await expect(documentTitle).toHaveValue(draftTitle);
     await expect(editor).toContainText(body);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect.poll(saves.count).toBe(1);
+    await expect(documentSaveState(page)).toHaveText(unsavedState);
     expect((await workspace(request)).resourceLinks.filter(link => link.documentId === source.id)).toEqual([result.link]);
 
     const edited = await request.patch(`/api/documents/${source.id}`, { data: {
-      expectedVersion: source.version, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '회의록 개정 내용' }] }] },
+      expectedVersion: opened.version, content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '회의록 개정 내용' }] }] },
     } });
     expect(edited.ok(), await edited.text()).toBe(true);
     issuePage = await context.newPage();
@@ -881,7 +911,10 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
       const pathname = new URL(request.url()).pathname;
       if (pathname.startsWith(revisionPrefix)) revisionRequests.push(pathname);
     });
+    // The body reference stays an unsaved draft of the manual editor; its automatic save is held.
+    await blockCollaborationStart(page);
     await openDecision(page, document, documentProject.id);
+    await holdDocumentSaves(page, documentId);
     await expect(page.locator('.docs-prose')).toContainText(latestText);
     const draftTitle = `${originalTitle} 편집 중`;
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
@@ -1001,7 +1034,7 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     await expect(card(closedIssue)).toBeVisible();
     await expect(inlineReferences.getByRole('button', { name: new RegExp(draftOnlyIssue.title) })).toContainText('저장 전');
     await expect(title).toHaveValue(draftTitle);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText(unsavedState);
     const persisted = await workspace(request);
     expect(persisted.documents.find(item => item.id === documentId)?.title).toBe(originalTitle);
     expect(persisted.resourceLinks.filter(item => item.documentId === documentId).map(item => item.issueId).sort()).toEqual(
@@ -1071,9 +1104,11 @@ test('360px 문서의 연결된 업무를 순서대로 검토하고 문서의 �
     await page.goto(`/${sectionHash}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(originalTitle, { timeout: 25_000 });
+    await waitCollaborationStarted(page);
     await title.fill(draftTitle);
-    const editor = page.locator('.docs-prose');
+    const editor = page.locator('.docs-live-prose');
     await editor.locator('p').filter({ hasText: originalText }).click();
+    await expect.poll(() => editorCaret(page)).toMatchObject({ block: originalText });
     await page.keyboard.press('End');
     await page.keyboard.insertText(` ${draftText}`);
     await expect(editor).toContainText(draftText);
@@ -1169,8 +1204,11 @@ test('360px 문서의 연결된 업무를 순서대로 검토하고 문서의 �
     await linkedSearch.clear();
     await expect(rows).toHaveCount(3);
     await expect(row(unrelated)).toBeVisible();
-    const saved = (await workspace(request)).documents.find(value => value.id === documentId);
-    expect(saved).toMatchObject({ title: originalTitle, version: document.version, content: document.content });
+    // The edits kept through the review were saved on their own.
+    await expect.poll(async () => {
+      const saved = await savedDocument(request, documentId);
+      return [saved.title, saved.plainText.includes(`${originalText} ${draftText}`)];
+    }).toEqual([draftTitle, true]);
   } finally {
     const paths = [
       ...(document ? [`/api/documents/${document.id}`] : []),
@@ -1573,6 +1611,9 @@ test('360px 결정 후속 업무에서 종료일 미정 일정을 구분하고 �
     const titleEditor = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const unsavedTitle = `${source.title} 편집 중`;
     await expect(page.locator('.docs-prose')).toHaveText(revisedText);
+    await waitCollaborationStarted(page);
+    // Leaving while the title still waits to be saved asks first.
+    await holdDocumentSaves(page, source.id);
     await titleEditor.fill(unsavedTitle);
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     await page.getByRole('button', { name: '연결', exact: true }).click();
@@ -1585,7 +1626,7 @@ test('360px 결정 후속 업무에서 종료일 미정 일정을 구분하고 �
     expect(guardMessage).toContain('임시 보관');
     await expect(page).toHaveURL(url => url.hash === documentRoute);
     await expect(titleEditor).toHaveValue(unsavedTitle);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText(unsavedState);
 
     page.once('dialog', dialog => dialog.accept());
     await shortcut.click();
@@ -1594,7 +1635,7 @@ test('360px 결정 후속 업무에서 종료일 미정 일정을 구분하고 �
     await page.goBack();
     await expect(page).toHaveURL(url => url.hash === documentRoute);
     await expect(titleEditor).toHaveValue(unsavedTitle);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText(unsavedState);
   } finally {
     for (const item of [...issueIds.map(id => `issues/${id}`), `documents/${source.id}`]) {
       const removed = await request.delete(`/api/${item}`);
@@ -1631,13 +1672,25 @@ async function linkChecklistIssue(page: Page, documentId: string, item: Locator,
   return result.link;
 }
 
-async function saveChecklistDocument(page: Page, documentId: string): Promise<DocPage> {
-  const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${documentId}` &&
-    response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const saved = await saving;
-  expect(saved.ok(), await saved.text()).toBe(true);
-  return saved.json();
+/**
+ * Holds the manual editor's automatic saves so a test can check the unsaved body first.
+ * The returned function lets the held save through and returns the saved document.
+ */
+async function holdChecklistSaves(page: Page, documentId: string): Promise<() => Promise<DocPage>> {
+  const held: Route[] = [];
+  await page.route(`**/api/documents/${documentId}`, async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    held.push(route);
+  });
+  return async () => {
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${documentId}` &&
+      response.request().method() === 'PATCH');
+    for (const route of held.splice(0)) await route.fallback();
+    const saved = await saving;
+    expect(saved.ok(), await saved.text()).toBe(true);
+    return saved.json();
+  };
 }
 
 test('360px에서 체크리스트 항목을 후속 업무로 만들고 기존 업무에도 근거를 연결한다', async ({ page, request }) => {
@@ -1726,7 +1779,10 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
   const nextRequest = () => page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
   try {
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // Reselecting a checklist item after an unsaved body edit is a manual-editor flow.
+    await blockCollaborationStart(page);
     await openDecision(page, source, project.id);
+    const saveBody = await holdChecklistSaves(page, source.id);
     const editor = page.locator('.docs-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     await editor.getByText(originalLabel, { exact: true }).click();
@@ -1768,11 +1824,7 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
     const useItem = page.getByRole('button', { name: '이 체크리스트 항목 사용', exact: true });
     await editor.getByText(currentLabel, { exact: true }).click();
     await expect(useItem).toBeDisabled();
-    const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${source.id}` && response.request().method() === 'PATCH');
-    await page.getByRole('button', { name: '본문 저장', exact: true }).click();
-    const savedResponse = await saving;
-    expect(savedResponse.ok(), await savedResponse.text()).toBe(true);
-    const latest = await savedResponse.json() as DocPage;
+    const latest = await saveBody();
     expect(latest.version).toBeGreaterThan(current.version);
     expect(latest.plainText).toContain('회의 안건 정리');
     await editor.getByText(currentLabel, { exact: true }).click();
@@ -1835,7 +1887,10 @@ test('360px에서 같은 문구의 기존 체크리스트 항목은 앞 문단�
     const additional = await createIssue('상위 항목의 추가 업무');
     const nested = await createIssue('하위 항목의 연결 업무');
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // Links are told apart after an unsaved, then saved, body edit of the manual editor.
+    await blockCollaborationStart(page);
     await openDecision(page, source, project.id);
+    const saveChecklistDocument = await holdChecklistSaves(page, source.id);
     const editor = page.locator('.docs-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     await expect(editor.locator('[data-checklist-item-id]')).toHaveCount(0);
@@ -1892,7 +1947,7 @@ test('360px에서 같은 문구의 기존 체크리스트 항목은 앞 문단�
       return url.pathname === `/api/documents/${source.id}/checklist-work` &&
         Number(url.searchParams.get('expectedDocumentVersion')) > source.version;
     });
-    const updated = await saveChecklistDocument(page, source.id);
+    const updated = await saveChecklistDocument();
     await items.first().click();
     const fresh = await lookup;
     expect(fresh.ok(), await fresh.text()).toBe(true);
@@ -1966,7 +2021,10 @@ test('360px에서 저장한 체크리스트 ID로 같은 문구의 순서와 문
     }
     const [first, second, anonymous] = issues;
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // Checklist IDs are stamped by saves of the manual editor, which the test lets through one at a time.
+    await blockCollaborationStart(page);
     await openDecision(page, source, project.id);
+    const saveChecklistDocument = await holdChecklistSaves(page, source.id);
     const editor = page.locator('.docs-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     await expect(editor.locator('[data-checklist-item-id]')).toHaveCount(0);
@@ -1976,7 +2034,7 @@ test('360px에서 저장한 체크리스트 ID로 같은 문구의 순서와 문
     await editor.getByText(introduction, { exact: true }).click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(' · 일반 편집');
-    const stamped = await saveChecklistDocument(page, source.id);
+    const stamped = await saveChecklistDocument();
     const ids = itemIds(stamped);
     expect(ids).toHaveLength(3);
     expect(ids.every(id => typeof id === 'string' && id.length > 0)).toBe(true);
@@ -2013,7 +2071,7 @@ test('360px에서 저장한 체크리스트 ID로 같은 문구의 순서와 문
     await page.keyboard.press('End');
     await page.keyboard.insertText(addedText);
     await expect(contextual).toHaveCount(0);
-    const reworded = await saveChecklistDocument(page, source.id);
+    const reworded = await saveChecklistDocument();
     expect(itemIds(reworded)).toEqual([ids[1], ids[0], ids[2]]);
     expect((await readLinks(reworded)).links.find(link => link.linkId === firstLink.id)).toMatchObject({
       pinnedSource: firstLink.documentSource, sourceSelection: { from: secondLink.documentSource!.from, text: rewordedLabel },

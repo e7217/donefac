@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { DocPage, DocRevision, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { blockCollaborationStart, documentSaveState, holdDocumentSaves, waitDocumentEditable, waitDocumentSaved } from './document-save-helpers';
 
 const body = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 interface Fixture { requests: APIRequestContext; projectId: string; prefix: string; document: (label: string, content: RichContent) => Promise<DocPage>; issue: (label: string) => Promise<Issue> }
@@ -20,7 +21,7 @@ const test = base.extend<{ fixture: Fixture }>({ fixture: [async ({ playwright, 
     finally { await requests.dispose(); }
   }
 }, { timeout: 30_000 }] });
-async function open(page: Page, document: DocPage) { await page.goto(`/#/${document.projectId}/documents/${document.id}`); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title); await expect(page.locator('.docs-prose')).toBeVisible(); await openDocumentPanelTab(page, '이력'); }
+async function open(page: Page, document: DocPage) { await page.goto(`/#/${document.projectId}/documents/${document.id}`); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title); await expect(page.locator('.docs-prose')).toBeVisible(); await waitDocumentEditable(page); await openDocumentPanelTab(page, '이력'); }
 async function revisions(requests: APIRequestContext, id: string) { return await (await requests.get(`/api/documents/${id}/revisions`)).json() as DocRevision[]; }
 
 test('저장된 두 버전의 서식·표 속성·참조 대상 변경을 텍스트와 함께 나란히 또는 통합으로 비교한다', async ({ page, fixture }) => {
@@ -50,12 +51,14 @@ test('저장된 두 버전의 서식·표 속성·참조 대상 변경을 텍스
   mkdirSync('docs/screenshots', { recursive: true }); await dialog.screenshot({ path: 'docs/screenshots/document-diff.png' });
   await dialog.getByRole('button', { name: '통합', exact: true }).click(); await expect(dialog.locator('.document-diff-rows')).toHaveClass(/is-unified/); await expect(dialog.locator('.document-diff-rows')).toContainText(targetB.id);
   await dialog.getByRole('button', { name: '문서 버전 비교 닫기', exact: true }).click();
-  const unchanged = (await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(value => value.id === document.id)!; expect(unchanged.version).toBe(version3.version); expect(unchanged.content).toEqual(version3.content);
+  const unchanged = (await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(value => value.id === document.id)!; expect(unchanged.version).toBe(version3.version + 1); expect(unchanged.content).toEqual(version3.content);
 });
 
 test('현재 미저장 제목·본문을 명시적으로 비교하고 복구의 초안·버전 충돌 보호를 유지한다', async ({ page, fixture }) => {
   const { requests } = fixture, document = await fixture.document('초안 원본', body('처음 저장한 본문'));
   const saved = await requests.patch(`/api/documents/${document.id}`, { data: { expectedVersion: document.version, title: `${fixture.prefix} 저장 버전2`, content: body('두 번째 저장한 본문') } }); expect(saved.status()).toBe(200); const version2 = await saved.json() as DocPage;
+  // The unsaved draft lives in the manual editor; its automatic save is held until the comparison is checked.
+  await blockCollaborationStart(page); const held = await holdDocumentSaves(page, document.id);
   await open(page, version2); await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
   const title = `${fixture.prefix} 현재 미저장 제목`; await page.getByRole('textbox', { name: '문서 제목', exact: true }).fill(title); await page.locator('.docs-prose').fill('아직 저장하지 않은 본문');
   await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click(); await expect(page.getByRole('button', { name: '이 버전으로 복구', exact: true })).toBeDisabled();
@@ -63,7 +66,7 @@ test('현재 미저장 제목·본문을 명시적으로 비교하고 복구의 
   const dialog = page.getByRole('dialog', { name: '문서 버전 비교', exact: true }); await expect(dialog.getByLabel('비교 대상 버전', { exact: true }).locator('option:checked')).toContainText('현재 미저장 초안'); await expect(dialog.locator('.document-diff-source-labels')).toContainText(title); await expect(dialog.locator('.document-diff-rows')).toContainText('아직 저장하지 않은 본문'); await expect(dialog.locator('.document-diff-rows')).toContainText('처음 저장한 본문');
   const storedBefore = (await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(value => value.id === document.id)!; expect(storedBefore.version).toBe(2); expect(storedBefore.title).toBe(version2.title);
   await dialog.press('Escape'); await expect(dialog).toHaveCount(0); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(title); await expect(page.locator('.docs-prose')).toContainText('아직 저장하지 않은 본문');
-  await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  await expect.poll(held.count).toBeGreaterThan(0); await expect(documentSaveState(page)).toHaveText('저장 중'); await held.release(); await waitDocumentSaved(page);
   // Saving changes the current version, so the reviewed choice is stale until the version is picked again.
   await expect(page.getByRole('status').filter({ hasText: '현재 저장본이 변경되었습니다.' })).toBeVisible(); await expect(page.getByRole('button', { name: '이 버전으로 복구', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '이력 목록', exact: true }).click(); await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click(); await expect(page.getByRole('button', { name: '이 버전으로 복구', exact: true })).toBeEnabled();

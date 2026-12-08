@@ -236,6 +236,7 @@ export function createApp(options: {
   recurringIssueWorker?: boolean;
   recurringIssueClock?: () => Date;
   recurringIssueIntervalMs?: number;
+  collaborationClock?: () => number;
   atlassianEnv?: NodeJS.ProcessEnv;
   browserOrigin?: string;
   gitlabWebhookPublicOrigin?: string;
@@ -309,6 +310,7 @@ export function createApp(options: {
   const documentDraftFiles = new AttachmentAppend(dataDir);
   const markdownArchiveImport = new MarkdownArchiveImportService(store, documentDraftFiles);
   const collaboration=new CollaborationService(store,documentContent);
+  if (options.collaborationClock) collaboration.clock = options.collaborationClock;
   const notifications=new NotificationsService(store);
   const isIssueTerminal = (issue: Issue) => isTerminalStatus({ workflows: [workflows.get(issue.projectId)] }, issue.projectId, issue.status);
   const deadlineReminders = new DeadlineRemindersService(
@@ -2771,6 +2773,7 @@ export function createApp(options: {
     });
     res.set('Cache-Control', 'no-store').status(result.created ? 201 : 200).json(result.document);
   });
+  collaboration.onAutoCheckpoint = (document, revision) => notifyDocumentUpdate(document, revision.authorId, revision.createdAt);
   app.post('/api/documents/:id/checkpoint',(req,res)=>res.json(collaboration.checkpoint(String(req.params.id),actor(req),req.body.expectedVersion,req.body.summary,
     (document,revision)=>notifyDocumentUpdate(document,revision.authorId,revision.createdAt))));
   app.get('/api/comments',(req,res)=>{

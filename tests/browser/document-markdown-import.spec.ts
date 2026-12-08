@@ -100,7 +100,9 @@ test('360px에서 Markdown 파일을 검토하고 상위 문서 아래에서 편
     await expect(dialog).toContainText(/HTML.*텍스트|텍스트.*HTML/u);
     await expect(dialog).toContainText(/이미지.*링크|링크.*이미지/u);
     await expect(preview.locator('img, [data-markdown-example]')).toHaveCount(0);
-    expect((await readWorkspace(request)).documents.filter(document => document.title.startsWith(prefix))).toEqual([parent]);
+    // Previewing creates nothing. (Opening the parent starts collaboration, which changes only its version.)
+    expect((await readWorkspace(request)).documents.filter(document => document.title.startsWith(prefix))
+      .map(({ id, title, content }) => ({ id, title, content }))).toEqual([{ id: parent.id, title: parent.title, content: parent.content }]);
 
     await titleInput.fill(title);
     await sourceUrlInput.fill(sourceUrl);

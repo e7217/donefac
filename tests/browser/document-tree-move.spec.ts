@@ -4,6 +4,7 @@ import { documentLabelKey } from '../../shared/document-labels';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { blockCollaborationStart, failDocumentSaves, waitCollaborationStarted, waitManualEditor } from './document-save-helpers';
 
 function moveResponse(page: Page, path: string) {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
@@ -46,9 +47,13 @@ test('360px에서 라벨로 가려진 문서 경로를 열고 상위 문서로 �
     const address = (document: DocPage) => `#/${project.id}/documents/${document.id}?${query}`;
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    // The draft must stay unsaved so leaving the document asks first: keep the manual editor and fail its saves.
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, leaf.id);
     await page.goto(`/${address(leaf)}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(leaf.title);
+    await waitManualEditor(page);
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     await expect(tree.getByText(parent.title, { exact: true })).toHaveCount(0);
 
@@ -123,6 +128,10 @@ test('360px에서 하위 문서 변경을 다시 확인하고 트리를 옮긴 �
     await page.goto(`/${oldHash}`);
     const heading = page.locator('.docs-prose').getByRole('heading', { name: sectionTitle, exact: true });
     await expect(heading).toBeFocused({ timeout: 25_000 });
+    // Opening the document starts collaboration on it, which moves its version on.
+    await waitCollaborationStarted(page);
+    const openedRoot = (await snapshot(request)).documents.find(document => document.id === root.id)!;
+    expect(openedRoot.version).toBe(root.version + 1);
     const confirmations: string[] = [];
     page.on('dialog', async confirmation => {
       confirmations.push(confirmation.message());
@@ -190,7 +199,7 @@ test('360px에서 하위 문서 변경을 다시 확인하고 트리를 옮긴 �
     await expect(page).toHaveURL(url => url.hash === oldHash);
     const afterReject = await snapshot(request);
     const rejectedTree = new Map(afterReject.documents.map(document => [document.id, document]));
-    expect([rejectedTree.get(root.id), rejectedTree.get(child.id), rejectedTree.get(grandchild.id)]).toEqual([root, edited, grandchild]);
+    expect([rejectedTree.get(root.id), rejectedTree.get(child.id), rejectedTree.get(grandchild.id)]).toEqual([openedRoot, edited, grandchild]);
 
     const reviewed = await preview();
     expect(reviewed.token).not.toBe(first.token);
@@ -260,8 +269,11 @@ test('팀 공통으로 이동한 응답이 유실되면 미리보기로 확인�
       expect(committed.status(), await committed.text()).toBe(200);
       await route.abort('failed');
     });
+    // A live collaboration connection would report the move by itself; this checks recovery without one.
+    await blockCollaborationStart(page);
     await page.goto(`/${hash}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(title, { timeout: 25_000 });
+    await waitManualEditor(page);
     const activeSpace = page.locator('.docs-breadcrumb > span').first();
     await expect(activeSpace).toHaveText(source.name);
     await page.getByRole('button', { name: '문서 이동', exact: true }).click();

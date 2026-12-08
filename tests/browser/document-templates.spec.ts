@@ -6,6 +6,7 @@ import { documentNodes } from '../../shared/document-references';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTemplateSummary, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { waitCollaborationStarted } from './document-save-helpers';
 
 async function json<T>(response: APIResponse, expectedStatus = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(expectedStatus);
@@ -13,6 +14,10 @@ async function json<T>(response: APIResponse, expectedStatus = 200): Promise<T> 
 }
 
 const workspace = async (request: APIRequestContext) => json<WorkspaceSnapshot>(await request.get('/api/workspace'));
+/** The server copy now; opening a document starts collaboration, which moves its version on. */
+const current = async (request: APIRequestContext, id: string) => (await workspace(request)).documents.find(document => document.id === id)!;
+/** Starting collaboration when a document opens moves its version on by one and touches nothing else that the user sees. */
+const afterCollaborationStart = (document: DocPage) => ({ ...document, version: document.version + 1, updatedAt: expect.any(String) as unknown });
 
 function templateList(request: APIRequestContext, projectId: string | null) {
   return request.get(projectId ? `/api/document-templates?projectId=${encodeURIComponent(projectId)}` : '/api/document-templates')
@@ -95,6 +100,7 @@ test('360px 내장 템플릿의 문서 생성 응답을 잃어도 한 번만 만
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     page.on('dialog', dialog => void dialog.accept());
     await page.goto(`/#/${project.id}/documents/${parent.id}`);
+    await waitCollaborationStarted(page);
     const { dialog, title: titleInput, submit } = await openNew(page);
     await dialog.getByRole('button', { name: /회의록/u }).click();
     await titleInput.fill(title);
@@ -155,9 +161,10 @@ test('360px 내장 템플릿의 문서 생성 응답을 잃어도 한 번만 만
     await expect(dialog).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/documents/${first[0].id}$`));
     await expect(page.locator('.docs-prose')).toContainText('회의 정보');
+    await waitCollaborationStarted(page);
     await expect(recovery).toHaveCount(0);
     expect(attempts).toHaveLength(2);
-    expect(await createdDocuments()).toEqual(first);
+    expect(await createdDocuments()).toEqual([afterCollaborationStart(first[0])]);
     const revisions = await json<DocRevision[]>(await request.get(`/api/documents/${first[0].id}/revisions`));
     expect(revisions.map(revision => revision.version)).toEqual([1]);
   } finally {
@@ -238,6 +245,7 @@ test('360px에서 원본이 삭제된 템플릿의 본문 이미지와 첨부를
     } }));
     await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
+    await waitCollaborationStarted(page);
     await page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true }).click();
     const manager = captureDialog(page);
     await expect(manager.dialog).toContainText(source.title);
@@ -250,7 +258,7 @@ test('360px에서 원본이 삭제된 템플릿의 본문 이미지와 첨부를
     expect(await captureResponse.json()).toMatchObject({ attachmentCount: 2 });
     await expect(manager.dialog.getByRole('button', { name: templateName, exact: true })).toContainText('첨부 2개');
     await manager.dialog.getByRole('button', { name: '닫기', exact: true }).click();
-    await purgeDocument(request, source);
+    await purgeDocument(request, await current(request, source.id));
     expect((await request.get(logoPath)).status()).toBe(404);
     expect((await request.get(checklistPath)).status()).toBe(404);
 
@@ -341,6 +349,9 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
     } }));
     await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
+    await waitCollaborationStarted(page);
+    const opened = await current(request, source.id);
+    expect(opened).toEqual(afterCollaborationStart(source));
     const open = page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true });
     await open.click();
     const manager = captureDialog(page);
@@ -351,17 +362,21 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
     await manager.dialog.getByRole('button', { name: '템플릿 저장', exact: true }).click();
     const captureResponse = await captured;
     expect(captureResponse.status(), await captureResponse.text()).toBe(201);
-    expect(captureResponse.request().postDataJSON()).toMatchObject({ name: templateName, sourceDocumentId: source.id, expectedDocumentVersion: source.version });
+    expect(captureResponse.request().postDataJSON()).toMatchObject({ name: templateName, sourceDocumentId: source.id, expectedDocumentVersion: opened.version });
     const template = await captureResponse.json() as DocumentTemplateSummary;
     await expect(manager.dialog.getByRole('button', { name: templateName, exact: true })).toBeVisible();
     await manager.dialog.getByRole('button', { name: '닫기', exact: true }).click();
     await expect(manager.dialog).toBeHidden();
 
-    const modified = await json<DocPage>(await request.patch(`/api/documents/${source.id}`, { data: {
-      expectedVersion: source.version, contentSchemaVersion: DOCUMENT_CONTENT_SCHEMA_VERSION, content: body(newSourceText),
-    } }));
-    await purgeDocument(request, modified);
+    // The body can be replaced once nobody is editing the source together.
     await page.goto('about:blank');
+    let modified: DocPage | undefined;
+    await expect(async () => {
+      modified = await json<DocPage>(await request.patch(`/api/documents/${source.id}`, { data: {
+        expectedVersion: (await current(request, source.id)).version, contentSchemaVersion: DOCUMENT_CONTENT_SCHEMA_VERSION, content: body(newSourceText),
+      } }));
+    }).toPass();
+    await purgeDocument(request, modified!);
     await page.goto(`/#/${project.id}/documents/${parent.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(parent.title);
     const form = await openNew(page);
@@ -420,6 +435,7 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
     await retry.click();
     await expect(form.dialog).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`/documents/${created.id}$`));
+    await waitCollaborationStarted(page);
     expect(attempts.map(attempt => attempt.responseStatus)).toEqual([201, 200]);
     expect(attempts[1]).toMatchObject({ body: attempts[0].body, actor: actor.id });
     expect(attempts[0].actor).toBe(actor.id);
@@ -428,7 +444,7 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
       title: newTitle, projectId: project.id, parentId: parent.id,
     });
     const afterRetry = (await workspace(request)).documents.filter(value => value.title === newTitle);
-    expect(afterRetry).toEqual([created]);
+    expect(afterRetry).toEqual([afterCollaborationStart(created)]);
     const versions = await json<DocRevision[]>(await request.get(`/api/documents/${created.id}/revisions`));
     expect(versions).toHaveLength(1);
     expect(versions[0]).toMatchObject({ title: newTitle, version: 1, content: created.content });
@@ -464,6 +480,7 @@ test('프로젝트 템플릿의 범위를 지키고 최신 공통 템플릿을 �
     const localTemplate = await captureTemplate(request, source, templateTitle);
     const teamTemplate = await captureTemplate(request, common, teamTitle);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
+    await waitCollaborationStarted(page);
 
     await page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true }).click();
     const manager = captureDialog(page);

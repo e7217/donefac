@@ -4,6 +4,7 @@ import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { documentSectionHash, isDocumentSectionId } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const firstHeading = '배포 계획';
 const renamedHeading = '수정한 배포 계획';
@@ -28,13 +29,20 @@ async function removeDocument(request: APIRequestContext, id: string, headers: R
   expect(purged.ok(), await purged.text()).toBe(true);
 }
 
-async function saveDocument(page: Page, id: string): Promise<DocPage> {
-  const saved = page.waitForResponse(response => response.url().endsWith(`/api/documents/${id}`) && response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const response = await saved;
-  expect(response.ok(), await response.text()).toBe(true);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-  return await response.json() as DocPage;
+/**
+ * The body syncs through collaboration on its own. Waits until the server copy
+ * satisfies `check` and returns it.
+ */
+async function savedDocument(page: Page, request: APIRequestContext, id: string, check: (document: DocPage) => void): Promise<DocPage> {
+  await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
+  await waitDocumentSaved(page);
+  let saved: DocPage | undefined;
+  await expect(async () => {
+    saved = (await workspace(request)).documents.find(document => document.id === id);
+    expect(saved).toBeDefined();
+    check(saved!);
+  }).toPass();
+  return saved!;
 }
 
 const tocIn = (scope: Locator) => scope.getByRole('navigation', { name: '본문 목차', exact: true });
@@ -68,6 +76,7 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     const editor = page.locator('.docs-prose[contenteditable=true]');
     const title = editor.getByRole('heading', { name: firstHeading, exact: true, level: 1 });
     await expect(title).toBeVisible({ timeout: 25_000 });
+    await waitCollaborationStarted(page);
     await editor.locator(':scope > p').first().click();
     await insertDocumentBlock(page, '본문 목차');
     const toc = tocIn(editor);
@@ -94,10 +103,11 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     await expect(inner).toHaveJSProperty('open', true);
     await expect(inner.getByRole('heading', { name: repeatedHeading, exact: true })).toBeInViewport();
 
-    const saved = await saveDocument(page, original.id);
-    expect(saved.content.content?.filter(node => node.type === 'documentToc')).toEqual([
-      { type: 'documentToc', attrs: { minLevel: 1, maxLevel: 3, layout: 'flat' } },
-    ]);
+    const saved = await savedDocument(page, request, original.id, document => {
+      expect(document.content.content?.filter(node => node.type === 'documentToc')).toEqual([
+        { type: 'documentToc', attrs: { minLevel: 1, maxLevel: 3, layout: 'flat' } },
+      ]);
+    });
     expect(saved.plainText.split(repeatedHeading)).toHaveLength(3);
     const publicationPath = `/api/documents/${original.id}/publication`;
     const initialPublication = await request.get(publicationPath, { headers });
@@ -123,8 +133,8 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     await headingInToc(toc, `${repeatedHeading} (2/2)`).click();
     expect(await selection()).toBe(renamedHeading);
 
-    const edited = await saveDocument(page, original.id);
-    expect(edited.version).toBe(saved.version + 1);
+    const edited = await savedDocument(page, request, original.id, document => expect(document.plainText).toContain(renamedHeading));
+    expect(edited.version).toBeGreaterThan(saved.version);
     await page.reload();
     await expect(headingInToc(toc, renamedHeading)).toBeVisible();
 
@@ -207,6 +217,7 @@ test('Confluence ZIP에서 이관한 본문 목차가 가로 배치와 제목 �
     const toc = tocIn(editor);
     const operation = headingInToc(toc, '운영 절차');
     await expect(operation).toBeVisible({ timeout: 25_000 });
+    await waitCollaborationStarted(page);
     await expect(toc).toHaveAttribute('data-outline-layout', 'flat');
     await expect(headingInToc(toc, '머리말')).toHaveCount(0);
     await expect(headingInToc(toc, '운영 개요')).toHaveCount(0);
@@ -222,7 +233,9 @@ test('Confluence ZIP에서 이관한 본문 목차가 가로 배치와 제목 �
     await expect(jump).toHaveAttribute('href', documentSectionHash(imported.id, sectionId!));
     await jump.click();
     await expect(target).toBeFocused();
-    expect((await workspace(request)).documents.find(document => document.id === imported?.id)?.version).toBe(imported.version);
+    // Following the links changes nothing; only the automatic start of collaboration moved the version on.
+    await waitDocumentSaved(page);
+    expect((await workspace(request)).documents.find(document => document.id === imported?.id)?.version).toBe(imported.version + 1);
   } finally {
     if (imported) await removeDocument(request, imported.id);
     const deleted = await request.delete(`/api/legacy-import/packages/${source.id}?expectedVersion=${source.version}`);
@@ -250,6 +263,7 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(route);
+    await waitCollaborationStarted(page);
     const editor = page.locator('.docs-prose[contenteditable=true]');
     const style = page.getByRole('combobox', { name: '문단 서식', exact: true });
     for (const [label, level] of [[fourth, 4], [sixth, 6]] as const) {
@@ -287,11 +301,10 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     await outline.getByRole('button', { name: `절 링크 만들기 ${sixth}`, exact: true }).click();
     const sectionId = await target.getAttribute('data-document-section-id');
     expect(isDocumentSectionId(sectionId)).toBe(true);
-    const saved = await saveDocument(page, original.id);
-    expect(saved.content.content).toEqual(expect.arrayContaining([
+    const saved = await savedDocument(page, request, original.id, document => expect(document.content.content).toEqual(expect.arrayContaining([
       { type: 'documentToc', attrs: { minLevel: 4, maxLevel: 6, layout: 'list' } },
       heading(4, fourth), heading(5, fifth), { ...heading(6, sixth), attrs: { level: 6, sectionId } },
-    ]));
+    ])));
     await outline.getByRole('button', { name: `절 링크 복사 ${sixth}`, exact: true }).click();
     await expect(page.getByText('절 링크를 복사했습니다.', { exact: true })).toBeVisible();
     const copied = new URL(await page.evaluate(() => navigator.clipboard.readText()));
@@ -308,8 +321,7 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     const revisionId = review.reviewRevision?.id;
     expect(revisionId).toBeTruthy();
 
-    const enabled = await request.post(`/api/documents/${original.id}/collaboration/enable`, { headers, data: { expectedVersion: saved.version } });
-    expect(enabled.ok(), await enabled.text()).toBe(true);
+    // Collaboration started when the document was opened; both editors reopen in it.
     await peerContext.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), reviewer.id);
     const peer = await peerContext.newPage();
     await Promise.all([page.reload(), peer.goto(copied.href)]);

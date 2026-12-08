@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const previewEndpoint = '/api/document-markdown-import/preview';
 const applyEndpoint = '/api/document-markdown-import/apply';
@@ -65,9 +66,14 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
     } }));
 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // Keep the source edit unsaved: the manual editor's automatic save is held, so the
+    // export and the import below only see the server copy.
+    await blockCollaborationStart(page);
+    await holdDocumentSaves(page, root.id);
     await page.goto(`/#/${sourceProject.id}/documents/${root.id}`);
     const sourceParagraph = page.locator('.docs-prose p').filter({ hasText: original }).first();
     await expect(sourceParagraph).toBeVisible({ timeout: 35_000 });
+    await waitManualEditor(page);
     await sourceParagraph.click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(localDraft);
@@ -174,6 +180,7 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
       const imageRequest = reader.waitForResponse(response => response.url().endsWith(imagePath));
       await reader.goto(`/#/${targetProject.id}/documents/${savedChild.id}`);
       await expect(reader.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(childTitle);
+      await waitCollaborationStarted(reader);
       await expect(reader.locator('.docs-prose p').filter({ hasText: childText }).first()).toBeVisible();
       const importedTable = reader.locator('.docs-prose[contenteditable="true"] table');
       await expect(importedTable).toHaveCount(1);
@@ -193,10 +200,12 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
       await reader.keyboard.press('End');
       await reader.keyboard.insertText(edit);
       await expect(cell).toHaveText(editableCell + edit);
-      await reader.getByRole('button', { name: '저장', exact: true }).click();
-      await expect(reader.locator('.docs-save-state')).toHaveText('저장됨');
+      // The collaborative body is saved without a save button.
+      await expect.poll(async () => (await readWorkspace()).documents.find(item => item.id === savedChild.id)?.plainText)
+        .toContain(editableCell + edit);
+      await waitDocumentSaved(reader);
       const editedPage = (await readWorkspace()).documents.find(item => item.id === savedChild.id);
-      expect(editedPage?.version).toBe(2);
+      expect(editedPage?.version).toBeGreaterThan(1);
       expect(editedPage?.content.content?.[1]).toMatchObject({ type: 'table', content: [
         { type: 'tableRow', content: [{ type: 'tableHeader', attrs: { colspan: 2, align: 'center' } }] },
         { type: 'tableRow', content: [

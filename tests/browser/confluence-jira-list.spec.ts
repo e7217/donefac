@@ -6,6 +6,7 @@ import type {
 } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const beforeList = '공유할 운영 절차입니다.';
 const afterList = '업무 표 다음의 회의 기록입니다.';
@@ -186,6 +187,7 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   await page.setViewportSize({ width: 360, height: 820 });
   const path = `/#/${f.original.projectId}/documents/${f.original.id}`;
   await page.goto(path);
+  await waitCollaborationStarted(page);
   const editor = page.locator('.docs-prose[contenteditable=true]');
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
   const draftTitle = `${f.original.title} 팀 초안`;
@@ -242,8 +244,7 @@ test('360px에서 보관한 Confluence Jira 목록을 복원하고 초안과 원
   await expect(detail).toBeVisible();
   await detail.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
   await expect(title).toHaveValue(draftTitle);
-  await page.locator('.docs-save-button').click();
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  await waitDocumentSaved(page);
   const savedDoc = await currentDoc(request, f.original.id);
   expect(savedDoc?.title).toBe(draftTitle);
   expect(savedDoc?.content.content?.find(node => node.type === 'issueList')?.attrs).toMatchObject({

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { documentSaveState, waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const text = (value: string): RichContent => ({ type: 'text', text: value });
@@ -74,23 +75,27 @@ test('360px에서 현재 문서의 표·접기·초안을 찾고 바꾼 본문�
       { type: 'documentInclude', attrs: { documentId: included.id, label: included.title } },
       paragraph(text('작업 중 본문')),
     ));
-    const savedBeforeSearch = await f.current(document.id);
     await openDocument(page, document);
+    // Opening the document starts collaboration, which records a new version once.
+    await waitCollaborationStarted(page);
+    const savedBeforeSearch = await f.current(document.id);
+    expect(savedBeforeSearch.version).toBe(document.version + 1);
 
-    const editor = page.locator('.docs-prose[contenteditable="true"]');
+    const editor = page.locator('.docs-live-prose[contenteditable="true"]');
     const heading = editor.getByRole('heading', { name: 'needle 안내', exact: true });
     const cell = editor.locator('td');
     const outerFold = editor.locator('summary').filter({ hasText: '부록 접기' }).locator('..');
     const innerFold = editor.locator('summary').filter({ hasText: '세부 자료 접기' }).locator('..');
     const includedBody = editor.locator('.doc-included-content');
-    const save = button(page, '저장');
+    // Nothing waits to be saved: finding, moving between results and folding do not change the document.
+    const nothingToSave = () => expect(documentSaveState(page)).toHaveText('동기화됨');
     await expect(includedBody).toContainText('포함한 원문 Needle');
     await expect(cell.locator('strong')).toHaveText('Need');
     for (const target of [innerFold, outerFold]) {
       await target.locator(':scope > summary').click();
       await expect(target).toHaveJSProperty('open', false);
     }
-    await expect(save).toBeDisabled();
+    await nothingToSave();
 
     await heading.click();
     await editor.press('Control+f');
@@ -121,7 +126,7 @@ test('360px에서 현재 문서의 표·접기·초안을 찾고 바꾼 본문�
     await result(panel, 3, 3);
     await button(panel, '이전 결과').click();
     await result(panel, 3, 2);
-    await expect(save).toBeDisabled();
+    await nothingToSave();
     expect(await f.current(document.id)).toEqual(savedBeforeSearch);
 
     const caseSensitive = panel.getByLabel('대소문자 구분', { exact: true });
@@ -132,16 +137,14 @@ test('360px에서 현재 문서의 표·접기·초안을 찾고 바꾼 본문�
     await query.press('Escape');
     await expect(panel).toBeHidden();
     await expect(editor.locator(findMatch)).toHaveCount(0);
-    await expect(save).toBeDisabled();
+    await nothingToSave();
 
     await editor.locator(':scope > p').last().click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(' 임시 Needle');
-    await expect(save).toBeEnabled();
     await button(page, '본문에서 찾기').click();
     await query.fill('임시 Needle');
     await result(panel, 1, 1);
-    expect(await f.current(document.id)).toEqual(savedBeforeSearch);
 
     await button(panel, '바꾸기 열기').click();
     const replacement = panel.getByLabel('바꿀 텍스트', { exact: true });
@@ -164,10 +167,11 @@ test('360px에서 현재 문서의 표·접기·초안을 찾고 바꾼 본문�
     await expect(heading).toBeVisible();
     await expect(editor.locator(':scope > p').last()).toHaveText('작업 중 본문 초안 확정');
 
-    await save.click();
-    await expect(save).toBeDisabled();
+    // The collaborative body is stored on its own.
+    await waitDocumentSaved(page);
+    await expect.poll(async () => (await f.current(document.id)).plainText).toContain('작업 중 본문 초안 확정');
     const stored = await f.current(document.id);
-    expect(stored.version).toBe(savedBeforeSearch.version + 1);
+    expect(stored.version).toBeGreaterThan(savedBeforeSearch.version);
     expect(stored.content.content?.slice(0, -1)).toEqual(savedBeforeSearch.content.content?.slice(0, -1));
     expect(stored.content.content?.at(-1)).toEqual(paragraph(text('작업 중 본문 초안 확정')));
     expect(JSON.stringify(stored.content)).not.toContain('data-document-find');

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { editorCaret } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const introduction = '참고 자료';
@@ -49,6 +51,7 @@ async function open(page: Page, doc: DocPage) {
 
 async function endOfParagraph(page: Page, text: string) {
   await editor(page).getByText(text, { exact: true }).click();
+  await expect.poll(async () => (await editorCaret(page))?.block ?? '').toContain(text);
   await page.keyboard.press('End');
 }
 
@@ -58,6 +61,7 @@ test('360px에서 @로 프로젝트와 문서 경로를 검색하고 링크를 �
   const { source, parent, target, common, query, destination, cleanup } = await fixture(request);
   try {
     await open(page, source);
+    await waitCollaborationStarted(page);
     await endOfParagraph(page, introduction);
     await page.keyboard.insertText(' user@example.com ');
     await expect(menu(page)).toHaveCount(0);
@@ -88,8 +92,10 @@ test('360px에서 @로 프로젝트와 문서 경로를 검색하고 링크를 �
     await commonOption.click();
     await expect(editor(page).getByRole('link', { name: common.title, exact: true }).last()).toHaveAttribute('href', route(common));
 
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    // The collaborative body is saved without a save button.
+    await waitDocumentSaved(page);
+    await expect.poll(async () => JSON.stringify(((await (await request.get('/api/workspace')).json()) as WorkspaceSnapshot)
+      .documents.find(doc => doc.id === source.id)?.content)).toContain(route(common));
     await page.reload();
     await editor(page).getByRole('link', { name: target.title, exact: true }).first().click();
     await expect(page).toHaveURL(url => url.hash === route(target));

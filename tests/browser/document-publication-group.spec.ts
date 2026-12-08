@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, User, WorkspaceSnapshot } from '../../shared/types';
+import { waitCollaborationStarted } from './document-save-helpers';
 
 const body = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const viewport = { width: 360, height: 820 };
@@ -38,6 +39,7 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
   try {
     await page.setViewportSize(viewport);
     await page.goto(location);
+    await waitCollaborationStarted(page);
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(author.id);
     await page.getByRole('button', { name: '검토·발행', exact: true }).click();
     const authorDialog = dialogFor(page);
@@ -60,8 +62,10 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
     await expect(authorDialog.getByText('승인 0/2', { exact: true })).toBeVisible();
     await authorDialog.getByRole('button', { name: '검토·발행 닫기', exact: true }).click();
 
+    // Opening the document started collaboration, so the draft is written on top of the current version.
+    const current = (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(item => item.id === document.id)!;
     const edited = await request.patch(`/api/documents/${document.id}`, { data: {
-      expectedVersion: document.version, title: `${title} 별도 초안`, contentSchemaVersion: 4, content: body(draft),
+      expectedVersion: current.version, title: `${title} 별도 초안`, contentSchemaVersion: 4, content: body(draft),
     } });
     expect(edited.status(), await edited.text()).toBe(200);
 

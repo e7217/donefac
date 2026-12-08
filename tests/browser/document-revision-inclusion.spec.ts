@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { AttachmentHead, DocPage, DocRevision, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -95,6 +96,7 @@ test('360px에서 예전 문서 버전을 삽입하고 원본 변경과 휴지�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/documents/${host.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(host.title);
+    await waitCollaborationStarted(page);
     await insertDocumentBlock(page, '문서 버전 포함');
     const chooser = page.getByRole('dialog', { name: '문서 버전 포함 삽입', exact: true });
     await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(newer.title);
@@ -104,13 +106,12 @@ test('360px에서 예전 문서 버전을 삽입하고 원본 변경과 휴지�
     await oldVersion.click();
     await expect(chooser).toBeHidden();
     await expectPinned(page);
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-
-    const saved = (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(document => document.id === host.id);
-    expect(saved?.content.content).toContainEqual({ type: 'documentRevisionInclude', attrs: {
+    // The collaborative body is saved without a save button.
+    await expect.poll(async () => (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot)
+      .documents.find(document => document.id === host.id)?.content.content).toContainEqual({ type: 'documentRevisionInclude', attrs: {
       documentId: source.id, revisionId: originalRevision!.id, label: source.title,
     } });
+    await waitDocumentSaved(page);
     await edit(newer, `포함할 최종 원문 ${suffix}`, body(paragraph(laterText)));
     await page.reload();
     await expectPinned(page);

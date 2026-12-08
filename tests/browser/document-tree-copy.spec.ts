@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { contentReferences, DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTreeCopyOptions, DocumentTreeCopyPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const documentPath = (id: string) => `/api/documents/${id}`;
@@ -95,10 +96,14 @@ test('360px에서 저장된 문서 트리를 다른 공간으로 복제하고 �
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // The source edit must stay unsaved while the saved tree is copied: keep the manual editor and make its saves fail.
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, source.id);
     await page.goto(documentUrl(source));
     await expect(title(page)).toHaveValue(source.title);
+    await waitManualEditor(page);
     await editor(page).fill(localText);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     await button(page, '문서 복제').click();
     const dialog = page.getByRole('dialog', { name: '문서 복제', exact: true });
     await expect(dialog).toBeVisible();
@@ -205,19 +210,19 @@ test('360px에서 저장된 문서 트리를 다른 공간으로 복제하고 �
     await open.click();
     await expect(page).toHaveURL(url => url.hash === new URL(documentUrl(copy), url).hash);
     await expect(title(page)).toHaveValue(copy.title);
+    await waitManualEditor(page);
     await expect(editor(page).getByRole('img', { name: imageAlt, exact: true })).toHaveAttribute('src', attachmentPath(copyLogo.id, true));
+    const writing = waitMutation(page, documentPath(copy.id), 'PATCH');
     await editor(page).press('Control+End');
     await page.keyboard.press('Enter');
     await page.keyboard.insertText(copyEdit);
-    const writing = waitMutation(page, documentPath(copy.id), 'PATCH');
-    await page.locator('.docs-save-button').click();
     const edited = await json<DocPage>(await writing);
     expect(edited.version).toBe(2);
     expect(edited.plainText).toContain(copyEdit);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
     await page.goto(documentUrl(source));
     await expect(editor(page)).toHaveText(localText);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     expect((await workspace(request)).documents.find(document => document.id === source.id)).toEqual(source);
 
     page.once('dialog', confirm => confirm.accept());

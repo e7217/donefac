@@ -5,6 +5,7 @@ import { expect, test, type APIResponse, type Download } from '@playwright/test'
 import { parse } from 'marked';
 import { readLegacyArchive } from '../../server/legacy-import-archive';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, holdDocumentSaves, waitManualEditor } from './document-save-helpers';
 
 const exportEndpoint = '/api/document-exports/markdown.zip';
 const body = (text: string, ...nodes: RichContent[]): RichContent => ({ type: 'doc', content: [
@@ -58,9 +59,13 @@ test('360px에서 문서 트리 ZIP을 내려받고 발행본이 없는 오류 �
     } }));
 
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    // Keep the edit unsaved: the manual editor's automatic save is held, so the export only sees the server copy.
+    await blockCollaborationStart(page);
+    await holdDocumentSaves(page, root.id);
     await page.goto(`/#/${project.id}/documents/${root.id}`);
     const paragraph = page.locator('.docs-prose p').filter({ hasText: original }).first();
     await expect(paragraph).toBeVisible({ timeout: 35_000 });
+    await waitManualEditor(page);
     await paragraph.click();
     await page.keyboard.press('End');
     await page.keyboard.insertText(localDraft);

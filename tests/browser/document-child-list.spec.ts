@@ -3,6 +3,7 @@ import { expect, test as base, type APIRequestContext, type Page } from '@playwr
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocRevision, DocumentSiblingOrder, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const content = (...nodes: RichContent[]): RichContent => ({ type: 'doc', content: nodes });
@@ -91,6 +92,36 @@ async function openDocument(page: Page, document: DocPage) {
   await expect(documentTitle(page)).toHaveValue(document.title, { timeout: 30_000 });
 }
 
+/*
+ * Keeps the manual editor (saved bodies are read back from revisions) and records its automatic body saves.
+ * `saved` waits until the save state settles and the stored document passes `check`.
+ */
+async function manualBodySaves(page: Page, wiki: { read(documentId: string): Promise<DocPage> }) {
+  const writes: { documentId: string; contentSchemaVersion: unknown }[] = [];
+  page.on('request', request => {
+    const match = /^\/api\/documents\/([^/]+)$/.exec(new URL(request.url()).pathname);
+    if (!match || request.method() !== 'PATCH') return;
+    const body = request.postDataJSON() as { content?: unknown; contentSchemaVersion?: unknown };
+    if (body.content !== undefined) writes.push({ documentId: match[1], contentSchemaVersion: body.contentSchemaVersion });
+  });
+  await blockCollaborationStart(page);
+  return {
+    async saved(document: DocPage, check: (saved: DocPage) => void) {
+      let saved: DocPage | undefined;
+      await expect(async () => {
+        await waitDocumentSaved(page);
+        saved = await wiki.read(document.id);
+        expect(saved.version).toBeGreaterThan(document.version);
+        check(saved);
+      }).toPass({ timeout: 15_000 });
+      const sent = writes.filter(write => write.documentId === document.id);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const write of sent) expect(write.contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
+      return saved!;
+    },
+  };
+}
+
 async function refreshReferences(page: Page) {
   await runDocumentEditAction(page, '참조 새로고침');
 }
@@ -101,7 +132,9 @@ test('360px에서 목록의 사용자 지정 순서를 저장하고 같은 순�
   const zulu = await wiki.create('Zulu 배포', root.id);
   const alpha = await wiki.create('Alpha 시작', root.id);
   const mike = await wiki.create('Mike 검증', root.id);
+  const saves = await manualBodySaves(page, wiki);
   await openDocument(page, root);
+  await waitManualEditor(page);
   const editor = page.locator('.docs-prose[contenteditable=true]');
   const block = editor.getByRole('region', { name: '하위 문서 목록', exact: true });
   const links = block.getByRole('link');
@@ -111,14 +144,9 @@ test('360px에서 목록의 사용자 지정 순서를 저장하고 같은 순�
   await form.getByRole('combobox', { name: '문서 정렬', exact: true }).selectOption({ label: '사용자 지정 순서' });
   await form.getByRole('button', { name: '목록 설정 적용', exact: true }).click();
   await expect(links).toHaveText([alpha.title, mike.title, zulu.title]);
-  const saving = page.waitForResponse(reply => new URL(reply.url()).pathname === `/api/documents/${root.id}` && reply.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const reply = await saving;
-  expect(reply.ok(), await reply.text()).toBe(true);
-  expect(reply.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
-  const saved = await reply.json() as DocPage;
-  expect(saved.content.content?.find(node => node.type === 'documentChildList')?.attrs?.sort).toBe('manual');
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  const saved = await saves.saved(root, saved => {
+    expect(saved.content.content?.find(node => node.type === 'documentChildList')?.attrs?.sort).toBe('manual');
+  });
 
   const orderUrl = `/api/documents/${zulu.id}/sibling-order`;
   const response = await request.get(orderUrl, { headers: wiki.headers });
@@ -161,7 +189,9 @@ test('360px에서 하위 문서 목록을 저장하고 계층 이동·이름 변
   const greatGrandchild = await wiki.create('세 번째 수준', beta.id);
   const unrelated = await wiki.create('Runbook 10 별도 문서');
   await page.setViewportSize({ width: 360, height: 820 });
+  const saves = await manualBodySaves(page, wiki);
   await openDocument(page, root);
+  await waitManualEditor(page);
 
   const editor = page.locator('.docs-prose[contenteditable=true]');
   await editor.getByText('절차를 선택하세요.', { exact: true }).click();
@@ -190,17 +220,12 @@ test('360px에서 하위 문서 목록을 저장하고 계층 이동·이름 변
   await expect(branch.getByRole('list').getByRole('link')).toHaveText([beta.title, alpha.title]);
   await expect(block.getByRole('link', { name: greatGrandchild.title, exact: true })).toHaveCount(0);
 
-  const pending = page.waitForResponse(reply => new URL(reply.url()).pathname === `/api/documents/${root.id}` && reply.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const saved = await pending;
-  expect(saved.status(), await saved.text()).toBe(200);
-  expect(saved.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
-  const savedDocument = await saved.json() as DocPage;
-  expect(savedDocument.content.content?.find(node => node.type === 'documentChildList')?.attrs).toMatchObject({
-    scope: 'current', documentId: null, projectId: null, depth: 2, first: 1, sort: 'title', descending: true, style: 'list', title: '배포 절차 색인',
+  const savedDocument = await saves.saved(root, saved => {
+    expect(saved.content.content?.find(node => node.type === 'documentChildList')?.attrs).toMatchObject({
+      scope: 'current', documentId: null, projectId: null, depth: 2, first: 1, sort: 'title', descending: true, style: 'list', title: '배포 절차 색인',
+    });
   });
   expect(savedDocument.plainText).not.toContain(beta.title);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
 
   await settings.click();
   const draftTitle = form.getByLabel('목록 제목', { exact: true });

@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 async function read<T>(request: APIRequestContext, path: string) {
   const response = await request.get(path);
@@ -44,7 +44,8 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`${path}/${document.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title, { timeout: 30_000 });
-    const editor = page.locator('.docs-prose[contenteditable=true]');
+    await waitCollaborationStarted(page);
+    const editor = page.locator('.docs-live-prose[contenteditable=true]');
     await editor.locator('p').first().click();
     await insertDocumentBlock(page, '라벨별 문서 목록');
     const list = editor.getByRole('region', { name: '라벨별 문서 목록', exact: true });
@@ -74,17 +75,15 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     await form.getByRole('button', { name: '목록 설정 적용', exact: true }).click();
     await expect(open(matching)).toBeVisible();
     await expect(open(partial)).toHaveCount(0);
-    const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${document.id}` && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
-    const saved = await saving;
-    expect(saved.ok(), await saved.text()).toBe(true);
-    expect(saved.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
-    const revision = await saved.json() as DocPage;
-    expect(revision.content.content?.find(node => node.type === 'documentLabelList')).toMatchObject({ attrs: {
+    // The collaborative body is saved without a save button.
+    const savedList = async () => (await read<WorkspaceSnapshot>(request, '/api/workspace')).documents
+      .find(value => value.id === document.id)?.content.content?.find(node => node.type === 'documentLabelList');
+    await expect.poll(savedList).toMatchObject({ attrs: {
       projectId: project.id, labels: [labelB, labelA].sort(), match: 'all', sort: 'title', descending: false,
       title: '운영 설계 목록', showSpace: true, excludeCurrent: true,
     } });
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
+    const revision = (await read<WorkspaceSnapshot>(request, '/api/workspace')).documents.find(value => value.id === document.id)!;
 
     await settings.click();
     const listTitle = form.getByLabel('목록 제목', { exact:true });

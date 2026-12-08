@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { DocPage, DocumentSiblingOrder, DocumentTreeMovePreview, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 function button(within: Page | Locator, name: string) {
   return within.getByRole('button', { name, exact: true });
@@ -77,9 +78,14 @@ test('sidebar drag reviews the exact sibling order, detects a stale group and pr
     const order = async () => body<DocumentSiblingOrder>(await request.get(orderPath));
     const original = await order();
 
+    // The current document keeps an unsaved draft: stay in the manual editor and make its saves fail.
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, first.id);
     await team.open(page, first);
+    await waitManualEditor(page);
     const editor = page.locator('.docs-prose[contenteditable="true"]');
     await editor.fill('현재 문서에 입력 중인 본문');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     const search = tree(page).getByRole('textbox', { name: '문서 찾기' });
     await search.fill(moving.title);
     await expect(row(page, moving)).toBeVisible();
@@ -136,9 +142,14 @@ test('sidebar nesting reviews the subtree, protects its dirty child and can retu
     const moving = await team.create('이동할 문서', parent.id);
     const child = await team.create('이동할 문서의 자녀', moving.id);
     const common = await team.create('팀 공통 목적지', null, null);
+    // The child keeps an unsaved draft until its save is confirmed below.
+    await blockCollaborationStart(page);
+    const failedSaves = await failDocumentSaves(page, child.id);
     await team.open(page, child);
+    await waitManualEditor(page);
     const editor = page.locator('.docs-prose[contenteditable="true"]');
     await editor.fill('옮기기 전에 작성 중인 하위 문서');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     const path = `/api/documents/${moving.id}`;
     const requests: string[] = [];
     page.on('request', request => {
@@ -154,8 +165,9 @@ test('sidebar nesting reviews the subtree, protects its dirty child and can retu
     await expect(editor).toHaveText('옮기기 전에 작성 중인 하위 문서');
     expect(requests).toEqual([]);
 
-    await button(page, '저장').click();
-    await expect(button(page, '저장')).toBeDisabled();
+    failedSaves.restore();
+    await button(page, '저장 결과 다시 확인').click();
+    await waitDocumentSaved(page);
     const latest = (await documents(request)).documents;
     expect(latest.find(document => document.id === child.id)?.plainText).toBe('옮기기 전에 작성 중인 하위 문서');
     await drag(page, moving, row(page, common));

@@ -10,6 +10,7 @@ import { applyGanttLink, reviewGanttLink } from './gantt-link-review';
 import { ganttAction } from './gantt-menus';
 import { waitIssueSaved } from './issue-detail-helpers';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { blockCollaborationStart, holdDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text'>, expected = 200): Promise<T> {
   const body = await response.text();
@@ -98,9 +99,13 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
       ] },
     } }), 201);
     const documentId = document.id;
+    // Linking issues must keep the open draft: the manual editor's automatic save is held until the links are checked.
+    await blockCollaborationStart(page);
+    const heldSaves = await holdDocumentSaves(page, documentId);
     await page.goto(`/#/${destination.id}/documents/${documentId}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(document.title);
+    await waitManualEditor(page);
     const draftTitle = `저장 전 문서 제목 ${suffix}`;
     const draftBody = `저장 전 본문 ${suffix}`;
     const prose = page.locator('.docs-prose');
@@ -168,8 +173,9 @@ test('360px 문서 연결과 본문 참조, 티켓 관계에서 이전 키가 �
     }
     await expect(title).toHaveValue(draftTitle);
     await expect(prose).toContainText(draftBody);
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await expect.poll(heldSaves.count).toBeGreaterThan(0);
+    await heldSaves.release();
+    await waitDocumentSaved(page);
     const savedDoc = (await snapshot()).documents.find(value => value.id === documentId)!;
     expect(savedDoc.title).toBe(draftTitle);
     expect(savedDoc.plainText).toContain(draftBody);

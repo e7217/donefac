@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -36,6 +37,9 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     const transition = () => page.waitForResponse(result => result.url().endsWith(endpoint) && result.request().method() === 'POST');
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(location);
+    await waitCollaborationStarted(page);
+    // Hold the automatic save so the title stays unsaved while the review request is checked.
+    const saves = await holdDocumentSaves(page, original.id);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const open = page.getByRole('button', { name: '검토·발행', exact: true });
     const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
@@ -53,9 +57,9 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
     await close.click();
     await expect(title).toHaveValue(reviewTitle);
-    const save = page.locator('.docs-save-button');
-    await save.click();
-    await expect(save).toBeDisabled();
+    await expect.poll(saves.count).toBeGreaterThan(0);
+    await saves.release();
+    await waitDocumentSaved(page);
 
     await open.click();
     await dialog.getByLabel('검토자', { exact: true }).selectOption(reviewer.id);
@@ -66,7 +70,8 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     expect(requested.status(), await requested.text()).toBe(200);
     const submission = await requested.json() as DocumentPublicationView;
     expect(submission.review).toMatchObject({ requestedById: author.id, reviewerId: reviewer.id });
-    expect(submission.reviewRevision).toMatchObject({ title: reviewTitle, version: original.version + 1 });
+    // Opening started collaboration (one version), then the title was saved (the next one).
+    expect(submission.reviewRevision).toMatchObject({ title: reviewTitle, version: original.version + 2 });
     await expect(dialog.getByText('팀 문서 제목과 내용을 확인해 주세요.', { exact: true })).toBeVisible();
     await expect(dialog.getByRole('button', { name: '검토본 발행', exact: true })).toHaveCount(0);
     await close.click();

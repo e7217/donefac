@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator } from '@playwright/test';
 import { documentReadingHash, documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentSelectionCommentResult, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, holdDocumentSaves, waitManualEditor } from './document-save-helpers';
 
 const savedBody = '검토 완료한 저장본 문장';
 const newBody = '편집 화면에 남긴 문장';
@@ -158,11 +159,15 @@ test('360px 저장본 읽기에서 절·참조·첨부를 열고 이전 편집�
     expect(attachment.status(), await attachment.text()).toBe(201);
     await page.setViewportSize({ width: 360, height: 820 });
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // The edits below stay unsaved (the manual editor's automatic save is held), so reading shows only the saved copy.
+    await blockCollaborationStart(page);
+    await holdDocumentSaves(page, created.id);
     await page.goto(`/${documentSectionHash(created.id, sectionId, projectId)}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const editor = page.locator('.docs-prose');
     const comment = page.getByRole('textbox', { name: '새 문서 댓글' });
     await expect(editor).toHaveAttribute('contenteditable', 'true');
+    await waitManualEditor(page);
     const localTitle = `${created.title} 편집 초안`;
     await title.fill(localTitle);
     const original = editor.getByText(savedBody, { exact: true });
@@ -410,9 +415,13 @@ test('360px 저장본에서 서식과 접힌 본문의 검색 결과를 이동�
   try {
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[0].id);
+    // The edit draft stays unsaved (the manual editor's automatic save is held), so the saved copy search excludes it.
+    await blockCollaborationStart(page);
+    await holdDocumentSaves(page, created.id);
     await page.goto(`/#/${projectId}/documents/${created.id}`);
     const editorParagraph = page.locator('.docs-prose').getByText('read(+)', { exact: true });
     await expect(editorParagraph).toBeVisible();
+    await waitManualEditor(page);
     await placeCursor(editorParagraph, false);
     await page.keyboard.insertText(' 검색에 제외할 편집 초안');
     await page.getByRole('button', { name: '저장본 읽기', exact: true }).press('Enter');
