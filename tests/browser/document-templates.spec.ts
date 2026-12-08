@@ -5,6 +5,7 @@ import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import { documentNodes } from '../../shared/document-references';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTemplateSummary, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 async function json<T>(response: APIResponse, expectedStatus = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(expectedStatus);
@@ -297,7 +298,7 @@ test('360px에서 원본이 삭제된 템플릿의 본문 이미지와 첨부를
     expect(linkedFile.status()).toBe(200);
     expect(await linkedFile.body()).toEqual(textBytes);
 
-    await page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    await runDocumentEditAction(page, '파일 첨부');
     await expect(page.locator('.attachment-row').filter({ hasText: logo.filename })).toBeVisible();
     const downloaded = page.waitForEvent('download');
     await page.getByRole('link', { name: `${checklist.filename} 다운로드`, exact: true }).click();

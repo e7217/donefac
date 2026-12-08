@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test as base, type APIRequestContext, type Page } from '@playwright/test';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocRevision, DocumentSiblingOrder, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const content = (...nodes: RichContent[]): RichContent => ({ type: 'doc', content: nodes });
@@ -91,7 +92,7 @@ async function openDocument(page: Page, document: DocPage) {
 }
 
 async function refreshReferences(page: Page) {
-  await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+  await runDocumentEditAction(page, '참조 새로고침');
 }
 
 test('360px에서 목록의 사용자 지정 순서를 저장하고 같은 순서를 최신 포함에서 읽는다', async ({ page, request, wiki }) => {
@@ -164,7 +165,7 @@ test('360px에서 하위 문서 목록을 저장하고 계층 이동·이름 변
 
   const editor = page.locator('.docs-prose[contenteditable=true]');
   await editor.getByText('절차를 선택하세요.', { exact: true }).click();
-  await page.getByRole('button', { name: '하위 문서 목록 삽입', exact: true }).click();
+  await insertDocumentBlock(page, '하위 문서 목록');
   const block = editor.getByRole('region', { name: '하위 문서 목록', exact: true });
   const links = block.getByRole('link');
   await expect(links).toHaveText([earlier.title, later.title]);

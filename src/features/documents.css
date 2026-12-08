@@ -76,6 +76,14 @@
 .docs-editor-sticky { position:sticky; top:0; z-index:5; margin-bottom:23px; }
 .docs-editor-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:1px; padding:6px 5px; border:1px solid var(--border-subtle); background:var(--bg-surface-2); border-radius:var(--radius-md); }
 .docs-toolbar-separator { width:1px; height:15px; margin:0 4px; background:var(--border-default); }
+.docs-toolbar-wide { display:contents; }
+/* Narrow screens keep one line: history, find, insert, more and block order. Text formatting comes from the selection menu. */
+.docs-selection-narrow { display:none; }
+@media (max-width:767px) { .docs-toolbar-wide { display:none; } .docs-selection-narrow { display:contents; } }
+.docs-toolbar-context { display:flex; flex-wrap:wrap; align-items:center; gap:4px; flex-basis:100%; }
+.docs-toolbar-context:empty { display:none; }
+.docs-toolbar-context:not(:empty) { padding-top:5px; margin-top:4px; border-top:1px solid var(--border-subtle); }
+.docs-selection-menu { display:flex; flex-wrap:wrap; align-items:center; gap:1px; max-width:min(360px, calc(100vw - 24px)); padding:3px; z-index:20; border:1px solid var(--border-subtle); border-radius:var(--radius-md); background:var(--bg-surface-1); box-shadow:var(--shadow-md); }
 .docs-table-tools { display:grid; min-width:0; gap:6px; margin:-12px 0 15px; }
 [data-docs-column-tools] + .docs-table-tools { margin-top:0; }
 .docs-table-tool-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }

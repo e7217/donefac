@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import type { CollaborationSession } from '../../shared/collaboration';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -78,7 +79,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await expect(title(page)).toHaveValue(source.title, { timeout: 30_000 });
     const editor = page.locator('.docs-prose[contenteditable=true]');
     await editor.getByText('승인 근거를 기록합니다.', { exact: true }).click();
-    await page.getByRole('button', { name: '문서 속성 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '문서 속성');
     const definition = editor.getByRole('region', { name: '문서 속성', exact: true });
     await definition.getByRole('button', { name: '문서 속성 설정', exact: true }).click();
     const definitionForm = definition.getByRole('form', { name: '문서 속성 설정', exact: true });
@@ -107,7 +108,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await page.goto(path(host));
     await expect(title(page)).toHaveValue(host.title);
     await editor.getByText('배포 결정을 확인합니다.', { exact: true }).click();
-    await page.getByRole('button', { name: '문서 속성 보고서 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '문서 속성 보고서');
     const report = editor.getByRole('region', { name: '문서 속성 보고서', exact: true });
     const reportSettings = report.getByRole('button', { name: '문서 속성 보고서 설정', exact: true });
     await reportSettings.click();
@@ -153,7 +154,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
       content: body(paragraph('승인 근거를 기록합니다.'), properties(group, '팀 검토 완료', true)),
     } });
     expect(rewritten.status(), await rewritten.text()).toBe(200);
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(grid.getByRole('cell', { name: '팀 검토 완료', exact: true })).toBeVisible();
     await expect(grid.getByRole('cell', { name: '팀 검토 대기', exact: true })).toHaveCount(0);
     const later = await read<WorkspaceSnapshot>(request, '/api/workspace');
@@ -200,7 +201,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
     await expect(title(page)).toHaveValue(host.title, { timeout: 30_000 });
     const editor = page.locator('.docs-prose[contenteditable=true]');
     await editor.getByText('다른 프로젝트의 승인 근거를 함께 확인합니다.', { exact: true }).click();
-    await page.getByRole('button', { name: '문서 속성 보고서 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '문서 속성 보고서');
     const report = editor.getByRole('region', { name: '문서 속성 보고서', exact: true });
     const settings = report.getByRole('button', { name: '문서 속성 보고서 설정', exact: true });
     const form = report.getByRole('form', { name: '문서 속성 보고서 설정', exact: true });

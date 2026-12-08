@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { AttachmentHead, DocPage, DocRevision, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const originalPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64');
 const revisedPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNgYPj/n4EBAAcAAf8DN59tAAAAAElFTkSuQmCC', 'base64');
@@ -29,7 +30,7 @@ test('문서에서 첨부 버전을 올리고 두 이미지와 이전 다운로�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${doc.projectId}/documents/${doc.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(doc.title);
-    const openAttachments = () => page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    const openAttachments = () => runDocumentEditAction(page, '파일 첨부');
     const closePanel = () => page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     await openAttachments();
     const attachments = page.getByRole('region', { name: '첨부파일', exact: true });
@@ -158,7 +159,7 @@ test('360px에서 파일 버전 링크를 본문에 넣고 고정본에서 휴�
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+End');
     await expect.poll(() => manual.evaluate(() => window.getSelection()?.toString())).toBe(secondParagraph);
-    const openFiles = () => page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    const openFiles = () => runDocumentEditAction(page, '파일 첨부');
     const closePanel = () => page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     const attachments = page.getByRole('region', { name: '첨부파일', exact: true });
     await openFiles();

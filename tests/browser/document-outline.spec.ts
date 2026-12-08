@@ -350,7 +350,12 @@ test('공동 편집 절 링크는 서버 ACK 뒤 복사할 수 있고 제목·�
     await target.click();
     await page.keyboard.press('Home');
     await page.keyboard.insertText('개정한 ');
-    await page.getByRole('combobox', { name: '문단 서식', exact: true }).selectOption('h3');
+    // At 360px the paragraph style is in the selection menu, so select the block's text first.
+    await page.keyboard.press('Shift+End');
+    const paragraphStyle = page.getByRole('combobox', { name: '문단 서식', exact: true });
+    // Wait until the menu follows the selection (the level 2 heading) before changing its style.
+    await expect(paragraphStyle).toHaveValue('h2');
+    await paragraphStyle.selectOption('h3');
     await expect(liveState).toHaveText('서버에 동기화됨');
     await expect(editor.getByRole('heading', { name: `개정한 ${headingTitle}`, level: 3, exact: true })).toHaveAttribute('data-document-section-id', id!);
     await expect.poll(storedHeading).toMatchObject({ attrs: { sectionId: id, level: 3 }, content: [{ type: 'text', text: `개정한 ${headingTitle}` }] });

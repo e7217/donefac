@@ -34,6 +34,8 @@ test('공동 편집의 이동한 블록을 지웠다가 복구하면 두 사용�
     await expect(sync(page)).toHaveText('서버에 동기화됨');
     await expect(sync(peer)).toHaveText('서버에 동기화됨');
     await body(page).getByText(moved, { exact: true }).click();
+    // The button follows the caret; wait until the click has moved it so Enter reaches the button, not the editor.
+    await expect(page.getByRole('button', { name: '블록 위로 이동', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: '블록 위로 이동', exact: true }).press('Enter');
     await expect.poll(() => order(peer)).toEqual([moved, leading, tail]);
 

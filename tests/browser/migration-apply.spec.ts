@@ -6,6 +6,7 @@ import { contentReferences } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
 import { issueDialog, issueProperties, issuePropertyButton, openActivityTab, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { AttachmentHead, DocPage, Issue, IssueStatusChangeResult, LegacyPackageSummary, MigrationApplyResult, MigrationMappingFile, MigrationOptions, MigrationPreview, ProjectWorkflow, ResourceLink, SourceReconciliationAudit, SourceReconciliationAuthorFindingsPage, SourceReconciliationFileCheck, SourceReconciliationJiraStatusFindingsPage, SourceReconciliationResourceLinkFindingsPage, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 const csv = (rows: string[][]) => Buffer.from(rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n'));
 const suffix = () => randomUUID().replaceAll('-', '').slice(0, 7).toUpperCase();
@@ -2419,6 +2420,8 @@ test('360px에서 기존 Confluence 문서에 첨부를 추가하고 새 버전�
     expect(applied.status(), await applied.text()).toBe(201);
     const receipt = settings.getByLabel('이관 영수증 상세', { exact: true });
     await expect(receipt.getByRole('heading', { name: '기존 프로젝트의 Confluence 이관 결과', exact: true })).toBeVisible();
+    // The screen refreshes the workspace after showing the result and blocks navigation until that finishes.
+    await expect(settings.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
     await expect(receipt.getByText('기존 문서의 새 첨부 1', { exact: true })).toBeVisible();
     await expect(receipt.getByText('기존 첨부의 새 버전 1', { exact: true })).toBeVisible();
     const current = await (await request.get(`/api/attachments?${ownerQuery}`)).json() as AttachmentHead[];
@@ -2431,7 +2434,7 @@ test('360px에서 기존 Confluence 문서에 첨부를 추가하고 새 버전�
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(title);
     const pinned = page.locator('.docs-prose').getByRole('link', { name: pinnedText, exact: true });
     await expect(pinned).toHaveAttribute('href', `/api/attachments/${anchor.id}/content`);
-    await page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    await runDocumentEditAction(page, '파일 첨부');
     const attachmentPanel = page.getByRole('region', { name: '첨부파일', exact: true });
     await expect(attachmentPanel.getByRole('link', { name: addedName, exact: true })).toBeVisible();
     const download = async (link: Locator) => {
@@ -2576,7 +2579,7 @@ test('360px에서 기존 Confluence 문서의 댓글과 원본 이력만 추가�
     await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     await page.goto(`/#/${projectId}/documents/${pinHost.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(pinHost.title);
-    await page.getByRole('button', { name: '문서 버전 포함 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '문서 버전 포함');
     const chooser = page.getByRole('dialog', { name: '문서 버전 포함 삽입', exact: true });
     await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(teamTitle);
     await chooser.getByRole('button').filter({ hasText: teamTitle }).click();
@@ -2904,7 +2907,7 @@ test('Confluence 문서·이력을 적용하고 원본 작성자와 긴 storage 
     await openDocument.click();
     await expect(page.getByRole('textbox', {name:'문서 제목',exact:true})).toHaveValue(document.title);
     await page.setViewportSize({width:1440,height:1000});
-    await page.getByRole('button', { name: '파일 첨부', exact: true }).click();
+    await runDocumentEditAction(page, '파일 첨부');
     const attachmentPanel = page.getByRole('region', { name: '첨부파일', exact: true }); let versionRequests = 0; page.on('request', value => { if (value.url().endsWith('/versions')) versionRequests++; });
     await attachmentPanel.getByRole('button', { name: `${attachmentName} 버전`, exact: true }).click(); const versions = attachmentPanel.getByRole('region', { name: `${attachmentName} 보존 버전`, exact: true }); await expect(versions.getByRole('link', { name: /다운로드/ })).toHaveCount(2);
     for (const [label, bytes] of [['1', bytes1], ['2', bytes2]] as const) { const event = page.waitForEvent('download'); await versions.getByRole('link', { name: `${attachmentName} 버전 ${label} 다운로드`, exact: true }).click(); const file = await event, path = await file.path(); expect(await readFile(path!)).toEqual(bytes); }

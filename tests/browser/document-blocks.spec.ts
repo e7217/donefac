@@ -4,6 +4,7 @@ import { test as base, expect, type APIRequestContext, type Page } from '@playwr
 import type { Attachment, DocPage, DocRevision, Issue, RichContent, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { contentReferences } from '../../shared/document-nodes';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 
 const paragraph = (text = ''): RichContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -45,7 +46,7 @@ const currentDoc = async (fixture: Fixture, id = fixture.source.id) => (await sn
 async function open(page: Page, fixture: Fixture, id = fixture.source.id) { await page.goto(`/#/${fixture.source.projectId}/documents/${id}`); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toBeVisible(); }
 
 async function insertIssueList(page: Page, projectId: string, viewId = '') {
-  await page.getByRole('button', {name:'업무 목록 삽입',exact:true}).click();
+  await insertDocumentBlock(page, '업무 목록');
   const dialog = page.getByRole('dialog', {name:'업무 목록 삽입',exact:true});
   await dialog.getByLabel('업무 목록 프로젝트', {exact:true}).selectOption(projectId);
   await dialog.getByLabel('업무 목록 공유 보기', {exact:true}).selectOption(viewId);
@@ -53,7 +54,7 @@ async function insertIssueList(page: Page, projectId: string, viewId = '') {
   await expect(dialog).toHaveCount(0);
 }
 async function insertIssueSummary(page: Page, projectId: string, viewId = '', groupBy = 'status') {
-  await page.getByRole('button', {name:'업무 현황 삽입',exact:true}).click();
+  await insertDocumentBlock(page, '업무 현황');
   const dialog = page.getByRole('dialog', {name:'업무 현황 삽입',exact:true});
   await dialog.getByLabel('업무 현황 프로젝트', {exact:true}).selectOption(projectId);
   await dialog.getByLabel('업무 현황 공유 보기', {exact:true}).selectOption(viewId);
@@ -61,7 +62,7 @@ async function insertIssueSummary(page: Page, projectId: string, viewId = '', gr
   await dialog.getByRole('button', {name:'업무 현황 삽입',exact:true}).click();
   await expect(dialog).toBeHidden();
 }
-async function choose(page: Page, kind: '업무 참조' | '문서 참조' | '문서 포함', title: string) { await page.getByRole('button', { name: `${kind} 삽입`, exact: true }).click(); const chooser = page.getByRole('dialog', { name: `${kind} 삽입`, exact: true }); await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(title); await chooser.locator('.doc-reference-results button').filter({ hasText: title }).click(); await expect(chooser).toHaveCount(0); }
+async function choose(page: Page, kind: '업무 참조' | '문서 참조' | '문서 포함', title: string) { await insertDocumentBlock(page, kind); const chooser = page.getByRole('dialog', { name: `${kind} 삽입`, exact: true }); await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(title); await chooser.locator('.doc-reference-results button').filter({ hasText: title }).click(); await expect(chooser).toHaveCount(0); }
 
 test('참조와 포함을 삽입해 실제 서식을 표시하고 이름·상태 갱신 및 연결·내보내기를 보존한다', async ({ page, blocks: f }) => {
   await open(page, f); await choose(page, '업무 참조', f.issue.title); await choose(page, '문서 참조', f.target.title); await choose(page, '문서 포함', f.target.title);
@@ -71,7 +72,7 @@ test('참조와 포함을 삽입해 실제 서식을 표시하고 이름·상태
   const renamed = `${f.prefix} 최신 업무 제목`; expect((await f.requests.patch(`/api/issues/${f.issue.id}`, { data: { expectedVersion: f.issue.version, title: renamed, status: 'in_progress' } })).status()).toBe(200);
   const localText = '새로고침에도 남는 로컬 본문'; await page.locator('.docs-prose > p').last().click(); await page.keyboard.insertText(localText);
   expect((await f.requests.patch(`/api/documents/${f.target.id}`, { data: { expectedVersion: f.target.version, title: `${f.prefix} 최신 포함 원본`, content: doc(...(f.target.content.content || []), paragraph('원본에 새로 추가한 본문')) } })).status()).toBe(200);
-  await page.getByRole('button', { name: '참조 새로고침', exact: true }).click(); await expect(page.locator('.docs-prose')).toContainText(localText); await expect(included).toContainText('원본에 새로 추가한 본문'); await expect(included).toContainText(`${f.prefix} 최신 포함 원본`);
+  await runDocumentEditAction(page, '참조 새로고침'); await expect(page.locator('.docs-prose')).toContainText(localText); await expect(included).toContainText('원본에 새로 추가한 본문'); await expect(included).toContainText(`${f.prefix} 최신 포함 원본`);
   const card = page.locator('.docs-prose .doc-reference-node > .doc-reference-card.issue'); await expect(card).toContainText(renamed); await expect(card).toContainText('진행 중');
   await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨'); const saved = await currentDoc(f); expect(contentReferences(saved.content).map(ref => [ref.type, ref.kind, ref.id])).toEqual([['issue', 'reference', f.issue.id], ['document', 'reference', f.target.id], ['document', 'include', f.target.id]]); expect(saved.plainText).toContain(f.issue.id); expect(saved.plainText).not.toContain('서식 있는 포함 본문');
   await openDocumentPanelTab(page, '연결');
@@ -89,10 +90,10 @@ test('참조와 포함을 삽입해 실제 서식을 표시하고 이름·상태
 test('접기 상태는 저장을 만들지 않고 요약에서 Enter로 본문을 편집하며 해제해도 내용을 유지한다', async ({ page, blocks: f }) => {
   const saved = await f.requests.patch(`/api/documents/${f.source.id}`, { data: { expectedVersion: f.source.version, content: doc(details('배포 확인', '승인 조건')) } }); expect(saved.status()).toBe(200); const baseDoc = await saved.json() as DocPage;
   await open(page, f); const block = page.locator('.docs-prose details[data-donefac-node="details"]'), summary = block.locator('summary'); await expect(block).toHaveAttribute('open', ''); await summary.click(); await expect(block).not.toHaveAttribute('open', ''); await expect(page.locator('.docs-save-state')).toHaveText('저장됨'); expect((await currentDoc(f)).version).toBe(baseDoc.version);
-  await page.getByRole('button', { name: '접기 블록 모두 펼치기', exact: true }).click(); await expect(block).toHaveAttribute('open', ''); await summary.click(); await summary.press('End'); await summary.press('Enter'); await page.keyboard.insertText('키보드 본문 추가'); await expect(block.locator('[data-donefac-details-content]')).toContainText('키보드 본문 추가');
+  await runDocumentEditAction(page, '접기 블록 모두 펼치기'); await expect(block).toHaveAttribute('open', ''); await summary.click(); await summary.press('End'); await summary.press('Enter'); await page.keyboard.insertText('키보드 본문 추가'); await expect(block.locator('[data-donefac-details-content]')).toContainText('키보드 본문 추가');
   await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨'); expect((await currentDoc(f)).content.content?.[0].attrs || {}).not.toHaveProperty('open');
-  await block.locator('[data-donefac-details-content] p').first().click(); await page.getByRole('button', { name: '접기 블록 해제', exact: true }).click(); await expect(page.locator('.docs-prose details')).toHaveCount(0); await expect(page.locator('.docs-prose')).toContainText('배포 확인'); await expect(page.locator('.docs-prose')).toContainText('승인 조건'); await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-  await page.getByRole('button', { name: '접기 블록 삽입', exact: true }).click(); await expect(page.locator('.docs-prose details')).toHaveCount(1); await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+  await block.locator('[data-donefac-details-content] p').first().click(); await runDocumentEditAction(page, '접기 블록 해제'); await expect(page.locator('.docs-prose details')).toHaveCount(0); await expect(page.locator('.docs-prose')).toContainText('배포 확인'); await expect(page.locator('.docs-prose')).toContainText('승인 조건'); await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  await insertDocumentBlock(page, '접기 블록'); await expect(page.locator('.docs-prose details')).toHaveCount(1); await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
 });
 
 test('본문 참조의 탐색 취소는 초안을 보존하고 삭제된 대상은 저장된 이름으로 표시한다', async ({ page, blocks: f }) => {
@@ -148,7 +149,7 @@ test('360px 문서에서 공유 보기 업무 목록을 삽입하고 현재 상�
     const latestTitle = `${f.issue.title} 상태 갱신`;
     const changed = await f.requests.patch(`/api/issues/${f.issue.id}`, {data:{expectedVersion:f.issue.version,title:latestTitle,status:'in_progress',assigneeId:f.workspace.users[1].id}});
     expect(changed.status(), await changed.text()).toBe(200);
-    await page.getByRole('button', {name:'참조 새로고침',exact:true}).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     const latest = list.getByRole('button', {name:`목록 업무 열기 ${f.issue.key} ${latestTitle}`,exact:true});
     await expect(latest).toContainText('진행 중');
     await expect(latest).toContainText(f.workspace.users[1].name);
@@ -159,7 +160,7 @@ test('360px 문서에서 공유 보기 업무 목록을 삽입하고 현재 상�
     await updatedDetails.getByRole('button', {name:'업무 상세 닫기',exact:true}).click();
 
     expect((await f.requests.delete(`/api/views/${view.id}?expectedVersion=${view.version}`)).status()).toBe(200);
-    await page.getByRole('button', {name:'참조 새로고침',exact:true}).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(list).toContainText('공유 보기를 찾을 수 없습니다.');
     await expect(list).toContainText(view.name);
     await expect(list.getByRole('button', {name:/목록 업무 열기/})).toHaveCount(0);
@@ -219,7 +220,7 @@ test('문서의 업무 목록과 현황 상세에 공유 보기의 최신 정렬
     } });
     expect(changed.status(), await changed.text()).toBe(200);
     view = await changed.json() as SavedView;
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expectOrder([later, earlier, noDate]);
     expect((await currentDoc(f)).version).toBe(savedDocument.version);
   } finally {
@@ -265,7 +266,7 @@ test('360px 회의록에서 공유 보기 업무 현황을 바꾸고 묶음별 �
 
     const changed = await f.requests.patch(`/api/issues/${waiting.id}`, {data:{expectedVersion:waiting.version,status:'in_progress'}});
     expect(changed.status(), await changed.text()).toBe(200);
-    await page.getByRole('button', {name:'참조 새로고침',exact:true}).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(group('할 일 1개')).toHaveCount(0);
     await group('진행 중 2개').click();
     await expect(ticket(waiting)).toBeVisible();
@@ -315,7 +316,7 @@ test('포함 렌더러는 순환·깊이·전체 표시 한도를 명시하며 �
   // A read-only snapshot fixture simulates corrupt legacy/external data. No invalid graph is written to SQLite.
   await page.route('**/api/workspace', async route => { const response = await route.fetch(); const data = await response.json() as WorkspaceSnapshot; data.documents.find(value => value.id === chain[chain.length - 1].id)!.content = doc(include(f.source)); await route.fulfill({ response, json: data }); });
   await open(page, f); await expect(page.locator('.doc-include-notice').filter({ hasText: '순환 문서 포함' })).toBeVisible(); await expect(page.locator('.doc-include-notice').filter({ hasText: '표시 한도' })).toBeVisible(); await page.unroute('**/api/workspace'); await page.reload(); await expect(page.locator('.doc-include-notice').filter({ hasText: '깊이 제한' })).toBeVisible(); expect(nestingErrors).toEqual([]);
-  await page.getByRole('button', { name: '문서 포함 삽입', exact: true }).click(); const chooser = page.getByRole('dialog', { name: '문서 포함 삽입', exact: true }); await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(f.source.title); await expect(chooser.locator('.doc-reference-results button').filter({ hasText: f.source.title })).toBeDisabled();
+  await insertDocumentBlock(page, '문서 포함'); const chooser = page.getByRole('dialog', { name: '문서 포함 삽입', exact: true }); await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(f.source.title); await expect(chooser.locator('.doc-reference-results button').filter({ hasText: f.source.title })).toBeDisabled();
 });
 
 test('두 공동 편집자가 새 블록을 동기화하고 접기 표시를 로컬에만 바꾸며 복구 후에도 새 스키마가 유지된다', async ({ page, browser, baseURL, blocks: f }) => {
@@ -344,7 +345,7 @@ test('두 공동 편집자가 새 블록을 동기화하고 접기 표시를 로
     await expect(chartGroup(peer)).toHaveAttribute('aria-expanded', 'false');
     expect(sent).toBe(updatesBeforeDrilldown);
     expect((await currentDoc(f)).version).toBe(beforeDrilldown.version);
-    await page.getByRole('button', { name: '접기 블록 삽입', exact: true }).click(); await expect(peer.locator('.docs-live-prose details.doc-details-block')).toHaveCount(1); await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨'); const before = await currentDoc(f), beforeFrames = sent;
+    await insertDocumentBlock(page, '접기 블록'); await expect(peer.locator('.docs-live-prose details.doc-details-block')).toHaveCount(1); await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨'); const before = await currentDoc(f), beforeFrames = sent;
     await page.locator('.docs-live-prose details.doc-details-block > summary').click(); await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))); expect(sent).toBe(beforeFrames); expect((await currentDoc(f)).version).toBe(before.version); await expect(peer.locator('.docs-live-prose details.doc-details-block')).toHaveAttribute('open', '');
     const revisionResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${f.source.id}/checkpoint`) && response.request().method() === 'POST'); await page.getByRole('button', { name: '버전 기록', exact: true }).click(); const revision = await (await revisionResponse).json() as DocRevision;
     await page.locator('.docs-live-prose .doc-reference-node[data-donefac-node="issueReference"]').hover(); await page.locator('.docs-live-prose .doc-reference-node[data-donefac-node="issueReference"]').getByRole('button', { name: '참조 블록 삭제', exact: true }).click(); await expect(peer.locator('.docs-live-prose .doc-reference-node > .doc-reference-card.issue')).toHaveCount(0); await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');

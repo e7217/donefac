@@ -4,6 +4,7 @@ import { expect, test, type APIResponse, type Response } from '@playwright/test'
 import type { DocPage, Issue, Project, ProjectWorkflow, SavedView } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
 import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -94,7 +95,7 @@ test('360px에서 여러 상태를 고른 공유 보기로 목록·보드·간�
     for (const issue of included) await expect(block).toContainText(issue.title);
     for (const issue of excluded) await expect(block).not.toContainText(issue.title);
     await json<Issue>(await request.patch(`/api/issues/${waiting.id}`, { data: { expectedVersion: waiting.version, status: 'in_progress' } }));
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(block).toContainText(waiting.title);
     await expect(block).not.toContainText(done.title);
 

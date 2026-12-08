@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -107,7 +108,7 @@ test('360px에서 붙여넣은 절 링크와 이관 링크를 연결 패널과 �
     const preview = await json<DocumentTreeMovePreview>(await request.post(`/api/documents/${target.id}/move-preview`, { headers, data: move }));
     await json(await request.post(`/api/documents/${target.id}/move`, { headers, data: { ...move, token: preview.token } }));
     await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
-    await page.getByRole('button', { name: '참조 새로고침', exact: true }).click();
+    await runDocumentEditAction(page, '참조 새로고침');
     await expect(page.getByText('참조, 포함 원본, 업무 현황과 문서 목록을 새로 불러왔습니다.', { exact: true })).toBeVisible();
     await showLinks(page);
     await currentSection.click();

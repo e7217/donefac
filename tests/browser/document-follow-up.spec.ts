@@ -6,6 +6,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import { issueDialog, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { DecisionFollowUpPage, DocPage, DocRevision, DocumentChecklistWork, DocumentFollowUpResult, DocumentIssueLinkResult, DocumentSelectionCommentResult, Issue,
   LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, Project, ProjectWorkflow, ResourceLink, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { insertDocumentBlock } from './document-editor-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -452,7 +453,8 @@ test('360px 문서에서 고른 본문을 후속 업무에 첨부하고 최초 �
     const editor = page.locator('.docs-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
     const action = page.getByRole('button', { name: '선택한 본문으로 후속 업무 만들기', exact: true });
-    await expect(action).toBeDisabled();
+    // Selected-text actions live in the selection menu, which appears only for a selection.
+    await expect(action).toHaveCount(0);
     await editor.evaluate((element, through) => {
       const [first, second] = Array.from(element.querySelectorAll(':scope > p'));
       const start = first?.querySelector('strong')?.firstChild;
@@ -542,7 +544,8 @@ test('기존 티켓에 결정 근거를 추가하고 응답 유실 뒤 같은 �
     const [original] = await (await request.get(`/api/documents/${source.id}/revisions`)).json() as DocRevision[];
     await openDecision(page, source, documentProject.id);
     const action = page.getByRole('button', { name: '선택한 본문을 기존 업무에 연결', exact: true });
-    await expect(action).toBeDisabled();
+    // Selected-text actions live in the selection menu, which appears only for a selection.
+    await expect(action).toHaveCount(0);
     const documentTitle = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const draftTitle = `${title} 미저장 제목`;
     await documentTitle.fill(draftTitle);
@@ -884,7 +887,7 @@ test('360px 문서에서 직접 연결과 본문의 업무 상태와 결정 당�
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await title.fill(draftTitle);
     await page.locator('.docs-prose > p').filter({ hasText: latestText }).click();
-    await page.getByRole('button', { name: '업무 참조 삽입', exact: true }).click();
+    await insertDocumentBlock(page, '업무 참조');
     const referenceChooser = page.getByRole('dialog', { name: '업무 참조 삽입', exact: true });
     await referenceChooser.getByRole('textbox', { name: '참조할 항목 검색', exact: true }).fill(draftOnlyIssue.key);
     await referenceChooser.getByRole('button', { name: new RegExp(draftOnlyIssue.title) }).click();

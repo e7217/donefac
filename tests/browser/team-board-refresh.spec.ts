@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import type { AutomationRule, AutomationRun, Dependency, DocPage, GitlabSettings, Issue, IssueViewGitlabFilter, ProjectWorkflow, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { projectWorkflow } from '../../shared/workflow-helpers';
 import { editIssueBody, issueProperties, waitIssueSaved } from './issue-detail-helpers';
+import { runDocumentEditAction } from './document-editor-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const board = (page: Page) => page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
@@ -162,7 +163,7 @@ test('GitLab 병합 후 열린 360px 팀 보드와 간트, 문서가 같은 업�
     await expect(chart.locator(`[data-dependency-id="${link.id}"]`)).toHaveCount(1);
 
     await expect(referenced).toHaveText(initialStatus.label);
-    await button(reader, '참조 새로고침').click();
+    await runDocumentEditAction(reader, '참조 새로고침');
     await expect(referenced).toHaveText(doneStatus.label);
     expect((await snapshot(request)).documents.find(item => item.id === document!.id)).toEqual(document);
   } finally {
