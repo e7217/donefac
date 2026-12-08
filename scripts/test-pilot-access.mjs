@@ -583,6 +583,8 @@ async function verifyBrowser(origin) {
     await expectSoon(secret).toBeVisible();
     assert.equal((await session.cookies()).length, 0);
     await secret.fill(accessCode);
+    // Opening the document starts collaboration on its own, so its socket opens right after login.
+    const socketOpened = page.waitForEvent('websocket', value => new URL(value.url()).pathname === '/api/collaboration');
     await login.click();
     await expectSoon(page).toHaveURL(`${origin}/${fragment}`);
     await expectSoon(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue('엣지 플랫폼 개요');
@@ -600,10 +602,7 @@ async function verifyBrowser(origin) {
 
     const socketUrl = new URL('/api/collaboration?documentId=doc-overview&actorId=user-min', origin);
     socketUrl.protocol = 'wss:';
-    const [socket] = await Promise.all([
-      page.waitForEvent('websocket', value => new URL(value.url()).pathname === '/api/collaboration'),
-      page.getByRole('button', { name: '공동 편집 시작', exact: true }).click(),
-    ]);
+    const socket = await socketOpened;
     const editor = page.locator('.docs-live-prose');
     await expectSoon(editor).toBeVisible();
     await expectSoon(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');

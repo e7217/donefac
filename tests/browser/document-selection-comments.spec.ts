@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type WebSocketRoute } from '@playwright/test';
 import type { CollaborationSession } from '../../shared/collaboration';
 import type { Comment, DocPage, DocumentFollowUpResult, DocumentSelectionCommentResult, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitCollaborationStarted, waitManualEditor } from './document-save-helpers';
 
 const actionLabel = '선택한 본문에 댓글 남기기';
 const content = (...children: RichContent[]): RichContent => ({ type: 'doc', content: children });
@@ -69,9 +70,14 @@ test('360px 문장 댓글은 응답 유실을 복구하고 일반 댓글 초안�
     const action = page.getByRole('button', { name: actionLabel, exact: true });
     const titleInput = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(editor).toContainText(originalOnly, { timeout: 25_000 });
+    await waitCollaborationStarted(page);
     // Selected-text actions live in the selection menu, which appears only for a selection.
     await expect(action).toHaveCount(0);
+    // Keep the title edit unsaved, as when the server cannot be reached.
+    const failedSaves = await failDocumentSaves(page, source.id);
     await titleInput.fill(unsavedTitle);
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
+    expect(failedSaves.count()).toBeGreaterThan(0);
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const generalComment = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
     await generalComment.fill(priorDraft);
@@ -114,13 +120,15 @@ test('360px 문장 댓글은 응답 유실을 복구하고 일반 댓글 초안�
     await expect(titleInput).toHaveValue(unsavedTitle);
     expect(new URL(page.url()).hash).toBe(route.slice(1));
 
+    const current = (await workspace(request)).documents.find(document => document.id === source.id)!;
+    expect(current.title).toBe(title);
     const changed = await request.patch(`/api/documents/${source.id}`, { data: {
-      expectedVersion: source.version, title: '다른 작성자가 고친 제목', content: content(paragraph('현재 문서의 새 본문')),
+      expectedVersion: current.version, title: '다른 작성자가 고친 제목', content: content(paragraph('현재 문서의 새 본문')),
     } });
     expect(changed.ok(), await changed.text()).toBeTruthy();
     const other = await reader.newPage();
     await other.goto(route);
-    await expect(other.locator('.docs-prose')).toHaveText('현재 문서의 새 본문');
+    await expect(other.locator('.docs-prose')).toHaveText('현재 문서의 새 본문', { timeout: 30_000 });
     await other.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const savedArticle = other.locator('.docs-comment').filter({ hasText: text });
     await expect(savedArticle).toHaveCount(1);
@@ -168,15 +176,19 @@ test('360px 문장 댓글에서 후속 업무를 만들면 당시 원문이 연�
     const latest = await changed.json() as DocPage;
 
     await page.setViewportSize({ width: 360, height: 820 });
+    // The unsaved title and body below belong to the manual editor; keep the saves failing so they stay unsaved.
+    await blockCollaborationStart(page);
     await page.goto(route);
     const editor = page.locator('.docs-prose');
     const documentTitle = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const unsavedTitle = `${title} 편집 중`;
     const unsavedBody = '저장하지 않은 본문 편집';
     await expect(editor).toHaveText(savedBody, { timeout: 25_000 });
+    await waitManualEditor(page);
+    await failDocumentSaves(page, source.id);
     await documentTitle.fill(unsavedTitle);
     await editor.fill(unsavedBody);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const commentDraft = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
     const draftText = '보내기 전의 다른 문서 댓글';

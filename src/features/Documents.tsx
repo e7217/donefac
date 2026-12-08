@@ -14,7 +14,7 @@ import {
   ArrowDownToLine, Bold, BookOpen, ChartBar, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
   Code2, Columns2, Columns3, Copy, CornerDownRight, Ellipsis, FileCheck2, FileClock, FileInput, FilePlus2, FileStack, Files, FileText, FolderInput, GripVertical, History, House, ImageIcon, Info, Italic, Link2, List,
   ListChecks, ListFilter, ListOrdered, ListTree, Loader2, MessageSquare, PanelRightClose,
-  PanelRightOpen, Paperclip, Pencil, Plus, Quote, RefreshCw, Save, Scissors, Search, Send, Strikethrough,
+  PanelRightOpen, Paperclip, Pencil, Plus, Quote, RefreshCw, Scissors, Search, Send, Strikethrough,
   RotateCcw, Table2, TableOfContents, TableProperties, Tag, Trash2, Unlink, X,
 } from 'lucide-react';
 import { createEditorExtensions } from '../../shared/editor-schema';
@@ -154,6 +154,7 @@ type SideTab = 'comments' | 'history' | 'links' | 'attachments' | 'source';
 type MigratedIssueLinkState = { href: string; status: 'pending' | 'missing' | 'failed'; expectsComment: boolean };
 type CommentFilter = 'all' | 'open' | 'resolved';
 type CommentLoadMode = 'event' | 'manual' | 'automatic';
+const DOCUMENT_AUTOSAVE_DELAY_MS = 1_000;
 const COMMENT_REFRESH_INTERVAL_MS = 15_000;
 const COMMENT_LOAD_TIMEOUT_MS = 12_000;
 const COMMENT_FILTER_LABELS = { all: '전체', open: '미해결', resolved: '해결됨' } satisfies Record<CommentFilter, string>;
@@ -321,6 +322,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   activeGeneration.current = data.restoreGeneration;
   const [saving, setSaving] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [collaborationStarting, setCollaborationStarting] = useState(false);
+  const collaborationStartingRef = useRef(false);
   const [restoreAttempt, setRestoreAttempt] = useState<DocumentRestoreAttempt | null>(null);
   const savingRef = useRef(false);
   const [showLatest, setShowLatest] = useState(false);
@@ -987,7 +990,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     return () => { active = false; clearInterval(timer); };
   }, [selectedPageId, actorId, editorSessionNeeded, observeDocument]);
 
-  useEffect(() => { manualEditor?.setEditable(manualSession && !manualRecovery && !archivedLiveRecovery && !restoring, false); }, [manualEditor, manualSession, manualRecovery, archivedLiveRecovery, restoring]);
+  useEffect(() => { manualEditor?.setEditable(manualSession && !manualRecovery && !archivedLiveRecovery && !restoring && !collaborationStarting, false); }, [manualEditor, manualSession, manualRecovery, archivedLiveRecovery, restoring, collaborationStarting]);
   useEffect(() => { if (activeSession?.enabled && draft?.bodyDirty) { manualRecoveryRef.current = true; setManualRecovery(true); } }, [activeSession?.enabled, draft?.id, draft?.bodyDirty]);
 
   useEffect(() => {
@@ -1138,7 +1141,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
   const saveDraft = useCallback(async () => {
     const editable = draftRef.current;
-    if (!editable || savingRef.current || actorRef.current !== activeActorRef.current) return;
+    if (!editable || savingRef.current || collaborationStartingRef.current || actorRef.current !== activeActorRef.current) return;
     const capturedActor = actorRef.current;
     const cachedAttempt = saveRecoveryRef.current;
     const recovering = cachedAttempt?.draft.id === editable.id && cachedAttempt.actorId === capturedActor ? cachedAttempt : null;
@@ -1222,8 +1225,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       if (sameContext()) showSaveRecovery(null);
       if (error instanceof ApiError && error.status === 409) {
         if (sameContext()) setConflict('generic');
-        notify(recovering ? error.message : '다른 변경사항이 있어 저장하지 않았습니다. 내 편집은 임시 보관되어 있어요.', 'error');
         await refresh().catch(() => {});
+        // A title/property edit is rebased onto the newer version when no field overlaps; then it saves again on its own.
+        if (recovering || !sameContext() || conflictRef.current) {
+          notify(recovering ? error.message : '다른 변경사항이 있어 저장하지 않았습니다. 내 편집은 임시 보관되어 있어요.', 'error');
+        }
       } else notify(error instanceof Error ? error.message : '문서를 저장하지 못했습니다.', 'error');
     } finally {
       documentSave.current = null;
@@ -2003,16 +2009,22 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     setConflict(null);
   }
 
-  async function enableCollaboration() {
+  /** Runs automatically when an editable document opens; a failure leaves the manual editor, which also saves automatically. */
+  async function enableCollaboration(): Promise<'started' | 'retry' | 'unavailable'> {
     const current = draftRef.current;
-    if (!current || current.dirty || savingRef.current) { notify('현재 문서를 먼저 저장한 후 공동 편집을 시작해주세요.', 'error'); return; }
-    savingRef.current = true; setSaving(true);
+    if (!current || current.dirty || savingRef.current || collaborationStartingRef.current) return 'retry';
+    // Not a save: moving to another document stays allowed, and a late answer for the old one is ignored.
+    collaborationStartingRef.current = true; setCollaborationStarting(true);
     try {
       const result = await post<CollaborationSession>(`/documents/${current.id}/collaboration/enable`, { expectedVersion: current.expectedVersion });
+      if (draftRef.current?.id !== current.id || result.document.id !== current.id) return 'retry';
       sessionRef.current = result; setSession(result); setSessionError('');
-      await refresh();
-    } catch (cause) { notify(cause instanceof Error ? cause.message : '공동 편집을 시작하지 못했습니다.', 'error'); }
-    finally { savingRef.current = false; setSaving(false); }
+      void refresh().catch(() => {});
+      return 'started';
+    } catch (cause) {
+      // Keep editing in the manual editor. Only a version race is worth another try with the next saved version.
+      return cause instanceof ApiError && cause.status === 409 ? 'retry' : 'unavailable';
+    } finally { collaborationStartingRef.current = false; setCollaborationStarting(false); }
   }
 
   async function checkpoint() {
@@ -2393,6 +2405,47 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const metadataReview = conflict && conflict !== 'generic' ? conflict : null;
   const previewDocument = metadataReview?.document ?? latestPage;
   const reviewKey = draft && metadataReview ? metadataReviewKey(draft, metadataReview) : null;
+
+  // Documents save without a button: the body syncs through collaboration and
+  // title/properties are saved shortly after the last change.
+  const autosaveActions = useRef({ save: saveDraft, enable: enableCollaboration });
+  useEffect(() => { autosaveActions.current = { save: saveDraft, enable: enableCollaboration }; });
+  const [autosaveFailure, setAutosaveFailure] = useState<{ id: string; editSequence: number } | null>(null);
+  const autosaveFailed = Boolean(draft && autosaveFailure?.id === draft.id && autosaveFailure.editSequence === draft.editSequence && draft.dirty);
+  const autosaveBlocked = reading || saving || restoring || collaborationStarting || confirmingSave || Boolean(confirmingRestore) || Boolean(conflict) || manualRecovery || archivedLiveRecovery ||
+    !draft || draft.id !== selectedPageId || (liveMode && (liveState?.phase !== 'connected' || liveState.pending));
+  const runAutosave = useCallback(async () => {
+    const before = draftRef.current;
+    if (!before?.dirty) return;
+    setAutosaveFailure(null);
+    await autosaveActions.current.save();
+    const after = draftRef.current;
+    if (after?.id === before.id && after.dirty && after.editSequence === before.editSequence && after.expectedVersion === before.expectedVersion &&
+        !conflictRef.current && !saveRecoveryRef.current) {
+      setAutosaveFailure({ id: before.id, editSequence: before.editSequence });
+    }
+  }, []);
+  useEffect(() => {
+    if (autosaveBlocked || !draft?.dirty || autosaveFailed) return;
+    const timer = setTimeout(() => void runAutosave(), DOCUMENT_AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [autosaveBlocked, autosaveFailed, draft?.dirty, draft?.editSequence, runAutosave]);
+  // Start collaboration for every document opened for editing; the manual editor
+  // remains only as the fallback when it cannot start.
+  const collaborationStartAttempts = useRef(new Set<string>());
+  const collaborationUnavailable = useRef(new Set<string>());
+  const collaborationStartKey = !reading && manualSession && activeSession && draft && !draft.dirty && !saving && !restoring && !collaborationStarting &&
+    !confirmingSave && !confirmingRestore && !conflict && !manualRecovery && !archivedLiveRecovery && draft.id === selectedPageId
+    ? `${actorId}:${draft.id}` : null;
+  const collaborationStartAttempt = collaborationStartKey && draft ? `${collaborationStartKey}:${draft.expectedVersion}` : null;
+  useEffect(() => {
+    if (!collaborationStartKey || !collaborationStartAttempt || collaborationUnavailable.current.has(collaborationStartKey) ||
+      collaborationStartAttempts.current.has(collaborationStartAttempt)) return;
+    collaborationStartAttempts.current.add(collaborationStartAttempt);
+    void autosaveActions.current.enable().then(result => {
+      if (result === 'unavailable') collaborationUnavailable.current.add(collaborationStartKey);
+    });
+  }, [collaborationStartKey, collaborationStartAttempt]);
   function formatMetadata(field: DocumentMetadataField, value: DocumentMetadata) {
     switch (field) {
       case 'title': return documentTitleForSave(value.title);
@@ -2821,7 +2874,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <span aria-current="page" title={breadcrumbTitle}>{breadcrumbTitle}</span>
               </span>
             </nav>
-            <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : draft.dirty ? <><span /> {liveMode ? '속성 변경' : '저장 필요'}</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
+            <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : autosaveFailed ? <><span /> 저장 실패</> : draft.dirty ? <><span /> 저장 대기</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
+              {!reading && autosaveFailed && !saving && <Button type="button" variant="ghost" size="sm" onClick={() => void runAutosave()}>다시 시도</Button>}
               <FavoriteAction type="document" id={selectedPage.id} />
               <NotificationSubscriptionButton actorId={actorId} targetType="document" targetId={selectedPage.id} notify={notify} />
               <Button type="button" variant="ghost" size="sm" disabled={saving || restoring}
@@ -2847,7 +2901,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               <Button ref={publicationOpener} type="button" variant="ghost" size="sm" disabled={saving || restoring} onClick={() => setPublicationDocumentId(selectedPage.id)}><FileCheck2 aria-hidden="true" />검토·발행</Button>
               <Button type="button" variant="ghost" size="icon" title="팀 템플릿으로 저장" aria-label="팀 템플릿으로 저장"
                 disabled={saving || restoring} onClick={event => manageTemplates(event.currentTarget, latestPage ?? selectedPage)}><FileStack aria-hidden="true" /></Button>
-              {liveMode ? <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected'} onClick={() => void checkpoint()}><History aria-hidden="true" /> 버전 기록</Button> : activeSession && !activeSession.enabled && <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty} onClick={() => void enableCollaboration()}>공동 편집 시작</Button>}
+              {liveMode ? <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected'} onClick={() => void checkpoint()}><History aria-hidden="true" /> 버전 기록</Button> : null}
               <div className="relative">
                 <Button ref={exportMenuTrigger} type="button" variant="ghost" size="icon" title="문서 내보내기" aria-label="문서 내보내기"
                   aria-expanded={exportOpen} onClick={() => setExportOpen(value => !value)}><ArrowDownToLine aria-hidden="true" /></Button>
@@ -2875,7 +2929,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {!sidebarOpen && comments.length > 0 && <span aria-hidden="true"
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground">{comments.length > 99 ? '99+' : comments.length}</span>}
               </Button>
-              {!reading && <Button type="button" size="sm" className="docs-save-button" disabled={saving || (!confirmingSave && (!draft.dirty || manualRecovery || Boolean(metadataReview) || (liveMode && (liveState?.pending || liveState?.phase !== 'connected'))))} onClick={() => void saveDraft()}><Save aria-hidden="true" /> {confirmingSave ? '저장 결과 다시 확인' : liveMode ? '속성 저장' : '저장'}</Button>}
+              {!reading && confirmingSave && <Button type="button" size="sm" disabled={saving} onClick={() => void saveDraft()}>저장 결과 다시 확인</Button>}
             </div>
           </div>
 
@@ -2995,10 +3049,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {jiraMacro && <Button type="button" variant="outline" className={docsToolbarActionClass} onMouseDown={event => event.preventDefault()}
                   onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter aria-hidden="true" />보관된 Jira 목록 복원</Button>}
                 </>}
-                {checklistReselecting && !liveMode && draft.bodyDirty && <Button variant="outline" className={docsToolbarActionClass} type="button"
-                  disabled={saving || manualRecovery || Boolean(metadataReview)} onClick={() => void saveDraft()}>
-                  <Save aria-hidden="true" />본문 저장
-                </Button>}
                 {editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
                   <span className="ms-auto"><DocumentBlockOrder editor={editor} collaborative={liveMode} /></span>}
                 {/* The caret in a checklist item (or reselecting one) adds its actions as a second line; selected text uses the selection menu. */}
@@ -3092,7 +3142,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     onMouseDown={event => event.preventDefault()} onClick={() => runSlash(command)}>{command.label}</button>)}
                 </div>}
               </div>
-              <div className="docs-paper-footer"><span>{draft.plainText.trim().length.toLocaleString()}자</span><span>{liveMode ? '본문 자동 동기화 · 제목과 속성은 별도 저장' : '변경 후 저장 버튼 또는 ⌘ / Ctrl + S'}</span></div>
+              <div className="docs-paper-footer"><span>{draft.plainText.trim().length.toLocaleString()}자</span><span>{liveMode ? '본문 실시간 동기화 · 제목과 속성 자동 저장' : '변경 내용 자동 저장'}</span></div>
             </div>
           </div>
         </main>
@@ -3260,7 +3310,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   </button>;
                 })}
               </div>}
-              {!reading && <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><NativeSelectOption value="">최상위 문서</NativeSelectOption>{parentOptions.map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}</NativeSelect></label><label>작성 상태<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><NativeSelectOption value="draft">초안</NativeSelectOption><NativeSelectOption value="published">공유 표시</NativeSelectOption></NativeSelect></label><p className="docs-panel-muted">속성 변경도 저장할 때 반영됩니다.</p><Button type="button" variant="ghost" size="sm" className="mt-4 -ml-2 text-xs text-danger-fg hover:text-danger-fg" onClick={() => void deleteDocument()} disabled={saving}><Trash2 className="size-3.5" aria-hidden="true" /> 문서 삭제</Button></div>}
+              {!reading && <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><NativeSelectOption value="">최상위 문서</NativeSelectOption>{parentOptions.map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}</NativeSelect></label><label>작성 상태<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><NativeSelectOption value="draft">초안</NativeSelectOption><NativeSelectOption value="published">공유 표시</NativeSelectOption></NativeSelect></label><p className="docs-panel-muted">속성 변경은 자동으로 저장됩니다.</p><Button type="button" variant="ghost" size="sm" className="mt-4 -ml-2 text-xs text-danger-fg hover:text-danger-fg" onClick={() => void deleteDocument()} disabled={saving}><Trash2 className="size-3.5" aria-hidden="true" /> 문서 삭제</Button></div>}
             </>}
             {sideTab === 'source' && <SourceOrigins resourceType="document" resourceId={draft.id}/>}
             {sideTab === 'attachments' && <>{!reading && <div className="docs-panel-heading"><h3>문서에 자료 모으기</h3><p>첨부 링크나 이미지를 본문에 삽입하세요.</p></div>}<Attachments key={draft.id} resourceType="document" resourceId={draft.id} actorId={actorId} notify={notify} onChanged={refresh} readOnly={reading}

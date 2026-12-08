@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import type { Attachment, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanelTab } from './document-panel-helpers';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const containsImage = (node: RichContent, src: string): boolean => (node.type === 'image' && node.attrs?.src === src) || Boolean(node.content?.some(child => containsImage(child, src)));
 
@@ -28,6 +29,7 @@ test('문서 첨부파일은 실제 바이트로 저장·다운로드되고 본�
     const document = created;
     await page.goto(`/#/${document.projectId}/documents/${document.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(prefix);
+    await waitCollaborationStarted(page);
     await runDocumentEditAction(page, '파일 첨부');
     await expect(page.getByRole('heading', { name: '문서에 자료 모으기', exact: true })).toBeVisible();
 
@@ -55,9 +57,8 @@ test('문서 첨부파일은 실제 바이트로 저장·다운로드되고 본�
     await page.getByRole('button', { name: '본문에 삽입', exact: true }).click();
     const inlinePath = `/api/attachments/${attachment.id}/content?inline=1`;
     await expect(page.locator('.docs-prose img')).toHaveAttribute('src', inlinePath);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    // The body syncs on its own; the server copy below confirms it was kept.
+    await waitDocumentSaved(page);
     await expect.poll(async () => {
       const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
       const saved = snapshot.documents.find(value => value.id === document.id);

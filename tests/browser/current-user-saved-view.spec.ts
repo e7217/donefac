@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { DocPage, Issue, JiraSavedViewPreview, SavedView, WorkspaceSnapshot } from '../../shared/types';
+import { waitCollaborationStarted } from './document-save-helpers';
 import { ganttExport } from './gantt-menus';
 import { openIssueDisplay, openIssueFilters, chooseIssueListAction } from './issue-toolbar-helpers';
 
@@ -31,15 +32,18 @@ async function fixture(request: APIRequestContext) {
   };
 
   async function close() {
+    // Opening a document starts collaboration, which moves its version on; delete the current one.
+    const current = documents.length ? (await json<WorkspaceSnapshot>(await request.get('/api/workspace'))).documents : [];
     for (const kind of ['documents', 'issues'] as const) {
       for (const resource of kind === 'documents' ? documents : issues) {
-        const trash = await json<{ trashEntryId: string }>(await request.delete(`/api/${kind}/${resource.id}?expectedVersion=${resource.version}`));
+        const version = kind === 'documents' ? current.find(document => document.id === resource.id)?.version ?? resource.version : resource.version;
+        const trash = await json<{ trashEntryId: string }>(await request.delete(`/api/${kind}/${resource.id}?expectedVersion=${version}`));
         expect((await request.delete(`/api/trash/${trash.trashEntryId}`)).ok()).toBe(true);
       }
     }
     if (!views.length) return;
-    const current = await json<SavedView[]>(await request.get(`/api/views?projectId=${project.id}`));
-    for (const saved of current.filter(view => views.some(expected => expected.id === view.id))) {
+    const currentViews = await json<SavedView[]>(await request.get(`/api/views?projectId=${project.id}`));
+    for (const saved of currentViews.filter(view => views.some(expected => expected.id === view.id))) {
       expect((await request.delete(`/api/views/${saved.id}?expectedVersion=${saved.version}`)).ok()).toBe(true);
     }
   }
@@ -127,6 +131,7 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
       await viewer.reload();
       await viewer.getByRole('button', { name: new RegExp(`${doc.title} 초안$`, 'u') }).click();
       await expect(viewer.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(doc.title);
+      await waitCollaborationStarted(viewer);
       const docList = viewer.getByRole('region', { name: '업무 목록', exact: true });
       await expect(docList.getByRole('button', { name: /^목록 업무 열기 / })).toHaveCount(1);
       await expect(docList.getByRole('button', { name: `목록 업무 열기 ${issue.key} ${issue.title}`, exact: true })).toBeVisible();

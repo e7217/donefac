@@ -7,6 +7,7 @@ import type {
 } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { editorCaret } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const horizontal = '가로 병합 머리글';
@@ -84,6 +85,7 @@ async function importConfluenceTable(request: APIRequestContext, name: string, k
 async function openDocument(page: Page, { id, projectId, title }: DocPage) {
   await page.goto(`/#/${projectId}/documents/${id}`);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(title, { timeout: 35_000 });
+  await waitCollaborationStarted(page);
 }
 
 const tools = (page: Page) => page.getByRole('group', { name: '표 편집', exact: true });
@@ -145,6 +147,9 @@ test('360px에서 Confluence 표의 병합과 머리글을 편집하고 되돌�
     await byText(table, second).click();
     await action(page, '여기까지 선택').click();
     await expect(table.locator('td.selectedCell')).toHaveCount(2);
+    // The collaborative editor groups edits made within 500ms into one undo step (Yjs capture timeout);
+    // let the earlier edits settle so the merge below is undone and redone on its own.
+    await page.waitForTimeout(700);
     await action(page, '셀 병합').click();
     const merged = table.locator('td[colspan="2"]');
     await expect(merged.locator('p')).toHaveText([first, second]);
@@ -155,15 +160,17 @@ test('360px에서 Confluence 표의 병합과 머리글을 편집하고 되돌�
     await page.keyboard.press('Control+Shift+z');
     await expect(merged.locator('p')).toHaveText([first, second]);
 
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-    const saved = await canonical(request, imported!.id);
-    expect(saved.version).toBeGreaterThan(imported!.version);
-    expect(structure(saved.content)).toEqual([
+    // The body syncs on its own; wait for the server copy to hold the merged table.
+    await synced(page);
+    await waitDocumentSaved(page);
+    const expectedStructure = [
       [['tableHeader', 1, 1], ['tableHeader', 1, 1], ['tableHeader', 1, 1]],
       [['tableHeader', 1, 2], ['tableCell', 2, 1]],
       [['tableCell', 1, 1], ['tableCell', 1, 1]],
-    ]);
+    ];
+    await expect.poll(async () => structure((await canonical(request, imported!.id)).content)).toEqual(expectedStructure);
+    const saved = await canonical(request, imported!.id);
+    expect(saved.version).toBeGreaterThan(imported!.version);
     const positions = expectedOrder.map(value => saved.plainText.indexOf(value));
     expect(positions.every(position => position >= 0)).toBe(true);
     expect(positions).toEqual([...positions].sort((a, b) => a - b));
@@ -199,7 +206,6 @@ test('공동 편집에서 키보드로 셀을 선택하고 다른 편집자와 �
   try {
     const [a, b] = await Promise.all(contexts.map(context => context.newPage()));
     await Promise.all([openDocument(a, created), openDocument(b, created)]);
-    await a.getByRole('button', { name: '공동 편집 시작', exact: true }).click();
     await Promise.all([synced(a), synced(b)]);
     const aTable = a.locator('.docs-live-prose table');
     const bTable = b.locator('.docs-live-prose table');

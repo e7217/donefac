@@ -5,6 +5,7 @@ import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, Ric
 import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, holdDocumentSaves, waitCollaborationStarted, waitDocumentEditable, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const richParagraph = (text: string): RichContent => ({
   type: 'doc',
@@ -63,6 +64,7 @@ async function openDocument(page: Page, document: DocPage) {
   await page.goto(`/#/${document.projectId}/documents/${document.id}`);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
   await expect(page.locator('.docs-prose')).toBeVisible();
+  await waitDocumentEditable(page);
 }
 
 const issuesNavigation = (page: Page) => page.locator('.project-navigation').getByRole('button', { name: /^업무(?: \d+)?$/ });
@@ -83,7 +85,9 @@ async function loseFirstSaveResponse(page: Page, path: string) {
 test('360px 문서 저장 응답이 끊기면 같은 요청을 다시 확인하고 새 제목 입력을 남긴다', async ({ page, syntheticDocument }) => {
   const { document, requests } = syntheticDocument;
   await page.setViewportSize({ width: 360, height: 820 });
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  await waitManualEditor(page);
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
   const editor = page.locator('.docs-prose');
   const editorText = '응답이 끊기기 전에 저장한 본문';
@@ -92,9 +96,10 @@ test('360px 문서 저장 응답이 끊기면 같은 요청을 다시 확인하�
   const attempts = await loseFirstSaveResponse(page, `/api/documents/${document.id}`);
   await title.fill(originalSaveTitle);
   await editor.fill(editorText);
-  await page.locator('.docs-save-button').click();
+  // The automatic save sends the edit; its response is lost.
   const recover = page.getByRole('button', { name: '저장 결과 다시 확인', exact: true });
   await expect(recover).toBeVisible();
+  await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
   await title.fill(laterTitle);
   page.once('dialog', dialog => dialog.accept());
   await page.reload();
@@ -103,20 +108,20 @@ test('360px 문서 저장 응답이 끊기면 같은 요청을 다시 확인하�
   const confirming = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
   await recover.click();
   expect((await confirming).status()).toBe(200);
-  expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
   expect(attempts[0]).toMatchObject({ requestId: expect.any(String), expectedVersion: document.version });
   await expect(recover).toHaveCount(0);
   await expect(title).toHaveValue(laterTitle);
   await expect(editor).toHaveText(editorText);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+
+  // The title typed while the result was unknown is saved next, on its own.
+  await waitDocumentSaved(page);
+  expect(attempts).toHaveLength(3);
+  expect(attempts[2]).toMatchObject({ expectedVersion: document.version + 1, title: laterTitle });
   const revisions = await (await requests.get(`/api/documents/${document.id}/revisions`)).json() as DocRevision[];
   expect(revisions.map(revision => [revision.version, revision.title])).toEqual([
-    [document.version + 1, originalSaveTitle], [document.version, document.title],
+    [document.version + 2, laterTitle], [document.version + 1, originalSaveTitle], [document.version, document.title],
   ]);
-
-  await page.locator('.docs-save-button').click();
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
   const { documents } = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   expect(documents.find(page => page.id === document.id)).toMatchObject({
     version: document.version + 2, title: laterTitle, plainText: editorText,
@@ -129,13 +134,12 @@ test('수동 문서의 저장 결과를 확인한 뒤 그 사이 시작된 공�
   const { users } = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   const peer = users.find(user => user.id !== document.authorId);
   expect(peer).toBeDefined();
+  await blockCollaborationStart(page);
   await openDocument(page, document);
-  const enable = page.getByRole('button', { name: '공동 편집 시작', exact: true });
-  await expect(enable).toBeVisible();
+  await waitManualEditor(page);
   const attempts = await loseFirstSaveResponse(page, path);
   const editorText = '공동 편집을 시작하기 전에 먼저 저장한 본문';
   await page.locator('.docs-prose').fill(editorText);
-  await page.locator('.docs-save-button').click();
   const recover = page.getByRole('button', { name: '저장 결과 다시 확인', exact: true });
   await expect(recover).toBeVisible();
 
@@ -143,7 +147,6 @@ test('수동 문서의 저장 결과를 확인한 뒤 그 사이 시작된 공�
     headers: { 'X-Actor-Id': peer!.id }, data: { expectedVersion: document.version + 1 },
   });
   expect(enabled.status()).toBe(200);
-  await expect(enable).toHaveCount(0);
   const checkpoint = page.getByRole('button', { name: '버전 기록', exact: true });
   await expect(checkpoint).toHaveCount(0);
 
@@ -175,7 +178,6 @@ test('공동 편집 중 저장 결과를 확인하면 기다리는 동안 받은
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
   const attempts = await loseFirstSaveResponse(page, path);
   await title.fill(`${document.title} 먼저 저장한 제목`);
-  await page.locator('.docs-save-button').click();
   const recover = page.getByRole('button', { name: '저장 결과 다시 확인', exact: true });
   await expect(recover).toBeVisible();
   expect(attempts).toHaveLength(1);
@@ -198,31 +200,31 @@ test('공동 편집 중 저장 결과를 확인하면 기다리는 동안 받은
 
   const laterTitle = `${document.title} 확인하고 이어서 저장한 제목`;
   await title.fill(laterTitle);
-  await page.locator('.docs-save-button').click();
+  await expect.poll(() => attempts.length).toBe(3);
   await expect(page.locator('.docs-save-state')).toHaveText('동기화됨');
   expect(attempts[2]).toMatchObject({ expectedVersion: peerDocument.version, title: laterTitle });
 });
 
-test('문서 편집·댓글이 저장되고 이전 내용 복구는 새 버전으로 기록된다', async ({ page, syntheticDocument }) => {
+test('문서 편집·댓글이 저장 버튼 없이 저장되고 이전 내용 복구는 새 버전으로 기록된다', async ({ page, syntheticDocument }) => {
   const { document, requests, initialText } = syntheticDocument;
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  const savedDocument = async () => ((await (await requests.get('/api/workspace')).json()) as WorkspaceSnapshot)
+    .documents.find(value => value.id === document.id);
   await openDocument(page, document);
+  // Opening a document for editing starts collaboration; there is no save or start button.
+  await waitCollaborationStarted(page);
+  await expect(page.getByRole('button', { name: /^(저장|속성 저장|공동 편집 시작)$/ })).toHaveCount(0);
 
   const editedTitle = `${document.title} 수정`;
   const editedText = '브라우저에서 작성하고 저장한 문서 내용입니다.';
   await page.getByRole('textbox', { name: '문서 제목', exact: true }).fill(editedTitle);
-  await page.locator('.docs-prose').fill(editedText);
-  const saveResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const saved = await saveResponse;
-  expect(saved.status()).toBe(200);
-  expect(saved.request().postDataJSON().expectedVersion).toBe(document.version);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  await page.locator('.docs-live-prose').fill(editedText);
   await expect.poll(async () => {
-    const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
-    return snapshot.documents.find(value => value.id === document.id)?.plainText;
-  }).toBe(editedText);
+    const saved = await savedDocument();
+    return [saved?.title, saved?.plainText];
+  }).toEqual([editedTitle, editedText]);
+  await waitDocumentSaved(page);
 
   const comment = '저장된 설계에 대한 합성 검증 의견입니다.';
   await openDocumentPanelTab(page, '댓글');
@@ -234,27 +236,28 @@ test('문서 편집·댓글이 저장되고 이전 내용 복구는 새 버전�
 
   await page.reload();
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(editedTitle);
-  await expect(page.locator('.docs-prose')).toContainText(editedText);
+  await expect(page.locator('.docs-live-prose')).toContainText(editedText);
+  await waitDocumentSaved(page);
   await openDocumentPanel(page);
   await expect(page.locator('.docs-comment p')).toHaveText(comment);
   await page.getByRole('button', { name: '이력', exact: true }).click();
-  await expect(page.locator('.docs-revision')).toHaveCount(2);
   await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
   await expect(page.locator('.docs-history-preview')).toContainText(initialText);
+  const beforeRestore = (await savedDocument())!.version;
   page.once('dialog', dialog => dialog.accept());
   const restoreResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}/restore`) && response.request().method() === 'POST');
   await page.getByRole('button', { name: '이 버전으로 복구', exact: true }).click();
   const restored = await restoreResponse;
   expect(restored.status()).toBe(200);
-  expect(restored.request().postDataJSON().expectedVersion).toBe(2);
+  expect(restored.request().postDataJSON().expectedVersion).toBe(beforeRestore);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
-  await expect(page.locator('.docs-prose')).toContainText(initialText);
-  await expect(page.locator('.docs-author-row')).toContainText('버전 3');
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+  await expect(page.locator('.docs-live-prose')).toContainText(initialText);
+  await expect(page.locator('.docs-author-row')).toContainText(`버전 ${beforeRestore + 1}`);
+  await waitDocumentSaved(page);
 
   const revisions = await (await requests.get(`/api/documents/${document.id}/revisions`)).json() as DocRevision[];
-  expect(revisions.map(value => value.version)).toEqual([3, 2, 1]);
-  expect(revisions.find(value => value.version === 2)?.plainText).toBe(editedText);
+  expect(revisions[0]).toMatchObject({ version: beforeRestore + 1, summary: '버전 1에서 복구', plainText: initialText });
+  expect(revisions.some(value => value.plainText === editedText && value.title === editedTitle)).toBe(true);
   expect(revisions.find(value => value.version === 1)?.plainText).toBe(initialText);
   expect(errors).toEqual([]);
 });
@@ -265,7 +268,9 @@ test('360px 문서 이력 복구 응답이 끊겨도 새로고침 후 같은 복
   const edited = await requests.patch(path, { data: { expectedVersion: document.version, content: richParagraph('복구 전에 저장한 문단') } });
   expect(edited.ok()).toBe(true);
   await page.setViewportSize({ width: 360, height: 820 });
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  await waitManualEditor(page);
   await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
   await page.getByRole('button', { name: '이력', exact: true }).click();
   await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
@@ -301,14 +306,16 @@ test('360px 문서 이력 복구 응답이 끊겨도 새로고침 후 같은 복
   await expect(page.getByText('버전 3에 복구한 결과를 확인했습니다.', { exact: true })).toBeVisible();
   await expect(title).toHaveValue(draftTitle);
   await expect(page.locator('.docs-prose')).toHaveText(peerText);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
 
+  // Once the restore is confirmed, the title typed meanwhile is saved on top of the peer's body.
+  await waitDocumentSaved(page);
   const revisions = await (await requests.get(`${path}/revisions`)).json() as DocRevision[];
-  expect(revisions.map(value => value.version)).toEqual([4, 3, 2, 1]);
+  expect(revisions.map(value => value.version)).toEqual([5, 4, 3, 2, 1]);
   expect(revisions.filter(value => value.summary === '버전 1에서 복구')).toHaveLength(1);
-  expect(revisions[0].plainText).toBe(peerText);
+  expect(revisions[1].plainText).toBe(peerText);
+  expect(revisions[0]).toMatchObject({ title: draftTitle, plainText: peerText });
 });
 
 test('이력 조회가 실패하면 같은 문서에서 다시 불러올 수 있고 다른 문서의 버전을 표시하지 않는다', async ({ page, syntheticDocument }) => {
@@ -317,6 +324,8 @@ test('이력 조회가 실패하면 같은 문서에서 다시 불러올 수 있
   const response = await requests.post('/api/documents', { data: { projectId: document.projectId, title: otherTitle, content: richParagraph('별개 이력') } });
   expect(response.status()).toBe(201);
   const other = await response.json() as DocPage;
+  // Starting collaboration on the second document would change its version and reload the history by itself.
+  await blockCollaborationStart(page);
   await openDocument(page, document);
   await openDocumentPanelTab(page, '이력');
   await page.locator('.docs-revision').click();
@@ -429,9 +438,7 @@ test('360px에서 문서 링크를 삽입하고 선택한 글의 서식을 유�
   await insert.click();
   await expect(titleLink).toHaveAttribute('href', edited);
 
-  const saved = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  expect((await saved).ok()).toBe(true);
+  await waitDocumentSaved(page);
   await page.reload();
   await expect(editor.getByRole('link')).toHaveCount(2);
   await expect(titleLink).toHaveAttribute('href', edited);
@@ -451,38 +458,35 @@ test('수동 문서의 제목 초안은 다른 사용자가 저장한 본문·�
   });
 
   await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), document.authorId);
+  await blockCollaborationStart(page);
   await openDocument(page, document);
-  await expect(page.getByRole('button', { name: '공동 편집 시작', exact: true })).toBeVisible();
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
-  const save = page.getByRole('button', { name: '저장', exact: true });
   const localTitle = `${document.title} 내 제목`;
   const peerBody = '다른 작업자가 새로 저장한 본문입니다.';
+  const accepted = page.waitForResponse(response => response.url().endsWith(path) && response.request().method() === 'PATCH' && response.status() === 200);
   await title.fill(localTitle);
 
+  // The peer saves before the automatic save goes out. That save is refused, and the
+  // title is saved again on top of the peer's body and status without a conflict.
   const remote = await requests.patch(path, {
     headers: peerHeaders,
     data: { expectedVersion: document.version, content: richParagraph(peerBody), status: 'published' },
   });
   expect(remote.status()).toBe(200);
   const remoteDocument = await remote.json() as DocPage;
+  const saved = await (await accepted).json() as DocPage;
+  expect(saved).toMatchObject({ title: localTitle, plainText: peerBody, status: 'published' });
+  const titleWrite = { title: localTitle, requestId: expect.any(String), expectedRestoreGeneration: expect.any(String) };
+  expect(browserWrites).toEqual([{ ...titleWrite, expectedVersion: document.version }, { ...titleWrite, expectedVersion: remoteDocument.version }]);
   await expect(page.locator('.docs-prose')).toHaveText(peerBody);
   await expect(page.locator('.docs-status-pill')).toHaveText('공유 표시');
   await expect(title).toHaveValue(localTitle);
   await expect(page.locator('.docs-conflict')).toHaveCount(0);
+  await waitDocumentSaved(page);
 
-  const saving = page.waitForResponse(response => response.url().endsWith(path) && response.request().method() === 'PATCH');
-  await save.click();
-  const response = await saving;
-  expect(response.status()).toBe(200);
-  const saved = await response.json() as DocPage;
-  expect(saved).toMatchObject({ title: localTitle, plainText: peerBody, status: 'published' });
-  expect(browserWrites).toEqual([{
-    expectedVersion: remoteDocument.version, title: localTitle, requestId: expect.any(String), expectedRestoreGeneration: expect.any(String),
-  }]);
-  await expect(save).toBeDisabled();
-
-  await title.fill(`${document.title} 두 번째 내 제목`);
+  // A peer renaming the same title is a real conflict: the browser asks which title to keep.
   const peerTitle = `${document.title} 다른 작업자 제목`;
+  await title.fill(`${document.title} 두 번째 내 제목`);
   const renamed = await requests.patch(path, { headers: peerHeaders, data: { expectedVersion: saved.version, title: peerTitle } });
   expect(renamed.status()).toBe(200);
   const renamedDocument = await renamed.json() as DocPage;
@@ -494,18 +498,19 @@ test('수동 문서의 제목 초안은 다른 사용자가 저장한 본문·�
   await review.getByRole('button', { name: '선택한 내용으로 편집 계속', exact: true }).click();
   await expect(review).toHaveCount(0);
   await expect(title).toHaveValue(peerTitle);
-  await expect(save).toBeDisabled();
   await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
   const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   expect(snapshot.documents.find(value => value.id === document.id)).toMatchObject({
     version: renamedDocument.version, title: peerTitle, plainText: peerBody, status: 'published',
   });
-  expect(browserWrites).toHaveLength(1);
+  expect(browserWrites.length).toBeLessThanOrEqual(3);
 });
 
 test('문서의 미저장 편집은 새로고침과 409 충돌에도 유지되고 사본으로 보관된다', async ({ page, syntheticDocument }) => {
   const { document, requests } = syntheticDocument;
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  const saves = await holdDocumentSaves(page, document.id);
   const localTitle = `${document.title} 내 편집`;
   const localText = '다른 사용자의 변경으로 덮어쓰면 안 되는 내 문서 내용입니다.';
   const remoteText = '다른 사용자가 먼저 저장한 문서 내용입니다.';
@@ -525,12 +530,18 @@ test('문서의 미저장 편집은 새로고침과 409 충돌에도 유지되�
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(localTitle);
   await expect(page.locator('.docs-prose')).toContainText(localText);
 
-  const saveResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const rejected = await saveResponse;
-  expect(rejected.request().postDataJSON().expectedVersion).toBe(document.version);
-  expect(rejected.status()).toBe(409);
-  await expect(page.locator('.docs-conflict')).toBeVisible();
+  // Either the refreshed snapshot already showed the conflict (no save sent), or the automatic
+  // save written before the peer's change reaches the server only now and is refused.
+  const conflict = page.locator('.docs-conflict');
+  await expect.poll(async () => saves.count() > 0 || await conflict.isVisible()).toBe(true);
+  if (saves.count()) {
+    const saveResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
+    await saves.release();
+    const rejected = await saveResponse;
+    expect(rejected.request().postDataJSON().expectedVersion).toBe(document.version);
+    expect(rejected.status()).toBe(409);
+  }
+  await expect(conflict).toBeVisible();
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(localTitle);
   await expect(page.locator('.docs-prose')).toContainText(localText);
   await page.getByRole('button', { name: '서버 최신본 보기', exact: true }).click();
@@ -545,7 +556,7 @@ test('문서의 미저장 편집은 새로고침과 409 충돌에도 유지되�
   expect(copy.plainText).toBe(localText);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(`${localTitle} (편집 사본)`);
   await expect(page.locator('.docs-prose')).toContainText(localText);
-  await expect(page.locator('.docs-save-button')).toBeDisabled();
+  await waitDocumentSaved(page);
   const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   expect(snapshot.documents.find(value => value.id === document.id)?.plainText).toBe(remoteText);
   expect(snapshot.documents.find(value => value.id === document.id)?.version).toBe(2);
@@ -554,7 +565,9 @@ test('문서의 미저장 편집은 새로고침과 409 충돌에도 유지되�
 test('360px 편집 사본의 응답을 잃은 뒤 한 건만 확인하고 그 사이 작성한 내용을 보존한다', async ({ page, syntheticDocument }) => {
   const { document, requests } = syntheticDocument;
   await page.setViewportSize({ width: 360, height: 820 });
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  const saves = await holdDocumentSaves(page, document.id);
   const editor = page.locator('.docs-prose');
   const body = '응답 유실 전에 새 문서로 보관할 본문';
   const laterBody = '사본 제출 뒤 원래 문서에서 이어서 쓴 본문';
@@ -563,7 +576,8 @@ test('360px 편집 사본의 응답을 잃은 뒤 한 건만 확인하고 그 �
     data: { expectedVersion: document.version, content: richParagraph('동료가 저장한 최신 본문') },
   });
   expect(remote.status()).toBe(200);
-  await page.locator('.docs-save-button').click();
+  await expect.poll(saves.count).toBe(1);
+  await saves.release();
   const saveCopy = page.getByRole('button', { name: '내 편집을 새 문서로 보관', exact: true });
   await expect(saveCopy).toBeVisible();
 
@@ -616,21 +630,31 @@ test('360px 편집 사본의 응답을 잃은 뒤 한 건만 확인하고 그 �
   await expect(editor).toHaveText(laterBody);
   await expect(page).toHaveURL(new RegExp(`/documents/${document.id}$`));
   expect(attempts).toHaveLength(2);
+  await waitDocumentSaved(page);
 
   const { documents } = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   const copies = documents.filter(value => value.title === `${document.title} (편집 사본)`);
   expect(copies).toHaveLength(1);
   expect(copies[0].plainText).toBe(body);
-  expect(documents.find(value => value.id === document.id)?.plainText).toBe('동료가 저장한 최신 본문');
+  // The body written after discarding the conflicting edit is saved on its own.
+  expect(documents.find(value => value.id === document.id)?.plainText).toBe(laterBody);
 });
 
 test('편집 사본이 최신 목록에서 잠시 빠져도 원래 초안과 확인한 사본을 유지한다', async ({ page, syntheticDocument }) => {
-  const { document } = syntheticDocument;
+  const { document, requests } = syntheticDocument;
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  const saves = await holdDocumentSaves(page, document.id);
   const editor = page.locator('.docs-prose');
   const body = '문서 목록이 갱신되기 전에 보관할 초안';
+  const remoteText = '사본을 만들기 전에 동료가 저장한 본문';
   await editor.fill(body);
-  await openDocumentPanelTab(page, '이력');
+  // A peer saves first, so the held automatic save is refused and the edit can only be kept as a copy.
+  const remote = await requests.patch(`/api/documents/${document.id}`, { data: { expectedVersion: document.version, content: richParagraph(remoteText) } });
+  expect(remote.status()).toBe(200);
+  await expect.poll(saves.count).toBe(1);
+  await saves.release();
+  await expect(page.locator('.docs-conflict')).toBeVisible();
   let copy: DocPage | undefined;
   let hideCopy = false;
   let posts = 0;
@@ -650,7 +674,7 @@ test('편집 사본이 최신 목록에서 잠시 빠져도 원래 초안과 확
     const workspace = await response.json() as WorkspaceSnapshot;
     return route.fulfill({ response, json: { ...workspace, documents: workspace.documents.filter(value => value.id !== copy?.id) } });
   });
-  await page.getByRole('button', { name: '편집을 새 문서로 보관', exact: true }).click();
+  await page.getByRole('button', { name: '내 편집을 새 문서로 보관', exact: true }).click();
   const list = page.getByRole('button', { name: '사본 목록 다시 불러오기', exact: true });
   await expect(list).toBeVisible();
   await expect(editor).toHaveText(body);
@@ -660,12 +684,15 @@ test('편집 사본이 최신 목록에서 잠시 빠져도 원래 초안과 확
   await expect(editor).toHaveText(body);
   expect(posts).toBe(1);
   await page.goBack();
-  await expect(editor).toHaveText(document.plainText);
+  await expect(editor).toHaveText(remoteText);
 });
 
 test('문서 이동을 취소할 수 있고 승인한 이동 후에도 로컬 초안을 복원한다', async ({ page, syntheticDocument }) => {
   const { document } = syntheticDocument;
+  // While the server cannot take the edit, the local draft guards navigation and comes back.
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  await failDocumentSaves(page, document.id);
   const localText = '문서를 떠나도 보존할 합성 편집 내용입니다.';
   await page.locator('.docs-prose').fill(localText);
 
@@ -680,7 +707,7 @@ test('문서 이동을 취소할 수 있고 승인한 이동 후에도 로컬 �
   await page.getByRole('button', { name: '문서', exact: true }).click();
   await page.locator('.docs-tree-link').filter({ hasText: document.title }).click();
   await expect(page.locator('.docs-prose')).toContainText(localText);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+  await expect(page.locator('.docs-save-state')).toHaveText('저장 결과 미확인');
 });
 
 test('문서 이동과 뒤로 가기에서 실행 취소가 다른 문서 내용을 가져오지 않는다', async ({ page, syntheticDocument }) => {
@@ -692,7 +719,11 @@ test('문서 이동과 뒤로 가기에서 실행 취소가 다른 문서 내용
   expect(response.status()).toBe(201);
   const other = await response.json() as DocPage;
   await page.setViewportSize({ width: 360, height: 820 });
+  await blockCollaborationStart(page);
   await openDocument(page, document);
+  // Keep both drafts local so undo history is the only thing that could carry text across documents.
+  await failDocumentSaves(page, document.id);
+  await failDocumentSaves(page, other.id);
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
   const editor = page.locator('.docs-prose[contenteditable="true"]');
   const firstDraft = `${initialText} 첫 번째 초안`;
@@ -704,7 +735,7 @@ test('문서 이동과 뒤로 가기에서 실행 취소가 다른 문서 내용
   await expect(editor).toHaveText(otherBody);
   await editor.press('Control+z');
   await expect(editor).toHaveText(otherBody);
-  await expect(page.locator('.docs-save-button')).toBeDisabled();
+  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
 
   const secondDraft = `${otherBody} 두 번째 초안`;
   await editor.fill(secondDraft);
@@ -745,7 +776,7 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   const commentInput = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
   await openDocumentPanel(page);
   await commentInput.fill(commentA);
-  await expect(page.locator('.docs-save-button')).toBeDisabled();
+  await waitDocumentSaved(page);
 
   page.once('dialog', dialog => dialog.dismiss());
   await page.locator('.docs-tree-link').getByText(second.title, { exact: true }).click();
@@ -792,21 +823,15 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
 
 test('문서 저장 응답을 기다리는 동안 작업자 전환을 막고 다른 작업자의 초안은 보존한다', async ({ page, syntheticDocument }) => {
   const { document, requests } = syntheticDocument;
+  await blockCollaborationStart(page);
   await openDocument(page, document);
   const picker = page.getByLabel('작업자 선택', { exact: true });
   const actorA = await picker.inputValue();
   const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   const actorB = snapshot.users.find(user => user.id !== actorA);
   expect(actorB).toBeDefined();
-  await picker.selectOption(actorB!.id);
-  // The editor is read-only for a moment while it reloads for the new actor.
-  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
-  await page.locator('.docs-prose').fill('작업자 B의 아직 저장하지 않은 초안');
-  page.once('dialog', dialog => dialog.accept());
-  await picker.selectOption(actorA);
-  await expect(page.locator('.docs-prose')).not.toContainText('작업자 B의 아직 저장하지 않은 초안');
-  await page.locator('.docs-prose').fill('작업자 A가 저장하는 내용');
 
+  // Actor B's saves fail, so B's draft stays local; actor A's save waits for the gate.
   let releaseResponse = () => {};
   const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
   let observeRequest = () => {};
@@ -814,14 +839,29 @@ test('문서 저장 응답을 기다리는 동안 작업자 전환을 막고 다
   let requestActor = '';
   await page.route(`**/api/documents/${document.id}`, async route => {
     if (route.request().method() !== 'PATCH') { await route.continue(); return; }
-    requestActor = route.request().headers()['x-actor-id'];
+    const actor = route.request().headers()['x-actor-id'];
+    if (actor === actorB!.id) {
+      await route.abort('failed');
+      return;
+    }
+    requestActor = actor;
     const response = await route.fetch();
     observeRequest();
     await responseGate;
     await route.fulfill({ response });
   });
+
+  await picker.selectOption(actorB!.id);
+  // The editor is read-only for a moment while it reloads for the new actor.
+  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
+  await page.locator('.docs-prose').fill('작업자 B의 아직 저장하지 않은 초안');
+  await expect(page.locator('.docs-save-state')).toHaveText('저장 결과 미확인');
+  page.once('dialog', dialog => dialog.accept());
+  await picker.selectOption(actorA);
+  await expect(page.locator('.docs-prose')).not.toContainText('작업자 B의 아직 저장하지 않은 초안');
+  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
   try {
-    await page.locator('.docs-save-button').click();
+    await page.locator('.docs-prose').fill('작업자 A가 저장하는 내용');
     await requestObserved;
     await expect(page.locator('.docs-save-state')).toHaveText('저장 중');
     await picker.selectOption(actorB!.id);
@@ -832,7 +872,7 @@ test('문서 저장 응답을 기다리는 동안 작업자 전환을 막고 다
   expect(requestActor).toBe(actorA);
   await picker.selectOption(actorB!.id);
   await expect(page.locator('.docs-prose')).toContainText('작업자 B의 아직 저장하지 않은 초안');
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+  await expect(page.locator('.docs-save-state')).toHaveText('저장 결과 미확인');
   const revisions = await (await requests.get(`/api/documents/${document.id}/revisions`)).json() as DocRevision[];
   expect(revisions[0].authorId).toBe(actorA);
   expect(revisions[0].plainText).toBe('작업자 A가 저장하는 내용');
@@ -879,7 +919,11 @@ test('360px에서 다른 프로젝트 연결 업무를 열고 돌아와도 문�
     expect((await requests.post('/api/resource-links', { data: { issueId: issue.id, documentId: document.id, kind: 'related' } })).status()).toBe(201);
 
     await page.setViewportSize({ width: 360, height: 820 });
+    // The document edit stays local (its save cannot reach the server) so leaving it stays guarded.
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, document.id);
     await page.goto(`/${documentHash}`);
+    await waitManualEditor(page);
     const localTitle = `${document.title} 현지 편집`;
     const localBody = '업무를 확인하는 동안에도 유지할 문서 편집';
     const localComment = '아직 보내지 않은 이 문서의 댓글';

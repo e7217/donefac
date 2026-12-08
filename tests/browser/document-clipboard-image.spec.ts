@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page, type Response } from '@playwright/test';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentEditable, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const lead = '스크린샷 앞의 문장';
@@ -28,6 +29,7 @@ async function createDocument(request: APIRequestContext, projectId: string, tit
 async function openDocument(page: Page, document: DocPage) {
   await page.goto(`/#/${document.projectId}/documents/${document.id}`);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
+  await waitDocumentEditable(page);
 }
 
 async function purgeDocument(request: APIRequestContext, id: string) {
@@ -119,6 +121,7 @@ test('수동 편집에서 스크린샷을 붙여넣고 새 첨부 버전이 올�
   const document = await createDocument(request, project.id, `클립보드 수동 편집 ${suffix}`);
   try {
     await page.setViewportSize(viewport);
+    await blockCollaborationStart(page);
     await openDocument(page, document);
     const editor = page.locator('.docs-prose[contenteditable=true]');
     await placeCaret(page, editor, anchor, 'End');
@@ -126,7 +129,6 @@ test('수동 편집에서 스크린샷을 붙여넣고 새 첨부 버전이 올�
     const attachment = await uploadedImage(response, document, filename);
     const path = inlinePath(attachment);
     await expectImageBetweenParagraphs(editor, filename, path);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
 
     await placeCaret(page, editor, tail, 'End');
     await editor.evaluate(element => {
@@ -141,9 +143,11 @@ test('수동 편집에서 스크린샷을 붙여넣고 새 첨부 버전이 올�
     const files = await list.json() as AttachmentHead[];
     expect(files.map(file => file.currentVersionId)).toEqual([attachment.currentVersionId]);
 
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    // The manual editor saves the pasted image and text on its own.
+    await waitDocumentSaved(page);
     await expectPersistedImage(request, document, path);
+    await expect.poll(async () => (await workspace(request)).documents.find(value => value.id === document.id)?.plainText)
+      .toContain('일반 붙여넣기');
 
     const newVersion = await request.post(`/api/attachments/${attachment.id}/versions`, {
       params: { filename: '새 이미지.gif', expectedVersionId: attachment.currentVersionId },
@@ -251,7 +255,7 @@ test('업로드 중에 다른 문서를 열면 원본의 첨부파일에서 이�
       const path = inlinePath(attachment);
       await expect(page.getByText('원래 문서의 파일 탭에서 확인해 주세요.', { exact: false })).toBeVisible();
       await expect(editor.locator('img')).toHaveCount(0);
-      await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+      await waitDocumentSaved(page);
 
       const saved = (await workspace(request)).documents;
       expect(saved.find(document => document.id === original.id)?.content).toEqual(original.content);
@@ -266,8 +270,9 @@ test('업로드 중에 다른 문서를 열면 원본의 첨부파일에서 이�
       await file.getByRole('button', { name: '본문에 삽입', exact: true }).click();
       await expect(editor.locator('img')).toHaveAttribute('src', path);
       await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
-      await page.locator('.docs-save-button').click();
+      // The inserted image is saved without a save button.
       await expectPersistedImage(request, original, path);
+      await waitDocumentSaved(page);
 
       await openDocument(page, destination);
       await expect(editor.locator('img')).toHaveCount(0);

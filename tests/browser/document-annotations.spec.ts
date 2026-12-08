@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { DocPage, DocRevision, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
 const paragraph = (...content: RichContent[]): RichContent => ({ type: 'paragraph', ...(content.length ? { content } : {}) });
@@ -29,6 +30,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
   try {
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${projectId}/documents/${source.id}`);
+    await waitCollaborationStarted(page);
     const editor = page.locator('.docs-prose[contenteditable="true"]');
     await editor.locator('p').click();
     await page.keyboard.insertText('/callout');
@@ -81,9 +83,14 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     await expect(callout).toHaveAttribute('data-callout-variant', 'tip');
     await expect(callout.locator('p')).toHaveText('승인 완료 <확인> 후에 배포');
 
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    // The body syncs by itself; a collaborative body enters the history when a version is recorded.
+    await waitDocumentSaved(page);
+    const recording = page.waitForResponse(response => response.url().endsWith(`/api/documents/${source.id}/checkpoint`) && response.request().method() === 'POST');
+    await page.getByRole('button', { name: '버전 기록', exact: true }).click();
+    const recorded = await (await recording).json() as DocRevision;
+    await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     const saved = (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(item => item.id === source.id)!;
+    expect(recorded.version).toBe(saved.version);
     expect(saved.content.content?.[0]).toEqual({
       type: 'callout', attrs: { title: '배포 <결정>', variant: 'tip' }, content: [paragraph(
         text('승인 '), { type: 'statusBadge', attrs: { label: '완료 <확인>', tone: 'green' } }, text(' 후에 배포'),

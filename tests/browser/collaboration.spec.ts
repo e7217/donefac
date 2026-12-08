@@ -3,6 +3,7 @@ import { test as base, expect, type APIRequestContext, type BrowserContext, type
 import type { Editor } from '@tiptap/core';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { holdDocumentSaves } from './document-save-helpers';
 
 interface CollaborativeFixture { document: DocPage; requests: APIRequestContext; actorIds: string[]; initialText: string }
 const test = base.extend<{ collaborativeDocument: CollaborativeFixture }>({
@@ -68,8 +69,8 @@ test('두 브라우저의 실제 공동 편집이 중복 초기화 없이 합쳐
   try {
     await Promise.all(contexts.map((context, index) => setActor(context, fixture.actorIds[index])));
     const [a, b] = await Promise.all(contexts.map(context => context.newPage()));
+    // Both editors open the manual document at once; each starts collaboration by itself.
     await Promise.all([open(a, fixture.document), open(b, fixture.document)]);
-    await a.getByRole('button', { name: '공동 편집 시작', exact: true }).click();
     await Promise.all([synced(a), synced(b)]);
     await expect(a.locator('.docs-live-prose p')).toHaveCount(1);
     await expect(b.locator('.docs-live-prose p')).toHaveCount(1);
@@ -366,27 +367,30 @@ test('공동 편집의 다른 문서 속성은 서로 보존하고 제목을 다
     await Promise.all([open(first, fixture.document), open(peer, fixture.document)]);
     await Promise.all([synced(first), synced(peer)]);
     const title = (page: Page) => page.getByRole('textbox', { name: '문서 제목', exact: true });
-    const save = (page: Page) => page.getByRole('button', { name: '속성 저장', exact: true });
     const path = `/api/documents/${fixture.document.id}`;
-    const saves = (page: Page) => page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'PATCH');
-    const firstWrites: unknown[] = [];
-    first.on('request', request => {
-      if (new URL(request.url()).pathname === path && request.method() === 'PATCH') firstWrites.push(request.postDataJSON());
+    const saves = (page: Page, status?: number) => page.waitForResponse(response => new URL(response.url()).pathname === path &&
+      response.request().method() === 'PATCH' && (status === undefined || response.status() === status));
+    // Every save that reached the server from the first editor, in order.
+    const firstWrites: { status: number; body: unknown }[] = [];
+    first.on('response', response => {
+      if (new URL(response.url()).pathname === path && response.request().method() === 'PATCH') firstWrites.push({ status: response.status(), body: response.request().postDataJSON() });
     });
 
+    // The first editor's title and label wait to be saved while the peer saves other fields.
+    let hold = await holdDocumentSaves(first, fixture.document.id);
     const draftTitle = `${fixture.document.title} 제목 초안`;
     const draftLabel = '새 문서 라벨 초안';
     await title(first).fill(draftTitle);
     await first.getByRole('textbox', { name: '문서 라벨', exact: true }).fill(draftLabel);
     await first.getByRole('button', { name: '라벨 추가', exact: true }).click();
+    await expect.poll(hold.count).toBeGreaterThan(0);
     const details = await openDocumentPanelTab(peer, '연결');
+    const peerSave = saves(peer);
     await details.getByRole('combobox', { name: '작성 상태', exact: true }).selectOption('published');
-    const [peerSave] = await Promise.all([saves(peer), save(peer).click()]);
-    expect(peerSave.status()).toBe(200);
+    expect((await peerSave).status()).toBe(200);
     await append(peer, ' 동료의 본문 편집');
     await synced(peer);
     await expect(first.locator('.docs-live-prose')).toContainText('동료의 본문 편집');
-    await expect(first.locator('.docs-status-pill')).toHaveText('공유 표시');
     await expect(first.locator('.docs-conflict')).toHaveCount(0);
     await expect(title(first)).toHaveValue(draftTitle);
     await expect(first.getByRole('button', { name: `라벨 삭제: ${draftLabel}`, exact: true })).toBeVisible();
@@ -394,26 +398,37 @@ test('공동 편집의 다른 문서 속성은 서로 보존하고 제목을 다
     expect(reviewed).toMatchObject({ title: fixture.document.title, status: 'published', plainText: `${fixture.initialText} 동료의 본문 편집` });
     expect(firstWrites).toEqual([]);
 
-    const [merged] = await Promise.all([saves(first), save(first).click()]);
-    expect(merged.status(), await merged.text()).toBe(200);
-    expect(firstWrites).toHaveLength(1);
-    expect(firstWrites[0]).toMatchObject({ expectedVersion: reviewed.version, title: draftTitle, labels: [draftLabel] });
-    expect(firstWrites[0]).not.toHaveProperty('content');
+    // The stale save is refused; the edit moves onto the newer version and is saved again by itself.
+    const merged = saves(first, 200);
+    await hold.release();
+    expect((await merged).status()).toBe(200);
+    await expect(first.locator('.docs-save-state')).toHaveText('동기화됨');
+    const accepted = firstWrites.filter(write => write.status === 200);
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0].body).toMatchObject({ expectedVersion: reviewed.version, title: draftTitle, labels: [draftLabel] });
+    expect(accepted[0].body).not.toHaveProperty('content');
+    expect(firstWrites.every(write => write.status === 200 || write.status === 409)).toBe(true);
     expect(await canonical(fixture)).toMatchObject({ version: reviewed.version + 1, title: draftTitle, labels: [draftLabel],
       status: reviewed.status, content: reviewed.content, plainText: reviewed.plainText });
-    await expect(first.locator('.docs-save-state')).toHaveText('동기화됨');
+    await expect(first.locator('.docs-conflict')).toHaveCount(0);
+    await expect(first.locator('.docs-status-pill')).toHaveText('공유 표시');
     await expect(title(peer)).toHaveValue(draftTitle);
 
     const localTitle = `${draftTitle} 내 새 제목`, peerTitle = `${draftTitle} 동료가 저장한 제목`;
+    const writesBeforeOverlap = firstWrites.length;
+    hold = await holdDocumentSaves(first, fixture.document.id);
     await title(first).fill(localTitle);
+    await expect.poll(hold.count).toBe(1);
+    const overlap = saves(peer);
     await title(peer).fill(peerTitle);
-    const [overlap] = await Promise.all([saves(peer), save(peer).click()]);
-    expect(overlap.status(), await overlap.text()).toBe(200);
+    expect((await overlap).status()).toBe(200);
+    const refused = saves(first);
+    await hold.release();
+    expect((await refused).status()).toBe(409);
     await expect(first.locator('.docs-conflict')).toBeVisible();
     await expect(title(first)).toHaveValue(localTitle);
     await first.getByRole('button', { name: '서버 최신본 보기', exact: true }).click();
     await expect(first.locator('.docs-latest-preview')).toContainText(peerTitle);
-    expect(firstWrites).toHaveLength(1);
     const savedPeerTitle = await canonical(fixture);
     expect(savedPeerTitle).toMatchObject({ title: peerTitle, labels: [draftLabel], status: reviewed.status, plainText: reviewed.plainText });
 
@@ -426,21 +441,20 @@ test('공동 편집의 다른 문서 속성은 서로 보존하고 제목을 다
     await expect(keepMine).not.toBeChecked();
     await expect(useServer).not.toBeChecked();
     await expect(continueEditing).toBeDisabled();
-    await expect(save(first)).toBeDisabled();
+    // Neither the shortcut nor the automatic save writes while the choice is open.
     await first.keyboard.press('Control+s');
+    await expect(first.locator('.docs-save-state')).toHaveText('저장 대기');
+    expect(firstWrites).toHaveLength(writesBeforeOverlap + 1);
+    expect(await canonical(fixture)).toEqual(savedPeerTitle);
     await keepMine.check();
+    const resolved = saves(first);
     await continueEditing.click();
     await expect(first.locator('.docs-conflict')).toHaveCount(0);
     await expect(title(first)).toHaveValue(localTitle);
-    await expect(save(first)).toBeEnabled();
-    expect(firstWrites).toHaveLength(1);
-    expect(await canonical(fixture)).toEqual(savedPeerTitle);
-
-    const [resolved] = await Promise.all([saves(first), save(first).click()]);
-    expect(resolved.status(), await resolved.text()).toBe(200);
-    expect(firstWrites).toHaveLength(2);
-    expect(firstWrites[1]).toMatchObject({ expectedVersion: savedPeerTitle.version, title: localTitle });
-    expect(firstWrites[1]).not.toHaveProperty('content');
+    expect((await resolved).status()).toBe(200);
+    expect(firstWrites).toHaveLength(writesBeforeOverlap + 2);
+    expect(firstWrites.at(-1)!.body).toMatchObject({ expectedVersion: savedPeerTitle.version, title: localTitle });
+    expect(firstWrites.at(-1)!.body).not.toHaveProperty('content');
     expect(await canonical(fixture)).toMatchObject({ version: savedPeerTitle.version + 1, title: localTitle,
       labels: [draftLabel], status: reviewed.status, content: reviewed.content, plainText: reviewed.plainText });
   } finally { await Promise.all(contexts.map(context => context.close())); }
@@ -458,7 +472,6 @@ test('늦은 문서 저장 응답 뒤에도 이어서 입력한 라벨과 동료
     await Promise.all([open(first, fixture.document), open(peer, fixture.document)]);
     await Promise.all([synced(first), synced(peer)]);
     const title = (page: Page) => page.getByRole('textbox', { name: '문서 제목', exact: true });
-    const save = (page: Page) => page.getByRole('button', { name: '속성 저장', exact: true });
     const path = `/api/documents/${fixture.document.id}`;
     const saves = (page: Page) => page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'PATCH');
     let observeCommit = () => {};
@@ -475,8 +488,8 @@ test('늦은 문서 저장 응답 뒤에도 이어서 입력한 라벨과 동료
 
     const submittedTitle = `${fixture.document.title} 먼저 저장한 제목`;
     const followUpLabel = '응답을 기다리며 추가한 라벨';
+    // The title saves by itself; its response is held back after the server committed it.
     await title(first).fill(submittedTitle);
-    await save(first).click();
     await commitObserved;
     await expect(first.locator('.docs-save-state')).toHaveText('저장 중');
     await expect(title(peer)).toHaveValue(submittedTitle);
@@ -484,9 +497,9 @@ test('늦은 문서 저장 응답 뒤에도 이어서 입력한 라벨과 동료
     await first.getByRole('button', { name: '라벨 추가', exact: true }).click();
 
     const details = await openDocumentPanelTab(peer, '연결');
+    const peerSave = saves(peer);
     await details.getByRole('combobox', { name: '작성 상태', exact: true }).selectOption('published');
-    const [peerSave] = await Promise.all([saves(peer), save(peer).click()]);
-    expect(peerSave.status()).toBe(200);
+    expect((await peerSave).status()).toBe(200);
     await append(peer, ' 응답을 기다리는 사이 저장된 본문');
     await synced(peer);
     await expect(first.locator('.docs-live-prose')).toContainText('응답을 기다리는 사이 저장된 본문');
@@ -497,15 +510,15 @@ test('늦은 문서 저장 응답 뒤에도 이어서 입력한 라벨과 동료
     releaseResponse();
     const response = await oldReceipt;
     expect(response.status()).toBe(200);
+    // The label added meanwhile is saved next, on its own.
+    const pendingRemaining = saves(first);
     expect(((await response.json()) as DocPage).version).toBeLessThan(latest.version);
     await expect(first.locator('.docs-conflict')).toHaveCount(0);
     await expect(title(first)).toHaveValue(submittedTitle);
     await expect(first.locator('.docs-status-pill')).toHaveText('공유 표시');
     await expect(first.getByRole('button', { name: `라벨 삭제: ${followUpLabel}`, exact: true })).toBeVisible();
-    await expect(save(first)).toBeEnabled();
-    expect(await canonical(fixture)).toEqual(latest);
 
-    const [remaining] = await Promise.all([saves(first), save(first).click()]);
+    const remaining = await pendingRemaining;
     expect(remaining.status(), await remaining.text()).toBe(200);
     expect(remaining.request().postDataJSON()).toMatchObject({ expectedVersion: latest.version, labels: [followUpLabel] });
     expect(remaining.request().postDataJSON()).not.toHaveProperty('content');
@@ -678,13 +691,15 @@ test('문서 복구 뒤 변경을 모두 저장한 온라인·오프라인 작�
     await Promise.all([open(a, fixture.document), open(b, fixture.document)]);
     await Promise.all([synced(a), synced(b)]);
     const titleDraft = '복구 후 이어서 저장할 제목 초안';
-    await b.getByRole('textbox', { name: '문서 제목', exact: true }).fill(titleDraft);
     await a.locator('.docs-live-prose').press('Control+End');
     await a.keyboard.insertText(' 복구 전에 팀이 저장한 문장');
     await synced(a);
     await expect(b.locator('.docs-live-prose')).toContainText('복구 전에 팀이 저장한 문장');
     await contexts[1].setOffline(true);
     await expect(b.locator('.docs-collaboration-state')).toHaveText('연결 끊김');
+    // A title typed while disconnected waits to be saved until the editor is connected again.
+    await b.getByRole('textbox', { name: '문서 제목', exact: true }).fill(titleDraft);
+    await expect(b.locator('.docs-save-state')).toHaveText('저장 대기');
 
     const current = await canonical(fixture);
     const path = `/api/documents/${fixture.document.id}`;
@@ -705,6 +720,7 @@ test('문서 복구 뒤 변경을 모두 저장한 온라인·오프라인 작�
     await synced(b);
     await expect(a.locator('.docs-live-prose')).toHaveText(`${fixture.initialText} 다시 연결한 뒤 입력`);
     expect((await canonical(fixture)).plainText).toBe(`${fixture.initialText} 다시 연결한 뒤 입력`);
+    await expect.poll(async () => (await canonical(fixture)).title).toBe(titleDraft);
   } finally { await Promise.all(contexts.map(context => context.close())); }
 });
 

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const labels = ['처음 선택한 단락', '표를 넣을 단락', '아래에 남길 단락'];
@@ -33,6 +34,7 @@ async function fixture(request: APIRequestContext) {
 async function openDocument(browser: Page, document: DocPage) {
   await browser.goto(`/#/${document.projectId}/documents/${document.id}`);
   await expect(browser.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title, { timeout: 35_000 });
+  await waitCollaborationStarted(browser);
 }
 
 const editor = (page: Page) => page.locator('.docs-prose[contenteditable=true]');
@@ -89,10 +91,11 @@ test('360px에서 표 데이터만 검토하고 선택 위치를 바꿔 서식 �
     await expect(table(page)).toHaveCount(0);
     await expect(editor(page).locator(':scope > p').nth(2)).toHaveText(labels[2]);
     await page.getByRole('button', { name: '다시 실행', exact: true }).click();
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-    const saved = await f.saved();
-    expect(saved.content.content?.slice(0, 4).map(node => node.type)).toEqual(['paragraph', 'paragraph', 'table', 'paragraph']);
+    await expect(table(page).locator('th')).toHaveText(['제목', '설명', '상태']);
+    await synchronized(page);
+    await waitDocumentSaved(page);
+    await expect.poll(async () => (await f.saved()).content.content?.slice(0, 4).map(node => node.type))
+      .toEqual(['paragraph', 'paragraph', 'table', 'paragraph']);
     await page.reload();
     await expect(table(page).locator('tbody td').nth(4)).toHaveText('<code>그대로</code>');
   } finally {
@@ -111,7 +114,6 @@ test('공동 편집에서 동료가 고치고 옮긴 블록을 따라가 표만 
   try {
     const [a, b] = await Promise.all(contexts.map(context => context.newPage()));
     await Promise.all([openDocument(a, f.page), openDocument(b, f.page)]);
-    await a.getByRole('button', { name: '공동 편집 시작', exact: true }).click();
     await Promise.all([synchronized(a), synchronized(b)]);
     await a.bringToFront();
     await paragraph(a, labels[1]).click();

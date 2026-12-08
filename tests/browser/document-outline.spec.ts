@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 import { documentSectionHash, isDocumentSectionId } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, holdDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const heading = (level: number, text: string): RichContent => ({
   type: 'heading', attrs: { level }, content: text ? [{ type: 'text', text }] : [],
@@ -96,10 +97,14 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     expect(review.reviewRevision?.version).toBe(document.version);
 
     await page.setViewportSize({ width: 360, height: 820 });
+    // The manual editor's automatic save is held so the server copy stays unchanged until the check below.
+    await blockCollaborationStart(page);
+    const saves = await holdDocumentSaves(page, document.id);
     await page.goto(`/#/${projectId}/documents/${document.id}`);
     const editor = page.locator('.docs-prose');
     const topHeading = editor.getByRole('heading', { name: originalHeading, level: 1, exact: true });
     await expect(topHeading).toBeVisible({ timeout: 25_000 });
+    await waitManualEditor(page);
     await expect(editor.getByRole('heading', { name: includedHeading, level: 1, exact: true })).toBeVisible();
     const outline = await openOutline(page);
     await expect(outline.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);
@@ -120,12 +125,13 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     expect(beforeSave.documents.find(item => item.id === document.id)).toMatchObject({
       version: document.version, content: document.content,
     });
+    await expect.poll(saves.count).toBeGreaterThan(0);
     const saveResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
+    await saves.release();
     const saved = await saveResponse;
     expect(saved.status(), await saved.text()).toBe(200);
     expect(await saved.json()).toMatchObject({ version: document.version + 1, plainText: expect.stringContaining(editedHeading) });
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
 
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
     await page.getByRole('button', { name: '검토·발행', exact: true }).click();
@@ -192,9 +198,13 @@ test('절 링크를 저장해 같은 제목의 정확한 절과 발행 당시 �
   try {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize({ width: 360, height: 820 });
+    // This test covers the manual editor; its automatic save is held while the link waits to be saved.
+    await blockCollaborationStart(page);
+    const saves = await holdDocumentSaves(page, document.id);
     await page.goto(route);
     const editor = page.locator('.docs-prose');
     const outline = await openOutline(page);
+    await waitManualEditor(page);
     const label = `${sameTitle} (2/2)`;
     await outline.getByRole('button', { name: `절 링크 만들기 ${label}`, exact: true }).click();
     const copy = outline.getByRole('button', { name: `절 링크 복사 ${label}`, exact: true });
@@ -205,8 +215,10 @@ test('절 링크를 저장해 같은 제목의 정확한 절과 발행 당시 �
     const id = await target.getAttribute('data-document-section-id');
     expect(isDocumentSectionId(id)).toBe(true);
     expect(await first.getAttribute('data-document-section-id')).toBeNull();
+    await expect.poll(saves.count).toBeGreaterThan(0);
+    await expect(copy).toBeDisabled();
     const saving = page.waitForResponse(response => response.url().endsWith(apiPath) && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
+    await saves.release();
     const savedResponse = await saving;
     expect(savedResponse.status(), await savedResponse.text()).toBe(200);
     const saved = await savedResponse.json() as DocPage;
@@ -232,6 +244,8 @@ test('절 링크를 저장해 같은 제목의 정확한 절과 발행 당시 �
     const publishedId = published.publishedRevision?.id;
     expect(publishedId).toBeTruthy();
 
+    // Keep the edits below unsaved while following the section link.
+    await holdDocumentSaves(page, document.id);
     await editor.locator(':scope > p').last().click();
     await editor.evaluate((element, { id, hash }) => {
       const clipboardData = new DataTransfer();

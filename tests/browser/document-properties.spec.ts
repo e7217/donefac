@@ -4,6 +4,7 @@ import type { CollaborationSession } from '../../shared/collaboration';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentSaved } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -19,16 +20,24 @@ async function read<T>(request: APIRequestContext, route: string) {
   return response.json() as Promise<T>;
 }
 
-async function save(page: Page, document: DocPage) {
-  const saving = page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${document.id}` &&
-    response.request().method() === 'PATCH');
-  await page.locator('.docs-save-button').click();
-  const saved = await saving;
-  expect(saved.status(), await saved.text()).toBe(200);
-  expect(saved.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-  return saved.json() as Promise<DocPage>;
+/**
+ * The manual editor saves on its own. Call before the change: resolves with the
+ * first automatic save whose result satisfies `done`.
+ */
+function nextSave(page: Page, document: DocPage, done: (saved: DocPage) => boolean) {
+  const saving = page.waitForResponse(async response => {
+    if (new URL(response.url()).pathname !== `/api/documents/${document.id}` || response.request().method() !== 'PATCH') return false;
+    if (response.status() !== 200) return false;
+    return done(await response.json() as DocPage);
+  }, { timeout: 20_000 });
+  return async () => {
+    const saved = await saving;
+    expect(saved.request().postDataJSON().contentSchemaVersion).toBe(DOCUMENT_CONTENT_SCHEMA_VERSION);
+    await waitDocumentSaved(page);
+    return saved.json() as Promise<DocPage>;
+  };
 }
+const nodeAttrs = (document: DocPage, type: string) => document.content.content?.find(node => node.type === type)?.attrs;
 
 async function fixture(request: APIRequestContext) {
   const workspace = await read<WorkspaceSnapshot>(request, '/api/workspace');
@@ -75,6 +84,8 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     }));
 
     await page.setViewportSize({ width: 360, height: 820 });
+    // The report and properties are edited in the manual editor, which saves on its own.
+    await blockCollaborationStart(page);
     await page.goto(path(source));
     await expect(title(page)).toHaveValue(source.title, { timeout: 30_000 });
     const editor = page.locator('.docs-prose[contenteditable=true]');
@@ -93,8 +104,9 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await definitionForm.getByRole('button', { name: '속성 추가', exact: true }).click();
     await definitionForm.getByLabel('속성 이름 2', { exact: true }).fill('결정 이유');
     await definitionForm.getByRole('textbox', { name: '속성 값 2', exact: true }).fill('실제 시험 필요');
+    const sourceSave = nextSave(page, source, saved => (nodeAttrs(saved, 'documentProperties')?.entries as unknown[] | undefined)?.length === 2);
     await definitionForm.getByRole('button', { name: '문서 속성 적용', exact: true }).click();
-    const savedSource = await save(page, source);
+    const savedSource = await sourceSave();
     expect(savedSource.content.content?.find(node => node.type === 'documentProperties')?.attrs).toEqual({
       group, hidden: true, entries: [{ name: '상태', value: '팀 검토 대기' }, { name: '결정 이유', value: '실제 시험 필요' }],
     });
@@ -126,6 +138,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await reportForm.getByRole('combobox', { name: '정렬', exact: true }).selectOption('title');
     await reportForm.getByLabel('내림차순', { exact: true }).uncheck();
     await reportForm.getByLabel('최대 행 수', { exact: true }).fill('7');
+    const hostSave = nextSave(page, host, saved => nodeAttrs(saved, 'documentPropertyReport')?.title === '운영 배포 보고서');
     await reportForm.getByRole('button', { name: '보고서 설정 적용', exact: true }).click();
     const grid = report.getByRole('table', { name: '운영 배포 보고서', exact: true });
     const sourceLink = (document: DocPage) => grid.getByRole('link', { name: `원본 문서 열기 ${document.title}`, exact: true });
@@ -136,7 +149,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await expect(grid.getByRole('cell', { name: '팀 검토 대기', exact: true })).toBeVisible();
     for (const outside of [partial, other, common, otherGroup]) await expect(sourceLink(outside)).toHaveCount(0);
 
-    const savedHost = await save(page, host);
+    const savedHost = await hostSave();
     expect(savedHost.content.content?.find(node => node.type === 'documentPropertyReport')?.attrs).toEqual({
       group, projectId: project.id, labels: labels.toSorted(), match: 'all', columns: ['결정 이유', '상태'],
       sort: 'title', descending: false, limit: 7, title: '운영 배포 보고서',
@@ -188,6 +201,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
   const group = '프로젝트 합동 검토';
   const labels = [`릴리스 ${suffix}`, `운영 ${suffix}`];
   await page.setViewportSize({ width: 360, height: 820 });
+  await blockCollaborationStart(page);
 
   try {
     const homeNote = await create('공동 점검', home.id, body(properties(group, '현장 승인')), labels);
@@ -226,6 +240,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
     expect(bounds).not.toBeNull();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
     expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(360);
+    const firstSave = nextSave(page, host, saved => nodeAttrs(saved, 'documentPropertyReport')?.title === '프로젝트 합동 승인 현황');
     await submit.click();
 
     const grid = report.getByRole('table', { name: '프로젝트 합동 승인 현황', exact: true });
@@ -236,7 +251,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
     await expect(remoteRow.getByRole('rowheader')).toContainText(remote.name);
     await expect(link(homeNote)).toHaveCount(2);
     for (const outside of [common, partial, wrongGroup]) await expect(link(outside)).toHaveCount(0);
-    const saved = await save(page, host);
+    const saved = await firstSave();
     expect(saved.content.content?.find(node => node.type === 'documentPropertyReport')?.attrs).toMatchObject({
       projectId: null, projectIds: [home.id, remote.id], group, labels: labels.toSorted(), columns: ['상태'],
     });
@@ -267,10 +282,11 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
     await expect(choice(remote.name)).toBeChecked();
     await choice(home.name).check();
     await choice('팀 공통 문서').check();
+    const commonSave = nextSave(page, host, saved => (nodeAttrs(saved, 'documentPropertyReport')?.projectIds as unknown[] | undefined)?.length === 3);
     await submit.click();
     const commonRow = grid.getByRole('row').filter({ has: page.getByRole('link', { name: `원본 문서 열기 ${common.title}`, exact: true }) });
     await expect(commonRow.getByRole('rowheader')).toContainText('팀 공통 문서');
-    const withCommon = await save(page, host);
+    const withCommon = await commonSave();
     expect(withCommon.content.content?.find(node => node.type === 'documentPropertyReport')?.attrs?.projectIds).toEqual([remote.id, home.id, null]);
     const publication = `/api/documents/${host.id}/publication`;
     const state = await read<DocumentPublicationView>(request, publication);

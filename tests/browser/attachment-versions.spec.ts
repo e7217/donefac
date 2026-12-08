@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { AttachmentHead, DocPage, DocRevision, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const originalPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64');
 const revisedPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGNgYPj/n4EBAAcAAf8DN59tAAAAAElFTkSuQmCC', 'base64');
@@ -30,6 +31,7 @@ test('문서에서 첨부 버전을 올리고 두 이미지와 이전 다운로�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${doc.projectId}/documents/${doc.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(doc.title);
+    await waitCollaborationStarted(page);
     const openAttachments = () => runDocumentEditAction(page, '파일 첨부');
     const closePanel = () => page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     await openAttachments();
@@ -37,7 +39,6 @@ test('문서에서 첨부 버전을 올리고 두 이미지와 이전 다운로�
     const editor = page.locator('.docs-prose');
     const rows = attachments.locator('.attachment-row');
     const insert = attachments.getByRole('button', { name: '본문에 삽입', exact: true });
-    const save = page.locator('.docs-save-button');
 
     const initialResponse = page.waitForResponse(response => response.url().includes('/api/attachments?') && response.request().method() === 'POST');
     await attachments.getByLabel('첨부할 파일 선택', { exact: true }).setInputFiles({ name: firstName, mimeType: 'image/png', buffer: originalPng });
@@ -48,8 +49,7 @@ test('문서에서 첨부 버전을 올리고 두 이미지와 이전 다운로�
     await insert.click();
     await expect(editor.locator('img')).toHaveAttribute('src', oldSrc);
     await closePanel();
-    await save.click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
     await openAttachments();
 
     const nextResponse = page.waitForResponse(response => response.url().includes(`/api/attachments/${original.id}/versions?`) && response.request().method() === 'POST');
@@ -82,8 +82,7 @@ test('문서에서 첨부 버전을 올리고 두 이미지와 이전 다운로�
     await expect(editor.locator(`img[src="${newSrc}"]`)).toBeVisible();
     await expect(editor.locator(`img[src="${oldSrc}"]`)).toBeVisible();
     await closePanel();
-    await save.click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
     await page.reload();
     const displayed = () => editor.locator('img').evaluateAll(nodes => nodes.map(node => ({
       src: node.getAttribute('src'), width: (node as HTMLImageElement).naturalWidth,
@@ -153,7 +152,10 @@ test('360px에서 파일 버전 링크를 본문에 넣고 고정본에서 휴�
     const newHref = `/api/attachments/${latest.currentVersionId}/content`;
 
     await page.setViewportSize({ width: 360, height: 820 });
+    // The first link is saved from the manual editor, so its save records the revision the fixed copy pins.
+    await blockCollaborationStart(page);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
+    await waitManualEditor(page);
     const manual = page.locator('.docs-prose');
     await manual.getByText(secondParagraph, { exact: true }).click();
     await page.keyboard.press('Home');
@@ -169,8 +171,7 @@ test('360px에서 파일 버전 링크를 본문에 넣고 고정본에서 휴�
     await expect(manual.locator('p').filter({ hasText: secondParagraph }).getByRole('link', { name: originalName })).toHaveAttribute('href', oldHref);
     await expect(manual.locator('p').filter({ hasText: firstParagraph }).getByRole('link')).toHaveCount(0);
     await closePanel();
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    await waitDocumentSaved(page);
 
     const revisions = await (await requests.get(`/api/documents/${source.id}/revisions`)).json() as DocRevision[];
     const captured = revisions.find(revision => revision.version > source.version);

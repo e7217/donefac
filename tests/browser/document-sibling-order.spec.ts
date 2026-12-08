@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import { documentLabelKey } from '../../shared/document-labels';
 import type { DocPage, DocRevision, DocumentSiblingOrder, WorkspaceSnapshot } from '../../shared/types';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitManualEditor } from './document-save-helpers';
 
 const name = '문서 순서 편집';
 const orderPath = (document: DocPage) => `/api/documents/${document.id}/sibling-order`;
@@ -67,6 +68,9 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     const documentUrl = `/#/${project.id}/documents/${first.id}`;
+    // The body draft below must stay unsaved: keep the manual editor and make its automatic saves fail.
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, first.id);
     await page.goto(`${documentUrl}?${new URLSearchParams({ label: documentLabelKey(label) })}`);
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const filter = tree.getByRole('combobox', { name: '문서 라벨 필터', exact: true });
@@ -78,8 +82,9 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await expect(treeTitle(moving)).toBeVisible();
     await expect(treeTitle(hidden)).toHaveCount(0);
     const editor = page.locator('.docs-prose[contenteditable="true"]');
+    await waitManualEditor(page);
     await editor.fill(local);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
 
     const opener = button(page, name);
     await opener.click();
@@ -149,7 +154,7 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await expect(search).toHaveValue(label);
     await expect(treeTitle(hidden)).toHaveCount(0);
     await expect(editor).toContainText(local);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
 
     await search.clear();
     await filter.selectOption('');
@@ -161,7 +166,7 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await page.reload();
     await expect(branchTitles).toHaveText(expectedTitles);
     await expect(editor).toContainText(local);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 필요');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
     expect(await order(moving)).toEqual(saved);
     expect(methods).toEqual(['PATCH', 'GET']);
     const snapshot = await workspace(request);

@@ -6,7 +6,8 @@ import { contentReferences } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
 import { issueDialog, issueProperties, issuePropertyButton, openActivityTab, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import type { AttachmentHead, DocPage, Issue, IssueStatusChangeResult, LegacyPackageSummary, MigrationApplyResult, MigrationMappingFile, MigrationOptions, MigrationPreview, ProjectWorkflow, ResourceLink, SourceReconciliationAudit, SourceReconciliationAuthorFindingsPage, SourceReconciliationFileCheck, SourceReconciliationJiraStatusFindingsPage, SourceReconciliationResourceLinkFindingsPage, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { editorCaret, insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { blockCollaborationStart, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const csv = (rows: string[][]) => Buffer.from(rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n'));
 const suffix = () => randomUUID().replaceAll('-', '').slice(0, 7).toUpperCase();
@@ -1942,7 +1943,8 @@ test('360px에서 이관한 Confluence 담당 체크리스트를 편집하고 �
     const audit = await openReconciliation(settings);
     await audit.getByRole('button', { name: `현재 문서 열기 ${title}`, exact: true }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(title);
-    const editor = page.locator('.docs-prose[contenteditable="true"]');
+    await waitCollaborationStarted(page);
+    const editor = page.locator('.docs-live-prose[contenteditable="true"]');
     const tasks = editor.locator('ul[data-type="taskList"] > li');
     const assignedTask = tasks.filter({ hasText: afterUser });
     const pending = assignedTask.getByRole('checkbox');
@@ -1954,11 +1956,10 @@ test('360px에서 이관한 Confluence 담당 체크리스트를 편집하고 �
     await expect(tasks.filter({ hasText: '배포 권한 확인' }).getByRole('checkbox')).toBeChecked();
 
     await pending.check();
-    const saved = page.waitForResponse(response => response.url().endsWith(`/api/documents/${imported!.id}`) && response.request().method() === 'PATCH');
-    const save = page.locator('.docs-save-button');
-    await save.click();
-    expect((await saved).ok()).toBe(true);
-    await expect(save).toBeDisabled();
+    await waitDocumentSaved(page);
+    const checkedTasks = async () => (JSON.stringify((await (await request.get('/api/workspace')).json() as WorkspaceSnapshot)
+      .documents.find(document => document.id === imported!.id)?.content).match(/"checked":true/g) ?? []).length;
+    await expect.poll(checkedTasks).toBe(2);
     await page.reload();
     await expect(pending).toBeChecked();
     await expect(assignedTask.locator('p')).toHaveText(expectedTask);
@@ -1989,21 +1990,21 @@ test('360px에서 Confluence 표를 이관한 뒤 열 너비를 유지하며 편
     imported = workspace.documents.find(document => document.projectId === applied.import.projectIds[0] && document.title === title);
     expect(imported).toBeTruthy();
     await page.goto(`/#/${imported!.projectId}/documents/${imported!.id}`);
-    const editor = page.locator('.docs-prose[contenteditable="true"]');
+    await waitCollaborationStarted(page);
+    const editor = page.locator('.docs-live-prose[contenteditable="true"]');
     await expect(editor.locator('pre')).toHaveCount(0);
     const columns = editor.locator('table colgroup col');
     await expect(columns).toHaveCount(2);
     await expect(columns.nth(0)).toHaveAttribute('style', /width: 160px/u);
     await expect(columns.nth(1)).toHaveAttribute('style', /width: 320px/u);
     const version = editor.getByRole('cell', { name: '1.2', exact: true });
-    const save = page.locator('.docs-save-button');
     await version.click();
+    await expect.poll(async () => (await editorCaret(page))?.block).toBe('1.2');
     await page.keyboard.press('End');
     await page.keyboard.insertText('.1');
-    const saved = page.waitForResponse(response => response.url().endsWith(`/api/documents/${imported!.id}`) && response.request().method() === 'PATCH');
-    await save.click();
-    expect((await saved).ok()).toBe(true);
-    await expect(save).toBeDisabled();
+    await waitDocumentSaved(page);
+    await expect.poll(async () => ((await (await request.get('/api/workspace')).json() as WorkspaceSnapshot)
+      .documents.find(document => document.id === imported!.id)?.plainText)).toContain('1.2.1');
     await page.reload();
     await expect(editor.getByRole('cell', { name: '1.2.1', exact: true })).toBeVisible();
     await expect(columns.nth(0)).toHaveAttribute('style', /width: 160px/u);
@@ -2546,8 +2547,11 @@ test('360px에서 기존 Confluence 문서의 댓글과 원본 이력만 추가�
     for (const label of ['기존 문서의 새 댓글 1', '기존 문서의 새 원본 버전 1']) await expect(receipt.getByText(label, { exact: true })).toBeVisible();
     expect((await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(value => value.id === saved.id)).toEqual(saved);
 
+    // Starting collaboration would add a team version without a revision; this checks the saved team revision stays current.
+    await blockCollaborationStart(page);
     await page.goto(`/#/${projectId}/documents/${saved.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(teamTitle);
+    await waitManualEditor(page);
     await expect(page.locator('.docs-prose')).toContainText(originalBody);
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     await expect(page.locator('.docs-comment p').filter({ hasText: teamComment })).toHaveCount(1);

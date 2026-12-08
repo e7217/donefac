@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서를 찾는다', async ({ browser, page, request, baseURL }) => {
   test.setTimeout(75_000);
@@ -31,12 +32,17 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
     await page.goto(`${path}/${document.id}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(document.title, { timeout: 25_000 });
+    await waitCollaborationStarted(page);
+    const labelSave = () => page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`)
+      && response.request().method() === 'PATCH' && Array.isArray(response.request().postDataJSON()?.labels));
+    // Labels are saved on their own shortly after the change.
+    const saved = labelSave();
     await page.getByRole('textbox', { name: '문서 라벨', exact: true }).fill(label);
     await page.getByRole('button', { name: '라벨 추가', exact: true }).click();
-    const saved = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
-    expect((await saved).status()).toBe(200);
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    const added = await saved;
+    expect(added.status()).toBe(200);
+    expect((((await added.json()) as DocPage).labels ?? []).map(value => value.toLowerCase())).toEqual([labelKey]);
+    await waitDocumentSaved(page);
 
     const tree = page.getByRole('complementary', { name: '문서 목록' });
     const filter = tree.getByRole('combobox', { name: '문서 라벨 필터' });
@@ -92,9 +98,8 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
       await sharedContext.close();
     }
 
+    const removed = labelSave();
     await page.getByRole('button', { name: `라벨 삭제: ${label}`, exact: true }).click();
-    const removed = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-    await page.locator('.docs-save-button').click();
     const response = await removed;
     expect(response.status()).toBe(200);
     expect(((await response.json()) as DocPage).labels ?? []).toEqual([]);

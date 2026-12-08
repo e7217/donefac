@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator } from '@playwright/test';
 import type { DocPage, DocumentIssueLinkResult, DocumentSelectionCommentResult, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog } from './issue-detail-helpers';
+import { blockCollaborationStart, waitManualEditor } from './document-save-helpers';
 
 const boldText = '허용 오차';
 const italicText = '두 번 확인합니다.';
@@ -98,10 +99,13 @@ test('360px에서 반복 문장 중 표에 있는 발췌를 저장본에서 정�
   let issue: Issue | undefined;
   try {
     issue = await readJson<Issue>(await request.post('/api/issues', { data: { projectId: project.id, title: issueTitle } }), 201);
+    // The check replaces the saved body through the API at a known version, so the document keeps the manual editor.
+    await blockCollaborationStart(page);
     await page.goto(documentRoute);
     const editor = page.locator('.docs-prose');
     const tableCell = editor.getByRole('cell').filter({ hasText: cellPrefix });
     await expect(tableCell).toBeVisible({ timeout: 25_000 });
+    await waitManualEditor(page);
     await selectFormattedExcerpt(tableCell);
     const action = page.getByRole('button', { name: '선택한 본문을 기존 업무에 연결', exact: true });
     await expect(action).toBeEnabled();

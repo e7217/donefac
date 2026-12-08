@@ -3,6 +3,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -78,7 +79,8 @@ test('360px에서 붙여넣은 절 링크와 이관 링크를 연결 패널과 �
     await page.goto('about:blank');
     await page.goto(sourcePath);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(source.title);
-    const editor = page.locator('.docs-prose');
+    await waitCollaborationStarted(page);
+    const editor = page.locator('.docs-live-prose');
     await editor.getByText('붙여넣을 위치', { exact: true }).click();
     await page.keyboard.press('End');
     await editor.evaluate((element, href) => {
@@ -90,8 +92,10 @@ test('360px에서 붙여넣은 절 링크와 이관 링크를 연결 패널과 �
       element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
     }, copiedAddress);
     await expect(editor.getByRole('link', { name: '복사한 절 링크', exact: true })).toHaveAttribute('href', copiedAddress);
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
+    // The pasted link reaches the server through collaboration, without a save button.
+    await expect.poll(async () => JSON.stringify((await json<WorkspaceSnapshot>(await request.get('/api/workspace')))
+      .documents.find(document => document.id === source.id)?.content)).toContain(copiedAddress);
+    await waitDocumentSaved(page);
 
     const outgoing = await showLinks(page);
     const targetRows = outgoing.getByRole('button').filter({ hasText: target.title });

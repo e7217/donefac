@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret } from './document-editor-helpers';
+import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
 const headingText = '연결된 검토 절';
@@ -69,7 +70,10 @@ test('360px에서 표와 제목 블록을 이동하고 선택·절 링크·저�
   await page.setViewportSize(viewport);
   const { document, section } = await fixture(request);
   try {
+    // This checks the manual editor's own undo history; collaboration is covered below.
+    await blockCollaborationStart(page);
     await open(page, document);
+    await waitManualEditor(page);
     await expect.poll(() => order(page)).toEqual(original);
     const editor = page.locator('.docs-prose');
     const toolbar = page.getByRole('toolbar', { name: '문서 서식' });
@@ -103,11 +107,10 @@ test('360px에서 표와 제목 블록을 이동하고 선택·절 링크·저�
     const finalOrder = [introText, tableText, checklistText, headingText];
     await expect.poll(() => order(page)).toEqual(finalOrder);
 
-    const writing = page.waitForResponse(response => response.url().endsWith(`/api/documents/${document.id}`) && response.request().method() === 'PATCH');
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    const saved = await writing;
-    expect(saved.ok(), await saved.text()).toBe(true);
-    const body = (await saved.json() as DocPage).content.content!;
+    // The moves are saved automatically; read the stored body once nothing waits to be saved.
+    await waitDocumentSaved(page);
+    const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+    const body = workspace.documents.find(item => item.id === document.id)!.content.content!;
     expect(body.slice(0, 4).map(node => node.type)).toEqual(['paragraph', 'table', 'taskList', 'heading']);
     expect(body.slice(4).every(node => node.type === 'paragraph' && !node.content?.length)).toBe(true);
     expect(body[1].content?.[0].content?.[0].attrs?.colspan).toBe(2);

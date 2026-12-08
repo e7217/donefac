@@ -4,6 +4,7 @@ import { test, expect } from '@playwright/test';
 import type { DocPage, Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
 import { openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { waitCollaborationStarted } from './document-save-helpers';
 import { runDocumentEditAction } from './document-editor-helpers';
 
 test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간트, 문서에서 함께 사용한다', async ({ page, request }) => {
@@ -148,6 +149,10 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     await page.reload();
     await page.getByRole('button', { name: new RegExp(`${document.title} 초안$`) }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
+    // Opening the document starts collaboration on it; refreshing the references must not change it afterwards.
+    await waitCollaborationStarted(page);
+    const opened = (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(item => item.id === document?.id)!;
+    expect(opened.version).toBe(document.version + 1);
 
     const issueList = page.getByRole('region', { name: '업무 목록', exact: true });
     const summary = page.getByRole('region', { name: '업무 현황', exact: true });
@@ -170,7 +175,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     await summary.getByRole('button', { name: '높음 2개', exact: true }).click();
     await expect(summary.getByRole('button', { name: `현황 업무 열기 ${blocked.key} ${blocked.title}`, exact: true })).toBeVisible();
     const latest = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
-    expect(latest.documents.find(item => item.id === document?.id)?.version).toBe(document.version);
+    expect(latest.documents.find(item => item.id === document?.id)?.version).toBe(opened.version);
   } finally {
     if (document) {
       const deleted = await request.delete(`/api/documents/${document.id}`);

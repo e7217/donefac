@@ -6,6 +6,7 @@ import { test as base, expect, type APIRequestContext, type BrowserContext, type
 import { createApp } from '../../server/app.js';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
+import { waitCollaborationStarted } from './document-save-helpers';
 
 interface LegacyFixture { requests: APIRequestContext; apiOrigin: string; document: DocPage; backup: Record<string, unknown> }
 // Native legacy import replaces this private in-process SQLite instance only.
@@ -72,12 +73,14 @@ test('이전 형식 가져오기로 공동 편집이 해제되면 확인 후 수
     await page.locator('.docs-live-prose').press('Control+End');
     await page.keyboard.insertText(' live-body');
     await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
-    await page.getByRole('textbox', { name: '문서 제목', exact: true }).fill('아직 저장하지 않은 내 제목');
     const comment = page.getByRole('textbox', { name: '새 문서 댓글', exact: true });
     await openDocumentPanel(page);
     await comment.fill('보내지 않은 의견도 그대로 유지합니다.');
     expect((await legacy.requests.post('/api/import', { data: { data: legacy.backup } })).status()).toBe(200);
     await expect(page.locator('.docs-collaboration-recovery')).toBeVisible();
+    // The title would save by itself a second after typing; the recovery holds it, so it stays an unsaved edit.
+    await page.getByRole('textbox', { name: '문서 제목', exact: true }).fill('아직 저장하지 않은 내 제목');
+    await expect(page.locator('.docs-save-state')).toHaveText('저장 대기');
     page.once('dialog', dialog => dialog.dismiss());
     await page.getByRole('button', { name: '최신 문서 열기', exact: true }).click();
     await expect(page.locator('.docs-live-prose')).toBeVisible();
@@ -89,17 +92,23 @@ test('이전 형식 가져오기로 공동 편집이 해제되면 확인 후 수
     await expect(page.locator('.docs-prose')).toHaveText('가져온 수동 문서 본문');
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue('아직 저장하지 않은 내 제목');
     await expect(comment).toHaveValue('보내지 않은 의견도 그대로 유지합니다.');
-    await expect(page.getByRole('button', { name: '공동 편집 시작', exact: true })).toBeVisible();
+    // While the kept title waits for a decision, collaboration does not start again.
+    await expect(page.locator('.docs-save-state')).toHaveText('저장 대기');
+    expect((await (await legacy.requests.get(`/api/documents/${legacy.document.id}/collaboration`)).json()).enabled).toBe(false);
 
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: '편집 버리고 최신본 열기', exact: true }).click();
-    await page.locator('.docs-prose').fill('수동 편집으로 이어쓴 내용');
-    await page.locator('.docs-save-button').click();
-    await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-    const snapshot = await (await legacy.requests.get('/api/workspace')).json() as WorkspaceSnapshot;
-    expect(snapshot.documents.find(document => document.id === legacy.document.id)?.plainText).toBe('수동 편집으로 이어쓴 내용');
+    // With the edit settled, the document opens for collaboration again by itself.
+    await waitCollaborationStarted(page);
+    await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(legacy.document.title);
+    await page.locator('.docs-live-prose').fill('가져온 뒤 이어쓴 내용');
+    await expect(page.locator('.docs-save-state')).toHaveText('동기화됨');
+    await expect.poll(async () => {
+      const snapshot = await (await legacy.requests.get('/api/workspace')).json() as WorkspaceSnapshot;
+      return snapshot.documents.find(document => document.id === legacy.document.id)?.plainText;
+    }).toBe('가져온 뒤 이어쓴 내용');
     await expect(comment).toHaveValue('보내지 않은 의견도 그대로 유지합니다.');
-    expect((await (await legacy.requests.get(`/api/documents/${legacy.document.id}/collaboration`)).json()).enabled).toBe(false);
+    expect((await (await legacy.requests.get(`/api/documents/${legacy.document.id}/collaboration`)).json()).enabled).toBe(true);
   } finally { await context.close(); }
 });
 
@@ -182,8 +191,9 @@ test('이전 형식 가져오기 뒤 재접속·재열기에서도 오래된 오
     await copyButton.click();
     await expect(page).toHaveURL(url => url.hash.endsWith(`/documents/${copied!.id}`));
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(`${legacy.document.title} (공동 편집 복구 사본)`);
-    await expect(page.locator('.docs-live-prose')).toHaveCount(0);
-    await expect(page.locator('.docs-prose')).toContainText('old-pending');
+    // The copy is a new document, so it opens for collaboration by itself with the recovered body.
+    await waitCollaborationStarted(page);
+    await expect(page.locator('.docs-live-prose')).toContainText('old-pending');
     const after = await (await legacy.requests.get('/api/workspace')).json() as WorkspaceSnapshot;
     expect(after.documents.find(document => document.id === legacy.document.id)?.plainText).toBe('가져온 수동 문서 본문');
     expect(after.documents.filter(document => document.id !== original.id && document.plainText.includes('old-pending')).map(document => document.id)).toEqual([copied!.id]);
