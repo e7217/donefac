@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Locator, type Page, type WebSocketRoute } from '@playwright/test';
 import type { Editor } from '@tiptap/core';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 interface CollaborativeFixture { document: DocPage; requests: APIRequestContext; actorIds: string[]; initialText: string }
 const test = base.extend<{ collaborativeDocument: CollaborativeFixture }>({
@@ -377,8 +378,7 @@ test('공동 편집의 다른 문서 속성은 서로 보존하고 제목을 다
     await title(first).fill(draftTitle);
     await first.getByRole('textbox', { name: '문서 라벨', exact: true }).fill(draftLabel);
     await first.getByRole('button', { name: '라벨 추가', exact: true }).click();
-    const details = peer.getByRole('complementary', { name: '문서 상세 정보', exact: true });
-    await details.getByRole('button', { name: '연결', exact: true }).click();
+    const details = await openDocumentPanelTab(peer, '연결');
     await details.getByRole('combobox', { name: '작성 상태', exact: true }).selectOption('published');
     const [peerSave] = await Promise.all([saves(peer), save(peer).click()]);
     expect(peerSave.status()).toBe(200);
@@ -482,8 +482,7 @@ test('늦은 문서 저장 응답 뒤에도 이어서 입력한 라벨과 동료
     await first.getByRole('textbox', { name: '문서 라벨', exact: true }).fill(followUpLabel);
     await first.getByRole('button', { name: '라벨 추가', exact: true }).click();
 
-    const details = peer.getByRole('complementary', { name: '문서 상세 정보', exact: true });
-    await details.getByRole('button', { name: '연결', exact: true }).click();
+    const details = await openDocumentPanelTab(peer, '연결');
     await details.getByRole('combobox', { name: '작성 상태', exact: true }).selectOption('published');
     const [peerSave] = await Promise.all([saves(peer), save(peer).click()]);
     expect(peerSave.status()).toBe(200);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { DocPage, DocRevision, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 const body = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 interface Fixture { requests: APIRequestContext; projectId: string; prefix: string; document: (label: string, content: RichContent) => Promise<DocPage>; issue: (label: string) => Promise<Issue> }
@@ -19,7 +20,7 @@ const test = base.extend<{ fixture: Fixture }>({ fixture: [async ({ playwright, 
     finally { await requests.dispose(); }
   }
 }, { timeout: 30_000 }] });
-async function open(page: Page, document: DocPage) { await page.goto(`/#/${document.projectId}/documents/${document.id}`); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title); await expect(page.locator('.docs-prose')).toBeVisible(); await page.getByRole('button', { name: '이력', exact: true }).click(); }
+async function open(page: Page, document: DocPage) { await page.goto(`/#/${document.projectId}/documents/${document.id}`); await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title); await expect(page.locator('.docs-prose')).toBeVisible(); await openDocumentPanelTab(page, '이력'); }
 async function revisions(requests: APIRequestContext, id: string) { return await (await requests.get(`/api/documents/${id}/revisions`)).json() as DocRevision[]; }
 
 test('저장된 두 버전의 서식·표 속성·참조 대상 변경을 텍스트와 함께 나란히 또는 통합으로 비교한다', async ({ page, fixture }) => {

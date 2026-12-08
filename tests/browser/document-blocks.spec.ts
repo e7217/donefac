@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { Attachment, DocPage, DocRevision, Issue, RichContent, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { contentReferences } from '../../shared/document-nodes';
+import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 
 const paragraph = (text = ''): RichContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -73,7 +74,7 @@ test('참조와 포함을 삽입해 실제 서식을 표시하고 이름·상태
   await page.getByRole('button', { name: '참조 새로고침', exact: true }).click(); await expect(page.locator('.docs-prose')).toContainText(localText); await expect(included).toContainText('원본에 새로 추가한 본문'); await expect(included).toContainText(`${f.prefix} 최신 포함 원본`);
   const card = page.locator('.docs-prose .doc-reference-node > .doc-reference-card.issue'); await expect(card).toContainText(renamed); await expect(card).toContainText('진행 중');
   await page.locator('.docs-save-button').click(); await expect(page.locator('.docs-save-state')).toHaveText('저장됨'); const saved = await currentDoc(f); expect(contentReferences(saved.content).map(ref => [ref.type, ref.kind, ref.id])).toEqual([['issue', 'reference', f.issue.id], ['document', 'reference', f.target.id], ['document', 'include', f.target.id]]); expect(saved.plainText).toContain(f.issue.id); expect(saved.plainText).not.toContain('서식 있는 포함 본문');
-  await page.getByRole('button', { name: '연결', exact: true }).click();
+  await openDocumentPanelTab(page, '연결');
   const linkedIssue = page.locator('.docs-linked-issue');
   await expect(linkedIssue).toHaveCount(1);
   await expect(linkedIssue).toContainText(renamed);
