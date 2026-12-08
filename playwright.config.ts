@@ -6,6 +6,8 @@ const externalUrl = process.env.DONEFAC_TEST_URL;
 const testWebPort = process.env.DONEFAC_TEST_WEB_PORT || '5179';
 const testApiPort = process.env.DONEFAC_TEST_API_PORT || '5189';
 const testUrl = `http://127.0.0.1:${testWebPort}`;
+// Chrome renames downloads with non-ASCII names to "download" under a non-UTF-8 locale such as LANG=C.
+const utf8Locale = [process.env.LC_ALL, process.env.LC_CTYPE, process.env.LANG].find(Boolean)?.toLowerCase().replace('-', '').includes('utf8');
 export default defineConfig({
   testDir: './tests/browser',
   fullyParallel: false,
@@ -21,6 +23,7 @@ export default defineConfig({
     launchOptions: {
       ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : existsSync(cachedBrowser) ? { executablePath: cachedBrowser } : {}),
       args: ['--no-sandbox'],
+      ...(!utf8Locale ? { env: { ...process.env, LC_ALL: 'C.UTF-8' } } : {}),
     },
   },
   ...(!externalUrl ? { webServer: {

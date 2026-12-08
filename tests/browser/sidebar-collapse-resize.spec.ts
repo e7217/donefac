@@ -38,6 +38,9 @@ async function drag(page: Page, dx: number) {
   await page.mouse.up();
 }
 
+// Page headings are screen-reader only, so move focus out of any text entry directly.
+const leaveTextEntry = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
 test('트리거와 Ctrl+B로 사이드바를 아이콘으로 접고 새로고침 뒤에도 유지한다', async ({ page }) => {
   await openIssues(page);
   await expect.poll(() => insetLeft(page)).toBe(242);
@@ -61,7 +64,7 @@ test('트리거와 Ctrl+B로 사이드바를 아이콘으로 접고 새로고침
   await expect.poll(() => insetLeft(page)).toBe(48);
 
   // Outside text entry, Ctrl+B toggles.
-  await page.locator('.workspace-content h1').first().click();
+  await leaveTextEntry(page);
   await page.keyboard.press('Control+b');
   await expect(sidebar(page)).toHaveAttribute('data-state', 'expanded');
   await expect.poll(() => insetLeft(page)).toBe(242);
@@ -108,7 +111,7 @@ test('사이드바는 보조 랜드마크이고 대화상자가 열려 있으면
   await openIssues(page);
   await expect(page.getByRole('complementary', { name: '사이드바', exact: true })).toBeVisible();
 
-  await page.locator('.workspace-content h1').first().click();
+  await leaveTextEntry(page);
   await page.keyboard.press('Control+k');
   const search = page.getByRole('dialog', { name: '통합 검색', exact: true });
   await expect(search).toBeVisible();
@@ -120,7 +123,7 @@ test('사이드바는 보조 랜드마크이고 대화상자가 열려 있으면
   expect(await stored(page)).toBeNull();
   await page.keyboard.press('Escape');
   await expect(search).toHaveCount(0);
-  await page.locator('.workspace-content h1').first().click();
+  await leaveTextEntry(page);
   await page.keyboard.press('Control+b');
   await expect(sidebar(page)).toHaveAttribute('data-state', 'collapsed');
 });

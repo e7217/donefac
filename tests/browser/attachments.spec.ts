@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
 import type { Attachment, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { openDocumentPanelTab } from './document-panel-helpers';
 
 const containsImage = (node: RichContent, src: string): boolean => (node.type === 'image' && node.attrs?.src === src) || Boolean(node.content?.some(child => containsImage(child, src)));
 
@@ -66,7 +67,7 @@ test('문서 첨부파일은 실제 바이트로 저장·다운로드되고 본�
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(prefix);
     await expect(page.locator('.docs-prose img')).toHaveAttribute('src', inlinePath);
     await expect.poll(async () => page.locator('.docs-prose img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(1);
-    await page.getByRole('button', { name: '파일', exact: true }).click();
+    await openDocumentPanelTab(page, '파일');
     await expect(page.locator('.attachment-row').filter({ hasText: filename })).toBeVisible();
     const persistedBytes = await requests.get(`/api/attachments/${attachment.id}/content`);
     expect(persistedBytes.ok()).toBeTruthy();

@@ -797,6 +797,8 @@ test('문서 저장 응답을 기다리는 동안 작업자 전환을 막고 다
   const actorB = snapshot.users.find(user => user.id !== actorA);
   expect(actorB).toBeDefined();
   await picker.selectOption(actorB!.id);
+  // The editor is read-only for a moment while it reloads for the new actor.
+  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
   await page.locator('.docs-prose').fill('작업자 B의 아직 저장하지 않은 초안');
   page.once('dialog', dialog => dialog.accept());
   await picker.selectOption(actorA);

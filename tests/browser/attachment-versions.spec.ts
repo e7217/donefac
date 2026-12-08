@@ -197,6 +197,8 @@ test('360px에서 파일 버전 링크를 본문에 넣고 고정본에서 휴�
     expect(removed.status(), await removed.text()).toBe(200);
     expect((await requests.get(oldHref)).status()).toBe(404);
     await page.goto(`/#/${project.id}/documents/${host.id}`);
+    // The same screen stays mounted, so the narrow-screen info panel opened above still covers the body.
+    if (await page.getByRole('complementary', { name: '문서 상세 정보', exact: true }).isVisible()) await closePanel();
     const frozen = page.getByRole('region', { name: `고정 포함 문서 ${source.title}`, exact: true });
     await frozen.getByRole('button', { name: '고정 버전 내용 보기', exact: true }).click();
     const link = frozen.getByRole('link', { name: originalName, exact: true });
