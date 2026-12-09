@@ -741,7 +741,7 @@ test('문서 복구 뒤의 오래된 오프라인 편집은 자동 적용하지 
     await append(b, ' stale-offline');
 
     await runDocumentMenuAction(a, '버전 기록');
-    await a.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
+    await a.locator('.docs-revision').last().click();
     a.once('dialog', dialog => dialog.accept());
     await a.getByRole('button', { name: '이 버전으로 복구', exact: true }).click();
     await synced(a);

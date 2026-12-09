@@ -28,7 +28,7 @@ import { ReadonlyCallout, ReadonlyStatusBadge, decorateDocumentAnnotation } from
 import { DocumentTocNodeView, ReadonlyDocumentToc } from './DocumentToc';
 import { documentColumnLayoutEditingPlugin, exitDocumentColumnLayout } from './document-column-layout';
 import { insertDocumentSlashBlocks, restoreDocumentSlashFocus, useDocumentSlashRange, type DocumentSlashAnchor } from './document-slash-insertion';
-import { documentRevisionLabel } from './document-utils';
+import { documentRevisionLabel, formatRevisionTime } from './document-utils';
 import { Button } from '@/src/components/ui/button';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/src/components/ui/dialog';
@@ -204,7 +204,7 @@ function PinnedRevision({ documentId, revisionId, label, nodeBudget, sourceLabel
 
   const saved = loaded && 'revision' in loaded ? loaded : undefined;
   const revision = saved?.revision;
-  const revisionLabel = revision?.confluenceSourceVersion != null ? documentRevisionLabel(revision) : revision ? `고정 버전 ${revision.version}` : '고정 버전';
+  const revisionLabel = revision?.confluenceSourceVersion != null ? documentRevisionLabel(revision) : revision?.createdAt ? `고정 버전 · ${formatRevisionTime(revision.createdAt)}` : '고정 버전';
   const title = revision?.title || label || '제목 없는 문서';
   const toggleLabel = actionLabel ? `${actionLabel} ${open ? '접기' : '열기'}`
     : sourceLabel ? (open ? '원문 저장본 접기' : '원문 저장본 열기') : (open ? '고정 버전 내용 접기' : '고정 버전 내용 보기');
@@ -745,8 +745,8 @@ function RevisionChoices({ source, onBack, onChoose }: { source: DocPage; onBack
     <div className="doc-reference-results doc-revision-options" aria-label="포함할 저장 버전" aria-busy={!current}>
       {!current && <p role="status">저장 버전을 불러오는 중…</p>}
       {current?.error && <><p role="alert">{current.error}</p><button type="button" onClick={() => setAttempt(previous => previous + 1)}>저장 버전 다시 불러오기</button></>}
-      {current?.page?.items.map(revision => <button type="button" key={revision.id} aria-label={`${documentRevisionLabel(revision)} 포함`} onClick={() => onChoose(revision)}>
-        <span>{documentRevisionLabel(revision)}</span><strong>{revision.title}</strong><time dateTime={revision.createdAt}>{new Date(revision.createdAt).toLocaleDateString('ko-KR')}</time><ChevronRight size={15} aria-hidden="true" />
+      {current?.page?.items.map(revision => <button type="button" key={revision.id} data-revision-version={revision.version} aria-label={`${documentRevisionLabel(revision)} 포함`} onClick={() => onChoose(revision)}>
+        <span>{documentRevisionLabel(revision)}</span><strong>{revision.title}</strong><ChevronRight size={15} aria-hidden="true" />
       </button>)}
       {current?.page && !current.page.items.length && <p>포함할 저장 버전이 없습니다.</p>}
     </div>

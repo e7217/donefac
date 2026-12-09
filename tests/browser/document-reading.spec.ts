@@ -336,7 +336,7 @@ test('360px 공유 읽기에서 저장한 문장에 댓글을 달고 변경된 �
     await expect(page.getByText('공유 전에 남긴 일반 의견', { exact: true })).toBeVisible();
     await expect(plainDraft).toHaveValue('아직 남겨둔 일반 댓글 초안');
     await expect(page).toHaveURL(url => url.hash === readHash);
-    await expect(reader.getByText(`저장본 · 버전 ${latest.version}`, { exact: true })).toBeVisible();
+    await expect(reader.getByText('저장본', { exact: true })).toBeVisible();
     expect(collaboration).toEqual([]);
   } finally {
     await cleanup(request, created.id);

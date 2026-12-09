@@ -86,7 +86,7 @@ function assertLightweight(list: PublicationList) {
   assert.deepEqual(Object.keys(list).sort(), ['tab', 'scope', 'projectId', 'offset', 'total', 'pendingAssigned', 'items'].sort());
   for (const item of list.items) {
     assert.deepEqual(Object.keys(item).sort(), ['documentId', 'projectId', 'documentVersion', 'revision', 'status', 'requestedById', 'reviewerId', 'actionAt'].sort());
-    assert.deepEqual(Object.keys(item.revision).sort(), ['id', 'title', 'version']);
+    assert.deepEqual(Object.keys(item.revision).sort(), ['createdAt', 'id', 'title', 'version']);
     assert.ok(Number.isSafeInteger(item.documentVersion));
     assert.ok(Number.isSafeInteger(item.revision.version));
   }

@@ -81,7 +81,7 @@ test('360px에서 예전 문서 버전을 삽입하고 원본 변경과 휴지�
     async function expectPinned(scope: Page | Locator) {
       const region = scope.getByRole('region', { name: `고정 포함 문서 ${source.title}`, exact: true });
       await region.getByRole('button', { name: '고정 버전 내용 보기', exact: true }).click();
-      await expect(region.getByText(`고정 버전 ${source.version}`, { exact: true })).toBeVisible();
+      await expect(region.getByText(/^고정 버전 · \d+월 \d+일 오[전후] \d+:\d{2}$/)).toBeVisible();
       await expect(region.getByRole('heading', { name: capturedText, exact: true })).toBeVisible();
       const image = region.getByRole('img', { name: imageAlt, exact: true });
       await expect(image).toHaveAttribute('src', `/api/documents/${source.id}/include-revisions/${originalRevision!.id}/images/${fileId}`);
@@ -101,7 +101,7 @@ test('360px에서 예전 문서 버전을 삽입하고 원본 변경과 휴지�
     const chooser = page.getByRole('dialog', { name: '문서 버전 포함 삽입', exact: true });
     await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(newer.title);
     await chooser.getByRole('button').filter({ hasText: newer.title }).click();
-    const oldVersion = chooser.getByRole('button', { name: `버전 ${source.version} 포함`, exact: true });
+    const oldVersion = chooser.locator(`button[data-revision-version="${source.version}"]`);
     await expect(oldVersion).toContainText(source.title);
     await oldVersion.click();
     await expect(chooser).toBeHidden();

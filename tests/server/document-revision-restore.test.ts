@@ -8,6 +8,7 @@ import test, { type TestContext } from 'node:test';
 import { createApp } from '../../server/app.js';
 import type { CollaborationSession } from '../../shared/collaboration.js';
 import type { DocPage, DocRevision, WorkspaceSnapshot } from '../../shared/types.js';
+import { documentRevisionLabel } from '../../shared/document-revision-label.js';
 
 const content = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 
@@ -69,7 +70,8 @@ test('a version restore records one revision and one collaboration reset, and re
   assert.equal(current.epoch, replaced.epoch);
   assert.deepEqual(current.document, peer);
   const revisions = await f.call<DocRevision[]>(`${f.path}/revisions`);
-  assert.equal(revisions.filter(revision => revision.summary === '버전 1에서 복구').length, 1);
+  const original = revisions.find(revision => revision.version === 1)!;
+  assert.equal(revisions.filter(revision => revision.summary === `${documentRevisionLabel(original)}에서 복구`).length, 1);
   assert.equal((await f.workspace()).activities.filter(activity => activity.resourceId === first.id && activity.action === '문서 복구').length, 1);
 });
 

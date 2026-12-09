@@ -162,7 +162,7 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     const information = page.getByRole('complementary', { name: '문서 상세 정보', exact: true });
     await information.getByRole('button', { name: '이력', exact: true }).click();
-    await information.locator('.docs-revision').filter({ hasText: `버전 ${document.version}` }).click();
+    await information.locator(`.docs-revision[data-revision-version="${document.version}"]`).click();
     const history = information.locator('.docs-history-preview');
     const historyOutline = await openOutline(history);
     await expect(historyOutline.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);

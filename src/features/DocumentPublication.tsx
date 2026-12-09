@@ -25,6 +25,7 @@ import { DocumentComparisonContent } from './DocumentHistory';
 import { Button } from '@/src/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
 import { Textarea } from '@/src/components/ui/textarea';
+import { formatRevisionTime } from '../../shared/document-revision-label';
 import './document-publication.css';
 
 const noteClass = 'min-h-[84px] font-normal';
@@ -623,7 +624,7 @@ function PublicationDialog({
         </header>
         <div className="document-publication-content">
           <div className="document-publication-toolbar">
-            <span>현재 편집기에 열린 저장 버전 {page.version}</span>
+            <span>현재 편집기에 열린 저장본</span>
             <Button
               type="button"
               variant="ghost"
@@ -663,7 +664,7 @@ function PublicationDialog({
                   {view.review ? (
                     <>
                       <strong>{view.reviewRevision?.title ?? '검토 요청 당시 저장본'}</strong>
-                      <p>저장 버전 {view.reviewRevision?.version ?? '확인 필요'}</p>
+                      <p>{view.reviewRevision ? `${formatRevisionTime(view.reviewRevision.createdAt)} 저장본` : '저장본 확인 필요'}</p>
                       <dl>
                         <div>
                           <dt>요청자</dt>
@@ -727,7 +728,7 @@ function PublicationDialog({
                   {view.published ? (
                     <>
                       <strong>{view.publishedRevision?.title ?? '발행 당시 저장본'}</strong>
-                      <p>저장 버전 {view.publishedRevision?.version ?? '확인 필요'}</p>
+                      <p>{view.publishedRevision ? `${formatRevisionTime(view.publishedRevision.createdAt)} 저장본` : '저장본 확인 필요'}</p>
                       <dl>
                         <div>
                           <dt>발행자</dt>
@@ -770,8 +771,8 @@ function PublicationDialog({
                   key={`${comparison.published.id}:${comparison.review.id}`}
                   before={comparison.published}
                   after={comparison.review}
-                  beforeLabel={`발행본 · 버전 ${comparison.published.version}`}
-                  afterLabel={`검토본 · 버전 ${comparison.review.version}`}
+                  beforeLabel={`발행본 · ${formatRevisionTime(comparison.published.createdAt)}`}
+                  afterLabel={`검토본 · ${formatRevisionTime(comparison.review.createdAt)}`}
                 />
               </section>}
 
@@ -852,7 +853,7 @@ function PublicationDialog({
               {(!view.review || Boolean(view.review.changesRequested)) && (
                 <section className="document-publication-request" aria-label="문서 검토 요청">
                   <h3>{view.review?.changesRequested ? '수정한 문서 다시 요청' : '새 검토 요청'}</h3>
-                  <p>현재 편집기에 열린 저장 버전 {page.version}을 고정해 검토를 요청합니다.</p>
+                  <p>현재 편집기에 열린 저장본을 고정해 검토를 요청합니다.</p>
                   {!canRequest && (
                     <p className="document-publication-warning">
                       현재 편집을 저장한 뒤 검토를 요청하세요.
@@ -952,7 +953,6 @@ function PublicationDialog({
                 <span>
                   {previousSnapshot ? '이전 ' : ''}
                   {snapshotKind === 'review' ? '검토 요청 당시 저장본' : '발행 당시 저장본'} · 읽기 전용
-                  · 버전 {selectedSnapshot.version}
                 </span>
                 <h3>{selectedSnapshot.title}</h3>
                 <time>

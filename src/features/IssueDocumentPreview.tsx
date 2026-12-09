@@ -119,7 +119,7 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
       <DialogTitle className="sr-only">연결 문서 미리보기</DialogTitle>
       <header className="flex flex-none items-start justify-between gap-3 border-b border-border-subtle px-5 py-4 max-[480px]:px-3.5">
         <div className="min-w-0">
-          <p className="m-0 mb-1 text-sm text-fg-tertiary">현재 저장본 · 버전 {document.version} · 읽기 전용</p>
+          <p className="m-0 mb-1 text-sm text-fg-tertiary">현재 저장본 · 읽기 전용</p>
           <h2 className="m-0 text-xl leading-snug [overflow-wrap:anywhere]">{document.title || '제목 없는 문서'}</h2>
         </div>
         <Button ref={closeButton} type="button" variant="ghost" size="icon" className="size-10 flex-none" aria-label="문서 미리보기 닫기" onClick={onClose}>

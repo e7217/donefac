@@ -238,7 +238,7 @@ export function DocumentTreeCopy({ source, documents, projects, actorId, refresh
         </div>
         {error && <p className="m-0 text-sm text-danger-fg" role="alert">{error}</p>}
       </div> : <form className={docsDialogBodyClass} onSubmit={event => void review(event)}>
-        <p className="m-0 mb-2.5 leading-normal [overflow-wrap:anywhere]"><strong>{source.title}</strong>의 저장 버전 {source.version}을 새 초안으로 복제합니다.</p>
+        <p className="m-0 mb-2.5 leading-normal [overflow-wrap:anywhere]"><strong>{source.title}</strong>의 저장본을 새 초안으로 복제합니다.</p>
         <fieldset className="my-3 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-3 border-0 p-0" disabled={Boolean(busy || attempt)}>
           <label className={`${docsFieldLabelClass} col-span-full`}>복제본 제목
             <Input ref={titleField} className="text-sm" required maxLength={TITLE_LIMIT} value={fields.title}
@@ -270,7 +270,7 @@ export function DocumentTreeCopy({ source, documents, projects, actorId, refresh
           <p role="status"><strong>문서 {preview.documents.length}개</strong> · 첨부파일 {preview.attachmentCount}개 ({preview.attachmentBytes.toLocaleString('ko-KR')}바이트)</p>
           <ul className="m-0 mb-2.5 ps-5 leading-relaxed [overflow-wrap:anywhere]" role="list">
             {preview.documents.slice(previewPage * PAGE_SIZE, (previewPage + 1) * PAGE_SIZE)
-              .map(page => <li key={page.id}><span>{page.title}</span> <small className="text-fg-tertiary">· 버전 {page.version}</small></li>)}
+              .map(page => <li key={page.id}><span>{page.title}</span></li>)}
           </ul>
           {pageCount > 1 && <nav className="flex items-center justify-between gap-2" aria-label="복제 대상 문서 페이지">
             <Button type="button" variant="outline" disabled={Boolean(busy) || previewPage === 0} onClick={() => setPreviewPage(page => page - 1)}>이전 문서 목록</Button>

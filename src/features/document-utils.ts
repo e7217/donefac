@@ -1,4 +1,4 @@
-import type { DocPage, DocRevision, DocumentTreeDestination, RichContent } from '../../shared/types';
+import type { DocPage, DocumentTreeDestination, RichContent } from '../../shared/types';
 import { renderDocumentPropertiesMarkdown, renderStandaloneDocumentTableMarkdown } from '../../shared/document-export-markdown';
 import { CALLOUT_LABELS, ISSUE_SUMMARY_GROUP_LABELS, documentPlainText, documentTocOptions, isCalloutVariant, isIssueSummaryGroupBy, isStatusBadgeTone } from '../../shared/document-nodes';
 import { documentNodes } from '../../shared/document-references';
@@ -42,9 +42,7 @@ export function documentDestinationLabel(destination: DocumentTreeDestination, p
   return `${destination.projectName ?? '팀 공통 문서'} / ${ambiguous ? `${path} · ${selected.id}` : path}`;
 }
 
-export function documentRevisionLabel(revision: Pick<DocRevision, 'version' | 'confluenceSourceVersion'>): string {
-  return revision.confluenceSourceVersion == null ? `버전 ${revision.version}` : `Confluence 원본 버전 ${revision.confluenceSourceVersion}`;
-}
+export { documentRevisionLabel, formatRevisionTime } from '../../shared/document-revision-label';
 
 export function hasDocumentFormattedBlocks(node: RichContent): boolean {
   return ['callout', 'statusBadge', 'documentExcerpt', 'documentExcerptInclude', 'documentColumnLayout', 'documentProperties', 'documentPropertyReport'].includes(node.type) ||

@@ -1102,7 +1102,7 @@ export function NewIssueModal({ data, projectId, actorId, initialStatus, initial
             setSourceSelection(undefined);
             setVersionConflict(false);
             setError('');
-          }}>{sourceSelection ? '인용 없이 최신 문서 사용' : `최신 문서 버전 ${currentDocument.version} 사용`}</Button>}
+          }}>{sourceSelection ? '인용 없이 최신 문서 사용' : '최신 문서 사용'}</Button>}
           {parentReview?.state === 'available' && <>
             <span className={cn(followUpSource, 'mt-0')}>{parentReview.issue.key} {parentReview.issue.title} · 버전 {parentReview.issue.version}</span>
             <Button type="button" variant="outline" disabled={busy} onClick={() => {

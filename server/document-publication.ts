@@ -44,7 +44,7 @@ function groupEntries(value: unknown): unknown[] {
   }
   return value;
 }
-type RevisionSummary = Pick<DocRevision, 'id' | 'version' | 'title'>;
+type RevisionSummary = Pick<DocRevision, 'id' | 'version' | 'title' | 'createdAt'>;
 
 /** Publication owns pointers to immutable revisions. It never rewrites the
  * working document, the collaboration room, or the document's status field. */
@@ -71,9 +71,9 @@ export class DocumentPublicationService {
   }
   private summary(documentId: string, revisionId: string | undefined): RevisionSummary | null {
     if (!revisionId) return null;
-    const value = this.store.db.prepare("SELECT id,json_extract(json,'$.version') AS version,json_extract(json,'$.title') AS title FROM revisions WHERE id=? AND document_id=?").get(revisionId, documentId) as RevisionSummary | undefined;
+    const value = this.store.db.prepare("SELECT id,json_extract(json,'$.version') AS version,json_extract(json,'$.title') AS title,json_extract(json,'$.createdAt') AS createdAt FROM revisions WHERE id=? AND document_id=?").get(revisionId, documentId) as RevisionSummary | undefined;
     if (!value) fail(409, '검토·발행 저장본을 찾을 수 없습니다. 최신 상태를 불러와 주세요.');
-    return { id: value.id, version: value.version, title: value.title };
+    return { id: value.id, version: value.version, title: value.title, createdAt: value.createdAt };
   }
   private put(state: DocumentPublicationState): void {
     this.store.db.prepare('INSERT INTO document_publications(document_id,json) VALUES(?,?) ON CONFLICT(document_id) DO UPDATE SET json=excluded.json').run(state.documentId, JSON.stringify(state));

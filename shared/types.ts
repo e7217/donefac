@@ -1346,8 +1346,8 @@ export interface DocumentPublicationState {
 export interface DocumentPublicationView extends Omit<DocumentPublicationState, 'previousPublications'> {
   workspaceGeneration: string | null;
   documentVersion: number;
-  reviewRevision: Pick<DocRevision, 'id' | 'version' | 'title'> | null;
-  publishedRevision: Pick<DocRevision, 'id' | 'version' | 'title'> | null;
+  reviewRevision: Pick<DocRevision, 'id' | 'version' | 'title' | 'createdAt'> | null;
+  publishedRevision: Pick<DocRevision, 'id' | 'version' | 'title' | 'createdAt'> | null;
 }
 export interface DocumentPublicationComparison {
   version: number;
@@ -1362,7 +1362,7 @@ export interface DocumentPublicationListItem {
   documentId: string;
   projectId: string | null;
   documentVersion: number;
-  revision: Pick<DocRevision, 'id' | 'version' | 'title'>;
+  revision: Pick<DocRevision, 'id' | 'version' | 'title' | 'createdAt'>;
   status: 'pending' | 'changes_requested' | 'published';
   requestedById: string;
   reviewerId: string;
