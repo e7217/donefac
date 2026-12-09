@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
-import { documentReadingHash } from '../../shared/document-sections';
+import { documentHash, documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentSpaceHome, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentMenuAction, expectDocumentMenuItem } from './document-editor-helpers';
 
@@ -41,10 +41,10 @@ async function fixture(request: APIRequestContext) {
 }
 
 const docPath = (projectId: string, id?: string) => `/#/${projectId}/documents${id ? `/${id}` : ''}`;
-const reader = (page: Page) => page.getByRole('article', { name: '저장본 읽기', exact: true });
+const titleBox = (page: Page) => page.getByRole('textbox', { name: '문서 제목', exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
-test('a shared project home opens the saved reader while explicit document and section routes take precedence', async ({ page, request, browser, baseURL }) => {
+test('a shared project home opens in the editor while explicit document, section and former reading routes take precedence', async ({ page, request, browser, baseURL }) => {
   const f = await fixture(request);
   const alternateSection = randomUUID();
   const home = await f.add('프로젝트 팀 소개', f.project.id, [paragraph('회의 시작 전에 확인할 저장된 문서입니다.')]);
@@ -61,33 +61,34 @@ test('a shared project home opens the saved reader while explicit document and s
     await f.set(shared, 0);
     const page360 = await peer.newPage();
     await page360.goto(docPath(f.project.id));
-    await expect(page360).toHaveURL(url => url.hash === documentReadingHash(home.id, f.project.id));
-    await expect(reader(page360).getByText('회의 시작 전에 확인할 저장된 문서입니다.')).toBeVisible();
-    await expect(reader(page360).getByRole('heading', { name: home.title, exact: true })).toBeFocused();
+    // Like Notion, a document has one view: the home opens where it can be read and edited.
+    await expect(page360).toHaveURL(url => url.hash === documentHash(home.id, f.project.id));
+    await expect(titleBox(page360)).toHaveValue(home.title);
+    await expect(page360.locator('.docs-prose').getByText('회의 시작 전에 확인할 저장된 문서입니다.')).toBeVisible();
 
     await page360.goto(docPath(f.project.id, other.id));
-    await expect(page360.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(other.title);
-    await expect(reader(page360)).toHaveCount(0);
-    const direct = documentReadingHash(other.id, f.project.id, alternateSection);
+    await expect(titleBox(page360)).toHaveValue(other.title);
+    const direct = documentSectionHash(other.id, alternateSection, f.project.id);
     await page360.goto(`/${direct}`);
-    await expect(reader(page360).getByRole('heading', { name: '직접 연결한 절' })).toBeFocused();
-    await page360.reload();
+    await expect(page360.locator('.docs-prose').getByRole('heading', { name: '직접 연결한 절' })).toBeFocused();
+    // An address copied from the former saved-copy reading view opens the same document and section.
+    await page360.goto(`${docPath(f.project.id, other.id)}?mode=read&section=${alternateSection}`);
     await expect(page360).toHaveURL(url => url.hash === direct);
+    await expect(page360.locator('.docs-prose').getByRole('heading', { name: '직접 연결한 절' })).toBeFocused();
     await button(page360, '팀 공통 문서 홈 열기').click();
-    await expect(page360).toHaveURL(url => url.hash === documentReadingHash(shared.id, f.project.id));
-    await expect(reader(page360).getByRole('heading', { name: shared.title, exact: true })).toBeVisible();
+    await expect(page360).toHaveURL(url => url.hash === documentHash(shared.id, f.project.id));
+    await expect(titleBox(page360)).toHaveValue(shared.title);
     await button(page360, '프로젝트 문서 홈 열기').click();
-    await expect(reader(page360).getByRole('heading', { name: home.title, exact: true })).toBeVisible();
+    await expect(titleBox(page360)).toHaveValue(home.title);
     await page360.goto(docPath(f.peer.id));
     await expect(button(page360, '팀 공통 문서 홈 열기')).toBeVisible();
     await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
-    await expect(reader(page360)).toHaveCount(0);
 
     await runDocumentMenuAction(page, '공간 홈 해제');
     await expectDocumentMenuItem(page, '공간 홈으로 지정');
     await page360.goto(docPath(f.project.id));
     await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
-    await expect(page360.getByRole('textbox', { name: '문서 제목', exact: true })).toBeVisible();
+    await expect(titleBox(page360)).toBeVisible();
   } finally {
     await peer.close();
     await f.cleanup();

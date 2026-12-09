@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { Copy, Link2 } from 'lucide-react';
 import type { DocumentTocLayout } from '../../shared/document-nodes';
 import { Button } from '@/src/components/ui/button';
@@ -35,8 +35,9 @@ export function jumpToReadonlyHeading(root: HTMLElement, target: string): boolea
   return true;
 }
 
-export function OutlineEntries<Target extends string | number>({ entries, onNavigate, onMouseDown, onCreateSectionLink, onCopySectionLink, label = '문서 제목', layout = 'list', limit = entries.length }: {
+export function OutlineEntries<Target extends string | number>({ entries, onNavigate, onMouseDown, onCreateSectionLink, onCopySectionLink, label = '문서 제목', layout = 'list', limit = entries.length, activeTarget }: {
   entries: DocumentOutlineEntry<Target>[];
+  activeTarget?: Target;
   onNavigate: (target: Target) => void;
   onMouseDown?: (event: MouseEvent<HTMLElement>) => void;
   onCreateSectionLink?: (target: Target) => void;
@@ -56,7 +57,8 @@ export function OutlineEntries<Target extends string | number>({ entries, onNavi
         occurrences.set(title, occurrence);
         const label = total > 1 ? `${title} (${occurrence}/${total})` : title;
         return <li key={target} data-heading-level={level}>
-          <button className="document-outline-entry" type="button" onMouseDown={onMouseDown} onClick={() => onNavigate(target)}>
+          <button className="document-outline-entry" type="button" aria-current={target === activeTarget ? 'location' : undefined}
+            onMouseDown={onMouseDown} onClick={() => onNavigate(target)}>
             {label}
           </button>
           {sectionId && onCopySectionLink && <Button variant="ghost" size="icon-sm" className={outlineLinkClass} type="button"
@@ -75,25 +77,19 @@ export function OutlineEntries<Target extends string | number>({ entries, onNavi
   </nav>;
 }
 
-export function DocumentOutline<Target extends string | number>({ entries, onNavigate, preservePointerSelection = false, onCreateSectionLink, sectionLinkHref }: {
-  entries: DocumentOutlineEntry<Target>[];
-  onNavigate: (target: Target) => void;
-  preservePointerSelection?: boolean;
-  onCreateSectionLink?: (target: Target) => void;
-  sectionLinkHref?: (sectionId: string) => string;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const [feedback, setFeedback] = useState<{ copied: true } | { copied: false; href: string } | null>(null);
+type SectionLinkFeedback = { copied: true } | { copied: false; href: string } | null;
+
+/* Copies a section link; when the clipboard is refused, the address is shown in a selected input instead. */
+function useSectionLinkCopy(shown: boolean) {
+  const [feedback, setFeedback] = useState<SectionLinkFeedback>(null);
   const fallback = useRef<HTMLInputElement>(null);
   const copyRequest = useRef(0);
   useEffect(() => {
-    if (!expanded || feedback?.copied !== false) return;
+    if (!shown || feedback?.copied !== false) return;
     fallback.current?.focus();
     fallback.current?.select();
-  }, [expanded, feedback]);
-  if (!entries.length) return null;
-  const onMouseDown = preservePointerSelection ? (event: MouseEvent<HTMLElement>) => event.preventDefault() : undefined;
-  async function copySectionLink(getHref: (sectionId: string) => string, sectionId: string) {
+  }, [shown, feedback]);
+  async function copy(getHref: (sectionId: string) => string, sectionId: string) {
     const href = new URL(getHref(sectionId), window.location.href).href;
     const request = ++copyRequest.current;
     try {
@@ -103,18 +99,110 @@ export function DocumentOutline<Target extends string | number>({ entries, onNav
       if (copyRequest.current === request) setFeedback({ copied: false, href });
     }
   }
+  return { feedback, fallback, copy };
+}
+
+function SectionLinkFeedbackLines({ pending, feedback, fallback }: {
+  pending: boolean;
+  feedback: SectionLinkFeedback;
+  fallback: RefObject<HTMLInputElement | null>;
+}) {
+  return <>
+    {pending && <p className="document-outline-link-feedback" role="status">
+      문서를 저장하거나 동기화하면 절 링크를 복사할 수 있습니다.
+    </p>}
+    {feedback?.copied === true && <p className="document-outline-link-feedback" role="status">절 링크를 복사했습니다.</p>}
+    {feedback?.copied === false && <div className="document-outline-link-feedback">
+      <label>절 링크 주소<Input ref={fallback} className="mt-1" readOnly value={feedback.href} onFocus={event => event.currentTarget.select()} /></label>
+    </div>}
+  </>;
+}
+
+export function DocumentOutline<Target extends string | number>({ entries, onNavigate, preservePointerSelection = false, onCreateSectionLink, sectionLinkHref }: {
+  entries: DocumentOutlineEntry<Target>[];
+  onNavigate: (target: Target) => void;
+  preservePointerSelection?: boolean;
+  onCreateSectionLink?: (target: Target) => void;
+  sectionLinkHref?: (sectionId: string) => string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const { feedback, fallback, copy } = useSectionLinkCopy(expanded);
+  if (!entries.length) return null;
+  const onMouseDown = preservePointerSelection ? (event: MouseEvent<HTMLElement>) => event.preventDefault() : undefined;
   return <details className="document-outline" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
     <summary className="document-outline-summary" onMouseDown={onMouseDown}>문서 목차</summary>
     {expanded && <>
       <OutlineEntries entries={entries} onNavigate={onNavigate} onMouseDown={onMouseDown} onCreateSectionLink={onCreateSectionLink}
-        onCopySectionLink={sectionLinkHref && (sectionId => { void copySectionLink(sectionLinkHref, sectionId); })} />
-      {entries.some(entry => entry.sectionLinkPending) && <p className="document-outline-link-feedback" role="status">
-        문서를 저장하거나 동기화하면 절 링크를 복사할 수 있습니다.
-      </p>}
-      {feedback?.copied === true && <p className="document-outline-link-feedback" role="status">절 링크를 복사했습니다.</p>}
-      {feedback?.copied === false && <div className="document-outline-link-feedback">
-        <label>절 링크 주소<Input ref={fallback} className="mt-1" readOnly value={feedback.href} onFocus={event => event.currentTarget.select()} /></label>
-      </div>}
+        onCopySectionLink={sectionLinkHref && (sectionId => { void copy(sectionLinkHref, sectionId); })} />
+      <SectionLinkFeedbackLines pending={entries.some(entry => entry.sectionLinkPending)} feedback={feedback} fallback={fallback} />
     </>}
   </details>;
+}
+
+const railDashLimit = 40;
+const hoverOpenDelay = 120;
+const hoverCloseDelay = 200;
+
+/* Like Notion's floating table of contents: short dashes on the right edge of the page mark the headings
+   (the current one darker); hovering them, or pressing them, opens the heading list. */
+export function FloatingDocumentOutline<Target extends string | number>({ entries, activeTarget, onNavigate, onCreateSectionLink, sectionLinkHref }: {
+  entries: DocumentOutlineEntry<Target>[];
+  activeTarget?: Target;
+  onNavigate: (target: Target) => void;
+  onCreateSectionLink?: (target: Target) => void;
+  sectionLinkHref?: (sectionId: string) => string;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const open = hovered || pinned;
+  const root = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLButtonElement>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const { feedback, fallback, copy } = useSectionLinkCopy(open);
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
+  useEffect(() => {
+    if (!pinned) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Node && root.current?.contains(event.target)) return;
+      setPinned(false);
+    };
+    document.addEventListener('pointerdown', close, true);
+    return () => document.removeEventListener('pointerdown', close, true);
+  }, [pinned]);
+  if (!entries.length) return null;
+  // Keep the editor's selection when the list is used with a pointer.
+  const keepSelection = (event: MouseEvent<HTMLElement>) => event.preventDefault();
+  function closeWithKeyboard(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'Escape' || !open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPinned(false);
+    setHovered(false);
+    rail.current?.focus({ preventScroll: true });
+  }
+  const activeIndex = activeTarget === undefined ? -1 : entries.findIndex(entry => entry.target === activeTarget);
+  return <div ref={root} className="document-floating-outline" data-open={open || undefined} onKeyDown={closeWithKeyboard}
+    onPointerEnter={event => {
+      if (event.pointerType !== 'mouse') return;
+      // A short delay, so a pointer passing over the dashes, or pressing them right away, does not open the list by hover.
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = window.setTimeout(() => setHovered(true), hoverOpenDelay);
+    }}
+    onPointerLeave={event => {
+      if (event.pointerType !== 'mouse') return;
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = window.setTimeout(() => setHovered(false), hoverCloseDelay);
+    }}>
+    <button ref={rail} type="button" className="document-floating-outline-rail" aria-label="문서 목차" title="문서 목차"
+      aria-expanded={open} onMouseDown={keepSelection} onClick={() => setPinned(value => !value)}>
+      {entries.slice(0, railDashLimit).map((entry, index) => <span key={entry.target} aria-hidden="true"
+        data-heading-level={Math.min(entry.level, 4)} data-active={index === activeIndex || undefined} />)}
+    </button>
+    {open && <div className="document-floating-outline-panel">
+      <OutlineEntries entries={entries} activeTarget={activeTarget} onNavigate={onNavigate} onMouseDown={keepSelection}
+        onCreateSectionLink={onCreateSectionLink}
+        onCopySectionLink={sectionLinkHref && (sectionId => { void copy(sectionLinkHref, sectionId); })} />
+      <SectionLinkFeedbackLines pending={entries.some(entry => entry.sectionLinkPending)} feedback={feedback} fallback={fallback} />
+    </div>}
+  </div>;
 }

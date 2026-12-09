@@ -24,13 +24,25 @@ const secondFold = '두 번째 검토';
 const nestedFold = '접힌 상세 검토';
 
 async function openOutline(scope: Locator | Page) {
+  // Like Notion, the outline is a column of dashes at the right edge of the page that opens on hover or press.
+  const rail = scope.getByRole('button', { name: '문서 목차', exact: true });
+  const outline = scope.getByRole('navigation', { name: '문서 제목', exact: true });
+  await expect(rail).toBeVisible({ timeout: 25_000 });
+  await expect(outline).toBeHidden();
+  const bounds = await rail.boundingBox();
+  expect(bounds?.x).toBeGreaterThanOrEqual(0);
+  expect(bounds ? bounds.x + bounds.width : 361).toBeLessThanOrEqual(360);
+  await rail.click();
+  await expect(rail).toHaveAttribute('aria-expanded', 'true');
+  await expect(outline).toBeVisible();
+  return outline;
+}
+
+async function openSavedOutline(scope: Locator) {
   const summary = scope.locator('summary').filter({ hasText: '문서 목차' });
   const outline = scope.getByRole('navigation', { name: '문서 제목', exact: true });
   await expect(summary).toBeVisible({ timeout: 25_000 });
   await expect(outline).toBeHidden();
-  const bounds = await summary.boundingBox();
-  expect(bounds?.x).toBeGreaterThanOrEqual(0);
-  expect(bounds ? bounds.x + bounds.width : 361).toBeLessThanOrEqual(360);
   await summary.click();
   await expect(outline).toBeVisible();
   return outline;
@@ -107,13 +119,16 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     await expect(topHeading).toBeVisible({ timeout: 25_000 });
     await waitManualEditor(page);
     await expect(editor.getByRole('heading', { name: includedHeading, level: 1, exact: true })).toBeVisible();
-    const outline = await openOutline(page);
-    await expect(outline.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);
+    const outlineBeforeEdit = await openOutline(page);
+    await expect(outlineBeforeEdit.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);
+    // Pressing the page outside the opened outline closes it, like a popover.
     await closeHeadingSections(editor);
+    await expect(outlineBeforeEdit).toBeHidden();
 
     await topHeading.click();
     await page.keyboard.press('Home');
     await page.keyboard.insertText('편집한 ');
+    const outline = await openOutline(page);
     await expect(outline.getByRole('button', { name: editedHeading, exact: true })).toBeVisible();
     await page.keyboard.press('Home');
     await page.keyboard.press('Shift+End');
@@ -140,7 +155,7 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     async function checkFixedCopy(kind: '검토' | '발행') {
       await publication.getByRole('button', { name: `${kind}본 불러오기`, exact: true }).click();
       const snapshot = publication.getByRole('region', { name: `${kind} 고정본 내용`, exact: true });
-      const fixedOutline = await openOutline(snapshot);
+      const fixedOutline = await openSavedOutline(snapshot);
       await expect(fixedOutline.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);
       await expect(snapshot.getByRole('heading', { name: editedHeading, exact: true })).toHaveCount(0);
       await expect(snapshot.locator('[contenteditable=true]')).toHaveCount(0);
@@ -164,7 +179,7 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     await information.getByRole('button', { name: '이력', exact: true }).click();
     await information.locator(`.docs-revision[data-revision-version="${document.version}"]`).click();
     const history = information.locator('.docs-history-preview');
-    const historyOutline = await openOutline(history);
+    const historyOutline = await openSavedOutline(history);
     await expect(historyOutline.locator('.document-outline-entry')).toHaveText([originalHeading, `${repeatedHeading} (1/2)`, `${repeatedHeading} (2/2)`]);
     await closeHeadingSections(history);
     await jumpToSecondHeading(history, historyOutline);
@@ -294,7 +309,7 @@ test('절 링크를 저장해 같은 제목의 정확한 절과 발행 당시 �
     await expect(fixedTarget).toBeFocused();
     await expect(snapshot.getByRole('heading', { name: movedTitle, exact: true })).toHaveCount(0);
     await peerContext.grantPermissions(['clipboard-read', 'clipboard-write']);
-    const fixedOutline = await openOutline(snapshot);
+    const fixedOutline = await openSavedOutline(snapshot);
     await fixedOutline.getByRole('button', { name: `절 링크 복사 ${label}`, exact: true }).click();
     await expect(snapshot.getByText('절 링크를 복사했습니다.', { exact: true })).toBeVisible();
     expect(new URL(await peer.evaluate(() => navigator.clipboard.readText())).hash).toBe(fixed.hash);

@@ -28,27 +28,6 @@
 .docs-find-count { margin-inline-end: auto; }
 .docs-find-message { margin: 0; }
 
-.docs-reader-find-panel {
-  flex: none;
-  margin: 5px 18px 0;
-}
-
-::highlight(donefac-document-reader-find) {
-  background-color: color-mix(in srgb, var(--warning) 25%, var(--bg-surface-1));
-  color: var(--fg-primary);
-}
-
-::highlight(donefac-document-reader-find-current) {
-  background-color: color-mix(in srgb, var(--warning) 45%, var(--bg-surface-1));
-  color: var(--fg-primary);
-  text-decoration: underline;
-}
-
-.docs-reading-paper [data-document-reader-find-current="block"] {
-  outline: 2px solid var(--warning-fg);
-  outline-offset: 2px;
-}
-
 .docs-prose [data-document-find-match] {
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--warning) 25%, var(--bg-surface-1));

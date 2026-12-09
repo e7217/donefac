@@ -81,3 +81,65 @@
   .document-outline-summary,
   .document-outline-entry { min-height: 44px; }
 }
+
+/* Notion-like floating table of contents: dashes at the right edge of the page, opened by hover or press. */
+.docs-floating-outline-slot { position: sticky; top: 0; z-index: 6; height: 0; }
+.document-floating-outline { position: absolute; top: 88px; right: 6px; }
+/* Narrower pages have less side padding than the dashes need, so the text stops before them. */
+@media (max-width: 1400px) {
+  .docs-paper-scroll:has(.document-floating-outline) > .docs-paper { padding-right: 38px; }
+}
+.document-floating-outline-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 9px;
+  max-height: calc(100vh - 240px);
+  overflow: hidden;
+  padding: 8px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.document-floating-outline-rail > span {
+  flex: none;
+  width: 16px;
+  height: 2px;
+  border-radius: var(--radius-xs);
+  background: var(--border-strong);
+}
+.document-floating-outline-rail > [data-heading-level="2"] { width: 12px; }
+.document-floating-outline-rail > [data-heading-level="3"] { width: 9px; }
+.document-floating-outline-rail > [data-heading-level="4"] { width: 6px; }
+.document-floating-outline-rail > [data-active] { background: var(--fg-secondary); }
+.document-floating-outline-rail:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; }
+.document-floating-outline[data-open] .document-floating-outline-rail { opacity: 0; }
+
+.document-floating-outline-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  box-sizing: border-box;
+  width: min(260px, calc(100vw - 32px));
+  max-height: calc(100vh - 200px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-1);
+  box-shadow: var(--shadow-md);
+  color: var(--fg-tertiary);
+}
+.document-floating-outline-panel .document-outline-navigation { max-height: none; overflow: visible; padding: 0; }
+.document-floating-outline-panel .document-outline-entries > li { align-items: center; }
+.document-floating-outline-panel .document-outline-entry { padding: 4px 8px; font-size: var(--text-sm); line-height: 18px; }
+.document-floating-outline-panel .document-outline-entry[aria-current] { color: var(--brand-fg); font-weight: var(--font-weight-medium); }
+.document-floating-outline-panel .document-outline-link-feedback { padding: 6px 8px 4px; color: var(--fg-secondary); }
+
+/* Section link buttons appear on the hovered or focused row where a pointer can hover. */
+@media (hover: hover) {
+  .document-floating-outline-panel .document-outline-entries > li > :not(.document-outline-entry) { opacity: 0; }
+  .document-floating-outline-panel .document-outline-entries > li:hover > :not(.document-outline-entry),
+  .document-floating-outline-panel .document-outline-entries > li:focus-within > :not(.document-outline-entry) { opacity: 1; }
+}

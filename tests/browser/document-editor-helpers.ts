@@ -41,7 +41,7 @@ export function editorCaret(page: Page, editorSelector = '.docs-live-prose') {
 }
 
 /* Document actions people rarely need are in the header's '문서 메뉴' (⋯) like Docmost's page menu (#26). */
-export type DocumentMenuAction = '문서 구독' | '문서 구독 해제' | '저장본 읽기' | '저장본 새로고침' | '읽기 링크 복사' | '버전 기록' | '검토·발행' |
+export type DocumentMenuAction = '문서 구독' | '문서 구독 해제' | '버전 기록' | '검토·발행' |
   '공간 홈으로 지정' | '공간 홈 해제' | '팀 템플릿으로 저장' | '문서 이동' | '문서 복제' | '문서 순서 편집' |
   'Markdown 내보내기' | '문서 JSON 내보내기' | '문서 트리 ZIP 내보내기' | '참조 새로고침' | '파일 첨부';
 
