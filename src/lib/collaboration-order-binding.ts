@@ -314,10 +314,11 @@ export const OrderedCollaboration = Collaboration.extend({
   },
 });
 
+/* Moves the top-level block at `index` to stand at `nextIndex` as one order record, however far it travels. */
 export function moveCollaborationEditorBlock(editor: Editor, index: number, nextIndex: number): boolean {
   const sync = ySyncPluginKey.getState(editor.state);
   if (!sync || !(sync.binding instanceof OrderedBinding) || sync.binding.invalidContentError || !editor.isEditable ||
-      editor.view.composing || Math.abs(nextIndex - index) !== 1) return false;
+      editor.view.composing || nextIndex === index) return false;
   const ordered = projectCollaborationBlocks(sync.type);
   const block = ordered[index], neighbor = ordered[nextIndex];
   if (!(block instanceof Y.XmlElement) || !(neighbor instanceof Y.XmlElement)) return false;

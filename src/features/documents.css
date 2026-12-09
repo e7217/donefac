@@ -94,6 +94,11 @@
 .docs-table-tools p[role='status'] { color:var(--info-fg); font-weight:var(--font-weight-semibold); }
 .docs-insert-form { display:flex; align-items:center; gap:6px; margin:-10px 0 17px; }
 .docs-editor-wrap { position:relative; }
+/* Block handle (⋮⋮) beside the block's first line; touch layouts put it at the caret block's right edge. */
+.docs-block-handle { position:absolute; left:-30px; z-index:4; transform:translateY(-50%); cursor:grab; touch-action:none; }
+.docs-block-handle[data-dragging] { cursor:grabbing; }
+.docs-block-handle[data-touch] { left:auto; right:-6px; background:var(--bg-surface-1); }
+.docs-block-drop-line { position:absolute; left:0; right:0; height:2px; margin-top:-1px; z-index:4; border-radius:var(--radius-xs); background:var(--brand); pointer-events:none; }
 .docs-prose { outline:0; min-height:300px; font-size:var(--text-base); line-height:1.95; color:var(--fg-secondary); word-break:break-word; white-space:pre-wrap; }
 .docs-prose>*:first-child { margin-top:0; }
 .docs-prose p { margin:.7em 0; }
