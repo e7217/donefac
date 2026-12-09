@@ -87,7 +87,7 @@ const autoRevisions = async (f: Awaited<ReturnType<typeof fixture>>, id: string)
   ((await f.request(`/documents/${id}/revisions`)).data as any[]).filter(revision => revision.summary === AUTO_CHECKPOINT_SUMMARY);
 
 async function eventually<T>(read: () => Promise<T>, accept: (value: T) => boolean): Promise<T> {
-  for (let attempt = 0; attempt < 50; attempt++) {
+  for (let attempt = 0; attempt < 200; attempt++) {
     const value = await read();
     if (accept(value)) return value;
     await new Promise(resolve => setTimeout(resolve, 20));
@@ -143,5 +143,92 @@ test('continuous collaborative editing records a version after the interval', as
     await writer.closed;
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal((await autoRevisions(f, id)).length, 1, 'leaving right after a recorded version adds nothing');
+  } finally { await f.close(); }
+});
+
+const allRevisions = async (f: Awaited<ReturnType<typeof fixture>>, id: string) =>
+  (await f.request(`/documents/${id}/revisions`)).data as any[];
+
+test('title saves while collaborators are connected wait for the automatic version instead of adding revisions', async () => {
+  const clock = { now: Date.parse('2026-12-08T00:00:00Z') };
+  const f = await fixture(clock);
+  try {
+    const { id, epoch } = await collaborative(f);
+    const before = (await allRevisions(f, id)).length;
+    const writer = await join_(f, id, 'user-min', epoch);
+    let version = (await type(writer, epoch, '편집 ')).document.version;
+    for (const title of ['제목 하나', '제목 둘', '제목 셋']) {
+      const saved = await f.request(`/documents/${id}`, 'PATCH', { expectedVersion: version, title });
+      assert.equal(saved.status, 200);
+      version = saved.data.version;
+    }
+    assert.equal((await allRevisions(f, id)).length, before, 'no revision per title save');
+    writer.ws.close();
+    await writer.closed;
+    const revisions = await eventually(() => autoRevisions(f, id), list => list.length > 0);
+    assert.equal(revisions.length, 1);
+    assert.equal(revisions[0].title, '제목 셋');
+    assert.equal(revisions[0].plainText, '편집 원본');
+    assert.equal((await allRevisions(f, id)).length, before + 1);
+  } finally { await f.close(); }
+});
+
+test('a title save with nobody connected still records its own revision', async () => {
+  const clock = { now: Date.parse('2026-12-08T00:00:00Z') };
+  const f = await fixture(clock);
+  try {
+    const { id } = await collaborative(f);
+    const current = (await f.request(`/documents/${id}/collaboration`)).data.document;
+    const before = (await allRevisions(f, id)).length;
+    const saved = await f.request(`/documents/${id}`, 'PATCH', { expectedVersion: current.version, title: 'API 제목' });
+    assert.equal(saved.status, 200);
+    const revisions = await allRevisions(f, id);
+    assert.equal(revisions.length, before + 1);
+    assert.equal(revisions[0].title, 'API 제목');
+  } finally { await f.close(); }
+});
+
+test('leaving again within the interval records once, when the interval has passed', async () => {
+  const clock = { now: Date.parse('2026-12-08T00:00:00Z') };
+  const f = await fixture(clock);
+  try {
+    const { id, epoch } = await collaborative(f);
+    const first = await join_(f, id, 'user-min', epoch);
+    await type(first, epoch, '첫 ');
+    first.ws.close();
+    await first.closed;
+    await eventually(() => autoRevisions(f, id), list => list.length === 1);
+
+    clock.now += AUTO_CHECKPOINT_INTERVAL_MS - 1500;
+    const second = await join_(f, id, 'user-min', epoch);
+    await type(second, epoch, '둘 ');
+    second.ws.close();
+    await second.closed;
+    await new Promise(resolve => setTimeout(resolve, 100));
+    assert.equal((await autoRevisions(f, id)).length, 1, 'still within ten minutes of the last automatic version');
+    const revisions = await eventually(() => autoRevisions(f, id), list => list.length === 2);
+    assert.equal(revisions.length, 2);
+    assert.equal(revisions[0].plainText, '둘 첫 원본');
+  } finally { await f.close(); }
+});
+
+test('a title save without a revision can be confirmed again with the same request', async () => {
+  const clock = { now: Date.parse('2026-12-08T00:00:00Z') };
+  const f = await fixture(clock);
+  try {
+    const { id, epoch } = await collaborative(f);
+    const writer = await join_(f, id, 'user-min', epoch);
+    const { version } = (await type(writer, epoch, '편집 ')).document;
+    const generation = (await f.request('/workspace')).data.restoreGeneration;
+    const body = { expectedVersion: version, title: '확인할 제목', requestId: randomUUID(), expectedRestoreGeneration: generation };
+    const saved = await f.request(`/documents/${id}`, 'PATCH', body);
+    assert.equal(saved.status, 200);
+    const replayed = await f.request(`/documents/${id}`, 'PATCH', body);
+    assert.equal(replayed.status, 200);
+    assert.equal(replayed.data.title, '확인할 제목');
+    assert.equal(replayed.data.version, saved.data.version);
+    assert.equal(replayed.data.content.type, 'doc');
+    writer.ws.close();
+    await writer.closed;
   } finally { await f.close(); }
 });

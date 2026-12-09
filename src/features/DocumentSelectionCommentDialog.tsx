@@ -142,7 +142,7 @@ export function DocumentSelectionCommentDialog({ source, initialDraft, users, ac
       <form onSubmit={submit}>
         <header className="flex items-start justify-between gap-2">
           <div><DialogTitle className="text-xl leading-snug">선택한 본문에 댓글 남기기</DialogTitle>
-            <DialogDescription className="mt-1 text-base text-fg-secondary [overflow-wrap:anywhere]">{source.title} · 버전 {source.version}</DialogDescription></div>
+            <DialogDescription className="mt-1 text-base text-fg-secondary [overflow-wrap:anywhere]">{source.title}</DialogDescription></div>
           <Button type="button" variant="ghost" size="icon" aria-label="닫기" disabled={busy} onClick={close}><X aria-hidden="true" /></Button>
         </header>
         <section className="document-decision-link-excerpt" aria-label="선택한 본문">

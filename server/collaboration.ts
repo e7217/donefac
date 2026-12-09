@@ -95,6 +95,9 @@ export class CollaborationService {
   private peers=new Set<Peer>();
   /** Live edits not yet captured by a revision: last editor and when the unrecorded run began. */
   private pendingCheckpoints = new Map<string, PendingCheckpoint>();
+  /** When each document last got an automatic or manual version, by `clock`. */
+  private lastRecordedAt = new Map<string, number>();
+  private checkpointTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private closed = false;
   onAutoCheckpoint?: AutoCheckpointListener;
   clock: () => number = () => Date.now();
@@ -174,25 +177,45 @@ export class CollaborationService {
       if(typeof summary!=='undefined'&&(typeof summary!=='string'||summary.length>500))invalid('이력 설명은 500자 이하여야 합니다.');
       const prior=this.store.all<DocRevision>('revisions').find(r=>r.documentId===document.id&&r.version===document.version&&
         r.confluenceSourceVersion===undefined&&r.title===document.title&&JSON.stringify(r.content)===JSON.stringify(document.content));
-      this.pendingCheckpoints.delete(documentId);
+      this.forgetPending(documentId);
       if(prior)return prior;
+      this.lastRecordedAt.set(documentId, this.clock());
       const revision:DocRevision={id:randomUUID(),documentId,version:document.version,title:document.title,content:document.content,plainText:document.plainText,authorId:actorId,createdAt:iso(),summary:(summary as string)?.trim()||'공동 편집 체크포인트'};
       this.store.put('revisions',revision);this.store.put('activities',{id:randomUUID(),resourceType:'document',resourceId:documentId,actorId,action:'문서 이력 저장',detail:`버전 ${document.version}`,createdAt:iso()});
       onStored?.(document,revision);
       return revision;
     });
   }
-  private recordEdit(documentId: string, actorId: string): void {
+  private forgetPending(documentId: string): void {
+    this.pendingCheckpoints.delete(documentId);
+    clearTimeout(this.checkpointTimers.get(documentId));
+    this.checkpointTimers.delete(documentId);
+  }
+  /**
+   * Remembers an edit for the next automatic version: live body updates, and title or
+   * property saves made while the document is open for collaboration.
+   */
+  recordEdit(documentId: string, actorId: string): void {
     const now = this.clock();
     const pending = this.pendingCheckpoints.get(documentId);
     this.pendingCheckpoints.set(documentId, { actorId, since: pending?.since ?? now });
     if (pending && now - pending.since >= AUTO_CHECKPOINT_INTERVAL_MS) this.autoCheckpoint(documentId);
   }
+  /** After the last editor leaves: at most one automatic version per interval, so later edits wait for it. */
+  private recordWhenDue(documentId: string): void {
+    if (!this.pendingCheckpoints.has(documentId) || this.checkpointTimers.has(documentId) || this.closed) return;
+    const last = this.lastRecordedAt.get(documentId);
+    const wait = last === undefined ? 0 : last + AUTO_CHECKPOINT_INTERVAL_MS - this.clock();
+    if (wait <= 0) { this.autoCheckpoint(documentId); return; }
+    const timer = setTimeout(() => { this.checkpointTimers.delete(documentId); this.autoCheckpoint(documentId); }, wait);
+    timer.unref();
+    this.checkpointTimers.set(documentId, timer);
+  }
   /** Records the live body as a revision unless it already matches the latest one. Never throws. */
   private autoCheckpoint(documentId: string): void {
     const pending = this.pendingCheckpoints.get(documentId);
     if (!pending || this.closed) return;
-    this.pendingCheckpoints.delete(documentId);
+    this.forgetPending(documentId);
     try {
       const document = this.store.get<DocPage>('documents', documentId);
       if (!document || !this.state(documentId) || !this.store.get('users', pending.actorId)) return;
@@ -209,7 +232,7 @@ export class CollaborationService {
     const previous=this.deriveSnapshot(document).content;
     contentOperation(()=>this.documentContent.validate(document.id,document.content,previous,options));
     const seeded=this.fromContent(document);this.write(seeded.state);this.store.put('documents',seeded.document);
-    this.pendingCheckpoints.delete(document.id);
+    this.forgetPending(document.id);
     this.store.db.prepare('DELETE FROM collaboration_requests WHERE document_id=?').run(document.id);return seeded.document;
   }
   deriveSnapshot(document:DocPage):DocPage {
@@ -273,7 +296,7 @@ export class CollaborationService {
   }
   notifyMetadata(documentId:string){const state=this.state(documentId);if(!state)return;const document=this.document(documentId);for(const peer of this.ready(documentId))this.send(peer,{type:'update',epoch:state.epoch,update:Buffer.from([0,0]).toString('base64'),document});}
   reset(documentId:string,reason:string){
-    this.pendingCheckpoints.delete(documentId);
+    this.forgetPending(documentId);
     const state=this.state(documentId),document=this.store.get<DocPage>('documents',documentId);
     for(const peer of [...this.peers].filter(peer=>peer.documentId===documentId)){
       this.clearCursor(peer,false);
@@ -393,11 +416,11 @@ export class CollaborationService {
         });
         ws.on('close',()=>{
           clearTimeout(timer);this.peers.delete(peer);this.clearCursor(peer,true);this.broadcastPresence(documentId);
-          if(!this.ready(documentId).length)this.autoCheckpoint(documentId);
+          if(!this.ready(documentId).length)this.recordWhenDue(documentId);
         });
       });
     };
     server.on('upgrade',upgrade);this.servers.set(server,{wss,upgrade});
   }
-  close(){for(const documentId of [...this.pendingCheckpoints.keys()])this.autoCheckpoint(documentId);this.closed=true;for(const peer of this.peers){this.clearCursor(peer,false);peer.socket.terminate();}this.peers.clear();for(const [server,{wss,upgrade}]of this.servers){server.removeListener('upgrade',upgrade);wss.close();}this.servers.clear();}
+  close(){for(const documentId of [...this.pendingCheckpoints.keys()])this.autoCheckpoint(documentId);this.closed=true;for(const timer of this.checkpointTimers.values())clearTimeout(timer);this.checkpointTimers.clear();for(const peer of this.peers){this.clearCursor(peer,false);peer.socket.terminate();}this.peers.clear();for(const [server,{wss,upgrade}]of this.servers){server.removeListener('upgrade',upgrade);wss.close();}this.servers.clear();}
 }

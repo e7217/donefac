@@ -12,6 +12,7 @@ import { WorkspaceRevisions, workspaceRestoreGeneration } from './workspace-revi
 import { seed } from './seed.js';
 import { WorkflowService, WorkflowError, projectWorkflowIssues, type WorkflowValidationOptions } from './workflows.js';
 import { SavedViewService, SavedViewError } from './saved-views.js';
+import { documentRevisionLabel } from '../shared/document-revision-label.js';
 import { CollaborationService, CollaborationError, type CollaborationUpgradeGuard } from './collaboration.js';
 import { PlanningService, PlanningError } from './planning.js';
 import { CycleCompletionError, CycleCompletionService } from './cycle-completion.js';
@@ -2551,6 +2552,7 @@ export function createApp(options: {
       return res.set('Cache-Control', 'no-store').json(previous);
     }
     const bodyChanged=Object.hasOwn(req.body,'content');
+    let liveEditActor:string|null=null;
     const updated=store.transaction(()=>{
       const old=get<DocPage>('documents',req.params.id);checkVersion(old,req.body.expectedVersion);
       const fields=['projectId','parentId','title','content','icon','status','labels'];
@@ -2571,7 +2573,13 @@ export function createApp(options: {
       if(d.projectId!==old.projectId&&store.all<DocPage>('documents').some(x=>x.parentId===d.id))fail('하위 문서를 먼저 이동해 주세요.');
       store.put('documents',d);if(bodyChanged)d=collaboration.replaceBody(d);else{d=collaboration.deriveSnapshot(d);store.put('documents',d);}
       const actorId=actor(req);
-      const revisionId = revision(d,actorId,nullableText(req.body.summary,'변경 설명',500)||'문서 편집');activity(req,'document',d.id,'문서 변경',d.title);
+      const summary=nullableText(req.body.summary,'변경 설명',500);
+      // While people edit the document together, a title or property save joins the next automatic version
+      // (at most one per interval) instead of adding a revision per save.
+      const joinsLiveVersion=!bodyChanged&&!summary&&collaboration.hasReadyEditors(d.id);
+      const revisionId = joinsLiveVersion ? null : revision(d,actorId,summary||'문서 편집');
+      if(joinsLiveVersion)liveEditActor=actorId;
+      activity(req,'document',d.id,'문서 변경',d.title);
       if (d.title!==old.title || d.status!==old.status || d.projectId!==old.projectId || d.parentId!==old.parentId ||
         d.icon!==old.icon || JSON.stringify(d.labels)!==JSON.stringify(old.labels) ||
         (bodyChanged && JSON.stringify(d.content)!==JSON.stringify(old.content))) notifyDocumentUpdate(d,actorId,d.updatedAt);
@@ -2579,6 +2587,7 @@ export function createApp(options: {
       return d;
     });
     if(bodyChanged)collaboration.reset(updated.id,'문서 본문이 교체되었습니다.');else collaboration.notifyMetadata(updated.id);
+    if(liveEditActor)collaboration.recordEdit(updated.id,liveEditActor);
     res.set('Cache-Control', 'no-store').json(updated);
   });
   app.delete('/api/documents/:id',(req,res)=>{
@@ -2729,7 +2738,7 @@ export function createApp(options: {
       let document=validateDocument({...old,title:saved.title,content:saved.content,plainText:saved.plainText,version:old.version+1,updatedAt:now()},old,{allowMissing:true});
       store.put('documents',document);
       document=collaboration.replaceBody(document,{allowMissing:true});
-      const revisionId = revision(document,actorId,`${sourceVersion}에서 복구`);
+      const revisionId = revision(document,actorId,`${documentRevisionLabel(saved)}에서 복구`);
       activity(req,'document',document.id,'문서 복구',`${sourceVersion} → ${document.version}`);
       if(document.title!==old.title||JSON.stringify(document.content)!==JSON.stringify(old.content))notifyDocumentUpdate(document,actorId,document.updatedAt);
       if (restoreRequest) documentSave.record(restoreRequest, document, revisionId);

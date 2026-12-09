@@ -95,7 +95,7 @@ test('360px에서 다단 구역을 만들고 키보드로 나온 뒤 저장본�
     const history = page.getByRole('button', { name: '이력', exact: true });
     if (!await history.isVisible()) await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     await history.click();
-    await page.locator('.docs-revision').filter({ hasText: `버전 ${savedDocument.version}` }).click();
+    await page.locator(`.docs-revision[data-revision-version="${savedDocument.version}"]`).click();
     const historical = page.locator('.docs-history-preview').getByRole('group', { name: '문서 다단 구역', exact: true }).first();
     await expect(historical.locator(columnSelector)).toHaveText(['왼쪽 내용', '오른쪽 내용']);
     await expect.poll(() => columnsStack(historical)).toBe(true);

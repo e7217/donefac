@@ -560,10 +560,28 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     setDocumentAction(null);
     setChecklistReselecting(false);
     documentActionOpener.current = null;
-    if (restoreFocus && opener) requestAnimationFrame(() => {
-      const target = opener.isConnected && !opener.disabled ? opener : editorWrap.current?.querySelector<HTMLElement>('.docs-prose');
-      target?.focus({ preventScroll: true });
-    });
+    if (!restoreFocus || !opener) return;
+    // A refreshed comment list can render the opener again; find the same button in the same comment.
+    const anchorId = opener.closest('[id]')?.id;
+    const label = opener.getAttribute('aria-label');
+    const startedAt = performance.now();
+    // The closing dialog keeps its focus trap for a frame or two and the opener can be disabled while a
+    // collaborative update is in flight, so keep trying briefly until focus actually lands.
+    const restore = () => {
+      // Stop if the person has already moved focus somewhere else on the page.
+      const active = document.activeElement;
+      if (active && active !== document.body && !active.closest('[role="dialog"]') && active !== opener) return;
+      const replacement = !opener.isConnected && anchorId && label
+        ? document.getElementById(anchorId)?.querySelector<HTMLButtonElement>(`button[aria-label="${CSS.escape(label)}"]`) : null;
+      const button = opener.isConnected ? opener : replacement;
+      const waiting = performance.now() - startedAt < 1000;
+      const target = button && !button.disabled ? button : null;
+      const fallback = editorWrap.current?.querySelector<HTMLElement>('.docs-prose');
+      if (target) target.focus({ preventScroll: true });
+      else if (!waiting) fallback?.focus({ preventScroll: true });
+      if (waiting && (!target || document.activeElement !== target)) requestAnimationFrame(restore);
+    };
+    requestAnimationFrame(restore);
   }, []);
   const [referencesRefreshing, setReferencesRefreshing] = useState(false);
   const [checklistReload, setChecklistReload] = useState(0);
@@ -1868,7 +1886,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       }
       try {
         await refresh();
-        if (sameContext()) notify(checkingOutcome ? `버전 ${restored.version}에 복구한 결과를 확인했습니다.` : '이전 내용을 새 버전으로 복구했습니다.', 'success');
+        if (sameContext()) notify(checkingOutcome ? '버전 복구 결과를 확인했습니다.' : '이전 내용을 새 버전으로 복구했습니다.', 'success');
       } catch {
         if (sameContext()) notify('문서 버전을 복구했습니다. 문서 목록을 다시 열어 최신 내용을 확인해 주세요.', 'error');
       }
@@ -2993,7 +3011,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             </Button>
           </div>}
           {conflict && !manualRecovery && !confirmingSave && <div className="docs-notice docs-conflict" role="alert"><strong>{metadataReview ? '같은 문서 속성이 변경됐어요.' : '다른 변경사항이 있어요.'}</strong><span>{metadataReview ? '최신본을 열어 저장할 값을 선택해 주세요.' : '내 편집은 유지했습니다. 최신본을 확인한 후 정리해주세요.'}</span><div><Button type="button" variant="link" size="xs" className={docsNoticeActionClass} aria-expanded={showLatest} onClick={() => setShowLatest(value => !value)}>서버 최신본 보기</Button>{!recoveringEditCopy && <Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</Button>}<Button type="button" variant="link" size="xs" className={docsNoticeActionClass} onClick={discardLocal} disabled={saving}>편집 버리고 최신본 열기</Button></div></div>}
-          {showLatest && previewDocument && <div className="docs-latest-preview"><div><strong>서버 버전 {previewDocument.version} · {previewDocument.title}</strong><Button type="button" variant="ghost" size="icon-xs" aria-label="최신본 미리보기 닫기" onClick={() => setShowLatest(false)}><X aria-hidden="true" /></Button></div>
+          {showLatest && previewDocument && <div className="docs-latest-preview"><div><strong>서버 최신본 · {previewDocument.title}</strong><Button type="button" variant="ghost" size="icon-xs" aria-label="최신본 미리보기 닫기" onClick={() => setShowLatest(false)}><X aria-hidden="true" /></Button></div>
             {Boolean(draft.labels.length || previewDocument.labels?.length) && <p className="docs-latest-labels">{previewDocument.labels?.length ? <>라벨 · {previewDocument.labels.join(', ')}</> : '라벨 없음'}</p>}
             <pre>{previewDocument.plainText || contentText(previewDocument.content)}</pre>
           </div>}
@@ -3018,7 +3036,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 const link = event.target.closest<HTMLAnchorElement>('a[href]');
                 if (link && !link.closest('.docs-migrated-issue-link') && (openMigratedIssueLink(link) || openInlineDocumentLink(link.href, true))) event.preventDefault();
               }}>
-              <div className="docs-document-meta"><span>저장본 · 버전 {readingPage.version}</span><span>마지막 수정 {relativeTime(readingPage.updatedAt)}</span></div>
+              <div className="docs-document-meta"><span>저장본</span><span>마지막 수정 {relativeTime(readingPage.updatedAt)}</span></div>
               <h2 ref={readingTitle} tabIndex={-1} className="docs-title-input">{breadcrumbTitle}</h2>
               {Boolean(readingPage.labels?.length) && <ul className="docs-label-chips" aria-label="문서에 적용한 라벨">
                 {readingPage.labels?.map(label => <li className="docs-label-chip" key={label}><span>{label}</span></li>)}
@@ -3037,7 +3055,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           <div className="docs-paper-scroll" hidden={reading} inert={reading}>
             <div className="docs-paper">
               <input ref={titleInput} className="docs-title-input" disabled={restoring || checklistReselecting} value={draft.title} onChange={event => updateDraft({ title: event.target.value })} placeholder="제목 없는 문서" aria-label="문서 제목" />
-              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className="docs-meta-dot">·</span><span>버전 {draft.expectedVersion}</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
+              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
 
               <div className="docs-editor-sticky">
               {/* Like Plane's sticky toolbar, formatting buttons show only when turned on in the document menu;

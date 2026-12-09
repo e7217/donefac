@@ -2559,7 +2559,7 @@ test('360px에서 기존 Confluence 문서의 댓글과 원본 이력만 추가�
     await page.getByRole('button', { name: '이력', exact: true }).click();
     const revisions = page.locator('.docs-revision');
     await expect(revisions).toHaveCount(3);
-    await expect(revisions.first()).toContainText('버전 2');
+    await expect(revisions.first()).not.toContainText('Confluence');
     await expect(revisions.first().getByText('현재', { exact: true })).toBeVisible();
     const importedRevision = revisions.filter({ hasText: 'Confluence 원본 버전 2' });
     await expect(importedRevision.getByText('현재', { exact: true })).toHaveCount(0);
@@ -2587,7 +2587,7 @@ test('360px에서 기존 Confluence 문서의 댓글과 원본 이력만 추가�
     const chooser = page.getByRole('dialog', { name: '문서 버전 포함 삽입', exact: true });
     await chooser.getByLabel('참조할 항목 검색', { exact: true }).fill(teamTitle);
     await chooser.getByRole('button').filter({ hasText: teamTitle }).click();
-    await expect(chooser.getByRole('button', { name: '버전 2 포함', exact: true })).toBeVisible();
+    await expect(chooser.getByRole('button', { name: /^\d+월 \d+일 오[전후] \d+:\d{2} 버전 포함$/ }).first()).toBeVisible();
     const sourceOption = chooser.getByRole('button', { name: 'Confluence 원본 버전 2 포함', exact: true });
     const sourceLabel = sourceOption.getByText('Confluence 원본 버전 2', { exact: true });
     expect(await sourceLabel.evaluate(label => label.clientWidth >= label.scrollWidth)).toBe(true);

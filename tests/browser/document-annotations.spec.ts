@@ -116,7 +116,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     await expect(editedBadge).toHaveAttribute('data-status-tone', 'green');
     await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
     await page.getByRole('button', { name: '이력', exact: true }).click();
-    await page.locator('.docs-revision').filter({ hasText: `버전 ${saved.version}` }).click();
+    await page.locator(`.docs-revision[data-revision-version="${saved.version}"]`).click();
     const historical = page.locator('.docs-history-preview .doc-readonly-content [data-donefac-node="callout"]');
     await expect(historical).toContainText('배포 <결정>');
     await expect(historical.locator('[data-donefac-node="statusBadge"]')).toHaveAttribute('data-status-tone', 'green');

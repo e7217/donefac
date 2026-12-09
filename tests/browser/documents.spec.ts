@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext, type Dialog, type Page, type Route } from '@playwright/test';
 import { documentSectionHash } from '../../shared/document-sections';
+import { documentRevisionLabel } from '../../shared/document-revision-label';
 import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
@@ -240,7 +241,7 @@ test('문서 편집·댓글이 저장 버튼 없이 저장되고 이전 내용 �
   await openDocumentPanel(page);
   await expect(page.locator('.docs-comment p')).toHaveText(comment);
   await page.getByRole('button', { name: '이력', exact: true }).click();
-  await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
+  await page.locator('.docs-revision').last().click();
   await expect(page.locator('.docs-history-preview')).toContainText(initialText);
   const beforeRestore = (await savedDocument())!.version;
   page.once('dialog', dialog => dialog.accept());
@@ -251,11 +252,10 @@ test('문서 편집·댓글이 저장 버튼 없이 저장되고 이전 내용 �
   expect(restored.request().postDataJSON().expectedVersion).toBe(beforeRestore);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
   await expect(page.locator('.docs-live-prose')).toContainText(initialText);
-  await expect(page.locator('.docs-author-row')).toContainText(`버전 ${beforeRestore + 1}`);
   await waitDocumentSaved(page);
 
   const revisions = await (await requests.get(`/api/documents/${document.id}/revisions`)).json() as DocRevision[];
-  expect(revisions[0]).toMatchObject({ version: beforeRestore + 1, summary: '버전 1에서 복구', plainText: initialText });
+  expect(revisions[0]).toMatchObject({ version: beforeRestore + 1, summary: `${documentRevisionLabel(revisions.find(value => value.version === 1)!)}에서 복구`, plainText: initialText });
   expect(revisions.some(value => value.plainText === editedText && value.title === editedTitle)).toBe(true);
   expect(revisions.find(value => value.version === 1)?.plainText).toBe(initialText);
   expect(errors).toEqual([]);
@@ -272,7 +272,7 @@ test('360px 문서 이력 복구 응답이 끊겨도 새로고침 후 같은 복
   await waitManualEditor(page);
   await page.getByRole('button', { name: '정보 패널 열기', exact: true }).click();
   await page.getByRole('button', { name: '이력', exact: true }).click();
-  await page.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
+  await page.locator('.docs-revision').last().click();
 
   const attempts: unknown[] = [];
   await page.route(`**${path}/restore`, async route => {
@@ -302,7 +302,7 @@ test('360px 문서 이력 복구 응답이 끊겨도 새로고침 후 같은 복
   await expect(title).toHaveValue(draftTitle);
   await expect(page.locator('.docs-prose')).toHaveText(peerText);
   await retry.click();
-  await expect(page.getByText('버전 3에 복구한 결과를 확인했습니다.', { exact: true })).toBeVisible();
+  await expect(page.getByText('버전 복구 결과를 확인했습니다.', { exact: true })).toBeVisible();
   await expect(title).toHaveValue(draftTitle);
   await expect(page.locator('.docs-prose')).toHaveText(peerText);
   expect(attempts).toHaveLength(2);
@@ -312,7 +312,7 @@ test('360px 문서 이력 복구 응답이 끊겨도 새로고침 후 같은 복
   await waitDocumentSaved(page);
   const revisions = await (await requests.get(`${path}/revisions`)).json() as DocRevision[];
   expect(revisions.map(value => value.version)).toEqual([5, 4, 3, 2, 1]);
-  expect(revisions.filter(value => value.summary === '버전 1에서 복구')).toHaveLength(1);
+  expect(revisions.filter(value => value.summary === `${documentRevisionLabel(revisions.find(item => item.version === 1)!)}에서 복구`)).toHaveLength(1);
   expect(revisions[1].plainText).toBe(peerText);
   expect(revisions[0]).toMatchObject({ title: draftTitle, plainText: peerText });
 });
@@ -651,9 +651,11 @@ test('편집 사본이 최신 목록에서 잠시 빠져도 원래 초안과 확
   // A peer saves first, so the held automatic save is refused and the edit can only be kept as a copy.
   const remote = await requests.patch(`/api/documents/${document.id}`, { data: { expectedVersion: document.version, content: richParagraph(remoteText) } });
   expect(remote.status()).toBe(200);
-  await expect.poll(saves.count).toBe(1);
+  // Either the browser sees the peer's save first, or its held save is refused once released.
+  const conflict = page.locator('.docs-conflict');
+  await expect.poll(async () => saves.count() > 0 || await conflict.isVisible()).toBe(true);
   await saves.release();
-  await expect(page.locator('.docs-conflict')).toBeVisible();
+  await expect(conflict).toBeVisible();
   let copy: DocPage | undefined;
   let hideCopy = false;
   let posts = 0;

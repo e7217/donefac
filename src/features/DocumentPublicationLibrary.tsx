@@ -19,6 +19,7 @@ import { Button } from '@/src/components/ui/button';
 import { Card } from '@/src/components/ui/card';
 import { Input } from '@/src/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/src/components/ui/native-select';
+import { formatRevisionTime } from '../../shared/document-revision-label';
 import './document-publication-library.css';
 
 const scopeLabelClass = 'grid min-w-0 max-w-[300px] flex-[1_1_170px] gap-1.5 text-sm font-semibold max-[600px]:max-w-none max-[600px]:flex-[1_1_100%]';
@@ -379,7 +380,7 @@ function PublicationListView({
                         </span>
                         <strong>{item.revision.title}</strong>
                         <span className="publication-library-revision">
-                          {kindLabel} · 버전 {item.revision.version}
+                          {kindLabel} · {formatRevisionTime(item.revision.createdAt)}
                           {item.documentVersion > item.revision.version && <em>이후 편집 있음</em>}
                         </span>
                       </span>

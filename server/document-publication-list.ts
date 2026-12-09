@@ -10,6 +10,7 @@ interface Row {
   documentVersion: number;
   revisionId: string;
   revisionVersion: number;
+  revisionCreatedAt: string;
   title: string;
   status: DocumentPublicationListItem['status'];
   requestedById: string;
@@ -94,7 +95,7 @@ function publicationColumns(pointer: 'review' | 'published', status: string, act
     WHERE json_type(p.json,member.fullkey||'.approval')='object')` : `json_array_length(p.json,'${path}')`;
   return `SELECT p.document_id AS documentId,d.project_id AS projectId,
     json_extract(d.json,'$.version') AS documentVersion,r.id AS revisionId,
-    json_extract(r.json,'$.version') AS revisionVersion,json_extract(r.json,'$.title') AS title,
+    json_extract(r.json,'$.version') AS revisionVersion,json_extract(r.json,'$.createdAt') AS revisionCreatedAt,json_extract(r.json,'$.title') AS title,
     ${status} AS status,json_extract(p.json,'$.${pointer}.requestedById') AS requestedById,
     json_extract(p.json,'$.${pointer}.reviewerId') AS reviewerId,${actionAt} AS actionAt,
     CASE WHEN json_type(p.json,'${path}')='array' THEN (
@@ -107,7 +108,7 @@ function publicationColumns(pointer: 'review' | 'published', status: string, act
 function publicationItem(row: Row): DocumentPublicationListItem {
   return {
     documentId: row.documentId, projectId: row.projectId, documentVersion: row.documentVersion,
-    revision: { id: row.revisionId, version: row.revisionVersion, title: row.title }, status: row.status,
+    revision: { id: row.revisionId, version: row.revisionVersion, title: row.title, createdAt: row.revisionCreatedAt }, status: row.status,
     requestedById: row.requestedById, reviewerId: row.reviewerId, actionAt: row.actionAt,
     ...(row.reviewerIds !== null && row.approvedCount !== null
       ? { reviewerIds: JSON.parse(row.reviewerIds) as string[], approvedCount: row.approvedCount } : {}),

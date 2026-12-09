@@ -28,7 +28,6 @@ export interface DocumentHistoryProps {
   onSaveCopy?: () => void | Promise<void>;
   saving?: boolean;
 }
-const when = (value: string) => new Date(value).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const NODE_LABELS: Record<string, string> = { doc: '문서', paragraph: '문단', text: '텍스트 서식', heading: '제목 블록', blockquote: '인용문', callout: '안내 상자', statusBadge: '상태 배지', codeBlock: '코드', bulletList: '글머리 목록', orderedList: '번호 목록', listItem: '목록 항목', taskList: '할 일 목록', taskItem: '할 일', hardBreak: '줄바꿈', horizontalRule: '구분선', image: '이미지', table: '표', tableRow: '표 행', tableCell: '표 셀', tableHeader: '표 머리 셀', issueReference: '업무 참조', issueList: '업무 목록', issueSummary: '업무 현황', documentReference: '문서 참조', documentInclude: '문서 포함', documentRevisionInclude: '문서 버전 포함', documentExcerpt: '발췌 구역', documentExcerptInclude: '문서 발췌 포함', documentToc: '본문 목차', documentLabelList: '라벨별 문서 목록', documentChildList: '하위 문서 목록', documentProperties: '문서 속성', documentPropertyReport: '문서 속성 보고서', documentColumnLayout: '다단 구역', documentColumn: '단', details: '접기 블록', detailsSummary: '접기 제목', detailsContent: '접기 본문' };
 const PAGE_SIZE = 60;
 
@@ -43,6 +42,11 @@ export function DocumentHistory({ revisions, loading, error, current, users, onR
     return (b.confluenceSourceVersion ?? b.version) - (a.confluenceSourceVersion ?? a.version) || b.createdAt.localeCompare(a.createdAt);
   });
   const preview = ordered.find(value => value.id === selection?.id);
+  // The document version rises with every collaborative update, so "현재" goes to the newest
+  // team revision that holds exactly the current title and body.
+  const currentBody = current.dirty ? null : JSON.stringify(current.content);
+  const currentRevisionId = currentBody === null ? null : ordered.find(revision => revision.confluenceSourceVersion == null &&
+    revision.title === current.title && JSON.stringify(revision.content) === currentBody)?.id ?? null;
   const staleReview = selection?.reviewedVersion !== current.version;
   const hasFormattedPreview = preview && (containsDocumentNavigation(preview.content) || hasDocumentFormattedBlocks(preview.content) || contentReferences(preview.content).some(reference => reference.revisionId));
   const currentSource = onRestore ? '현재 편집본' : '현재 저장본';
@@ -55,7 +59,7 @@ export function DocumentHistory({ revisions, loading, error, current, users, onR
     {loading && <p className="docs-panel-muted">이력을 불러오는 중…</p>}
     {error && <><p className="docs-panel-error" role="alert">{error}</p><Button type="button" variant="ghost" onClick={onReload}>이력 다시 불러오기</Button></>}
     {preview && selection ? <div className="docs-history-preview">
-      <Button type="button" variant="ghost" size="xs" className="-ml-2 text-xs text-fg-tertiary" onClick={() => setSelection(null)}><ArrowLeft aria-hidden="true" />이력 목록</Button><strong>{documentRevisionLabel(preview)}</strong><h4>{preview.title}</h4><time>{when(preview.createdAt)} · {users.find(user => user.id === preview.authorId)?.name || '팀원'}</time>
+      <Button type="button" variant="ghost" size="xs" className="-ml-2 text-xs text-fg-tertiary" onClick={() => setSelection(null)}><ArrowLeft aria-hidden="true" />이력 목록</Button><strong>{documentRevisionLabel(preview)}</strong><h4>{preview.title}</h4><span className="docs-revision-author">{users.find(user => user.id === preview.authorId)?.name || '팀원'}</span>
       {hasFormattedPreview ? <><span className="document-history-preview-label">본문 미리보기</span><ReadonlyDocumentContent key={preview.id} content={preview.content} documentId={preview.documentId} mode="history" showOutline
         pinnedSource={{ documentId: preview.documentId, revisionId: preview.id }} /></> : <>
         <span className="document-history-preview-label">텍스트 미리보기</span><pre>{preview.plainText ? preview.plainText.slice(0, 2000) : '텍스트 미리보기가 없습니다. 버전 비교에서 전체 문서 구조를 확인하세요.'}</pre>{preview.plainText.length > 2000 && <p className="document-history-preview-limit">전체 {preview.plainText.length.toLocaleString('ko-KR')}자 중 2,000자를 표시했습니다. 나머지 내용과 구조는 버전 비교에서 빠짐없이 확인할 수 있습니다.</p>}
@@ -63,7 +67,7 @@ export function DocumentHistory({ revisions, loading, error, current, users, onR
       {onRestore && staleReview && <p className="docs-panel-muted" role="status">현재 저장본이 변경되었습니다. 이력 목록에서 복구할 버전을 다시 확인해 주세요.</p>}
       <Button type="button" variant="outline" size="sm" className="mb-2 h-auto min-h-7 py-1 whitespace-normal" onClick={() => openCompare(preview)}><GitCompareArrows aria-hidden="true" />이 버전과 {dirtyLabel} 비교</Button>
       {onRestore && <Button type="button" size="sm" disabled={saving || restoreDisabled || staleReview} onClick={() => onRestore(preview, selection.reviewedVersion)}><RotateCcw aria-hidden="true" />이 버전으로 복구</Button>}
-    </div> : ordered.map(revision => <button className="docs-revision" key={revision.id} onClick={() => setSelection({ id: revision.id, reviewedVersion: current.version })}><div className="docs-revision-icon"><History size={15} /></div><div><strong>{documentRevisionLabel(revision)}{revision.confluenceSourceVersion == null && revision.version === current.version && <span>현재</span>}</strong><p>{revision.summary || revision.title}</p><time>{when(revision.createdAt)} · {users.find(user => user.id === revision.authorId)?.name || '팀원'}</time></div><ChevronRight size={13} /></button>)}
+    </div> : ordered.map(revision => <button className="docs-revision" key={revision.id} data-revision-version={revision.version} onClick={() => setSelection({ id: revision.id, reviewedVersion: current.version })}><div className="docs-revision-icon"><History size={15} /></div><div><strong><time dateTime={revision.createdAt}>{documentRevisionLabel(revision)}</time>{revision.id === currentRevisionId && <span>현재</span>}</strong><p>{revision.summary || revision.title}</p><span className="docs-revision-author">{users.find(user => user.id === revision.authorId)?.name || '팀원'}</span></div><ChevronRight size={13} /></button>)}
     {!loading && !error && !ordered.length && <p className="docs-panel-muted">저장된 이력이 없습니다.</p>}
     {compareOpen && <Comparison revisions={ordered} current={current} currentSource={currentSource} beforeId={beforeId} afterId={afterId} setBeforeId={setBeforeId} setAfterId={setAfterId} onClose={() => setCompareOpen(false)} />}
   </div>;
@@ -100,7 +104,7 @@ function Comparison({ revisions, current, currentSource, beforeId, afterId, setB
   useEffect(() => () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); }, [previous]);
   const before = revisions.find(value => value.id === beforeId);
   const savedAfter = revisions.find(value => value.id === afterId);
-  const currentLabel = `${currentSnapshot.dirty ? '현재 미저장 초안' : currentSource} · 버전 ${currentSnapshot.version} 기준`;
+  const currentLabel = `${currentSnapshot.dirty ? '현재 미저장 초안' : currentSource} 기준`;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent showCloseButton={false} className="document-diff-dialog flex max-h-[94vh] w-[min(1240px,calc(100%-50px))] max-w-none flex-col gap-0 overflow-hidden p-0 text-fg-secondary sm:max-w-none max-[800px]:max-h-[97vh] max-[800px]:w-[calc(100%-24px)]"
       onOpenAutoFocus={event => { event.preventDefault(); closeRef.current?.focus(); }} onCloseAutoFocus={event => event.preventDefault()}

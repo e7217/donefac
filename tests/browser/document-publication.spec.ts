@@ -210,8 +210,8 @@ test('360px에서 발행본과 고정 검토본의 차이를 보고 메모와 �
       releaseComparison();
     }
     expect((await pairResponse).status()).toBe(200);
-    await expect(comparison).toContainText(`발행본 · 버전 ${original.version}`);
-    await expect(comparison).toContainText(`검토본 · 버전 ${candidate.version}`);
+    await expect(comparison).toContainText(/발행본 · \d+월 \d+일 오[전후] \d+:\d{2}/);
+    await expect(comparison).toContainText(/검토본 · \d+월 \d+일 오[전후] \d+:\d{2}/);
     await expect(comparison).toContainText(original.title);
     await expect(comparison).toContainText(candidate.title);
     await expect(comparison).toContainText('현재 발행 중인 원래 절차');
