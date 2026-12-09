@@ -1,12 +1,12 @@
 import { useState, type ComponentProps, type PointerEventHandler, type ReactNode } from 'react';
 import { BarChart3, BookOpen, CalendarRange, ChevronDown, ChevronRight, CircleDot, ClipboardList, Command, GitBranch, KeyRound,
-  LayoutDashboard, ListTodo, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, X, type LucideIcon } from 'lucide-react';
+  Inbox, LayoutDashboard, ListTodo, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, X, type LucideIcon } from 'lucide-react';
 import type { Project } from '@/shared/types';
 import { Button } from '@/src/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/src/components/ui/collapsible';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupAction, SidebarGroupLabel, SidebarHeader, SidebarMenu,
-  SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubItem, SidebarResizeHandle, useSidebar,
+  SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubItem, SidebarResizeHandle, SidebarTrigger, useSidebar,
 } from '@/src/components/ui/sidebar';
 import { cn } from '@/src/lib/utils';
 import { activeMoreView, activeNavTab, navGroupOf, MORE_NAV_ITEMS, type MoreNavView, type NavGroupId, type NavLocation } from './nav-groups';
@@ -31,6 +31,13 @@ type WorkspaceSidebarProps = {
   onSelectProject: (id: string) => void;
   onCreateProject: () => void;
   onGanttPointerDown: PointerEventHandler<HTMLButtonElement>;
+  /** Review requests assigned to the actor; null while unknown. */
+  publicationCount: number | null;
+  onOpenPublication: () => void;
+  /** The 알림 menu item and its panel; receives a callback that closes the mobile sheet. */
+  notifications: ((closeMobile: () => void) => ReactNode) | null;
+  /** The current user and actor switcher, shown at the bottom. */
+  user: ReactNode;
 };
 
 /* Sub-navigation stays visible as icons in the collapsed sidebar, so 업무·문서 remain one click away. */
@@ -74,19 +81,29 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
       <div className="flex items-center gap-2.5 px-1 group-data-[collapsible=icon]:px-0">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand text-fg-on-color"><Command size={18} aria-hidden="true"/></span>
         <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><strong className="block truncate text-lg font-bold tracking-tight text-fg-primary">Donefac</strong></div>
-        {isMobile && <Button variant="ghost" size="icon-sm" onClick={() => setOpenMobile(false)} aria-label="메뉴 닫기"><X size={18}/></Button>}
+        {isMobile ? <Button variant="ghost" size="icon-sm" onClick={() => setOpenMobile(false)} aria-label="메뉴 닫기"><X size={18}/></Button>
+          : <SidebarTrigger className="size-8 shrink-0 group-data-[collapsible=icon]:hidden" {...ganttFocus(ganttView)}/>}
       </div>
-      <SidebarMenu><SidebarMenuItem>
-        <SidebarMenuButton type="button" variant="outline" tooltip="업무와 문서 검색" onClick={() => { closeMobile(); props.onOpenSearch(); }}
+      {!isMobile && state === 'collapsed' && <SidebarMenu><SidebarMenuItem>
+        <SidebarTrigger className="size-8" {...ganttFocus(ganttView)}/>
+      </SidebarMenuItem></SidebarMenu>}
+      {/* Narrow screens open search from the slim top bar instead. */}
+      {!isMobile && <SidebarMenu><SidebarMenuItem>
+        <SidebarMenuButton type="button" variant="outline" tooltip="통합 검색" onClick={() => { closeMobile(); props.onOpenSearch(); }}
           className="min-h-8 text-sm text-fg-placeholder hover:bg-surface-1 [&>svg]:text-fg-placeholder group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:[&>svg]:text-fg-tertiary">
-          <Search aria-hidden="true"/><span className="min-w-0 truncate">업무와 문서 검색</span>
-          <kbd className="ml-auto whitespace-nowrap group-data-[collapsible=icon]:hidden">⌘ K</kbd>
+          <Search aria-hidden="true"/><span className="min-w-0 truncate">통합 검색</span>
+          <kbd aria-hidden="true" className="ml-auto whitespace-nowrap group-data-[collapsible=icon]:hidden">⌘ K</kbd>
         </SidebarMenuButton>
-      </SidebarMenuItem></SidebarMenu>
+      </SidebarMenuItem></SidebarMenu>}
     </SidebarHeader>
     <SidebarContent className="gap-1 px-1 group-data-[collapsible=icon]:px-0">
       <SidebarGroup className="py-1">
         <nav aria-label="워크스페이스"><SidebarMenu>
+          {props.notifications && <SidebarMenuItem>{props.notifications(closeMobile)}</SidebarMenuItem>}
+          <SidebarMenuItem><NavItem icon={Inbox} label="검토함·발행본" aria-label="검토함·발행본" active={location.view === 'publication'}
+            count={props.publicationCount ? (props.publicationCount > 99 ? '99+' : props.publicationCount) : undefined}
+            aria-description={props.publicationCount === null ? undefined : `배정된 검토 ${props.publicationCount}개`}
+            onClick={() => { closeMobile(); props.onOpenPublication(); }}/></SidebarMenuItem>
           <SidebarMenuItem><NavItem icon={LayoutDashboard} label="팀 개요" active={group === 'team'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('team')}/></SidebarMenuItem>
           <SidebarMenuItem><NavItem icon={CircleDot} label="내 업무" active={location.view === 'mywork'} count={props.myWorkCount} onClick={() => onNavigate('mywork')}/></SidebarMenuItem>
           <SidebarMenuItem><NavItem icon={Star} label="즐겨찾기" active={location.view === 'favorites'} {...ganttFocus(ganttView)} onClick={() => onNavigate('favorites')}/></SidebarMenuItem>
@@ -143,7 +160,8 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
           <a href="/pilot-access" target="_blank" rel="noopener noreferrer"><KeyRound aria-hidden="true"/><span className="min-w-0 flex-1 truncate">팀 접속</span></a>
         </SidebarMenuButton></SidebarMenuItem>}
       </SidebarMenu>
-      <div className="local-status flex items-center gap-1.5 px-2.5 pt-3 text-2xs text-fg-tertiary group-data-[collapsible=icon]:hidden">
+      <div className="mt-2 border-t border-border-subtle pt-2 group-data-[collapsible=icon]:hidden">{props.user}</div>
+      <div className="local-status flex items-center gap-1.5 px-2.5 pt-2 text-2xs text-fg-tertiary group-data-[collapsible=icon]:hidden">
         <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden="true"/>{props.environmentLabel}
         <span className="ml-auto">v0.1</span>
       </div>

@@ -150,7 +150,7 @@ test('the label filter opens from the document list search row', async ({ page, 
     await expect(filter).toBeVisible();
     await toggle.click();
     await expect(filter).toHaveCount(0);
-    // The document header shows the location, so the topbar has no breadcrumbs and the group no tab bar.
+    // The document header shows the location, so there are no breadcrumbs and the group has no tab bar.
     await expect(page.locator('.breadcrumbs')).toHaveCount(0);
     await expect(page.getByRole('navigation', { name: '문서 화면', exact: true })).toHaveCount(0);
   } finally {

@@ -55,7 +55,8 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   const workspace = workspaceNav(page);
   for (const name of ['팀 개요', '즐겨찾기']) await expect(workspace.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(workspace.getByRole('button', { name: /^내 업무 \d+$/u })).toBeVisible();
-  await expect(workspace.getByRole('button')).toHaveCount(3);
+  for (const name of ['알림', '검토함·발행본']) await expect(workspace.getByRole('button', { name, exact: true })).toBeVisible();
+  await expect(workspace.getByRole('button')).toHaveCount(5);
   const projectMenu = projectNav(page, project);
   for (const name of ['개요', '스프린트', '업무 접수', '문서', '더보기']) await expect(projectMenu.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(projectMenu.getByRole('button', { name: /^업무 \d+$/u })).toBeVisible();
@@ -73,7 +74,8 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await expectCurrent(work, '목록 · 보드');
   await expectCurrent(projectMenu, /^업무 \d+$/u);
   await expect(page.locator('.main-content').getByText(issue.title).first()).toBeVisible();
-  await expect(page.locator('.breadcrumbs')).toHaveText(new RegExp(`워크스페이스.*${project.name}.*업무.*목록 · 보드`, 'u'));
+  // There is no topbar: the sidebar and the tab bar show the location.
+  await expect(page.locator('.breadcrumbs, .topbar')).toHaveCount(0);
 
   await work.getByRole('button', { name: '간트', exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/gantt`);
@@ -95,17 +97,16 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await projectMenu.getByRole('button', { name: '문서', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/documents`));
   // Like Notion, the documents screen has no tab bar or top location: its list sits in the sidebar under 문서
-  // and 검토함·발행본 opens from the topbar inbox.
+  // and 검토함·발행본 opens from the sidebar.
   await expect(tabs(page, '문서')).toHaveCount(0);
-  await expect(page.locator('.breadcrumbs')).toHaveCount(0);
   await expectCurrent(projectMenu, '문서');
   await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
-  await page.locator('.topbar').getByRole('button', { name: '검토함·발행본', exact: true }).click();
+  await workspace.getByRole('button', { name: '검토함·발행본', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/publication`));
   await expect(tabs(page, '문서')).toHaveCount(0);
   await expectCurrent(projectMenu, '문서');
   await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
-  await expect(page.locator('.breadcrumbs')).toHaveText(new RegExp(`워크스페이스.*${project.name}.*문서.*검토함 · 발행본`, 'u'));
+  await expectCurrent(workspace, '검토함·발행본');
 
   await workspace.getByRole('button', { name: '팀 개요', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/teamoverview`));
@@ -123,7 +124,6 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/reports/decision-follow-ups`));
   await expectCurrent(team, '팀 결정 후속 업무');
   await expect(projectMenu.getByRole('button', { name: '더보기', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('.breadcrumbs')).toHaveText(/워크스페이스.*팀 개요.*팀 결정 후속 업무/u);
 });
 
 test('이전 주소는 해당 화면과 탭을 열고 더보기는 보고서에서 자동으로 펼친다', async ({ page, navigationGroups }) => {
@@ -184,8 +184,7 @@ test('설정 섹션은 주소로 열리고 숨긴 섹션의 미저장 입력을 
 
   await sections.getByRole('button', { name: '업무 구성', exact: true }).click();
   await expect.poll(() => hash(page)).toBe(`#/${project.id}/settings?section=work`);
-  await expect(page.locator('.breadcrumbs')).toHaveText(/워크스페이스.*설정.*업무 구성/u);
-  await expect(page.locator('.breadcrumbs')).not.toContainText(project.name);
+  await expectCurrent(sidebar(page), '워크스페이스 설정');
   const workflow = page.getByRole('region', { name: '프로젝트 워크플로 설정' });
   const stateName = workflow.getByLabel('상태 1 이름', { exact: true });
   await expect(stateName).toBeEnabled();
