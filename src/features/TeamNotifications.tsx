@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { Archive, ArchiveRestore, Bell, Check, Mail, RefreshCw, X } from 'lucide-react';
 import type { TeamNotification, TeamNotificationFilter, TeamNotificationInboxChange, TeamNotificationKind, TeamNotificationPage, User } from '../../shared/types';
 import { api, relativeTime } from '../lib/api';
 import { cn } from '@/src/lib/utils';
 import { Button } from '@/src/components/ui/button';
 import { Toggle } from '@/src/components/ui/toggle';
+import { SidebarMenuBadge, SidebarMenuButton } from '@/src/components/ui/sidebar';
 
 const emptyText = 'm-0 px-3.5 py-5 text-center text-sm text-fg-tertiary';
 const rowAction = 'text-brand-fg hover:text-brand-fg';
@@ -16,7 +17,12 @@ interface TeamNotificationsProps {
   actorId: string;
   users: User[];
   onOpen: (notification: TeamNotification) => Promise<boolean>;
+  /** `sidebar` renders the trigger as a sidebar menu item and opens the panel beside the sidebar. */
+  variant?: 'icon' | 'sidebar';
 }
+
+const PANEL_MAX_HEIGHT = 520;
+const PANEL_GAP = 8;
 
 const EVENT_LABELS: Record<TeamNotificationKind, string> = {
   'issue-created': '새 업무',
@@ -61,8 +67,9 @@ export default function TeamNotifications(props: TeamNotificationsProps) {
   return <NotificationInbox key={props.actorId} {...props} />;
 }
 
-function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
+function NotificationInbox({ actorId, users, onOpen, variant = 'icon' }: TeamNotificationsProps) {
   const [open, setOpen] = useState(false);
+  const [panelPosition, setPanelPosition] = useState<CSSProperties>();
   const [filter, setFilter] = useState<TeamNotificationFilter>('all');
   const [page, setPage] = useState<NotificationResults | null>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -76,6 +83,20 @@ function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
   const writeRequest = useRef<AbortController | null>(null);
   const paged = useRef(false);
   const panelId = useId();
+
+  // The sidebar scrolls and clips its content, so the sidebar panel is fixed beside the trigger instead.
+  useLayoutEffect(() => {
+    if (!open || variant !== 'sidebar') return;
+    const place = () => {
+      const rect = trigger.current?.getBoundingClientRect();
+      if (!rect || window.innerWidth < 681) return setPanelPosition(undefined);
+      const top = Math.max(PANEL_GAP, Math.min(rect.top, window.innerHeight - PANEL_MAX_HEIGHT - PANEL_GAP));
+      setPanelPosition({ left: rect.right + PANEL_GAP, top });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, variant]);
 
   const load = useCallback(async (requestedFilter: TeamNotificationFilter | null, before?: string) => {
     readRequest.current?.abort();
@@ -252,6 +273,14 @@ function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
     void load(filter);
   }
 
+  function toggle() {
+    if (open) return dismiss(true);
+    if (busy) return;
+    resetList();
+    setFilter('all');
+    setOpen(true);
+  }
+
   const items = page?.items ?? [];
   const titleId = `${panelId}-title`;
   const countId = `${panelId}-count`;
@@ -264,21 +293,22 @@ function NotificationInbox({ actorId, users, onOpen }: TeamNotificationsProps) {
     <div className="relative" ref={wrapper} onBlur={event => {
       if (open && event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) dismiss(false);
     }}>
-      <Button ref={trigger} variant="ghost" size="icon" className="relative text-fg-tertiary aria-expanded:bg-brand-subtle aria-expanded:text-brand-fg disabled:opacity-45" type="button" title="알림" aria-label="알림"
+      {variant === 'sidebar' ? <SidebarMenuButton ref={trigger} type="button" tooltip="알림" className="nav-item aria-expanded:bg-sidebar-accent"
+        aria-label="알림" aria-describedby={count === null ? undefined : countId} aria-haspopup="dialog"
+        aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={!actorId} onClick={toggle}>
+        <Bell aria-hidden="true" /><span className="min-w-0 flex-1 truncate">알림</span>
+        {count !== null && count > 0 && <SidebarMenuBadge className="rounded-2xl bg-brand px-1.5 font-bold text-fg-on-color" aria-hidden="true">{count > 99 ? '99+' : count}</SidebarMenuBadge>}
+      </SidebarMenuButton> : <Button ref={trigger} variant="ghost" size="icon" className="relative text-fg-tertiary aria-expanded:bg-brand-subtle aria-expanded:text-brand-fg disabled:opacity-45" type="button" title="알림" aria-label="알림"
         aria-describedby={count === null ? undefined : countId} aria-haspopup="dialog"
         aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={!actorId}
-        onClick={() => {
-          if (open) return dismiss(true);
-          if (busy) return;
-          resetList();
-          setFilter('all');
-          setOpen(true);
-        }}>
+        onClick={toggle}>
         <Bell size={18} aria-hidden="true" />
         {count !== null && count > 0 && <span className="pointer-events-none absolute -top-0.5 -right-1.5 min-w-4 rounded-2xl border border-surface-1 bg-brand px-0.75 text-2xs leading-[14px] font-bold text-fg-on-color" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
-      </Button>
+      </Button>}
       {count !== null && <span id={countId} className="sr-only">읽지 않은 알림 {count}개</span>}
-      {open && <section className="absolute top-[calc(100%+12px)] -right-8 z-[44] flex max-h-[min(520px,calc(100dvh-80px))] w-[min(364px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-1 shadow-md max-[680px]:fixed max-[680px]:top-[53px] max-[680px]:right-3 max-[680px]:w-[min(364px,calc(100%-24px))]" id={panelId} role="dialog" aria-labelledby={titleId}>
+      {open && <section className={cn('flex max-h-[min(520px,calc(100dvh-80px))] w-[min(364px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-1 text-fg-primary shadow-md max-[680px]:fixed max-[680px]:top-[53px] max-[680px]:w-[min(364px,calc(100%-24px))]',
+        variant === 'sidebar' ? 'fixed z-[400] max-h-[min(520px,calc(100dvh-16px))] max-[680px]:left-3' : 'absolute top-[calc(100%+12px)] -right-8 z-[44] max-[680px]:right-3')}
+        style={variant === 'sidebar' ? panelPosition : undefined} id={panelId} role="dialog" aria-labelledby={titleId}>
         <span id={unreadId} hidden>읽지 않음</span>
         <header className="flex items-center gap-1 px-3 py-2">
           <h2 id={titleId} className="m-0 flex-1 text-lg">팀 알림</h2>

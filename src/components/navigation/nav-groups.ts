@@ -1,5 +1,5 @@
 /**
- * Sidebar groups and the tab bar under the topbar. Routes and views are
+ * Sidebar groups and the tab bar at the top of the content. Routes and views are
  * unchanged: a tab is only a presentation of an existing view (plus the team
  * scope of gantt and decision follow-ups).
  */
