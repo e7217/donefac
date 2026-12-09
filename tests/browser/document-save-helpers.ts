@@ -13,7 +13,8 @@ export async function waitDocumentSaved(page: Page, timeout = 10_000) {
 
 /** Waits for the automatic start of collaboration on an opened document. */
 export async function waitCollaborationStarted(page: Page) {
-  await expect(page.getByRole('button', { name: '버전 기록', exact: true })).toBeVisible();
+  // The collaboration status is announced, not shown, while connected (#26).
+  await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
   await expect(documentSaveState(page)).toHaveText('동기화됨');
 }
 

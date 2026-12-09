@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIResponse, type BrowserContext, type Page, type Response } from '@playwright/test';
 import { documentSectionHash, isDocumentSectionId, parseDocumentHash } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, LinkedDocumentCreationResult, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentMenuAction } from '../browser/document-editor-helpers';
 
 interface NativeKnowledgeFixture {
   projectId: string;
@@ -93,12 +94,12 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
     await expect(foundHeading).toBeFocused({ timeout });
     await expect(foundHeading).toHaveAttribute('data-document-section-id', sectionId, { timeout });
     expect(parseDocumentHash(new URL(peer.url()).hash)).toEqual({ id: documentId, sectionId });
-    await peer.getByRole('button', { name: '저장본 읽기', exact: true }).click({ timeout });
+    await runDocumentMenuAction(peer, '저장본 읽기');
     const reading = peer.getByRole('article', { name: '저장본 읽기', exact: true });
     await expect(reading.getByRole('heading', { name: sectionTitle, level: 2, exact: true })).toBeVisible({ timeout });
     await expect(reading).toContainText(publishedBody, { timeout });
 
-    await source.getByRole('button', { name: '검토·발행', exact: true }).click({ timeout });
+    await runDocumentMenuAction(source, '검토·발행');
     await sourcePublication.getByLabel('검토자', { exact: true }).selectOption(reviewerId, { timeout });
     const requested = nextWrite(source, 'POST', publicationPath);
     await sourcePublication.getByRole('button', { name: '검토 요청 보내기', exact: true }).click({ timeout });
@@ -120,7 +121,7 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
     await peer.goto(new URL(route, origin).href, { waitUntil: 'domcontentloaded', timeout });
     await peer.reload({ waitUntil: 'domcontentloaded', timeout });
     await expect(peer.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(draftTitle, { timeout });
-    await peer.getByRole('button', { name: '검토·발행', exact: true }).click({ timeout });
+    await runDocumentMenuAction(peer, '검토·발행');
     const peerPublication = peer.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     const publish = peerPublication.getByRole('button', { name: '검토본 발행', exact: true });
     await expect(publish).toBeDisabled({ timeout });

@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator } from '@playwright/
 import { documentReadingHash, documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentSelectionCommentResult, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 const savedBody = '검토 완료한 저장본 문장';
 const newBody = '편집 화면에 남긴 문장';
@@ -85,7 +86,7 @@ test('저장본의 두 목차에서 이동한 절을 공유하고 브라우저 �
     await expect(page.getByRole('article', { name: '저장본 읽기' }).getByRole('heading', { name: title, exact: true })).toBeFocused();
   };
   const assertCopy = async (sectionId?: string) => {
-    await page.getByRole('button', { name: '읽기 링크 복사', exact: true }).press('Enter');
+    await runDocumentMenuAction(page, '읽기 링크 복사');
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(`/${readHash(sectionId)}`, baseURL).href);
   };
   try {
@@ -179,7 +180,7 @@ test('360px 저장본 읽기에서 절·참조·첨부를 열고 이전 편집�
     await comment.fill('아직 보내지 않은 합성 댓글');
     await page.getByRole('button', { name: '정보 패널 닫기', exact: true }).press('Enter');
 
-    await page.getByRole('button', { name: '저장본 읽기', exact: true }).press('Enter');
+    await runDocumentMenuAction(page, '저장본 읽기');
     const readHash = documentReadingHash(created.id, projectId, sectionId);
     await expect(page).toHaveURL(url => url.hash === readHash);
     const reader = page.getByRole('article', { name: '저장본 읽기', exact: true });
@@ -190,7 +191,7 @@ test('360px 저장본 읽기에서 절·참조·첨부를 열고 이전 편집�
     await expect(page.getByRole('toolbar', { name: '문서 서식' })).toHaveCount(0);
     await expect(reader.getByText('읽기 테스트')).toBeVisible();
     await expect(reader.getByRole('button', { name: `참조 문서 열기 ${peer.title}` })).toBeVisible();
-    await page.getByRole('button', { name: '읽기 링크 복사' }).press('Enter');
+    await runDocumentMenuAction(page, '읽기 링크 복사');
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(new URL(`/${readHash}`, baseURL).href);
     await expect(reader.getByRole('button', { name: `절 링크 복사 ${sectionTitle}` })).toHaveCount(0);
     await reader.locator('summary').first().press('Enter');
@@ -375,7 +376,7 @@ test('공유한 읽기 주소는 편집 연결 없이 열리고 열린 공동 �
     await expect(page.locator('.docs-collaboration-state')).toHaveText('연결 끊김');
     await page.keyboard.insertText(' 내 오프라인 입력');
     await expect(page.locator('.docs-collaboration-state')).toHaveText('연결 끊김 · 편집 보관 중');
-    await page.getByRole('button', { name: '저장본 읽기', exact: true }).press('Enter');
+    await runDocumentMenuAction(page, '저장본 읽기');
     await expect(reader).toContainText('편집 화면에 저장 대기 중인 변경이 있습니다.');
     await expect(reader).not.toContainText('내 오프라인 입력');
     await page.context().setOffline(false);
@@ -424,7 +425,7 @@ test('360px 저장본에서 서식과 접힌 본문의 검색 결과를 이동�
     await waitManualEditor(page);
     await placeCursor(editorParagraph, false);
     await page.keyboard.insertText(' 검색에 제외할 편집 초안');
-    await page.getByRole('button', { name: '저장본 읽기', exact: true }).press('Enter');
+    await runDocumentMenuAction(page, '저장본 읽기');
     const reader = page.getByRole('article', { name: '저장본 읽기', exact: true });
     const find = page.getByRole('button', { name: '저장본 본문에서 찾기', exact: true });
     const panel = page.getByRole('search', { name: '저장본 본문 찾기' });
@@ -469,7 +470,7 @@ test('360px 저장본에서 서식과 접힌 본문의 검색 결과를 이동�
       data: { expectedVersion: created.version, content: { type: 'doc', content: [paragraph(`동료가 저장한 ${query}`)] } },
     });
     expect(updated.status(), await updated.text()).toBe(200);
-    await page.getByRole('button', { name: '저장본 새로고침', exact: true }).press('Enter');
+    await runDocumentMenuAction(page, '저장본 새로고침');
     await expect(result).toHaveText('1개 중 1번째');
     await expect(currentBlock).toContainText('동료가 저장한');
     await expect(panel.getByRole('button', { name: '모두 바꾸기' })).toHaveCount(0);

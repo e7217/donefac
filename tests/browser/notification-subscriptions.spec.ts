@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentMenuAction, expectDocumentMenuItem } from './document-editor-helpers';
 
 test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원래 항목을 연다', async ({ page, request }) => {
   const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -33,8 +34,13 @@ test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원�
     const issuePanel = page.getByRole('dialog', { name: issue.title, exact: true });
     const issueSubscribe = issuePanel.getByRole('button', { name: '업무 구독', exact: true });
     const issueUnsubscribe = issuePanel.getByRole('button', { name: '업무 구독 해제', exact: true });
-    const docSubscribe = page.getByRole('button', { name: '문서 구독', exact: true });
-    const docUnsubscribe = page.getByRole('button', { name: '문서 구독 해제', exact: true });
+    // The document subscription is an item of the header's document menu (#26).
+    const documentMenuEntry = (name: '문서 구독' | '문서 구독 해제') => ({
+      click: () => runDocumentMenuAction(page, name),
+      toBeEnabled: () => expectDocumentMenuItem(page, name),
+    });
+    const docSubscribe = documentMenuEntry('문서 구독');
+    const docUnsubscribe = documentMenuEntry('문서 구독 해제');
     const selected = page.getByLabel('작업자 선택', { exact: true });
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const notifications = page.getByRole('button', { name: '알림', exact: true });
@@ -59,11 +65,11 @@ test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원�
     await issuePanel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await page.goto(docRoute);
     await docSubscribe.click();
-    await expect(docUnsubscribe).toBeEnabled();
+    await docUnsubscribe.toBeEnabled();
     await selected.selectOption(editor.id);
-    await expect(docSubscribe).toBeEnabled();
+    await docSubscribe.toBeEnabled();
     await selected.selectOption(watcher.id);
-    await expect(docUnsubscribe).toBeEnabled();
+    await docUnsubscribe.toBeEnabled();
 
     for (const [resourceType, resourceId] of [['issue', issue.id], ['document', doc.id]]) {
       const comment = await request.post('/api/comments', {
@@ -105,7 +111,7 @@ test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원�
     const draft = `${updatedTitle} 미저장 초안`;
     await title.fill(draft);
     await docUnsubscribe.click();
-    await expect(docSubscribe).toBeEnabled();
+    await docSubscribe.toBeEnabled();
     await expect(title).toHaveValue(draft);
 
     const nextStatus = await request.patch(`/api/issues/${issue.id}`, {

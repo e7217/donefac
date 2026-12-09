@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 const previewEndpoint = '/api/document-markdown-import/preview';
 const applyEndpoint = '/api/document-markdown-import/apply';
@@ -79,9 +80,7 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
     await page.keyboard.insertText(localDraft);
     await expect(sourceParagraph).toContainText(localDraft.trim());
 
-    const exportMenu = page.getByRole('button', { name: '문서 내보내기', exact: true });
-    await exportMenu.click();
-    await page.getByRole('button', { name: '문서 트리 ZIP 내보내기', exact: true }).click();
+    await runDocumentMenuAction(page, '문서 트리 ZIP 내보내기');
     const exportDialog = page.getByRole('dialog', { name: '문서 Markdown ZIP 내보내기', exact: true });
     const holdingDownload = page.waitForEvent('download');
     await exportDialog.getByRole('button', { name: 'Markdown ZIP 내려받기', exact: true }).click();

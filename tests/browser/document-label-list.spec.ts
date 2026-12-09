@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 async function read<T>(request: APIRequestContext, path: string) {
@@ -111,9 +111,8 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     const after = await read<WorkspaceSnapshot>(request, '/api/workspace');
     expect(after.documents.find(value => value.id === document.id)?.version).toBe(revision.version);
 
-    await page.getByRole('button', { name: '문서 내보내기', exact: true }).click();
     const downloading = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Markdown 내보내기', exact: true }).click();
+    await runDocumentMenuAction(page, 'Markdown 내보내기');
     const file = await (await downloading).path();
     expect(file).not.toBeNull();
     const markdown = await readFile(file!, 'utf8');
@@ -135,7 +134,7 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
 
     await page.goto(`${path}/${document.id}`);
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await dialog.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
     const snapshot = dialog.getByRole('region', { name: '검토 고정본 내용', exact: true });

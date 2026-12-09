@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import { documentLabelKey } from '../../shared/document-labels';
 import type { DocPage, DocRevision, DocumentSiblingOrder, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 
 const name = '문서 순서 편집';
 const orderPath = (document: DocPage) => `/api/documents/${document.id}/sibling-order`;
@@ -86,8 +87,9 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await editor.fill(local);
     await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
 
-    const opener = button(page, name);
-    await opener.click();
+    // The order dialog opens from the document menu and gives focus back to its button (#26).
+    const opener = documentMenuButton(page);
+    await runDocumentMenuAction(page, name);
     const dialog = page.getByRole('dialog', { name, exact: true });
     const list = dialog.getByRole('list', { name: '같은 위치의 문서', exact: true });
     await expectOrder(list, [first, hidden, moving]);

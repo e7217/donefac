@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { AttachmentHead, DocPage, DocRevision, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -119,7 +119,7 @@ test('360px에서 예전 문서 버전을 삽입하고 원본 변경과 휴지�
     await publish(host);
     await archive(source.id);
     await page.reload();
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const publication = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await publication.getByRole('button', { name: '발행본 불러오기', exact: true }).click();
     await expectPinned(publication.getByRole('region', { name: '발행 고정본 내용', exact: true }));

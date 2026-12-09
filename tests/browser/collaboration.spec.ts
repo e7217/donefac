@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/core';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { holdDocumentSaves } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 interface CollaborativeFixture { document: DocPage; requests: APIRequestContext; actorIds: string[]; initialText: string }
 const test = base.extend<{ collaborativeDocument: CollaborativeFixture }>({
@@ -739,7 +740,7 @@ test('문서 복구 뒤의 오래된 오프라인 편집은 자동 적용하지 
     await expect(b.locator('.docs-collaboration-state')).toContainText('연결 끊김');
     await append(b, ' stale-offline');
 
-    await a.getByRole('button', { name: '버전 기록', exact: true }).click();
+    await runDocumentMenuAction(a, '버전 기록');
     await a.locator('.docs-revision').filter({ hasText: '버전 1' }).click();
     a.once('dialog', dialog => dialog.accept());
     await a.getByRole('button', { name: '이 버전으로 복구', exact: true }).click();

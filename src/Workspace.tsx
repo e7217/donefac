@@ -1704,7 +1704,9 @@ const projectViewLabels: Partial<Record<View, string>> = {
   overview: '개요', intake: '업무 접수', reports: '보고서', development: '개발 · GitLab', settings: '설정', mywork: '내 업무', trash: '휴지통',
 };
 
-function Breadcrumbs({ crumbs }: { crumbs: readonly Crumb[] }) {
+function Breadcrumbs({ crumbs: allCrumbs }: { crumbs: readonly Crumb[] }) {
+  // A group named like its tab (문서 > 문서) is shown once.
+  const crumbs = allCrumbs.filter((crumb, index) => crumb.kind !== 'group' || allCrumbs[index + 1]?.label !== crumb.label);
   // The group crumb is repeated by the tab bar, so narrow screens drop it first.
   return <div className="breadcrumbs"><span className="breadcrumb-workspace">워크스페이스</span>
     {crumbs.map((crumb, index) => {

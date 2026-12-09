@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import type { CollaborationSession } from '../../shared/collaboration';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -180,7 +180,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
     await page.goto(path(host));
     await expect(title(page)).toHaveValue(host.title);
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const reviewing = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await reviewing.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
     const frozen = reviewing.getByRole('region', { name: '검토 고정본 내용', exact: true });
@@ -296,7 +296,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
     } });
     expect(requested.status(), await requested.text()).toBe(200);
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const reviewing = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await reviewing.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
     const frozen = reviewing.getByRole('region', { name: '검토 고정본 내용', exact: true });

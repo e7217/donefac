@@ -15,6 +15,7 @@ export default defineConfig({
   use: {
     ...base.use,
     baseURL: url.origin,
+    storageState: { cookies: [], origins: [{ origin: url.origin, localStorage: [{ name: 'donefac.documents.toolbar.v1', value: 'on' }] }] },
     ...(team ? { trace: 'off', screenshot: 'off', video: 'off' } as const : {}),
   },
   webServer: undefined,

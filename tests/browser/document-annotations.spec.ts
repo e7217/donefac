@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { DocPage, DocRevision, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -86,7 +86,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     // The body syncs by itself; a collaborative body enters the history when a version is recorded.
     await waitDocumentSaved(page);
     const recording = page.waitForResponse(response => response.url().endsWith(`/api/documents/${source.id}/checkpoint`) && response.request().method() === 'POST');
-    await page.getByRole('button', { name: '버전 기록', exact: true }).click();
+    await runDocumentMenuAction(page, '버전 기록');
     const recorded = await (await recording).json() as DocRevision;
     await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     const saved = (await (await request.get('/api/workspace')).json() as WorkspaceSnapshot).documents.find(item => item.id === source.id)!;
@@ -100,8 +100,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     expect(saved.plainText).toContain('승인 완료 <확인> 후에 배포');
 
     async function download(label: string) {
-      await page.getByRole('button', { name: '문서 내보내기', exact: true }).click();
-      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label, exact: true }).click()]);
+      const [download] = await Promise.all([page.waitForEvent('download'), runDocumentMenuAction(page, label as '문서 JSON 내보내기' | 'Markdown 내보내기')]);
       return readFileSync((await download.path())!, 'utf8');
     }
     const json = JSON.parse(await download('문서 JSON 내보내기')) as { schemaVersion: number; document: DocPage };

@@ -22,7 +22,11 @@ export function NotificationSubscriptionButton(props: Props) {
   return <SubscriptionButton key={JSON.stringify([props.actorId, props.targetType, props.targetId])} {...props} />;
 }
 
-function SubscriptionButton({ actorId, targetType, targetId, notify, compact }: Props) {
+type SubscriptionTarget = Pick<FeatureProps, 'actorId' | 'notify'> & { targetType: NotificationSubscriptionTarget; targetId: string };
+
+/* The subscription state and toggle, shared by the button and the document actions menu item.
+   Callers key the component that uses it by actor and target so a new target starts fresh. */
+export function useNotificationSubscription({ actorId, targetType, targetId, notify }: SubscriptionTarget) {
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -30,7 +34,7 @@ function SubscriptionButton({ actorId, targetType, targetId, notify, compact }: 
   const path = `/notifications/subscriptions/${targetType}/${encodeURIComponent(targetId)}`;
 
   const load = useCallback(() => {
-    if (request.current) return;
+    if (request.current || !actorId) return;
     const controller = new AbortController();
     request.current = controller;
     void api<NotificationSubscriptionState>(path, {
@@ -80,7 +84,7 @@ function SubscriptionButton({ actorId, targetType, targetId, notify, compact }: 
       load();
       return;
     }
-    if (subscribed === null || writing) return;
+    if (subscribed === null || writing || !actorId) return;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -123,10 +127,15 @@ function SubscriptionButton({ actorId, targetType, targetId, notify, compact }: 
   const label = `${targetName} 구독${loadFailed ? ' 다시 불러오기' : subscribed ? ' 해제' : ''}`;
   const Icon = loadFailed ? RefreshCw : subscribed ? BellRing : Bell;
   const busy = writing || (subscribed === null && !loadFailed);
+  return { subscribed, label, Icon, busy, toggle };
+}
+
+function SubscriptionButton({ compact, ...target }: Props) {
+  const { subscribed, label, Icon, busy, toggle } = useNotificationSubscription(target);
   /* `notification-subscription-button` stays as a marker for the document tree's compact rules. */
   return <Button type="button" variant="ghost" size={compact ? 'icon' : 'default'}
     className={cn('notification-subscription-button', !compact && 'px-2 text-xs', subscribed && 'bg-brand-subtle text-brand-fg hover:bg-brand-subtle-hover hover:text-brand-fg')}
-    disabled={busy} aria-label={label} aria-busy={busy} title={targetType === 'space' || compact ? label : undefined} onClick={() => void toggle()}>
+    disabled={busy} aria-label={label} aria-busy={busy} title={target.targetType === 'space' || compact ? label : undefined} onClick={() => void toggle()}>
     <Icon size={compact ? 16 : 14} aria-hidden="true" />{compact ? null : <> <span>{label}</span></>}
   </Button>;
 }

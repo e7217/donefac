@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Comment, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentMenuAction, expectDocumentMenuItem } from '../browser/document-editor-helpers';
 
 test('a blank built pilot supports intake, Gantt planning and a linked document handoff', async ({ page, browser, baseURL, request }) => {
   test.setTimeout(90_000);
@@ -129,9 +130,9 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   await expect(page.locator('.docs-prose').getByRole('table')).toContainText(tableValue);
   await page.getByRole('button', { name: '저장', exact: true }).click();
   await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-  await page.getByRole('button', { name: '공간 홈으로 지정', exact: true }).click();
-  await expect(page.getByRole('button', { name: '공간 홈 해제', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: '저장본 읽기', exact: true }).click();
+  await runDocumentMenuAction(page, '공간 홈으로 지정');
+  await expectDocumentMenuItem(page, '공간 홈 해제');
+  await runDocumentMenuAction(page, '저장본 읽기');
   await expect(page.getByRole('article', { name: '저장본 읽기' })).toContainText(documentBody);
 
   const second = await browser.newContext({ baseURL });

@@ -4,7 +4,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, DocRevision, DocumentPublicationView, Issue, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-helpers';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
-import { insertDocumentBlock } from './document-editor-helpers';
+import { insertDocumentBlock, expectDocumentMenuItem } from './document-editor-helpers';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, holdDocumentSaves, waitCollaborationStarted, waitDocumentEditable, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const richParagraph = (text: string): RichContent => ({
@@ -147,11 +147,10 @@ test('수동 문서의 저장 결과를 확인한 뒤 그 사이 시작된 공�
     headers: { 'X-Actor-Id': peer!.id }, data: { expectedVersion: document.version + 1 },
   });
   expect(enabled.status()).toBe(200);
-  const checkpoint = page.getByRole('button', { name: '버전 기록', exact: true });
-  await expect(checkpoint).toHaveCount(0);
+  await expectDocumentMenuItem(page, '버전 기록', 'absent');
 
   await recover.click();
-  await expect(checkpoint).toBeEnabled();
+  await expectDocumentMenuItem(page, '버전 기록');
   await expect(page.locator('.docs-save-state')).toHaveText('동기화됨');
   await expect(page.locator('.docs-live-prose')).toHaveText(editorText);
   expect(attempts).toHaveLength(2);

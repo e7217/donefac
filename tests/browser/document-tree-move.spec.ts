@@ -5,6 +5,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { blockCollaborationStart, failDocumentSaves, waitCollaborationStarted, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 
 function moveResponse(page: Page, path: string) {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
@@ -144,15 +145,16 @@ test('360px에서 하위 문서 변경을 다시 확인하고 트리를 옮긴 �
     await openDetails.click();
     await comment.fill(unsent);
     await closeDetails.click();
-    const opener = page.getByRole('button', { name: '문서 이동', exact: true });
+    // Dialogs opened from the document menu return focus to its button.
+    const opener = documentMenuButton(page);
     const dialog = page.getByRole('dialog', { name: '문서 이동', exact: true });
-    await opener.click();
+    await runDocumentMenuAction(page, '문서 이동');
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
 
-    await opener.click();
+    await runDocumentMenuAction(page, '문서 이동');
     const bounds = await dialog.boundingBox();
     expect(bounds).not.toBeNull();
     expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -276,7 +278,7 @@ test('팀 공통으로 이동한 응답이 유실되면 미리보기로 확인�
     await waitManualEditor(page);
     const activeSpace = page.locator('.docs-breadcrumb > span').first();
     await expect(activeSpace).toHaveText(source.name);
-    await page.getByRole('button', { name: '문서 이동', exact: true }).click();
+    await runDocumentMenuAction(page, '문서 이동');
     const dialog = page.getByRole('dialog', { name: '문서 이동', exact: true });
     await dialog.getByRole('combobox', { name: '이동할 공간', exact: true }).selectOption({ label: '팀 공통 문서' });
     const previewButton = dialog.getByRole('button', { name: '이동 미리보기', exact: true });
@@ -336,7 +338,7 @@ test('360px에서 같은 제목의 상위 문서를 경로로 구분해 이동�
     await page.setViewportSize({ width: 360, height: 820 });
     await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
     await page.goto(`/#/${source.id}/documents/${original.id}`);
-    await page.getByRole('button', { name: '문서 이동', exact: true }).click();
+    await runDocumentMenuAction(page, '문서 이동');
     const move = page.getByRole('dialog', { name: '문서 이동', exact: true });
     await move.getByRole('combobox', { name: '이동할 공간', exact: true }).selectOption(destination.id);
     const moveParent = move.getByRole('combobox', { name: '이동할 상위 문서', exact: true });
@@ -362,7 +364,7 @@ test('360px에서 같은 제목의 상위 문서를 경로로 구분해 이동�
     await expect(move).toBeHidden();
     expect((await snapshot(request)).documents.find(value => value.id === original.id)).toMatchObject({ parentId: secondParent.id });
 
-    await page.getByRole('button', { name: '문서 복제', exact: true }).click();
+    await runDocumentMenuAction(page, '문서 복제');
     const copy = page.getByRole('dialog', { name: '문서 복제', exact: true });
     const copyParent = copy.getByRole('combobox', { name: '복제할 상위 문서', exact: true });
     await expect(copyParent.locator(`option[value="${firstParent.id}"]`)).toHaveText(firstChoice);
