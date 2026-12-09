@@ -39,7 +39,7 @@ export function editorHeadings(content: EditorNode): DocumentOutlineEntry<number
   return headings;
 }
 
-function savedSectionIds(content: RichContent | null | undefined) {
+export function savedSectionIds(content: RichContent | null | undefined) {
   const ids = new Set<string>();
   const pending = content ? [content] : [];
   while (pending.length > 0) {

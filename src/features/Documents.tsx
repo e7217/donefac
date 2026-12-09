@@ -21,12 +21,9 @@ import { createEditorExtensions } from '../../shared/editor-schema';
 import { parseConfluenceJiraList } from '../../shared/confluence-jira-list';
 import { readCycleCompletionRecordId } from '../../shared/cycle-completion-address';
 import { documentLabelKey, normalizeDocumentLabels } from '../../shared/document-labels';
-import { MAX_DOCUMENT_LABEL_LISTS } from '../../shared/document-label-list';
-import { MAX_DOCUMENT_CHILD_LISTS } from '../../shared/document-child-list';
-import { MAX_DOCUMENT_PROPERTY_BLOCKS } from '../../shared/document-properties';
-import { DOCUMENT_CONTENT_SCHEMA_VERSION, DOCUMENT_HEADING_LEVELS, contentReferences, documentContentSchemaVersion, documentPlainText, findDocumentExcerpt, isDocumentHeadingLevel } from '../../shared/document-nodes';
+import { DOCUMENT_CONTENT_SCHEMA_VERSION, DOCUMENT_HEADING_LEVELS, contentReferences, documentContentSchemaVersion, documentPlainText, isDocumentHeadingLevel } from '../../shared/document-nodes';
 import { documentPanelBacklinks, documentPanelReferenceKey, documentPanelReferences } from '../../shared/document-panel-references';
-import { documentReadingHash, isDocumentSectionId, parseDocumentHash, savedDocumentSectionTitle } from '../../shared/document-sections';
+import { documentReadingHash, documentSectionHash, isDocumentSectionId, parseDocumentHash, savedDocumentSectionTitle } from '../../shared/document-sections';
 import { isRelationId } from '../../shared/issue-relations';
 import { inlineAttachmentIdFromUrl } from '../../shared/inline-attachment';
 import { jiraMigratedTargetAddress, type MigratedJiraTarget } from '../../shared/jira-migration-address';
@@ -65,6 +62,10 @@ import { DocumentReadSelectionComment } from './DocumentReadSelectionComment';
 import { DocumentTableTools } from './DocumentTableTools';
 import { DocumentTablePaste } from './DocumentTablePaste';
 import { DocumentBlockOrder } from './DocumentBlockOrder';
+import { DocumentBlockHandle } from './DocumentBlockHandle';
+import { documentBlockLimit } from './document-block-actions';
+import { blockMovesAvailable, caretBlockIndex, moveTopLevelBlock } from './document-block-commands';
+import { savedSectionIds } from './DocumentEditorOutline';
 import { DocumentPageSuggestions } from './DocumentPageSuggestions';
 import { exitDocumentColumnLayout, insertDocumentColumnLayout, unwrapDocumentColumnLayout } from './document-column-layout';
 import { DocumentSelectionCommentDialog, type SelectionCommentSource } from './DocumentSelectionCommentDialog';
@@ -544,6 +545,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const closeAnnotation = useCallback(() => setAnnotationSelection(null), []);
   const [slashQuery, setSlashQuery] = useState<string | null>(null);
   const [slashTop, setSlashTop] = useState(40);
+  /* Ctrl/⌘+Shift+\ bumps this to open the caret block's menu in DocumentBlockHandle. */
+  const [blockMenuRequest, setBlockMenuRequest] = useState(0);
   const [slashIndex, setSlashIndex] = useState(0);
   const editorWrap = useRef<HTMLDivElement>(null);
   const [linkBusy, setLinkBusy] = useState(false);
@@ -2258,8 +2261,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
   function insertExcerpt() {
     if (!editor?.isEditable) return;
-    if (findDocumentExcerpt(editor.getJSON() as RichContent)) {
-      notify('이 문서에 이미 발췌 구역이 있습니다.', 'error');
+    const limit = documentBlockLimit(editor.state.doc, 'documentExcerpt');
+    if (limit) {
+      notify(limit, 'error');
       return;
     }
     if (!insertDocumentExcerpt(editor)) notify('이 위치에는 발췌 구역을 넣을 수 없습니다.', 'error');
@@ -2268,11 +2272,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   function insertDocumentList(type: 'documentLabelList' | 'documentChildList') {
     if (!editor?.isEditable || !selectedPage) return;
     const isChildList = type === 'documentChildList';
-    const max = isChildList ? MAX_DOCUMENT_CHILD_LISTS : MAX_DOCUMENT_LABEL_LISTS;
-    let count = 0;
-    editor.state.doc.descendants(node => { if (node.type.name === type) count++; });
-    if (count >= max) {
-      notify(`${isChildList ? '하위 문서 목록' : '라벨별 문서 목록'}은 문서당 ${max}개까지 넣을 수 있습니다.`, 'error');
+    const limit = documentBlockLimit(editor.state.doc, type);
+    if (limit) {
+      notify(limit, 'error');
       return;
     }
     return editor.chain().focus().insertContent([
@@ -2282,12 +2284,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
   function insertPropertyBlock(type: 'documentProperties' | 'documentPropertyReport') {
     if (!editor?.isEditable || !selectedPage) return;
-    let count = 0;
-    editor.state.doc.descendants(node => {
-      if (node.type.name === 'documentProperties' || node.type.name === 'documentPropertyReport') count++;
-    });
-    if (count >= MAX_DOCUMENT_PROPERTY_BLOCKS) {
-      notify(`속성과 속성 보고서는 한 문서에 합계 ${MAX_DOCUMENT_PROPERTY_BLOCKS}개까지 넣을 수 있습니다.`, 'error');
+    const limit = documentBlockLimit(editor.state.doc, type);
+    if (limit) {
+      notify(limit, 'error');
       return;
     }
     const block = type === 'documentProperties' ? { type } : { type, attrs: { projectId: selectedPage.projectId } };
@@ -2527,6 +2526,20 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const canRequestPublication = Boolean(draft && !draft.dirty && !saving && !bodyReadOnly &&
     (!liveMode || (liveState?.phase === 'connected' && !liveState.pending)));
   const selectionDocument = liveMode ? liveState?.document : latestPage;
+  const savedBodySectionIds = savedSectionIds(selectionDocument?.content);
+  // The block handle, its menu and the move shortcut work wherever the toolbar's move buttons do.
+  const blockActionsAvailable = Boolean(editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen &&
+    !checklistReselecting && !issueDrawerOpen && draft?.id === selectedPageId);
+  async function copyBodySectionLink(sectionId: string) {
+    if (!draft) return;
+    const href = new URL(documentSectionHash(draft.id, sectionId, selectedPage?.projectId ?? projectId), window.location.href).href;
+    try {
+      await navigator.clipboard.writeText(href);
+      notify('절 링크를 복사했습니다.', 'success');
+    } catch {
+      notify('주소창에서 절 링크를 복사해 주세요.', 'error');
+    }
+  }
   let selectionUnavailable: string | null = null;
   if (draft?.bodyDirty) selectionUnavailable = '선택한 내용을 사용하려면 변경한 본문을 먼저 저장해 주세요.';
   else if (liveMode && (liveState?.phase !== 'connected' || liveState.pending)) {
@@ -2701,6 +2714,25 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       event.stopPropagation();
       openFind();
       return;
+    }
+    // Like Notion: Ctrl/⌘+Shift+↑/↓ moves the caret block and Ctrl/⌘+Shift+\ opens its block menu.
+    if (blockActionsAvailable && editor && (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && !event.nativeEvent.isComposing &&
+        target instanceof Element && target.closest('[contenteditable]') === editor.view.dom) {
+      if (key === 'ArrowUp' || key === 'ArrowDown') {
+        const index = caretBlockIndex(editor);
+        if (index === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!blockMovesAvailable(editor, liveMode)) notify('이 문서의 블록 이동 기록이 한도에 도달했습니다.', 'error');
+        else moveTopLevelBlock(editor, index, index + (key === 'ArrowUp' ? -1 : 1), liveMode);
+        return;
+      }
+      if (event.code === 'Backslash') {
+        event.preventDefault();
+        event.stopPropagation();
+        setBlockMenuRequest(value => value + 1);
+        return;
+      }
     }
     navigateSlash(event);
   }
@@ -3146,6 +3178,10 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   event.preventDefault();
                 }
               }}>{liveMode && activeSession ? <CollaborativeEditor key={`${draft.id}:${actorId}`} session={activeSession} actorId={actorId} labels={draft.labels} locked={restoring} onEditor={receiveLiveEditor} onContent={receiveLiveContent} onDocument={receiveLiveDocument} onState={receiveLiveState} onSessionDisabled={receiveDisabledSession} onOpenCopy={openRecoveryCopy} notify={notify} /> : <EditorContent editor={manualEditor} />}
+                {editor && blockActionsAvailable && <DocumentBlockHandle key={documentScope} editor={editor} collaborative={liveMode}
+                  menuRequest={blockMenuRequest} notify={notify} commentUnavailable={selectionUnavailable ?? undefined}
+                  onComment={(range, opener) => { if (selectionDocument) openSelectionComment(selectionDocument, opener, range); }}
+                  sectionLink={{ pending: id => !savedBodySectionIds.has(id), copy: id => void copyBodySectionLink(id) }} />}
                 {editor && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
                   <DocumentPageSuggestions key={documentScope} editor={editor} wrap={editorWrap} documentId={draft.id} documents={data.documents} projects={data.projects} />}
                 {!checklistReselecting && !bodyReadOnly && matchingSlashCommands.length > 0 && <div className="docs-slash-menu docs-popover" role="group" aria-label="블록 추가" style={{ top: slashTop }}>
