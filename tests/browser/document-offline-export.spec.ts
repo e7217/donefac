@@ -6,6 +6,7 @@ import { parse } from 'marked';
 import { readLegacyArchive } from '../../server/legacy-import-archive';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 
 const exportEndpoint = '/api/document-exports/markdown.zip';
 const body = (text: string, ...nodes: RichContent[]): RichContent => ({ type: 'doc', content: [
@@ -70,9 +71,8 @@ test('360px에서 문서 트리 ZIP을 내려받고 발행본이 없는 오류 �
     await page.keyboard.press('End');
     await page.keyboard.insertText(localDraft);
     await expect(paragraph).toContainText(localDraft.trim());
-    const menu = page.getByRole('button', { name: '문서 내보내기', exact: true });
-    await menu.click();
-    await page.getByRole('button', { name: '문서 트리 ZIP 내보내기', exact: true }).click();
+    const menu = documentMenuButton(page);
+    await runDocumentMenuAction(page, '문서 트리 ZIP 내보내기');
     const dialog = page.getByRole('dialog', { name: '문서 Markdown ZIP 내보내기', exact: true });
     await expect(dialog).toBeVisible();
     const bounds = await dialog.boundingBox();

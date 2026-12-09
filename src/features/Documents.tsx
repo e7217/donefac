@@ -85,7 +85,8 @@ import { COMMENT_LIST_CHANGED, CommentTrashButton } from './CommentTrashButton';
 import { CommentMentionInput, commentDraftPayload, decodeCommentDraft, emptyCommentDraft, encodeCommentDraft, sameCommentDraft, type CommentDraft } from './CommentMentions';
 import { DocumentReplyComposer, DocumentReplyList, useDocumentCommentReply } from './DocumentCommentReplies';
 import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
-import { DocumentSpaceHomeAction } from './DocumentSpaceHomeAction';
+import { DocumentActionsMenu } from './DocumentActionsMenu';
+import { useDocumentToolbarPreference } from './document-toolbar-preference';
 import { FavoriteAction } from './FavoritesState';
 import { CollaborativeEditor } from './CollaborativeEditor';
 import type { CollaborationSession } from '../../shared/collaboration';
@@ -133,7 +134,6 @@ type Draft = DocumentMetadata & {
   baseMetadata?: DocumentMetadata;
   baseProjectId?: string | null;
 };
-const exportItemClass = 'w-full justify-start px-2.5 text-xs font-normal text-fg-secondary hover:text-brand-fg';
 const commentActionClass = 'text-xs text-fg-secondary aria-disabled:cursor-default aria-disabled:opacity-65 max-[560px]:min-h-11 max-[560px]:min-w-11';
 const noticeAction = { type: 'button', variant: 'link', size: 'xs', className: docsNoticeActionClass } as const;
 
@@ -496,13 +496,15 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     setTemplateManager(null);
     requestAnimationFrame(() => templateManagerOpener.current?.focus({ preventScroll: true }));
   }, []);
-  const [exportOpen, setExportOpen] = useState(false);
-  const exportMenuTrigger = useRef<HTMLButtonElement>(null);
+  /* The document header's "⋯" menu trigger: dialogs opened from it return focus here. */
+  const documentMenuTrigger = useRef<HTMLButtonElement>(null);
+  const [toolbarShown, setToolbarShown] = useDocumentToolbarPreference();
+  const [labelFilterOpen, setLabelFilterOpen] = useState(false);
+  const labelFilterId = useId();
   const offlineExportOpener = useRef<HTMLButtonElement>(null);
   const [offlineExport, setOfflineExport] = useState<DocumentOfflineExportScope | null>(null);
   function openOfflineExport(scope: DocumentOfflineExportScope, opener: HTMLButtonElement | null) {
     offlineExportOpener.current = opener;
-    setExportOpen(false);
     setOfflineExport(scope);
   }
   function closeOfflineExport() {
@@ -1247,7 +1249,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
         event.preventDefault();
         if (!publicationOpen && !moveOpen && !copyOpen && !orderOpen) void saveDraft();
       }
-      if (event.key === 'Escape') { setSlashQuery(null); setInsertKind(null); setReferenceSelection(null); setIssueBlockSelection(null); setExportOpen(false); }
+      if (event.key === 'Escape') { setSlashQuery(null); setInsertKind(null); setReferenceSelection(null); setIssueBlockSelection(null); }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
@@ -1266,7 +1268,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const openMove = (source: DocPage, destination?: Pick<DocPage, 'projectId' | 'parentId'>) => {
     const blocker = moveBlocker(source.id);
     if (blocker) { notify(blocker, 'error'); return; }
-    setExportOpen(false);
     setMoveRequest({ source, destination });
   };
   const moveSaved = () => {
@@ -2480,7 +2481,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       const order = data.documentOrders?.find(order => order.projectId === placement.projectId && order.parentId === placement.parentId);
       const next = order && reorderDocumentPlacement(order, id, placement);
       if (next?.every((id, index) => id === order?.documentIds[index])) return;
-      setExportOpen(false);
       setOrderRequest({ documentId: id, placement });
     }
   });
@@ -2759,6 +2759,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
         ? '이관된 Jira 댓글을 확인할 수 없습니다.' : '이관된 Jira 업무를 확인할 수 없습니다.'}
     {migratedIssueLink.status !== 'pending' && <> <a href={migratedIssueLink.href} target="_blank" rel="noopener noreferrer">원본 열기</a></>}
   </div>;
+  const documentAuthor = selectedPage ? data.users.find(user => user.id === selectedPage.authorId) : undefined;
+  const authorName = documentAuthor?.name || '팀원';
+  const toolbarHidden = !toolbarShown && !checklistReselecting;
+  const labelFilterShown = labelFilterOpen || Boolean(documentLabel);
+  const livePeers = liveState ? [...new Map(liveState.peers.map(peer => [peer.actorId, peer])).values()] : [];
   async function copyReadingLink(page: DocPage) {
     const href = new URL(documentReadingHash(page.id, page.projectId ?? projectId, sectionId), window.location.href).href;
     try {
@@ -2793,6 +2798,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
             <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
           </label>
+          {onChangeDocumentLabel && <Button type="button" variant="ghost" size="icon" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
+            aria-label="라벨 필터" title={documentLabel ? "라벨 필터가 켜져 있어 닫을 수 없습니다" : "라벨 필터"} aria-expanded={labelFilterShown} aria-controls={labelFilterId} data-active={labelFilterShown || undefined}
+            disabled={Boolean(documentLabel)} onClick={() => setLabelFilterOpen(value => !value)}><ListFilter aria-hidden="true" /></Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button ref={spaceActionsTrigger} variant="ghost" size="icon" type="button" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
@@ -2812,7 +2820,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <FileStack aria-hidden="true" />팀 템플릿 관리
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={saving || restoring || creating} onSelect={() => { spaceMenuAction.current = () => { setExportOpen(false); setArchiveImport(true); }; }}>
+              <DropdownMenuItem disabled={saving || restoring || creating} onSelect={() => { spaceMenuAction.current = () => setArchiveImport(true); }}>
                 <FileInput aria-hidden="true" />Markdown ZIP 가져오기
               </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => openOfflineExport(currentProject ? 'project' : 'common', spaceActionsTrigger.current); }}>
@@ -2821,13 +2829,13 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        {onChangeDocumentLabel && <div className="docs-label-filters">
-          <NativeSelect wrapperClassName="w-full" aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => onChangeDocumentLabel(event.target.value || null)}>
+        {onChangeDocumentLabel && labelFilterShown && <div className="docs-label-filters" id={labelFilterId}>
+          <NativeSelect wrapperClassName="w-full" aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => { setLabelFilterOpen(true); onChangeDocumentLabel(event.target.value || null); }}>
             <NativeSelectOption value="">모든 라벨</NativeSelectOption>
             {documentLabel && !labelOptions.has(documentLabel) && <NativeSelectOption value={documentLabel}>{activeLabel}</NativeSelectOption>}
             {[...labelOptions].map(([key, label]) => <NativeSelectOption key={key} value={key}>{label}</NativeSelectOption>)}
           </NativeSelect>
-          {documentLabel && <Button type="button" variant="outline" size="icon" aria-label="라벨 필터 해제" title="라벨 필터 해제" onClick={() => onChangeDocumentLabel(null)}><X className="size-3.5" aria-hidden="true" /></Button>}
+          {documentLabel && <Button type="button" variant="outline" size="icon" aria-label="라벨 필터 해제" title="라벨 필터 해제" onClick={() => { setLabelFilterOpen(true); onChangeDocumentLabel(null); }}><X className="size-3.5" aria-hidden="true" /></Button>}
         </div>}
         {filtersActive && <p role="status" className="docs-filter-count">{activeLabel && <>{activeLabel} · </>}문서 {visible.length}개</p>}
         <div className="docs-tree-content">
@@ -2840,7 +2848,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             </div>
           </div>
           {tree(treePages.filter(page => page.projectId !== null))}
-          {!filtersActive && !visible.some(page => page.projectId !== null) && <p className="docs-tree-empty">첫 문서를 작성해보세요.</p>}
           <div className="docs-tree-group docs-tree-common" {...treeDrag.space(null)}><span>팀 공통 문서</span>
             <div className="docs-tree-group-actions">
               {teamHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="팀 공통 문서 홈 열기"
@@ -2850,7 +2857,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             </div>
           </div>
           {tree(treePages.filter(page => page.projectId === null))}
-          {!filtersActive && !visible.some(page => page.projectId === null) && <p className="docs-tree-empty">함께 참고하는 지식을 모아보세요.</p>}
         </div>
         <Button type="button" variant="ghost" className="h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border-subtle px-[15px] py-[18px] text-xs font-normal text-fg-tertiary hover:text-brand-fg max-[800px]:gap-1.5 max-[800px]:px-2.5 max-[800px]:py-[15px] max-[560px]:hidden"
           onClick={() => openNew('', 'meeting')}><FilePlus2 aria-hidden="true" /><span className="flex-1 text-left">템플릿으로 시작하기</span><ChevronRight className="size-3.5" aria-hidden="true" /></Button>
@@ -2876,16 +2882,14 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             </nav>
             <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : autosaveFailed ? <><span /> 저장 실패</> : draft.dirty ? <><span /> 저장 대기</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
               {!reading && autosaveFailed && !saving && <Button type="button" variant="ghost" size="sm" onClick={() => void runAutosave()}>다시 시도</Button>}
-              <FavoriteAction type="document" id={selectedPage.id} />
-              <NotificationSubscriptionButton actorId={actorId} targetType="document" targetId={selectedPage.id} notify={notify} />
-              <Button type="button" variant="ghost" size="sm" disabled={saving || restoring}
-                onClick={() => { setExportOpen(false); onChangeReading(!reading); }}>
-                {reading ? <Pencil aria-hidden="true" /> : <BookOpen aria-hidden="true" />}
-                {reading ? '편집으로 돌아가기' : '저장본 읽기'}
-              </Button>
-              {reading && <Button type="button" variant="ghost" size="icon" aria-label="저장본 새로고침" title="저장본 새로고침"
-                disabled={referencesRefreshing} onClick={() => void refreshReferences()}>
-                <RefreshCw aria-hidden="true" className={referencesRefreshing ? 'animate-spin' : undefined} />
+              {!reading && confirmingSave && <Button type="button" size="sm" disabled={saving} onClick={() => void saveDraft()}>저장 결과 다시 확인</Button>}
+              {/* Like Docmost, the people in the document sit in the header; the count stays for screen readers. */}
+              {!reading && liveState?.phase === 'connected' && <span className="docs-collaboration-presence">
+                <span className="sr-only">{livePeers.length}명 접속</span>
+                {livePeers.length > 1 && <span className="docs-peer-avatars">{livePeers.map(peer => <span key={peer.actorId} style={{ background: readableFill(peer.color) }} title={peer.name} aria-label={`${peer.name} 접속 중`}>{peer.name.slice(0, 1)}</span>)}</span>}
+              </span>}
+              {reading && <Button type="button" variant="ghost" size="sm" disabled={saving || restoring} onClick={() => onChangeReading(false)}>
+                <Pencil aria-hidden="true" />편집으로 돌아가기
               </Button>}
               {readingPage && <Button ref={readingFindOpener} type="button" variant="ghost" size="icon"
                 aria-label="저장본 본문에서 찾기" title="저장본 본문에서 찾기" aria-expanded={readingFindOpen} aria-keyshortcuts="Control+F Meta+F"
@@ -2893,35 +2897,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               {readingPage && <DocumentReadSelectionComment key={JSON.stringify([actorId, readingPage.id, readingPage.version, data.restoreGeneration])}
                 content={readingPage.content} contentRef={readingBody} disabled={!actorId || Boolean(documentAction || publicationOpen || issueDrawerOpen)}
                 onComment={(selection, opener) => openSelectionComment(readingPage, opener, selection)} />}
-              {readingPage && <Button type="button" variant="ghost" size="icon" aria-label="읽기 링크 복사" title="읽기 링크 복사"
-                onClick={() => void copyReadingLink(readingPage)}><Link2 aria-hidden="true" /></Button>}
-              {!reading && <>
-              <DocumentSpaceHomeAction key={selectedPage.id} document={selectedPage} home={selectedPage.projectId === null ? configuredTeamHome : configuredProjectHome}
-                restoreGeneration={data.restoreGeneration} disabled={saving || restoring} refresh={refresh} notify={notify} />
-              <Button ref={publicationOpener} type="button" variant="ghost" size="sm" disabled={saving || restoring} onClick={() => setPublicationDocumentId(selectedPage.id)}><FileCheck2 aria-hidden="true" />검토·발행</Button>
-              <Button type="button" variant="ghost" size="icon" title="팀 템플릿으로 저장" aria-label="팀 템플릿으로 저장"
-                disabled={saving || restoring} onClick={event => manageTemplates(event.currentTarget, latestPage ?? selectedPage)}><FileStack aria-hidden="true" /></Button>
-              {liveMode ? <Button type="button" variant="ghost" size="sm" disabled={saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected'} onClick={() => void checkpoint()}><History aria-hidden="true" /> 버전 기록</Button> : null}
-              <div className="relative">
-                <Button ref={exportMenuTrigger} type="button" variant="ghost" size="icon" title="문서 내보내기" aria-label="문서 내보내기"
-                  aria-expanded={exportOpen} onClick={() => setExportOpen(value => !value)}><ArrowDownToLine aria-hidden="true" /></Button>
-                {exportOpen && <div className="absolute top-9 right-0 z-[15] grid min-w-[170px] rounded-lg border border-border-subtle bg-surface-1 p-1 shadow-md">
-                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => { downloadDocument(`${draft.title || 'document'}.md`, `# ${draft.title}\n\n${contentMarkdown(draft.content)}`, 'text/markdown;charset=utf-8'); setExportOpen(false); }}>Markdown 내보내기</Button>
-                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => { downloadDocument(`${draft.title || 'document'}.json`, JSON.stringify({ format: 'donefac-document', schemaVersion: Math.max(2, documentContentSchemaVersion(draft.content)), document: { ...selectedPage, title: draft.title, content: draft.content, plainText: draft.plainText, status: draft.status, parentId: draft.parentId, labels: draft.labels.length ? draft.labels : undefined } }, null, 2), 'application/json'); setExportOpen(false); }}>문서 JSON 내보내기</Button>
-                  <Button type="button" variant="ghost" size="sm" className={exportItemClass} onClick={() => openOfflineExport('subtree', exportMenuTrigger.current)}>문서 트리 ZIP 내보내기</Button>
-                </div>}
-              </div>
-              <Button type="button" variant="ghost" size="icon" title="문서 이동" aria-label="문서 이동"
-                onClick={() => openMove(selectedPage)}><FolderInput aria-hidden="true" /></Button>
-              <Button type="button" variant="ghost" size="icon" title="문서 복제" aria-label="문서 복제"
-                disabled={saving || restoring} onClick={() => { setExportOpen(false); setCopyDocumentId(selectedPage.id); }}>
-                <Copy aria-hidden="true" />
-              </Button>
-              <Button type="button" variant="ghost" size="icon" title="문서 순서 편집" aria-label="문서 순서 편집"
-                disabled={saving || restoring} onClick={() => { setExportOpen(false); setOrderRequest({ documentId: selectedPage.id }); }}>
-                <ListOrdered aria-hidden="true" />
-              </Button>
-              </>}
+              <FavoriteAction type="document" id={selectedPage.id} />
               {/* The panel starts closed, so its toggle shows the comment count (the same as the 댓글 tab) until it opens. */}
               <Button type="button" variant="ghost" size="icon" className="relative" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'}
                 aria-description={!sidebarOpen && comments.length ? `댓글 ${comments.length}개` : undefined} onClick={() => setSidebarOpen(value => !value)}>
@@ -2929,7 +2905,44 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {!sidebarOpen && comments.length > 0 && <span aria-hidden="true"
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground">{comments.length > 99 ? '99+' : comments.length}</span>}
               </Button>
-              {!reading && confirmingSave && <Button type="button" size="sm" disabled={saving} onClick={() => void saveDraft()}>저장 결과 다시 확인</Button>}
+              <DocumentActionsMenu key={`${actorId}:${selectedPage.id}`} triggerRef={documentMenuTrigger} document={selectedPage} editing={!reading}
+                spaceHome={selectedPage.projectId === null ? configuredTeamHome : configuredProjectHome} restoreGeneration={data.restoreGeneration}
+                busy={saving || restoring} actorId={actorId} notify={notify} refresh={refresh}
+                groups={reading ? {
+                  lead: [
+                    { label: '저장본 새로고침', icon: <RefreshCw aria-hidden="true" />, disabled: referencesRefreshing, run: () => void refreshReferences() },
+                    ...(readingPage ? [{ label: '읽기 링크 복사', icon: <Link2 aria-hidden="true" />, run: () => void copyReadingLink(readingPage) }] : []),
+                  ],
+                  afterHome: [], rest: [],
+                } : {
+                  lead: [
+                    { label: '저장본 읽기', icon: <BookOpen aria-hidden="true" />, disabled: saving || restoring, run: () => onChangeReading(true) },
+                    ...(liveMode ? [{ label: '버전 기록', icon: <History aria-hidden="true" />,
+                      disabled: saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected', run: () => void checkpoint() }] : []),
+                    { label: '검토·발행', icon: <FileCheck2 aria-hidden="true" />, disabled: saving || restoring,
+                      run: trigger => { publicationOpener.current = trigger; setPublicationDocumentId(selectedPage.id); } },
+                  ],
+                  afterHome: [
+                    { label: '팀 템플릿으로 저장', icon: <FileStack aria-hidden="true" />, disabled: saving || restoring,
+                      run: trigger => manageTemplates(trigger, latestPage ?? selectedPage) },
+                  ],
+                  rest: [[
+                    { label: '문서 이동', icon: <FolderInput aria-hidden="true" />, run: () => openMove(selectedPage) },
+                    { label: '문서 복제', icon: <Copy aria-hidden="true" />, disabled: saving || restoring, run: () => setCopyDocumentId(selectedPage.id) },
+                    { label: '문서 순서 편집', icon: <ListOrdered aria-hidden="true" />, disabled: saving || restoring, run: () => setOrderRequest({ documentId: selectedPage.id }) },
+                  ], [
+                    { label: 'Markdown 내보내기', icon: <ArrowDownToLine aria-hidden="true" />,
+                      run: () => downloadDocument(`${draft.title || 'document'}.md`, `# ${draft.title}\n\n${contentMarkdown(draft.content)}`, 'text/markdown;charset=utf-8') },
+                    { label: '문서 JSON 내보내기', icon: <FileText aria-hidden="true" />,
+                      run: () => downloadDocument(`${draft.title || 'document'}.json`, JSON.stringify({ format: 'donefac-document', schemaVersion: Math.max(2, documentContentSchemaVersion(draft.content)), document: { ...selectedPage, title: draft.title, content: draft.content, plainText: draft.plainText, status: draft.status, parentId: draft.parentId, labels: draft.labels.length ? draft.labels : undefined } }, null, 2), 'application/json') },
+                    { label: '문서 트리 ZIP 내보내기', icon: <Files aria-hidden="true" />, run: trigger => openOfflineExport('subtree', trigger) },
+                  ], [
+                    { label: '참조 새로고침', icon: <RefreshCw aria-hidden="true" />, disabled: referencesRefreshing, run: () => void refreshReferences() },
+                    { label: '파일 첨부', icon: <Paperclip aria-hidden="true" />, run: () => { setSidebarOpen(true); setSideTab('attachments'); } },
+                  ]],
+                }}
+                toolbar={reading ? undefined : { shown: toolbarShown, onChange: setToolbarShown }}
+                footer={[`${draft.plainText.trim().length.toLocaleString()}자`, `작성 ${authorName}`, `만든 시각 ${when(selectedPage.createdAt)}`]} />
             </div>
           </div>
 
@@ -2991,15 +3004,14 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
           <div className="docs-paper-scroll" hidden={reading} inert={reading}>
             <div className="docs-paper">
-              <div className="docs-document-meta"><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span><span>마지막 수정 {relativeTime((latestPage ?? selectedPage).updatedAt)}</span></div>
               <input ref={titleInput} className="docs-title-input" disabled={restoring || checklistReselecting} value={draft.title} onChange={event => updateDraft({ title: event.target.value })} placeholder="제목 없는 문서" aria-label="문서 제목" />
-              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(data.users.find(user => user.id === selectedPage.authorId)?.color) || 'var(--chart-7)' }}>{data.users.find(user => user.id === selectedPage.authorId)?.name.slice(0, 1) || '팀'}</span><span>{data.users.find(user => user.id === selectedPage.authorId)?.name || '팀원'}</span><span className="docs-meta-dot">·</span><span>{when(selectedPage.createdAt)}</span><span className="docs-meta-dot">·</span><span>버전 {draft.expectedVersion}</span></div>
-              <DocumentLabels key={`${actorId}:${draft.id}`} labels={draft.labels} activeKey={documentLabel} disabled={restoring || checklistReselecting}
-                onChange={labels => updateDraft({ labels })} onFilter={onChangeDocumentLabel} />
+              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className="docs-meta-dot">·</span><span>버전 {draft.expectedVersion}</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
 
               <div className="docs-editor-sticky">
-              <div className="docs-editor-toolbar" role="toolbar" aria-label={checklistReselecting ? '체크리스트 항목 다시 선택' : '문서 서식'}>
-                {!checklistReselecting && <>
+              {/* Like Plane's sticky toolbar, formatting buttons show only when turned on in the document menu;
+                  lines that depend on the caret (checklist work, Jira list restore) show either way. */}
+              <div className={`docs-editor-toolbar ${toolbarHidden ? 'is-collapsed' : ''}`} role="toolbar" aria-label={checklistReselecting ? '체크리스트 항목 다시 선택' : '문서 서식'}>
+                {!checklistReselecting && !toolbarHidden && <>
                 <DocumentEditorHistory editor={editor}
                   disabled={bodyReadOnly || archivedLiveRecovery || publicationOpen || Boolean(issueDrawerOpen) || draft.id !== selectedPageId} />
                 <Button ref={findOpener} type="button" variant="ghost" size="icon-sm" className={docsToolbarButtonClass} data-active={findOpen || undefined}
@@ -3025,7 +3037,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     <Button ref={insertMenuTrigger} type="button" variant="ghost" size="sm" className={`gap-1 px-2 text-xs ${docsToolbarButtonClass}`} disabled={bodyReadOnly}
                       title="블록 삽입" aria-label="블록 삽입" onMouseDown={event => event.preventDefault()}><Plus aria-hidden="true" />삽입</Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="max-h-[min(70vh,520px)] overflow-y-auto" onCloseAutoFocus={event => runToolbarMenuAction(event)}>
+                  <DropdownMenuContent align="start" className="max-h-[min(70vh,520px,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto" onCloseAutoFocus={event => runToolbarMenuAction(event)}>
                     {insertMenuItems.map((item, index) => item === 'separator' ? <DropdownMenuSeparator key={`separator-${index}`} />
                       : <DropdownMenuItem key={item.label} onSelect={() => { toolbarMenuAction.current = item.run; }}>{item.icon}{item.label}</DropdownMenuItem>)}
                   </DropdownMenuContent>
@@ -3046,10 +3058,10 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     <DropdownMenuItem onSelect={() => { toolbarMenuAction.current = () => { setSidebarOpen(true); setSideTab('attachments'); }; }}><Paperclip aria-hidden="true" />파일 첨부</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {jiraMacro && <Button type="button" variant="outline" className={docsToolbarActionClass} onMouseDown={event => event.preventDefault()}
-                  onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter aria-hidden="true" />보관된 Jira 목록 복원</Button>}
                 </>}
-                {editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
+                {!checklistReselecting && jiraMacro && <Button type="button" variant="outline" className={docsToolbarActionClass} onMouseDown={event => event.preventDefault()}
+                  onClick={event => restoreJiraIssueList(event.currentTarget)}><ListFilter aria-hidden="true" />보관된 Jira 목록 복원</Button>}
+                {!toolbarHidden && editor && (manualSession || liveMode) && !bodyReadOnly && !archivedLiveRecovery && !publicationOpen && !checklistReselecting && !issueDrawerOpen && draft.id === selectedPageId &&
                   <span className="ms-auto"><DocumentBlockOrder editor={editor} collaborative={liveMode} /></span>}
                 {/* The caret in a checklist item (or reselecting one) adds its actions as a second line; selected text uses the selection menu. */}
                 <div className="docs-toolbar-context">
@@ -3142,7 +3154,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     onMouseDown={event => event.preventDefault()} onClick={() => runSlash(command)}>{command.label}</button>)}
                 </div>}
               </div>
-              <div className="docs-paper-footer"><span>{draft.plainText.trim().length.toLocaleString()}자</span><span>{liveMode ? '본문 실시간 동기화 · 제목과 속성 자동 저장' : '변경 내용 자동 저장'}</span></div>
+              <DocumentLabels key={`${actorId}:${draft.id}`} labels={draft.labels} activeKey={documentLabel} disabled={restoring || checklistReselecting}
+                onChange={labels => updateDraft({ labels })} onFilter={onChangeDocumentLabel} />
             </div>
           </div>
         </main>

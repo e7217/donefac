@@ -5,7 +5,7 @@ import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import { documentNodes } from '../../shared/document-references';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTemplateSummary, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { runDocumentEditAction } from './document-editor-helpers';
+import { runDocumentEditAction, runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 import { waitCollaborationStarted } from './document-save-helpers';
 
 async function json<T>(response: APIResponse, expectedStatus = 200): Promise<T> {
@@ -246,7 +246,7 @@ test('360px에서 원본이 삭제된 템플릿의 본문 이미지와 첨부를
     await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
     await page.goto(`/#/${project.id}/documents/${source.id}`);
     await waitCollaborationStarted(page);
-    await page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true }).click();
+    await runDocumentMenuAction(page, '팀 템플릿으로 저장');
     const manager = captureDialog(page);
     await expect(manager.dialog).toContainText(source.title);
     await expectFitsMobile(manager.dialog);
@@ -352,8 +352,8 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
     await waitCollaborationStarted(page);
     const opened = await current(request, source.id);
     expect(opened).toEqual(afterCollaborationStart(source));
-    const open = page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true });
-    await open.click();
+    const open = documentMenuButton(page);
+    await runDocumentMenuAction(page, '팀 템플릿으로 저장');
     const manager = captureDialog(page);
     await expect(manager.dialog).toContainText(source.title);
     await expectFitsMobile(manager.dialog);
@@ -482,7 +482,7 @@ test('프로젝트 템플릿의 범위를 지키고 최신 공통 템플릿을 �
     await page.goto(`/#/${project.id}/documents/${source.id}`);
     await waitCollaborationStarted(page);
 
-    await page.getByRole('button', { name: '팀 템플릿으로 저장', exact: true }).click();
+    await runDocumentMenuAction(page, '팀 템플릿으로 저장');
     const manager = captureDialog(page);
     await manager.dialog.getByRole('button', { name: templateTitle, exact: true }).click();
     await manager.name.fill(renamedTitle);

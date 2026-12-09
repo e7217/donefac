@@ -4,7 +4,7 @@ import { test as base, expect, type APIRequestContext, type Page } from '@playwr
 import type { Attachment, DocPage, DocRevision, Issue, RichContent, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { contentReferences } from '../../shared/document-nodes';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
-import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const paragraph = (text = ''): RichContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
@@ -92,7 +92,7 @@ test('참조와 포함을 삽입해 실제 서식을 표시하고 이름·상태
   await expect(page.locator('.docs-reference-list').filter({ hasText: '본문에서 참조하는 문서' })).toContainText(`${f.prefix} 최신 포함 원본`);
   await expect(page.locator('.docs-reference-list').filter({ hasText: '이 문서를 참조하는 문서' })).toContainText(f.backlink.title);
   await expect(page.getByRole('heading', { name: '본문의 업무 참조', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: '문서 내보내기', exact: true }).click(); const downloadEvent = page.waitForEvent('download'); await page.getByRole('button', { name: '문서 JSON 내보내기', exact: true }).click(); const download = await downloadEvent, path = await download.path(); expect(path).not.toBeNull(); const exported = JSON.parse(readFileSync(path!, 'utf8')) as { schemaVersion: number; document: DocPage }; expect(exported.schemaVersion).toBe(2); expect(contentReferences(exported.document.content)).toHaveLength(3);
+  const downloadEvent = page.waitForEvent('download'); await runDocumentMenuAction(page, '문서 JSON 내보내기'); const download = await downloadEvent, path = await download.path(); expect(path).not.toBeNull(); const exported = JSON.parse(readFileSync(path!, 'utf8')) as { schemaVersion: number; document: DocPage }; expect(exported.schemaVersion).toBe(2); expect(contentReferences(exported.document.content)).toHaveLength(3);
   await page.reload(); await expect(page.locator('.doc-included-content')).toContainText('서식 있는 포함 본문'); await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
 });
 
@@ -148,9 +148,8 @@ test('360px 문서에서 공유 보기 업무 목록을 삽입하고 현재 상�
       expect(stored.content.content?.find(node => node.type === 'issueList')?.attrs).toMatchObject({projectId,savedViewId:view.id});
     });
     expect(stored.plainText).not.toContain(f.issue.title);
-    await page.getByRole('button', {name:'문서 내보내기',exact:true}).click();
     const downloadEvent = page.waitForEvent('download');
-    await page.getByRole('button', {name:'문서 JSON 내보내기',exact:true}).click();
+    await runDocumentMenuAction(page, '문서 JSON 내보내기');
     const downloaded = await (await downloadEvent).path();
     const exported = JSON.parse(readFileSync(downloaded!, 'utf8')) as {schemaVersion:number;document:DocPage};
     expect(exported.schemaVersion).toBe(3);
@@ -310,9 +309,8 @@ test('360px 회의록에서 공유 보기 업무 현황을 바꾸고 묶음별 �
     await page.reload();
     await expect(group('높음 1개')).toBeVisible();
 
-    await page.getByRole('button', {name:'문서 내보내기',exact:true}).click();
     const downloadEvent = page.waitForEvent('download');
-    await page.getByRole('button', {name:'문서 JSON 내보내기',exact:true}).click();
+    await runDocumentMenuAction(page, '문서 JSON 내보내기');
     const path = await (await downloadEvent).path();
     const exported = JSON.parse(readFileSync(path!, 'utf8')) as {schemaVersion:number;document:DocPage};
     expect(exported.schemaVersion).toBe(4);
@@ -362,7 +360,7 @@ test('두 공동 편집자가 새 블록을 동기화하고 접기 표시를 로
     expect((await currentDoc(f)).version).toBe(beforeDrilldown.version);
     await insertDocumentBlock(page, '접기 블록'); await expect(peer.locator('.docs-live-prose details.doc-details-block')).toHaveCount(1); await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨'); const before = await currentDoc(f), beforeFrames = sent;
     await page.locator('.docs-live-prose details.doc-details-block > summary').click(); await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))); expect(sent).toBe(beforeFrames); expect((await currentDoc(f)).version).toBe(before.version); await expect(peer.locator('.docs-live-prose details.doc-details-block')).toHaveAttribute('open', '');
-    const revisionResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${f.source.id}/checkpoint`) && response.request().method() === 'POST'); await page.getByRole('button', { name: '버전 기록', exact: true }).click(); const revision = await (await revisionResponse).json() as DocRevision;
+    const revisionResponse = page.waitForResponse(response => response.url().endsWith(`/api/documents/${f.source.id}/checkpoint`) && response.request().method() === 'POST'); await runDocumentMenuAction(page, '버전 기록'); const revision = await (await revisionResponse).json() as DocRevision;
     await page.locator('.docs-live-prose .doc-reference-node[data-donefac-node="issueReference"]').hover(); await page.locator('.docs-live-prose .doc-reference-node[data-donefac-node="issueReference"]').getByRole('button', { name: '참조 블록 삭제', exact: true }).click(); await expect(peer.locator('.docs-live-prose .doc-reference-node > .doc-reference-card.issue')).toHaveCount(0); await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     const current = await currentDoc(f); expect((await f.requests.post(`/api/documents/${current.id}/restore`, { data: { expectedVersion: current.version, revisionId: revision.id } })).status()).toBe(200);
     for (const client of [page, peer]) {

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, User, WorkspaceSnapshot } from '../../shared/types';
 import { waitCollaborationStarted } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 const body = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const viewport = { width: 360, height: 820 };
@@ -41,7 +42,7 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
     await page.goto(location);
     await waitCollaborationStarted(page);
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(author.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const authorDialog = dialogFor(page);
     const bounds = await authorDialog.boundingBox();
     expect(bounds).not.toBeNull();

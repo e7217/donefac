@@ -58,9 +58,11 @@ export function DocumentLabels({ labels, activeKey, disabled, onChange, onFilter
         </li>;
       })}
     </ul>}
-    <form className="flex max-w-80 items-stretch gap-1.5" onSubmit={addLabel}>
-      <Input ref={input} value={value} placeholder="문서 라벨" aria-label="문서 라벨" aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} disabled={disabled} onChange={event => { setValue(event.target.value); setError(''); }} />
-      <Button type="submit" variant="outline" className="text-xs" disabled={disabled || !value.trim()}><Plus className="size-3.5" aria-hidden="true" /> 라벨 추가</Button>
+    {/* Like Confluence, labels sit under the body as chips and a quiet "+ 라벨" field; the add button appears once there is text. */}
+    <form className="flex min-w-40 max-w-80 items-center gap-1.5" onSubmit={addLabel}>
+      <Input ref={input} value={value} placeholder="+ 라벨" aria-label="문서 라벨" aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} disabled={disabled} onChange={event => { setValue(event.target.value); setError(''); }}
+        className="h-7 border-transparent bg-transparent px-1.5 text-xs shadow-none hover:border-border-subtle focus-visible:border-border-strong" />
+      {value.trim() && <Button type="submit" variant="outline" size="sm" className="text-xs" disabled={disabled}><Plus className="size-3.5" aria-hidden="true" /> 라벨 추가</Button>}
     </form>
     {error && <p className="m-0 text-xs text-danger-fg" id={errorId} role="alert">{error}</p>}
   </div>;

@@ -6,7 +6,7 @@ import type {
   RichContent, WorkspaceSnapshot,
 } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
-import { editorCaret } from './document-editor-helpers';
+import { editorCaret, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const viewport = { width: 360, height: 820 };
@@ -180,8 +180,7 @@ test('360px에서 Confluence 표의 병합과 머리글을 편집하고 되돌�
     await expect(table.locator('tr').first().locator('th strong')).toHaveText(horizontal);
 
     const downloading = page.waitForEvent('download');
-    await page.getByRole('button', { name: '문서 내보내기', exact: true }).click();
-    await page.getByRole('button', { name: 'Markdown 내보내기', exact: true }).click();
+    await runDocumentMenuAction(page, 'Markdown 내보내기');
     const markdown = await readFile(await (await downloading).path(), 'utf8');
     expect(markdown).toContain(`<th rowspan="2"><p><em>${vertical}</em></p></th>`);
     expect(markdown).toContain(`<td colspan="2"><p>${first}</p>&#10;<p>${second}</p></td>`);
@@ -245,7 +244,7 @@ test('공동 편집에서 키보드로 셀을 선택하고 다른 편집자와 �
     ]);
     const checkpointResponse = b.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${created.id}/checkpoint` &&
       response.request().method() === 'POST');
-    await b.getByRole('button', { name: '버전 기록', exact: true }).click();
+    await runDocumentMenuAction(b, '버전 기록');
     const checkpoint = await readJson<DocRevision>(await checkpointResponse);
     expect(checkpoint.content).toEqual(saved.content);
     await a.reload();

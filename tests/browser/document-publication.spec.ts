@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -41,7 +42,8 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     // Hold the automatic save so the title stays unsaved while the review request is checked.
     const saves = await holdDocumentSaves(page, original.id);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
-    const open = page.getByRole('button', { name: '검토·발행', exact: true });
+    const open = { click: () => runDocumentMenuAction(page, '검토·발행') };
+    const menuButton = documentMenuButton(page);
     const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     const close = dialog.getByRole('button', { name: '검토·발행 닫기', exact: true });
     const requestReview = dialog.getByRole('button', { name: '검토 요청 보내기', exact: true });
@@ -127,7 +129,7 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     await expect(frozenPublication.getByRole('button', { name:/목록 업무 열기/ })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(open).toBeFocused();
+    await expect(menuButton).toBeFocused();
     await expect(title).toHaveValue(laterTitle);
   } finally {
     for (const document of documents.reverse()) await request.delete(`/api/documents/${document.id}`);
@@ -184,8 +186,7 @@ test('360px에서 발행본과 고정 검토본의 차이를 보고 메모와 �
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(latestTitle);
     await title.fill(unsavedTitle);
-    const open = page.getByRole('button', { name: '검토·발행', exact: true });
-    await open.click();
+    await runDocumentMenuAction(page, '검토·발행');
     const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     const compare = dialog.getByRole('button', { name: '발행본과 비교', exact: true });
     const comparison = dialog.getByRole('region', { name: '발행본과 검토본 비교', exact: true });

@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Page } fro
 import { COLLABORATION_SCHEMA, type CollaborationSession } from '../../shared/collaboration';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
@@ -196,7 +196,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     expect(afterRefresh.documents.find(document => document.id === host.id)?.version)
       .toBe(beforeRefresh.documents.find(document => document.id === host.id)?.version);
 
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const publication = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await publication.getByRole('button', { name: '발행본 불러오기', exact: true }).click();
     const snapshot = publication.getByRole('region', { name: '발행 고정본 내용', exact: true });

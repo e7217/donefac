@@ -3,7 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { documentSectionHash, isDocumentSectionId } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
-import { insertDocumentBlock } from './document-editor-helpers';
+import { insertDocumentBlock, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 
 const firstHeading = '배포 계획';
@@ -139,7 +139,7 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     await expect(headingInToc(toc, renamedHeading)).toBeVisible();
 
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const publication = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await publication.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
     const fixed = publication.getByRole('region', { name: '검토 고정본 내용', exact: true });

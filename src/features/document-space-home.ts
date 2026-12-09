@@ -1,10 +1,8 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { House, LoaderCircle } from 'lucide-react';
 import type { DocPage, DocumentSpaceHome, FeatureProps } from '../../shared/types';
 import { api, ApiError, patch } from '../lib/api';
-import { Button } from '@/src/components/ui/button';
 
 type Props = Pick<FeatureProps, 'refresh' | 'notify'> & {
   document: DocPage;
@@ -13,7 +11,8 @@ type Props = Pick<FeatureProps, 'refresh' | 'notify'> & {
   disabled: boolean;
 };
 
-export function DocumentSpaceHomeAction({ document, home, restoreGeneration, refresh, notify, disabled }: Props) {
+/* The space home state and save behind the document menu's "공간 홈으로 지정/해제" item. */
+export function useDocumentSpaceHome({ document, home, restoreGeneration, refresh, notify, disabled }: Props) {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const currentHome = home?.documentId === document.id;
@@ -54,9 +53,5 @@ export function DocumentSpaceHomeAction({ document, home, restoreGeneration, ref
     }
   }
 
-  return <Button type="button" variant="ghost" size="icon"
-    aria-label={label} title={label} disabled={disabled || busy || !restoreGeneration}
-    aria-busy={busy} onClick={() => void save()}>
-    {busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <House aria-hidden="true" />}
-  </Button>;
+  return { label, busy, disabled: disabled || busy || !restoreGeneration, save };
 }

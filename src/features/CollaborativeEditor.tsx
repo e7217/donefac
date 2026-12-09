@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import Placeholder from '@tiptap/extension-placeholder';
-import { Download, Loader2, RotateCcw, Users, WifiOff } from 'lucide-react';
+import { Download, Loader2, RotateCcw, WifiOff } from 'lucide-react';
 import type { CollaborationSession } from '../../shared/collaboration';
 import type { DocPage, RichContent } from '../../shared/types';
 import { documentPlainText } from '../../shared/document-nodes';
@@ -17,7 +17,6 @@ import { collaborativeCursors, publishEditorCursor } from './CollaborationCursor
 import { downloadDocument } from './document-utils';
 import { Button } from '@/src/components/ui/button';
 import { docsNoticeActionClass } from './document-ui';
-import { readableFill } from '../../shared/readable-color';
 
 const COPY_OPEN_AGAIN = '사본을 저장했습니다. 사본으로 보관을 눌러 다시 열어 주세요.';
 
@@ -117,15 +116,15 @@ export function CollaborativeEditor(props: CollaborativeEditorProps) {
     finally { setBusy(false); }
   }
 
-  const peers = view ? [...new Map(view.peers.map(peer => [peer.actorId, peer])).values()] : [];
   const recovery = view?.phase === 'recovery' || view?.phase === 'error';
   const otherRecoveries = view?.otherRecoveries ?? 0;
   return <div className="docs-collaborative-editor">
-    <div className={`docs-collaboration-bar ${view?.phase || 'connecting'}`} role="status" aria-live="polite">
+    {/* Connecting and connected states are only announced: the header shows the save state and who is here.
+       The bar shows itself when the connection drops or needs recovery. */}
+    <div className={`docs-collaboration-bar ${view?.phase || 'connecting'} ${!error && (view?.phase === 'connected' || !view || view.phase === 'connecting') ? 'is-quiet' : ''}`} role="status" aria-live="polite">
       <span className="docs-collaboration-state">{view?.phase === 'connected' ? <span className="docs-live-dot" /> : view?.phase === 'offline' ? <WifiOff size={13} /> : <Loader2 size={13} className={recovery ? '' : 'animate-spin'} />}
         {error || (view?.phase === 'connected' ? view.pending ? '변경 전송 중' : '서버에 동기화됨' : view?.phase === 'offline' ? view.pending ? '연결 끊김 · 편집 보관 중' : '연결 끊김' : recovery ? '편집 복구 필요' : '공동 편집 연결 중')}
       </span>
-      {view?.phase === 'connected' && <span className="docs-collaboration-presence"><Users size={13} /><span>{peers.length}명 접속</span><span className="docs-peer-avatars">{peers.map(peer => <span key={peer.actorId} style={{ background: readableFill(peer.color) }} title={peer.name} aria-label={`${peer.name} 접속 중`}>{peer.name.slice(0, 1)}</span>)}</span></span>}
     </div>
     {view?.storageError && <div className="docs-notice" role="alert">브라우저에 편집을 임시 보관하지 못했습니다. 서버 동기화가 끝나기 전에 이 화면을 닫지 말고 복구 데이터를 내려받아주세요.<Button type="button" variant="link" size="xs" className={`ml-1 ${docsNoticeActionClass}`} onClick={downloadRecovery}><Download className="size-3" aria-hidden="true" /> 복구 데이터 내려받기</Button></div>}
     {recovery && <div className="docs-notice docs-collaboration-recovery" role="alert">

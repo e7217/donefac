@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import { documentReadingHash } from '../../shared/document-sections';
 import type { DocPage, DocumentSpaceHome, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { runDocumentMenuAction, expectDocumentMenuItem } from './document-editor-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 
@@ -55,8 +56,8 @@ test('a shared project home opens the saved reader while explicit document and s
   const peer = await browser.newContext({ baseURL, viewport: { width: 360, height: 820 } });
   try {
     await page.goto(docPath(f.project.id, home.id));
-    await button(page, '공간 홈으로 지정').click();
-    await expect(button(page, '공간 홈 해제')).toBeEnabled();
+    await runDocumentMenuAction(page, '공간 홈으로 지정');
+    await expectDocumentMenuItem(page, '공간 홈 해제');
     await f.set(shared, 0);
     const page360 = await peer.newPage();
     await page360.goto(docPath(f.project.id));
@@ -82,8 +83,8 @@ test('a shared project home opens the saved reader while explicit document and s
     await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
     await expect(reader(page360)).toHaveCount(0);
 
-    await button(page, '공간 홈 해제').click();
-    await expect(button(page, '공간 홈으로 지정')).toBeEnabled();
+    await runDocumentMenuAction(page, '공간 홈 해제');
+    await expectDocumentMenuItem(page, '공간 홈으로 지정');
     await page360.goto(docPath(f.project.id));
     await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
     await expect(page360.getByRole('textbox', { name: '문서 제목', exact: true })).toBeVisible();
@@ -104,7 +105,7 @@ test('a stale home write refreshes the setting and an uncertain response preserv
     await title.fill('저장하지 않은 공간 홈 후보 제목');
     const previous = await json<DocumentSpaceHome>(await request.get(f.path(f.project.id)));
     await f.set(peerHome, previous.version);
-    await button(page, '공간 홈으로 지정').click();
+    await runDocumentMenuAction(page, '공간 홈으로 지정');
     await expect(page.getByText('다른 작업자가 공간 홈을 변경했습니다. 최신 홈을 확인해 주세요.')).toBeVisible();
     await expect(title).toHaveValue('저장하지 않은 공간 홈 후보 제목');
     await expect(button(page, '프로젝트 문서 홈 열기')).toHaveAttribute('title', peerHome.title);
@@ -120,8 +121,8 @@ test('a stale home write refreshes the setting and an uncertain response preserv
       expect((await route.fetch()).ok()).toBe(true);
       await route.abort('failed');
     });
-    await button(page, '공간 홈으로 지정').click();
-    await expect(button(page, '공간 홈 해제')).toBeEnabled();
+    await runDocumentMenuAction(page, '공간 홈으로 지정');
+    await expectDocumentMenuItem(page, '공간 홈 해제');
     await expect(title).toHaveValue('저장하지 않은 공간 홈 후보 제목');
     await expect(button(page, '프로젝트 문서 홈 열기')).toHaveAttribute('title', candidate.title);
     expect(methods).toEqual(['PATCH', 'GET']);

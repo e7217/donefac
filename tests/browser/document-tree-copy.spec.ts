@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import { contentReferences, DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTreeCopyOptions, DocumentTreeCopyPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const documentPath = (id: string) => `/api/documents/${id}`;
@@ -104,7 +105,7 @@ test('360px에서 저장된 문서 트리를 다른 공간으로 복제하고 �
     await waitManualEditor(page);
     await editor(page).fill(localText);
     await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
-    await button(page, '문서 복제').click();
+    await runDocumentMenuAction(page, '문서 복제');
     const dialog = page.getByRole('dialog', { name: '문서 복제', exact: true });
     await expect(dialog).toBeVisible();
     const bounds = await dialog.boundingBox();

@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page, type WebSocketRoute } from '@pla
 import { documentSectionHash, isDocumentSectionId } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { runDocumentMenuAction } from './document-editor-helpers';
 
 const heading = (level: number, text: string): RichContent => ({
   type: 'heading', attrs: { level }, content: text ? [{ type: 'text', text }] : [],
@@ -134,7 +135,7 @@ test('360px 문서 목차에서 같은 제목의 접힌 절로 이동하고 검�
     await waitDocumentSaved(page);
 
     await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await page.getByRole('button', { name: '검토·발행', exact: true }).click();
+    await runDocumentMenuAction(page, '검토·발행');
     const publication = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     async function checkFixedCopy(kind: '검토' | '발행') {
       await publication.getByRole('button', { name: `${kind}본 불러오기`, exact: true }).click();

@@ -50,6 +50,9 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
     await expect(row(unlabeled.title)).toBeVisible();
     const changedTitle = `${document.title} 편집 중`;
     await title.fill(changedTitle);
+    // The label filter opens from the search row's icon (#26).
+    await expect(filter).toHaveCount(0);
+    await tree.getByRole('button', { name: '라벨 필터', exact: true }).click();
     await filter.selectOption(labelKey);
     await expect(page).toHaveURL(/\?label=/);
     await expect(title).toHaveValue(changedTitle);
