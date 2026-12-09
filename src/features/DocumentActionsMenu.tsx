@@ -29,11 +29,12 @@ type Props = Pick<FeatureProps, 'actorId' | 'notify' | 'refresh'> & {
   /* Groups of actions, split by separators. The first group is the subscription, `lead`, the space home and `afterHome`. */
   groups: { lead: DocumentMenuAction[]; afterHome: DocumentMenuAction[]; rest: DocumentMenuAction[][] };
   toolbar?: { shown: boolean; onChange: (shown: boolean) => void };
+  fullWidth?: { on: boolean; onChange: (on: boolean) => void };
   footer: string[];
 };
 
 /* The document header's "⋯" menu, like Docmost's page menu: the actions people rarely need live here instead of the header. */
-export function DocumentActionsMenu({ triggerRef, document, editing, spaceHome, restoreGeneration, busy, groups, toolbar, footer, actorId, notify, refresh }: Props) {
+export function DocumentActionsMenu({ triggerRef, document, editing, spaceHome, restoreGeneration, busy, groups, toolbar, fullWidth, footer, actorId, notify, refresh }: Props) {
   const pending = useRef<((trigger: HTMLButtonElement) => void) | null>(null);
   const subscription = useNotificationSubscription({ actorId, notify, targetType: 'document', targetId: document.id });
   const home = useDocumentSpaceHome({ document, home: spaceHome, restoreGeneration, refresh, notify, disabled: busy });
@@ -66,10 +67,9 @@ export function DocumentActionsMenu({ triggerRef, document, editing, spaceHome, 
         <DropdownMenuSeparator />
         {group.map(item)}
       </Fragment>)}
-      {toolbar && <>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem checked={toolbar.shown} onCheckedChange={checked => toolbar.onChange(checked === true)}>고정 도구 모음</DropdownMenuCheckboxItem>
-      </>}
+      {(toolbar || fullWidth) && <DropdownMenuSeparator />}
+      {fullWidth && <DropdownMenuCheckboxItem checked={fullWidth.on} onCheckedChange={checked => fullWidth.onChange(checked === true)}>전체 너비</DropdownMenuCheckboxItem>}
+      {toolbar && <DropdownMenuCheckboxItem checked={toolbar.shown} onCheckedChange={checked => toolbar.onChange(checked === true)}>고정 도구 모음</DropdownMenuCheckboxItem>}
       {footer.length > 0 && <>
         <DropdownMenuSeparator />
         <div className="grid gap-0.5 px-2 py-1.5 text-xs text-fg-tertiary" data-docs-menu-footer="">{footer.map(line => <span key={line}>{line}</span>)}</div>

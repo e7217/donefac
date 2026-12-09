@@ -94,11 +94,18 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
 
   await projectMenu.getByRole('button', { name: '문서', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/documents`));
-  const docs = tabs(page, '문서');
-  await expectCurrent(docs, '문서');
-  await docs.getByRole('button', { name: '검토함 · 발행본', exact: true }).click();
+  // Like Notion, the documents screen has no tab bar or top location: its list sits in the sidebar under 문서
+  // and 검토함·발행본 opens from the topbar inbox.
+  await expect(tabs(page, '문서')).toHaveCount(0);
+  await expect(page.locator('.breadcrumbs')).toHaveCount(0);
+  await expectCurrent(projectMenu, '문서');
+  await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+  await page.locator('.topbar').getByRole('button', { name: '검토함·발행본', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/publication`));
-  await expectCurrent(docs, '검토함 · 발행본');
+  await expect(tabs(page, '문서')).toHaveCount(0);
+  await expectCurrent(projectMenu, '문서');
+  await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
+  await expect(page.locator('.breadcrumbs')).toHaveText(new RegExp(`워크스페이스.*${project.name}.*문서.*검토함 · 발행본`, 'u'));
 
   await workspace.getByRole('button', { name: '팀 개요', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/teamoverview`));
@@ -127,7 +134,8 @@ test('이전 주소는 해당 화면과 탭을 열고 더보기는 보고서에�
   await expectCurrent(projectMenu, '스프린트');
 
   await page.goto(`/#/${project.id}/publication`);
-  await expectCurrent(tabs(page, '문서'), '검토함 · 발행본');
+  await expect(page.getByRole('heading', { name: '검토·발행', level: 1 })).toBeVisible();
+  await expect(tabs(page, '문서')).toHaveCount(0);
   await expectCurrent(projectMenu, '문서');
 
   await page.goto(`/#/${project.id}/gantt?scope=team`);
@@ -280,7 +288,8 @@ test('360px 화면은 가로 스크롤 없이 탭 줄과 설정 섹션을 보여
       await expectCurrent(page.getByRole('navigation', { name: '설정 섹션', exact: true }), '데이터');
       await expect(page.getByRole('heading', { name: '데이터 내보내기 · 가져오기' })).toBeVisible();
     } else {
-      await expect(page.getByRole('navigation', { name: /화면$/u })).toBeVisible();
+      // The documents group (검토함·발행본) has no tab bar.
+      await expect(page.getByRole('navigation', { name: /화면$/u })).toHaveCount(route === 'publication' ? 0 : 1);
       // Lazy pages render inside Suspense: measure the loaded page, not its fallback.
       await expect(page.locator('.workspace-content h1').first()).toBeVisible();
     }

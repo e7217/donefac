@@ -75,10 +75,59 @@ test('the document header keeps a few actions and moves the rest into the docume
     await toolbarItem.click();
     await expect(insert).toHaveCount(0);
 
+    // Like Notion's "Full width", the body and its labels can use the whole column; the choice is remembered.
+    const paper = page.locator('.docs-paper').first();
+    const column = page.locator('main.docs-document');
+    const narrow = (await paper.boundingBox())!.width;
+    expect(narrow).toBeLessThanOrEqual(850);
+    await documentMenuButton(page).click();
+    const fullWidthItem = page.getByRole('menuitemcheckbox', { name: '전체 너비', exact: true });
+    await expect(fullWidthItem).toHaveAttribute('aria-checked', 'false');
+    await fullWidthItem.click();
+    await expect.poll(async () => (await paper.boundingBox())!.width).toBeGreaterThan(narrow);
+    expect(Math.abs((await paper.boundingBox())!.width - (await column.boundingBox())!.width)).toBeLessThanOrEqual(1);
+    expect((await labelInput.boundingBox())!.x).toBeLessThan(labelBox!.x);
+    await page.reload();
+    await waitCollaborationStarted(page);
+    await expect.poll(async () => (await paper.boundingBox())!.width).toBeGreaterThan(narrow);
+    await documentMenuButton(page).click();
+    await expect(fullWidthItem).toHaveAttribute('aria-checked', 'true');
+    await fullWidthItem.click();
+    await expect.poll(async () => (await paper.boundingBox())!.width).toBe(narrow);
+
     // Reading mode keeps the way back to editing in the header.
     await runDocumentMenuAction(page, '저장본 읽기');
     await expect(page.getByRole('article', { name: '저장본 읽기', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: '편집으로 돌아가기', exact: true })).toBeVisible();
+  } finally {
+    await request.delete(`/api/documents/${document.id}`);
+  }
+});
+
+test('the document list sits in the expanded sidebar and returns beside the document when it collapses', async ({ page, request }) => {
+  const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+  const project = workspace.projects[0];
+  const response = await request.post('/api/documents', { data: { title: `사이드바 목록 ${randomUUID().slice(0, 8)}`, projectId: project.id } });
+  expect(response.status()).toBe(201);
+  const document = await response.json() as DocPage;
+  try {
+    await page.goto(`/#/${project.id}/documents/${document.id}`);
+    const sidebar = page.locator('[data-slot="sidebar"].sidebar');
+    const projectMenu = sidebar.getByRole('navigation', { name: `${project.name} 메뉴`, exact: true });
+    const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
+    await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+    await expect(page.locator('.docs-layout').getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
+    await expect(tree.locator('.docs-tree-link[aria-current="page"]')).toContainText(document.title);
+    // The search text belongs to the documents screen, so it survives the list moving.
+    await tree.getByRole('textbox', { name: '문서 찾기', exact: true }).fill(document.title);
+    await page.getByRole('button', { name: '사이드바 접기/펴기', exact: true }).click();
+    await expect(page.locator('.docs-layout').getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+    await expect(tree.getByRole('textbox', { name: '문서 찾기', exact: true })).toHaveValue(document.title);
+    await page.getByRole('button', { name: '사이드바 접기/펴기', exact: true }).click();
+    await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+    // Other screens have no list in the sidebar.
+    await projectMenu.getByRole('button', { name: '개요', exact: true }).click();
+    await expect(tree).toHaveCount(0);
   } finally {
     await request.delete(`/api/documents/${document.id}`);
   }
@@ -101,8 +150,9 @@ test('the label filter opens from the document list search row', async ({ page, 
     await expect(filter).toBeVisible();
     await toggle.click();
     await expect(filter).toHaveCount(0);
-    // The top location shows a group named like its tab once.
-    await expect(page.locator('.breadcrumbs')).toHaveText(new RegExp(`^워크스페이스${project.name}문서$`, 'u'));
+    // The document header shows the location, so the topbar has no breadcrumbs and the group no tab bar.
+    await expect(page.locator('.breadcrumbs')).toHaveCount(0);
+    await expect(page.getByRole('navigation', { name: '문서 화면', exact: true })).toHaveCount(0);
   } finally {
     await request.delete(`/api/documents/${document.id}`);
   }

@@ -10,6 +10,7 @@ import {
 } from '@/src/components/ui/sidebar';
 import { cn } from '@/src/lib/utils';
 import { activeMoreView, activeNavTab, navGroupOf, MORE_NAV_ITEMS, type MoreNavView, type NavGroupId, type NavLocation } from './nav-groups';
+import { DocumentTreeSlot } from './document-tree-slot';
 import { LAYER_1_HEX, mixHex, readableTint, SURFACE_HEX } from '@/shared/readable-color';
 
 export type SidebarView = 'teamoverview' | 'mywork' | 'favorites' | 'trash' | 'settings' | 'overview' | 'intake' | MoreNavView;
@@ -48,7 +49,8 @@ function NavItem({ icon: Icon, label, active = false, count, className, children
 
 export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
   const { location, hasProject, onNavigate, onOpenGroup, onGanttPointerDown } = props;
-  const { isMobile, setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile, state } = useSidebar();
+  const documentTreeShown = location.view === 'documents' && !isMobile && state === 'expanded';
   const ganttView = location.view === 'gantt';
   const group = navGroupOf(activeNavTab(location))?.id ?? null;
   const moreView = activeMoreView(location);
@@ -110,7 +112,9 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
                 <SidebarMenuSubItem><NavItem icon={ListTodo} label="업무" count={props.issueCount} active={group === 'work'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('work')}/></SidebarMenuSubItem>
                 <SidebarMenuSubItem><NavItem icon={CalendarRange} label="스프린트" active={group === 'cycle'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('cycle')}/></SidebarMenuSubItem>
                 <SidebarMenuSubItem><NavItem icon={ClipboardList} label="업무 접수" active={location.view === 'intake'} onClick={() => onNavigate('intake')}/></SidebarMenuSubItem>
-                <SidebarMenuSubItem><NavItem icon={BookOpen} label="문서" active={group === 'docs'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('docs')}/></SidebarMenuSubItem>
+                <SidebarMenuSubItem><NavItem icon={BookOpen} label="문서" active={group === 'docs'} {...ganttFocus(ganttView)} onClick={() => onOpenGroup('docs')}/>
+                  {documentTreeShown && <DocumentTreeSlot className="sidebar-document-tree"/>}
+                </SidebarMenuSubItem>
                 <Collapsible asChild open={moreExpanded} onOpenChange={setMoreOpen}><SidebarMenuSubItem>
                   <CollapsibleTrigger asChild>
                     <NavItem icon={MoreHorizontal} label="더보기" isActive={!moreExpanded && Boolean(moreView)}

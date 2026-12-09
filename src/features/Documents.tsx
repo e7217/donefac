@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { getMarkRange, type EditorEvents, type MappablePosition } from '@tiptap/core';
@@ -87,7 +88,8 @@ import { CommentMentionInput, commentDraftPayload, decodeCommentDraft, emptyComm
 import { DocumentReplyComposer, DocumentReplyList, useDocumentCommentReply } from './DocumentCommentReplies';
 import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
 import { DocumentActionsMenu } from './DocumentActionsMenu';
-import { useDocumentToolbarPreference } from './document-toolbar-preference';
+import { useDocumentFullWidthPreference, useDocumentToolbarPreference } from './document-toolbar-preference';
+import { useDocumentTreeTarget } from '../components/navigation/document-tree-slot';
 import { FavoriteAction } from './FavoritesState';
 import { CollaborativeEditor } from './CollaborativeEditor';
 import type { CollaborationSession } from '../../shared/collaboration';
@@ -500,6 +502,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   /* The document header's "⋯" menu trigger: dialogs opened from it return focus here. */
   const documentMenuTrigger = useRef<HTMLButtonElement>(null);
   const [toolbarShown, setToolbarShown] = useDocumentToolbarPreference();
+  const [fullWidth, setFullWidth] = useDocumentFullWidthPreference();
+  // Like Notion and Docmost, the document list lives in the app sidebar when it is expanded on a wide screen.
+  const treeTarget = useDocumentTreeTarget();
   const [labelFilterOpen, setLabelFilterOpen] = useState(false);
   const labelFilterId = useId();
   const offlineExportOpener = useRef<HTMLButtonElement>(null);
@@ -2824,26 +2829,12 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     }
   }
 
-  return <DocumentBlocksProvider data={data} actorId={actorId} documentId={draft?.id || null} content={draft?.content} openIssue={openIssue} openDocument={openDocument}
-    editorReadOnly={bodyReadOnly || archivedLiveRecovery}
-    openIssueBlock={bodyReadOnly || checklistReselecting ? undefined : openIssueBlock} onListDraftChange={trackListDraft}>
-    <DocumentAnnotationProvider value={bodyReadOnly || checklistReselecting ? undefined : openAnnotation}><section className="documents-feature">
-    <h1 className="sr-only">문서</h1>
-    {!newOpen && createAttempt && <section className="docs-notice" aria-label="새 문서 생성 결과">
-      <p><strong>{createAttempt.input.title}</strong> · {createAttempt.documentId ? '저장 확인됨 · 문서 열기 필요' : '저장 결과 확인 필요'}</p>
-      <Button variant="outline" size="sm" type="button" onClick={() => reopenCreateDocument(createAttempt)}>생성 결과 열기</Button>
-    </section>}
-    <div className={`docs-layout ${sidebarOpen && !checklistReselecting ? 'has-panel' : ''}`}
-      inert={publicationOpen || newOpen || archiveImport || Boolean(issueBlockDialog || templateManager || offlineExport || (documentAction && !checklistReselecting))}
-      onKeyDownCapture={event => {
-        if (!checklistReselecting || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        event.stopPropagation();
-        cancelChecklistReselect();
-      }}>
-      <aside className="docs-tree" aria-label="문서 목록" aria-describedby={helpId} inert={checklistReselecting}>
+  const layoutInert = publicationOpen || newOpen || archiveImport || Boolean(issueBlockDialog || templateManager || offlineExport || (documentAction && !checklistReselecting));
+  const treeAside = (
+      <aside className={`docs-tree${treeTarget ? ' in-sidebar' : ''}`} aria-label="문서 목록" aria-describedby={helpId}
+        inert={checklistReselecting || Boolean(treeTarget && layoutInert)}>
         <p id={helpId} className="sr-only">순서나 위치를 바꾸려면 문서의 순서 편집 또는 이동 버튼을 사용하세요. 문서 목록의 손잡이를 끌어 배치할 수도 있습니다.</p>
-        <div className="mx-[13px] mt-[17px] mb-3.5 flex items-center gap-1 max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]">
+        <div className={treeTarget ? 'mt-1 mb-2 flex items-center gap-1' : 'mx-[13px] mt-[17px] mb-3.5 flex items-center gap-1 max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]'}>
           <label className="relative block min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
             <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
@@ -2908,9 +2899,30 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           </div>
           {tree(treePages.filter(page => page.projectId === null))}
         </div>
-        <Button type="button" variant="ghost" className="h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border-subtle px-[15px] py-[18px] text-xs font-normal text-fg-tertiary hover:text-brand-fg max-[800px]:gap-1.5 max-[800px]:px-2.5 max-[800px]:py-[15px] max-[560px]:hidden"
+        <Button type="button" variant="ghost" className={treeTarget ? 'h-8 w-full shrink-0 justify-start gap-2 px-2 text-xs font-normal text-fg-tertiary hover:text-brand-fg'
+          : 'h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border-subtle px-[15px] py-[18px] text-xs font-normal text-fg-tertiary hover:text-brand-fg max-[800px]:gap-1.5 max-[800px]:px-2.5 max-[800px]:py-[15px] max-[560px]:hidden'}
           onClick={() => openNew('', 'meeting')}><FilePlus2 aria-hidden="true" /><span className="flex-1 text-left">템플릿으로 시작하기</span><ChevronRight className="size-3.5" aria-hidden="true" /></Button>
       </aside>
+  );
+
+  return <DocumentBlocksProvider data={data} actorId={actorId} documentId={draft?.id || null} content={draft?.content} openIssue={openIssue} openDocument={openDocument}
+    editorReadOnly={bodyReadOnly || archivedLiveRecovery}
+    openIssueBlock={bodyReadOnly || checklistReselecting ? undefined : openIssueBlock} onListDraftChange={trackListDraft}>
+    <DocumentAnnotationProvider value={bodyReadOnly || checklistReselecting ? undefined : openAnnotation}><section className="documents-feature">
+    <h1 className="sr-only">문서</h1>
+    {!newOpen && createAttempt && <section className="docs-notice" aria-label="새 문서 생성 결과">
+      <p><strong>{createAttempt.input.title}</strong> · {createAttempt.documentId ? '저장 확인됨 · 문서 열기 필요' : '저장 결과 확인 필요'}</p>
+      <Button variant="outline" size="sm" type="button" onClick={() => reopenCreateDocument(createAttempt)}>생성 결과 열기</Button>
+    </section>}
+    <div className={`docs-layout ${sidebarOpen && !checklistReselecting ? 'has-panel' : ''}${treeTarget ? ' tree-external' : ''}`}
+      inert={layoutInert}
+      onKeyDownCapture={event => {
+        if (!checklistReselecting || event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        cancelChecklistReselect();
+      }}>
+      {treeTarget ? createPortal(treeAside, treeTarget) : treeAside}
 
       {draft && selectedPage ? <>
         <main className="docs-document" onKeyDown={handleReadingFindShortcut}>
@@ -2992,6 +3004,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   ]],
                 }}
                 toolbar={reading ? undefined : { shown: toolbarShown, onChange: setToolbarShown }}
+                fullWidth={{ on: fullWidth, onChange: setFullWidth }}
                 footer={[`${draft.plainText.trim().length.toLocaleString()}자`, `작성 ${authorName}`, `만든 시각 ${when(selectedPage.createdAt)}`]} />
             </div>
           </div>
@@ -3029,7 +3042,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           {readingPage && readingFindOpen && <DocumentReadFindPanel inputRef={readingFindInput} contentRef={readingBody}
             content={readingPage.content} onClose={closeReadingFind} />}
           {readingPage && <div className="docs-paper-scroll">
-            <article className="docs-paper docs-reading-paper" aria-label="저장본 읽기" key={readingPage.id}
+            <article className={`docs-paper docs-reading-paper${fullWidth ? ' is-full-width' : ''}`} aria-label="저장본 읽기" key={readingPage.id}
               onClickCapture={event => {
                 if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
                     !(event.target instanceof Element)) return;
@@ -3053,7 +3066,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           </div>}
 
           <div className="docs-paper-scroll" hidden={reading} inert={reading}>
-            <div className="docs-paper">
+            <div className={`docs-paper${fullWidth ? ' is-full-width' : ''}`}>
               <input ref={titleInput} className="docs-title-input" disabled={restoring || checklistReselecting} value={draft.title} onChange={event => updateDraft({ title: event.target.value })} placeholder="제목 없는 문서" aria-label="문서 제목" />
               <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
 
@@ -3196,7 +3209,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   event.preventDefault();
                 }
               }}>{liveMode && activeSession ? <CollaborativeEditor key={`${draft.id}:${actorId}`} session={activeSession} actorId={actorId} labels={draft.labels} locked={restoring} onEditor={receiveLiveEditor} onContent={receiveLiveContent} onDocument={receiveLiveDocument} onState={receiveLiveState} onSessionDisabled={receiveDisabledSession} onOpenCopy={openRecoveryCopy} notify={notify} /> : <EditorContent editor={manualEditor} />}
-                {editor && blockActionsAvailable && <DocumentBlockHandle key={documentScope} editor={editor} collaborative={liveMode}
+                {editor && blockActionsAvailable && <DocumentBlockHandle key={`block-handle:${documentScope}`} editor={editor} collaborative={liveMode}
                   menuRequest={blockMenuRequest} notify={notify} commentUnavailable={selectionUnavailable ?? undefined}
                   onComment={(range, opener) => { if (selectionDocument) openSelectionComment(selectionDocument, opener, range); }}
                   sectionLink={{ pending: id => !savedBodySectionIds.has(id), copy: id => void copyBodySectionLink(id) }} />}
