@@ -9,7 +9,6 @@ export type DocumentHashTarget = {
   id: string;
   sectionId?: string;
   publication?: DocumentPublicationTarget;
-  reading?: true;
 };
 
 export function markdownImportSectionId(index: number): string {
@@ -38,7 +37,8 @@ export function savedDocumentSectionTitle(content: RichContent, sectionId: strin
   return undefined;
 }
 
-export function isDocumentReading(parameters: URLSearchParams): boolean {
+/* Links made while documents had a separate saved-copy reading view (`?mode=read`) still open the document. */
+function isLegacyReadingLink(parameters: URLSearchParams): boolean {
   const modes = parameters.getAll('mode');
   return modes.length === 1 && modes[0] === 'read';
 }
@@ -50,26 +50,25 @@ export function parseDocumentHash(hash: string, { allowLabel = false } = {}): Do
   const section = query.get('section');
   const revisionId = query.get('revision');
   const kind = query.get('publication');
-  const reading = isDocumentReading(query);
+  const legacyReading = isLegacyReadingLink(query);
   const fields = allowLabel ? ['section', 'revision', 'publication', 'label', 'mode'] : ['section', 'revision', 'publication', 'mode'];
   if ([...query.keys()].some(key => !fields.includes(key) || query.getAll(key).length !== 1) ||
       (section !== null && !isDocumentSectionId(section)) || ((kind === null) !== (revisionId === null)) ||
-      (query.has('mode') && (!reading || kind !== null)) ||
+      (query.has('mode') && (!legacyReading || kind !== null)) ||
       (kind !== null && kind !== 'published' && kind !== 'review') || (revisionId !== null && !revisionId)) return undefined;
   try {
     const id = decodeURIComponent(match[1]);
     if (!id || /[\u0000-\u001f\u007f]/u.test(id)) return undefined;
     const publication = kind && revisionId ? { kind, revisionId } satisfies DocumentPublicationTarget : undefined;
-    return { id, ...(section ? { sectionId: section } : {}), ...(publication ? { publication } : {}), ...(reading ? { reading: true } : {}) };
+    return { id, ...(section ? { sectionId: section } : {}), ...(publication ? { publication } : {}) };
   } catch {
     return undefined;
   }
 }
 
-export function documentReadingHash(documentId: string, projectId: string, sectionId?: string | null): string {
-  const query = new URLSearchParams({ mode: 'read' });
-  if (sectionId) query.set('section', sectionId);
-  return `#/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}?${query.toString()}`;
+export function documentHash(documentId: string, projectId: string, sectionId?: string | null): string {
+  const base = `#/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}`;
+  return sectionId ? `${base}?${new URLSearchParams({ section: sectionId })}` : base;
 }
 
 export function documentSectionHash(

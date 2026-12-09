@@ -54,7 +54,7 @@ test('360px에서 붙여넣은 절 링크와 이관 링크를 연결 패널과 �
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/${route}`);
-    await page.locator('summary').filter({ hasText: '문서 목차' }).click();
+    await page.getByRole('button', { name: '문서 목차', exact: true }).click();
     await page.getByRole('button', { name: `절 링크 복사 ${heading}`, exact: true }).click();
     await expect(page.getByText('절 링크를 복사했습니다.', { exact: true })).toBeVisible();
     const copiedAddress = await page.evaluate(() => navigator.clipboard.readText());

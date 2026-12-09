@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
-import { documentMenuButton, runDocumentMenuAction } from './document-editor-helpers';
+import { documentMenuButton } from './document-editor-helpers';
 import { waitCollaborationStarted } from './document-save-helpers';
 
 // This check covers the defaults, so it runs without the shown toolbar the other checks start with.
@@ -24,7 +24,7 @@ test('the document header keeps a few actions and moves the rest into the docume
     await expect(header.getByRole('button')).toHaveText(['', '', '']);
     await expect(header.getByRole('button', { name: '즐겨찾기 추가', exact: true })).toBeVisible();
     await expect(header.getByRole('button', { name: '정보 패널 열기', exact: true })).toBeVisible();
-    for (const moved of ['문서 이동', '문서 복제', '검토·발행', '버전 기록', '저장본 읽기', '문서 구독', '문서 내보내기']) {
+    for (const moved of ['문서 이동', '문서 복제', '검토·발행', '버전 기록', '문서 구독', '문서 내보내기']) {
       await expect(page.getByRole('button', { name: moved, exact: true })).toHaveCount(0);
     }
     // A healthy connection is announced, not shown as a bar; the header has the save state.
@@ -34,7 +34,7 @@ test('the document header keeps a few actions and moves the rest into the docume
     await documentMenuButton(page).click();
     const menu = page.getByRole('menu');
     await expect(menu.getByRole('menuitem')).toHaveText([
-      '문서 구독', '저장본 읽기', '버전 기록', '검토·발행', '공간 홈으로 지정', '팀 템플릿으로 저장',
+      '문서 구독', '버전 기록', '검토·발행', '공간 홈으로 지정', '팀 템플릿으로 저장',
       '문서 이동', '문서 복제', '문서 순서 편집',
       'Markdown 내보내기', '문서 JSON 내보내기', '문서 트리 ZIP 내보내기',
       '참조 새로고침', '파일 첨부',
@@ -94,11 +94,6 @@ test('the document header keeps a few actions and moves the rest into the docume
     await expect(fullWidthItem).toHaveAttribute('aria-checked', 'true');
     await fullWidthItem.click();
     await expect.poll(async () => (await paper.boundingBox())!.width).toBe(narrow);
-
-    // Reading mode keeps the way back to editing in the header.
-    await runDocumentMenuAction(page, '저장본 읽기');
-    await expect(page.getByRole('article', { name: '저장본 읽기', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '편집으로 돌아가기', exact: true })).toBeVisible();
   } finally {
     await request.delete(`/api/documents/${document.id}`);
   }

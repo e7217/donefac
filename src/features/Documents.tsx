@@ -12,10 +12,10 @@ import { history } from '@tiptap/pm/history';
 import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
 import { createAbsolutePositionFromRelativePosition, createRelativePositionFromTypeIndex } from 'yjs';
 import {
-  ArrowDownToLine, Bold, BookOpen, ChartBar, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
+  ArrowDownToLine, Bold, ChartBar, Check, CheckCheck, ChevronDown, ChevronLeft, ChevronRight,
   Code2, Columns2, Columns3, Copy, CornerDownRight, Ellipsis, FileCheck2, FileClock, FileInput, FilePlus2, FileStack, Files, FileText, FolderInput, GripVertical, History, House, ImageIcon, Info, Italic, Link2, List,
   ListChecks, ListFilter, ListOrdered, ListTree, Loader2, MessageSquare, PanelRightClose,
-  PanelRightOpen, Paperclip, Pencil, Plus, Quote, RefreshCw, Scissors, Search, Send, Strikethrough,
+  PanelRightOpen, Paperclip, Plus, Quote, RefreshCw, Scissors, Search, Send, Strikethrough,
   RotateCcw, Table2, TableOfContents, TableProperties, Tag, Trash2, Unlink, X,
 } from 'lucide-react';
 import { createEditorExtensions } from '../../shared/editor-schema';
@@ -24,12 +24,12 @@ import { readCycleCompletionRecordId } from '../../shared/cycle-completion-addre
 import { documentLabelKey, normalizeDocumentLabels } from '../../shared/document-labels';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION, DOCUMENT_HEADING_LEVELS, contentReferences, documentContentSchemaVersion, documentPlainText, isDocumentHeadingLevel } from '../../shared/document-nodes';
 import { documentPanelBacklinks, documentPanelReferenceKey, documentPanelReferences } from '../../shared/document-panel-references';
-import { documentReadingHash, documentSectionHash, isDocumentSectionId, parseDocumentHash, savedDocumentSectionTitle } from '../../shared/document-sections';
+import { documentSectionHash, isDocumentSectionId, parseDocumentHash, savedDocumentSectionTitle } from '../../shared/document-sections';
 import { isRelationId } from '../../shared/issue-relations';
 import { inlineAttachmentIdFromUrl } from '../../shared/inline-attachment';
 import { jiraMigratedTargetAddress, type MigratedJiraTarget } from '../../shared/jira-migration-address';
 import { normalizeWorkspaceSearchKey, WORKSPACE_SEARCH_QUERY_LIMIT } from '../../shared/workspace-search';
-import { DocumentBlocksProvider, DocumentDecisionRevision, ReadonlyDocumentContent, ReferenceChooser, decorateDocumentExtensions, insertDetails, insertDocumentExcerpt, unfoldDetails, unwrapDetails, type ReferenceKind, type ReferenceSelection } from './DocumentBlocks';
+import { DocumentBlocksProvider, DocumentDecisionRevision, ReferenceChooser, decorateDocumentExtensions, insertDetails, insertDocumentExcerpt, unfoldDetails, unwrapDetails, type ReferenceKind, type ReferenceSelection } from './DocumentBlocks';
 import { DocumentAnnotationDialog, DocumentAnnotationProvider, type DocumentAnnotationKind, type DocumentAnnotationSelection, type OpenDocumentAnnotation } from './DocumentAnnotations';
 import { IssueBlockChooser, type IssueBlockSelection, type OpenIssueBlock } from './DocumentIssueList';
 import { SourceOrigins } from './SourceOrigins';
@@ -53,13 +53,11 @@ import { DocumentPublication } from './DocumentPublication';
 import { DocumentEditorHistory } from './DocumentEditorHistory';
 import { DocumentEditorOutline } from './DocumentEditorOutline';
 import { DocumentFindPanel } from './DocumentFindPanel';
-import { DocumentReadFindPanel } from './DocumentReadFindPanel';
 import { documentFindExtension } from './document-find';
 import { clipboardImageFiles, trackClipboardImagePosition } from './document-clipboard-image';
 import { captureDocumentSlashAnchor, type DocumentSlashAnchor, type DocumentSlashRange } from './document-slash-insertion';
 import { insertDocumentToc } from './DocumentToc';
 import { DocumentSelectionActions } from './DocumentSelectionActions';
-import { DocumentReadSelectionComment } from './DocumentReadSelectionComment';
 import { DocumentTableTools } from './DocumentTableTools';
 import { DocumentTablePaste } from './DocumentTablePaste';
 import { DocumentBlockOrder } from './DocumentBlockOrder';
@@ -110,10 +108,8 @@ import './document-comment-review.css';
 
 type Props = FeatureProps & {
   selectedDocumentId: string | null;
-  onSelectDocument: (id: string, recovery?: { documentId: string | null; expectedRestoreGeneration?: string; beforeOpen: () => void }, reading?: boolean) => boolean;
+  onSelectDocument: (id: string, recovery?: { documentId: string | null; expectedRestoreGeneration?: string; beforeOpen: () => void }) => boolean;
   openDocument: (id: string, sectionId?: string) => void;
-  reading: boolean;
-  onChangeReading: (reading: boolean) => void;
   documentLabel?: string | null;
   onChangeDocumentLabel?: (label: string | null) => void;
   sectionId?: string | null;
@@ -294,22 +290,15 @@ function mergeCommentUpdate(current: Comment, updated: Comment): Comment {
 }
 
 export function Documents({ data, projectId, actorId, refresh, notify, openIssue, openDocument, selectedDocumentId, onSelectDocument,
-  reading, onChangeReading, documentLabel, onChangeDocumentLabel, sectionId, publicationLink, onClosePublicationLink, issueDrawerOpen = false,
+  documentLabel, onChangeDocumentLabel, sectionId, publicationLink, onClosePublicationLink, issueDrawerOpen = false,
   commentFocus, onCopyCommentLink, onOpenIssueForReview, onOpenIssueSchedule, onOpenMigratedIssue }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [homeEntryReady, setHomeEntryReady] = useState<string | null>(null);
   const [findScope, setFindScope] = useState<string | null>(null);
   const findOpener = useRef<HTMLButtonElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
-  const [readingFindScope, setReadingFindScope] = useState<string | null>(null);
-  const readingFindOpener = useRef<HTMLButtonElement>(null);
-  const readingFindInput = useRef<HTMLInputElement>(null);
-  const readingBody = useRef<HTMLDivElement>(null);
-  const readingTitle = useRef<HTMLHeadingElement>(null);
-  const pendingHomeFocus = useRef<string | null>(null);
   const documentScope = JSON.stringify([actorId, selectedDocumentId]);
   if (findScope !== null && findScope !== documentScope) setFindScope(null);
-  if (readingFindScope !== null && (!reading || readingFindScope !== documentScope)) setReadingFindScope(null);
   const [migratedIssueLink, setMigratedIssueLink] = useState<MigratedIssueLinkState | null>(null);
   const migratedIssueRequest = useRef<{ anchor: HTMLAnchorElement; controller: AbortController } | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -347,6 +336,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     setSaveRecovery(attempt);
   }, []);
   const titleInput = useRef<HTMLInputElement>(null);
+  const [outlineSlot, setOutlineSlot] = useState<HTMLDivElement | null>(null);
   const manualEditorRef = useRef<Editor | null>(null);
   const [publicationDocumentId, setPublicationDocumentId] = useState<string | null>(null);
   const [moveRequest, setMoveRequest] = useState<{ source: DocPage; destination?: Pick<DocPage, 'projectId' | 'parentId'> } | null>(null);
@@ -593,8 +583,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const [, forceToolbar] = useState(0);
   const [session, setSession] = useState<CollaborationSession | null>(null);
   const sessionRef = useRef<CollaborationSession | null>(null);
-  const [openedEditorScope, setOpenedEditorScope] = useState<string | null>(null);
-  const editorSessionNeeded = !reading || openedEditorScope === documentScope;
   const [sessionError, setSessionError] = useState('');
   const [manualRecovery, setManualRecovery] = useState(false);
   const manualRecoveryRef = useRef(false);
@@ -626,7 +614,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       migratedIssueRequest.current?.controller.abort();
       migratedIssueRequest.current = null;
     };
-  }, [documentScope, sectionId, issueDrawerOpen, publicationOpen, checklistReselecting, reading]);
+  }, [documentScope, sectionId, issueDrawerOpen, publicationOpen, checklistReselecting]);
 
   async function resolveMigratedIssue(anchor: HTMLAnchorElement, href: string, expectsComment: boolean) {
     if (!onOpenMigratedIssue || migratedIssueRequest.current?.anchor === anchor) return;
@@ -681,7 +669,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const teamHome = teamHomePage?.projectId === null ? teamHomePage : undefined;
   const moveSource = moveRequest && (pagesById.get(moveRequest.source.id) ?? moveRequest.source);
   const scoped = useMemo(() => data.documents.filter(page => projectId === 'all' || page.projectId === projectId || page.projectId === null), [data.documents, projectId]);
-  const activeSession = editorSessionNeeded && session?.document.id === selectedPageId ? session : null;
+  const activeSession = session?.document.id === selectedPageId ? session : null;
   const manualSession = activeSession?.enabled === false;
   const liveMode = Boolean(activeSession && (activeSession.enabled || archivedLiveRecovery) && !manualRecovery);
   const confirmingSave = saveRecovery?.actorId === actorId && saveRecovery.draft.id === draft?.id;
@@ -701,7 +689,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       else sessionStorage.removeItem(key);
     } catch { setStorageProblem(true); }
   }
-  const restoreRecovery = confirmingRestore && !reading && !saving && <div className="docs-notice" role="status">
+  const restoreRecovery = confirmingRestore && !saving && <div className="docs-notice" role="status">
     문서 버전 복구 응답을 확인하지 못했습니다.
     <Button type="button" variant="ghost" size="sm" onClick={() => void sendRevisionRestore(confirmingRestore)}>버전 복구 결과 다시 확인</Button>
   </div>;
@@ -712,7 +700,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const { collapsed, toggleBranch } = useDocumentTreeExpansion(actorId, data.restoreGeneration, selectedDocumentId, ancestors);
   const spaceTitle = latestPage?.projectId ? data.projects.find(project => project.id === latestPage.projectId)?.name || '프로젝트' : '팀 공통';
   const crumbParameters = new URLSearchParams();
-  if (reading) crumbParameters.set('mode', 'read');
   if (documentLabel) crumbParameters.set('label', documentLabel);
   const crumbQuery = crumbParameters.size ? `?${crumbParameters}` : '';
   const liveLocationChanged = latestPage !== selectedPage &&
@@ -984,17 +971,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }, [manualEditor, rememberDraft, refresh, setConflict]);
 
   useEffect(() => {
-    // Leave an open editor connected so a same-document mode change preserves its history and pending updates.
-    setOpenedEditorScope(previous => !reading || previous === documentScope ? documentScope : null);
-  }, [documentScope, reading]);
-
-  useEffect(() => {
     if (!selectedPageId) return;
     let active = true;
     sessionRef.current = null; setSession(null); setSessionError('');
     manualRecoveryRef.current = false; setManualRecovery(false);
     archivedLiveRecoveryRef.current = false; setArchivedLiveRecovery(false);
-    if (!editorSessionNeeded) return;
     const check = async () => {
       try {
         const current = await api<CollaborationSession>(`/documents/${selectedPageId}/collaboration`);
@@ -1016,7 +997,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     // never document writes. Once live, the WebSocket owns synchronization.
     const timer = setInterval(() => { if (!sessionRef.current?.enabled) void check(); }, 2000);
     return () => { active = false; clearInterval(timer); };
-  }, [selectedPageId, actorId, editorSessionNeeded, observeDocument]);
+  }, [selectedPageId, actorId, observeDocument]);
 
   useEffect(() => { manualEditor?.setEditable(manualSession && !manualRecovery && !archivedLiveRecovery && !restoring && !collaborationStarting, false); }, [manualEditor, manualSession, manualRecovery, archivedLiveRecovery, restoring, collaborationStarting]);
   useEffect(() => { if (activeSession?.enabled && draft?.bodyDirty) { manualRecoveryRef.current = true; setManualRecovery(true); } }, [activeSession?.enabled, draft?.id, draft?.bodyDirty]);
@@ -1090,7 +1071,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   useEffect(() => {
     if (archiveImport || selectedDocumentId || (!filtersActive && homeEntryReady !== projectId)) return;
     if (projectHome && !filtersActive) {
-      if (onSelectDocument(projectHome.id, undefined, true)) pendingHomeFocus.current = projectHome.id;
+      onSelectDocument(projectHome.id);
     } else if (visible.length) onSelectDocument(visible[0].id);
   }, [archiveImport, selectedDocumentId, projectHome, filtersActive, homeEntryReady, projectId, visible, onSelectDocument]);
 
@@ -1271,7 +1252,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     const handler = (event: KeyboardEvent) => {
       if (issueDrawerOpen || newOpen || templateManager || offlineExport || archiveImport || referenceDialog || issueBlockDialog) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        if (reading) return;
         event.preventDefault();
         if (!publicationOpen && !moveOpen && !copyOpen && !orderOpen) void saveDraft();
       }
@@ -1279,7 +1259,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [saveDraft, reading, publicationOpen, moveOpen, copyOpen, orderOpen, issueDrawerOpen, newOpen, templateManager, offlineExport, archiveImport, referenceDialog, issueBlockDialog]);
+  }, [saveDraft, publicationOpen, moveOpen, copyOpen, orderOpen, issueDrawerOpen, newOpen, templateManager, offlineExport, archiveImport, referenceDialog, issueBlockDialog]);
 
   const moveBlocker = (sourceId: string) => {
     if (savingRef.current || restoring) return '저장 또는 버전 복원이 끝나면 문서를 이동할 수 있습니다.';
@@ -1483,7 +1463,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }, [commentFocus, commentActivation, loadedCommentActivation, focusedRoot, commentFilter, commentTerms, issueDrawerOpen, publicationOpen, documentAction,
     newOpen, templateManager, sidebarOpen, sideTab, issueBlockSelection]);
 
-  const historyVersion = reading ? latestPage?.version : draft?.expectedVersion;
+  const historyVersion = draft?.expectedVersion;
   const historyDocumentId = documentId === selectedPageId ? documentId : undefined;
   const historyScope = JSON.stringify([actorId, historyDocumentId, data.restoreGeneration]);
   const historyKey = JSON.stringify([historyScope, historyVersion, historyReload]);
@@ -1501,11 +1481,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     return () => controller.abort();
   }, [historyDocumentId, historyKey, sideTab, publicationOpen]);
 
-  function selectDocument(id: string, showReading = reading) {
+  function selectDocument(id: string) {
     if (id === selectedDocumentId) return true;
     if (documentAction) {
       if (!window.dispatchEvent(new Event('donefac:navigate', { cancelable: true }))) return false;
-      return onSelectDocument(id, undefined, showReading);
+      return onSelectDocument(id);
     }
     if (savingRef.current || isReplySending() || isCommentEditPending()) { notify('저장이 끝난 후 이동해주세요.', 'error'); return false; }
     const commentEditDirty = hasCommentEditDraft();
@@ -1520,14 +1500,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     rememberDraft(draftRef.current);
     rememberComment();
     discardCommentEdit();
-    return onSelectDocument(id, undefined, showReading);
+    return onSelectDocument(id);
   }
 
   function openSpaceHome(page: DocPage) {
-    if (page.id === selectedDocumentId) {
-      if (reading) readingTitle.current?.focus();
-      else onChangeReading(true);
-    } else if (selectDocument(page.id, true)) pendingHomeFocus.current = page.id;
+    if (page.id !== selectedDocumentId) selectDocument(page.id);
   }
 
   function openNew(parentId = '', template = 'blank') {
@@ -2400,19 +2377,19 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const references = draft ? contentReferences(draft.content) : [];
   const showLinkPanel = sidebarOpen && sideTab === 'links';
   const workspaceLocation = typeof window === 'undefined' ? undefined : window.location;
-  const displayedContent = reading ? latestPage?.content : draft?.content;
+  const displayedContent = draft?.content;
   const draftId = draft?.id;
   const documentsById = useMemo(() => new Map(data.documents.map(page => [page.id, page])), [data.documents]);
   const outgoingDocuments = useMemo(() => showLinkPanel && displayedContent
     ? documentPanelReferences(displayedContent, workspaceLocation) : [], [showLinkPanel, displayedContent, workspaceLocation]);
   const backlinks = useMemo(() => showLinkPanel && draftId
     ? documentPanelBacklinks(data.documents, draftId, workspaceLocation) : [], [showLinkPanel, draftId, data.documents, workspaceLocation]);
-  const savedContent = (reading ? latestPage : selectedPage)?.content;
+  const savedContent = selectedPage?.content;
   const savedIssueReferences = useMemo(() => savedContent
     ? contentReferences(savedContent).filter(reference => reference.type === 'issue') : [], [savedContent]);
   const issuesById = useMemo(() => new Map(data.issues.map(issue => [issue.id, issue])), [data.issues]);
   const savedIssueReferenceIds = new Set(savedIssueReferences.map(reference => reference.id));
-  const draftIssueReferences = !reading && draft?.id === selectedPage?.id
+  const draftIssueReferences = draft?.id === selectedPage?.id
     ? references.filter(reference => reference.type === 'issue' && !savedIssueReferenceIds.has(reference.id)) : [];
   const unresolvedIssueReferences = savedIssueReferences.filter(reference => !issuesById.has(reference.id));
   const supplementalIssueReferences = [...new Map([...draftIssueReferences, ...unresolvedIssueReferences]
@@ -2435,7 +2412,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   useEffect(() => { autosaveActions.current = { save: saveDraft, enable: enableCollaboration }; });
   const [autosaveFailure, setAutosaveFailure] = useState<{ id: string; editSequence: number } | null>(null);
   const autosaveFailed = Boolean(draft && autosaveFailure?.id === draft.id && autosaveFailure.editSequence === draft.editSequence && draft.dirty);
-  const autosaveBlocked = reading || saving || restoring || collaborationStarting || confirmingSave || Boolean(confirmingRestore) || Boolean(conflict) || manualRecovery || archivedLiveRecovery ||
+  const autosaveBlocked = saving || restoring || collaborationStarting || confirmingSave || Boolean(confirmingRestore) || Boolean(conflict) || manualRecovery || archivedLiveRecovery ||
     !draft || draft.id !== selectedPageId || (liveMode && (liveState?.phase !== 'connected' || liveState.pending));
   const runAutosave = useCallback(async () => {
     const before = draftRef.current;
@@ -2457,7 +2434,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   // remains only as the fallback when it cannot start.
   const collaborationStartAttempts = useRef(new Set<string>());
   const collaborationUnavailable = useRef(new Set<string>());
-  const collaborationStartKey = !reading && manualSession && activeSession && draft && !draft.dirty && !saving && !restoring && !collaborationStarting &&
+  const collaborationStartKey = manualSession && activeSession && draft && !draft.dirty && !saving && !restoring && !collaborationStarting &&
     !confirmingSave && !confirmingRestore && !conflict && !manualRecovery && !archivedLiveRecovery && draft.id === selectedPageId
     ? `${actorId}:${draft.id}` : null;
   const collaborationStartAttempt = collaborationStartKey && draft ? `${collaborationStartKey}:${draft.expectedVersion}` : null;
@@ -2648,12 +2625,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     reselectedCommentDraft.current = { actorId, documentId, draft: value };
     try { localStorage.setItem(selectionCommentCacheKey(actorId, documentId), encodeCommentDraft(value)); } catch { setStorageProblem(true); }
 
-    if (reading) {
-      closeDocumentAction(false);
-      window.getSelection()?.removeAllRanges();
-      requestAnimationFrame(() => readingTitle.current?.focus({ preventScroll: true }));
-      return;
-    }
     if (!liveMode && !manualRecovery && latestPage?.id === documentId) {
       observeDocument({ document: latestPage, live: false });
     }
@@ -2760,7 +2731,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     navigateSlash(event);
   }
 
-  function openInlineDocumentLink(href: string, keepReading = false) {
+  function openInlineDocumentLink(href: string) {
     let destination: URL;
     try { destination = new URL(href, location.href); } catch { return false; }
     if (destination.origin !== location.origin || destination.pathname !== location.pathname ||
@@ -2771,43 +2742,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     const completionLink = /^#\/[^/?#]+\/planning$/u.test(path) && readCycleCompletionRecordId(parameters);
     const documentLink = parseDocumentHash(destination.hash, { allowLabel: true });
     if (!sectionLink && !completionLink && !documentLink) return false;
-    if (keepReading && (documentLink || sectionLink) && !parameters.has('publication')) {
-      parameters.set('mode', 'read');
-      destination.hash = `${path}?${parameters}`;
-    }
     window.location.hash = destination.hash;
     return true;
   }
 
-  const readingPage = reading ? latestPage : null;
-  useLayoutEffect(() => {
-    if (!readingPage || readingPage.id !== selectedDocumentId || draft?.id !== readingPage.id ||
-        pendingHomeFocus.current !== readingPage.id || !readingTitle.current) return;
-    pendingHomeFocus.current = null;
-    if (!sectionId && !commentFocus && !publicationOpen && !issueDrawerOpen) readingTitle.current.focus();
-  }, [draft?.id, readingPage, selectedDocumentId, sectionId, commentFocus, publicationOpen, issueDrawerOpen]);
-  const readingFindOpen = Boolean(readingPage && readingFindScope === documentScope);
-  function openReadingFind() {
-    if (readingFindOpen) {
-      readingFindInput.current?.focus({ preventScroll: true });
-      readingFindInput.current?.select();
-    } else setReadingFindScope(documentScope);
-  }
-  function closeReadingFind() {
-    setReadingFindScope(null);
-    readingFindOpener.current?.focus({ preventScroll: true });
-  }
-  function handleReadingFindShortcut(event: ReactKeyboardEvent<HTMLElement>) {
-    if (!readingPage || issueDrawerOpen || event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey ||
-        event.nativeEvent.isComposing || event.key.toLowerCase() !== 'f' || !(event.target instanceof Node) ||
-        !event.currentTarget.contains(event.target)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    openReadingFind();
-  }
-  const breadcrumbTitle = documentTitleForSave(readingPage?.title ?? draft?.title ?? '');
-  const readingEditPending = readingPage && ((draft?.id === readingPage.id && draft.dirty) ||
-    (liveState?.document.id === readingPage.id && liveState.pending));
+  const breadcrumbTitle = documentTitleForSave(draft?.title ?? '');
   const migratedIssueNotice = migratedIssueLink && <div className="docs-notice docs-migrated-issue-link" role="status">
     {migratedIssueLink.status === 'pending' ? '이관된 Jira 주소를 확인하는 중…' : migratedIssueLink.status === 'failed'
       ? '이관된 Jira 주소를 조회하지 못했습니다.' : migratedIssueLink.expectsComment
@@ -2819,15 +2758,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const toolbarHidden = !toolbarShown && !checklistReselecting;
   const labelFilterShown = labelFilterOpen || Boolean(documentLabel);
   const livePeers = liveState ? [...new Map(liveState.peers.map(peer => [peer.actorId, peer])).values()] : [];
-  async function copyReadingLink(page: DocPage) {
-    const href = new URL(documentReadingHash(page.id, page.projectId ?? projectId, sectionId), window.location.href).href;
-    try {
-      await navigator.clipboard.writeText(href);
-      notify('읽기 링크를 복사했습니다.', 'success');
-    } catch {
-      notify('주소창에서 읽기 링크를 복사해 주세요.', 'error');
-    }
-  }
+
 
   const layoutInert = publicationOpen || newOpen || archiveImport || Boolean(issueBlockDialog || templateManager || offlineExport || (documentAction && !checklistReselecting));
   const treeAside = (
@@ -2925,7 +2856,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       {treeTarget ? createPortal(treeAside, treeTarget) : treeAside}
 
       {draft && selectedPage ? <>
-        <main className="docs-document" onKeyDown={handleReadingFindShortcut}>
+        <main className="docs-document">
           <div className="docs-document-topbar" inert={checklistReselecting}>
             <nav className="docs-breadcrumb" aria-label="문서 위치" tabIndex={-1}>
               <FileText size={14} aria-hidden="true" /><span title={spaceTitle}>{spaceTitle}</span>
@@ -2942,23 +2873,14 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 <span aria-current="page" title={breadcrumbTitle}>{breadcrumbTitle}</span>
               </span>
             </nav>
-            <div className="docs-top-actions">{!reading && <span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : autosaveFailed ? <><span /> 저장 실패</> : draft.dirty ? <><span /> 저장 대기</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
-              {!reading && autosaveFailed && !saving && <Button type="button" variant="ghost" size="sm" onClick={() => void runAutosave()}>다시 시도</Button>}
-              {!reading && confirmingSave && <Button type="button" size="sm" disabled={saving} onClick={() => void saveDraft()}>저장 결과 다시 확인</Button>}
+            <div className="docs-top-actions">{<span className={`docs-save-state ${draft.dirty ? 'is-dirty' : ''}`} aria-live="polite">{saving ? <><Loader2 size={12} className="animate-spin" /> 저장 중</> : confirmingSave ? <><span /> 저장 결과 미확인</> : autosaveFailed ? <><span /> 저장 실패</> : draft.dirty ? <><span /> 저장 대기</> : liveMode ? liveState?.phase === 'connected' && !liveState.pending ? <><CheckCheck size={13} /> 동기화됨</> : '동기화 대기' : <><CheckCheck size={13} /> 저장됨</>}</span>}
+              {autosaveFailed && !saving && <Button type="button" variant="ghost" size="sm" onClick={() => void runAutosave()}>다시 시도</Button>}
+              {confirmingSave && <Button type="button" size="sm" disabled={saving} onClick={() => void saveDraft()}>저장 결과 다시 확인</Button>}
               {/* Like Docmost, the people in the document sit in the header; the count stays for screen readers. */}
-              {!reading && liveState?.phase === 'connected' && <span className="docs-collaboration-presence">
+              {liveState?.phase === 'connected' && <span className="docs-collaboration-presence">
                 <span className="sr-only">{livePeers.length}명 접속</span>
                 {livePeers.length > 1 && <span className="docs-peer-avatars">{livePeers.map(peer => <span key={peer.actorId} style={{ background: readableFill(peer.color) }} title={peer.name} aria-label={`${peer.name} 접속 중`}>{peer.name.slice(0, 1)}</span>)}</span>}
               </span>}
-              {reading && <Button type="button" variant="ghost" size="sm" disabled={saving || restoring} onClick={() => onChangeReading(false)}>
-                <Pencil aria-hidden="true" />편집으로 돌아가기
-              </Button>}
-              {readingPage && <Button ref={readingFindOpener} type="button" variant="ghost" size="icon"
-                aria-label="저장본 본문에서 찾기" title="저장본 본문에서 찾기" aria-expanded={readingFindOpen} aria-keyshortcuts="Control+F Meta+F"
-                onClick={() => readingFindOpen ? closeReadingFind() : openReadingFind()}><Search aria-hidden="true" /></Button>}
-              {readingPage && <DocumentReadSelectionComment key={JSON.stringify([actorId, readingPage.id, readingPage.version, data.restoreGeneration])}
-                content={readingPage.content} contentRef={readingBody} disabled={!actorId || Boolean(documentAction || publicationOpen || issueDrawerOpen)}
-                onComment={(selection, opener) => openSelectionComment(readingPage, opener, selection)} />}
               <FavoriteAction type="document" id={selectedPage.id} />
               {/* The panel starts closed, so its toggle shows the comment count (the same as the 댓글 tab) until it opens. */}
               <Button type="button" variant="ghost" size="icon" className="relative" title={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'} aria-label={sidebarOpen ? '정보 패널 닫기' : '정보 패널 열기'}
@@ -2967,18 +2889,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                 {!sidebarOpen && comments.length > 0 && <span aria-hidden="true"
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground">{comments.length > 99 ? '99+' : comments.length}</span>}
               </Button>
-              <DocumentActionsMenu key={`${actorId}:${selectedPage.id}`} triggerRef={documentMenuTrigger} document={selectedPage} editing={!reading}
+              <DocumentActionsMenu key={`${actorId}:${selectedPage.id}`} triggerRef={documentMenuTrigger} document={selectedPage}
                 spaceHome={selectedPage.projectId === null ? configuredTeamHome : configuredProjectHome} restoreGeneration={data.restoreGeneration}
                 busy={saving || restoring} actorId={actorId} notify={notify} refresh={refresh}
-                groups={reading ? {
+                groups={{
                   lead: [
-                    { label: '저장본 새로고침', icon: <RefreshCw aria-hidden="true" />, disabled: referencesRefreshing, run: () => void refreshReferences() },
-                    ...(readingPage ? [{ label: '읽기 링크 복사', icon: <Link2 aria-hidden="true" />, run: () => void copyReadingLink(readingPage) }] : []),
-                  ],
-                  afterHome: [], rest: [],
-                } : {
-                  lead: [
-                    { label: '저장본 읽기', icon: <BookOpen aria-hidden="true" />, disabled: saving || restoring, run: () => onChangeReading(true) },
                     ...(liveMode ? [{ label: '버전 기록', icon: <History aria-hidden="true" />,
                       disabled: saving || draft.dirty || liveState?.pending || liveState?.phase !== 'connected', run: () => void checkpoint() }] : []),
                     { label: '검토·발행', icon: <FileCheck2 aria-hidden="true" />, disabled: saving || restoring,
@@ -3003,7 +2918,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     { label: '파일 첨부', icon: <Paperclip aria-hidden="true" />, run: () => { setSidebarOpen(true); setSideTab('attachments'); } },
                   ]],
                 }}
-                toolbar={reading ? undefined : { shown: toolbarShown, onChange: setToolbarShown }}
+                toolbar={{ shown: toolbarShown, onChange: setToolbarShown }}
                 fullWidth={{ on: fullWidth, onChange: setFullWidth }}
                 footer={[`${draft.plainText.trim().length.toLocaleString()}자`, `작성 ${authorName}`, `만든 시각 ${when(selectedPage.createdAt)}`]} />
             </div>
@@ -3014,7 +2929,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             <Button type="button" variant="ghost" size="sm" disabled={saving || issueDrawerOpen}
               onClick={event => openDecisionLinkAction(pendingDecisionLink.source, event.currentTarget)}>결정 근거 연결 결과 다시 확인</Button>
           </div>}
-          {!reading && <>
           {confirmingSave && !saving && <div className="docs-notice" role="status">문서 저장 응답을 확인하지 못했습니다. 같은 요청으로 결과를 다시 확인해 주세요.</div>}
           {(!sidebarOpen || sideTab !== 'history') && restoreRecovery}
           {recoveringEditCopy && !saving && <div className="docs-notice" role="status">
@@ -3038,34 +2952,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           {storageProblem && <div className="docs-notice" role="alert">브라우저 임시 저장 공간이 부족합니다. 이동하기 전에 저장하거나 JSON으로 내보내주세요.</div>}
           {sessionError && <div className="docs-notice" role="alert">{sessionError} · 문서 연결을 확인하고 다시 열어주세요.</div>}
           {manualRecovery && !confirmingSave && <div className="docs-notice docs-manual-recovery" role="alert"><strong>보관한 수동 편집이 있습니다.</strong><p>이 문서는 공동 편집이 시작되어, 보관한 본문을 서버 문서에 자동으로 덮어쓰지 않았습니다.</p><div><Button {...noticeAction} onClick={() => downloadDocument(`${draft.title}-수동편집-복구.json`, JSON.stringify({ title: draft.title, content: draft.content, plainText: draft.plainText, labels: draft.labels }, null, 2), 'application/json')}>편집 내려받기</Button>{!recoveringEditCopy && <Button {...noticeAction} onClick={() => void saveCopy()} disabled={saving}>내 편집을 새 문서로 보관</Button>}<Button {...noticeAction} onClick={discardLocal}>편집 버리고 최신본 열기</Button></div></div>}
-          </>}
-          {readingPage && readingFindOpen && <DocumentReadFindPanel inputRef={readingFindInput} contentRef={readingBody}
-            content={readingPage.content} onClose={closeReadingFind} />}
-          {readingPage && <div className="docs-paper-scroll">
-            <article className={`docs-paper docs-reading-paper${fullWidth ? ' is-full-width' : ''}`} aria-label="저장본 읽기" key={readingPage.id}
-              onClickCapture={event => {
-                if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
-                    !(event.target instanceof Element)) return;
-                const link = event.target.closest<HTMLAnchorElement>('a[href]');
-                if (link && !link.closest('.docs-migrated-issue-link') && (openMigratedIssueLink(link) || openInlineDocumentLink(link.href, true))) event.preventDefault();
-              }}>
-              <div className="docs-document-meta"><span>저장본</span><span>마지막 수정 {relativeTime(readingPage.updatedAt)}</span></div>
-              <h2 ref={readingTitle} tabIndex={-1} className="docs-title-input">{breadcrumbTitle}</h2>
-              {Boolean(readingPage.labels?.length) && <ul className="docs-label-chips" aria-label="문서에 적용한 라벨">
-                {readingPage.labels?.map(label => <li className="docs-label-chip" key={label}><span>{label}</span></li>)}
-              </ul>}
-              {readingEditPending && <p className="docs-reading-draft" role="status">편집 화면에 저장 대기 중인 변경이 있습니다.</p>}
-              {migratedIssueNotice}
-              <DocumentBlocksProvider data={data} actorId={actorId} documentId={readingPage.id} content={readingPage.content}
-                openIssue={openIssue} openDocument={openDocument}>
-                <ReadonlyDocumentContent content={readingPage.content} documentId={readingPage.id} nodeBudget={30_000} showOutline sectionId={sectionId} findContentRef={readingBody}
-                  onNavigateSection={id => openDocument(readingPage.id, id ?? undefined)}
-                  sectionLinkHref={id => documentReadingHash(readingPage.id, readingPage.projectId ?? projectId, id)} />
-              </DocumentBlocksProvider>
-            </article>
-          </div>}
-
-          <div className="docs-paper-scroll" hidden={reading} inert={reading}>
+          <div className="docs-paper-scroll">
+            <div ref={setOutlineSlot} className="docs-floating-outline-slot" />
             <div className={`docs-paper${fullWidth ? ' is-full-width' : ''}`}>
               <input ref={titleInput} className="docs-title-input" disabled={restoring || checklistReselecting} value={draft.title} onChange={event => updateDraft({ title: event.target.value })} placeholder="제목 없는 문서" aria-label="문서 제목" />
               <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
@@ -3154,7 +3042,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               </BubbleMenu>}
               {!checklistReselecting && findOpen && editor && <DocumentFindPanel editor={editor} inputRef={findInput}
                 canReplace={!bodyReadOnly && !saving && !conflict} onClose={closeFind} />}
-              {!reading && migratedIssueNotice}
+              {migratedIssueNotice}
               </div>
               {!checklistReselecting && editor && inColumnLayout && !bodyReadOnly && <div className="-mt-[13px] mb-3.5 flex flex-wrap gap-1.5" data-docs-column-tools="" role="group" aria-label="다단 구역 편집">
                 <Button type="button" variant="outline" size="sm" className="text-xs text-fg-secondary" aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter" title="Ctrl/⌘+Shift+Enter"
@@ -3165,8 +3053,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               {!checklistReselecting && insertKind && <form className="docs-insert-form" onSubmit={insertUrlBlock}><Input autoFocus className="min-w-0 flex-1" value={insertUrl} onChange={event => setInsertUrl(event.target.value)} placeholder={insertKind === 'image' ? 'https://… 이미지 주소' : 'https://… 링크 주소'} aria-label={insertKind === 'image' ? '이미지 URL' : '링크 URL'} /><Button type="submit">삽입</Button><Button variant="ghost" size="icon" type="button" aria-label="삽입 취소" onClick={() => setInsertKind(null)}><X aria-hidden="true" /></Button></form>}
               {draft.id === selectedPage.id && <DocumentEditorOutline key={draft.id} editor={editor}
                 documentId={draft.id} projectId={selectedPage.projectId ?? projectId}
-                sectionId={reading || publicationOpen ? null : sectionId} savedContent={selectionDocument?.content}
-                ready={!liveMode || Boolean(liveState?.ready)} canAssign={!bodyReadOnly && !saving && !conflict && !publicationOpen && !checklistReselecting} />}
+                sectionId={publicationOpen ? null : sectionId} savedContent={selectionDocument?.content}
+                ready={!liveMode || Boolean(liveState?.ready)} floatingSlot={outlineSlot} canAssign={!bodyReadOnly && !saving && !conflict && !publicationOpen && !checklistReselecting} />}
               {clipboardImageUploads[documentScope] > 0 && <div className="docs-notice" role="status">이미지를 첨부하는 중입니다.</div>}
               <div ref={editorWrap} className="docs-editor-wrap" onPasteCapture={event => void pasteClipboardImages(event)} onKeyDownCapture={event => {
                 if (!checklistReselecting && !event.defaultPrevented && !event.nativeEvent.isComposing && event.key === 'Enter' &&
@@ -3230,7 +3118,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
         {sidebarOpen && <aside className="docs-details" aria-label="문서 상세 정보" inert={checklistReselecting}
           style={checklistReselecting ? { display: 'none' } : undefined}><div className="docs-detail-tabs">{([{ id: 'comments', label: '댓글', icon: <MessageSquare size={14} /> }, { id: 'links', label: '연결', icon: <Link2 size={14} /> }, { id: 'history', label: '이력', icon: <History size={14} /> }, { id: 'attachments', label: '파일', icon: <Paperclip size={14} /> }, { id: 'source', label: '원본 기록', icon: <FileText size={14} /> }] as const).map(tab => <button key={tab.id} ref={tab.id === 'links' ? linksTab : undefined} className={sideTab === tab.id ? 'is-active' : ''} onClick={() => { setSideTab(tab.id); }}>{tab.icon}{tab.label}{tab.id === 'comments' && comments.length > 0 && <span>{comments.length}</span>}</button>)}</div>
           <Button type="button" variant="ghost" className="hidden h-auto shrink-0 justify-end gap-1.5 rounded-none border-b border-border-subtle bg-surface-2 px-[15px] py-2 text-xs font-normal text-fg-tertiary max-[1180px]:flex" aria-label="문서 정보 패널 닫기" onClick={() => setSidebarOpen(false)}><X className="size-3.5" aria-hidden="true" /> 패널 닫기</Button><div className="docs-detail-content">
-            {sideTab === 'links' && <AtlassianLinks targetType="document" targetId={draft.id} actorId={actorId} notify={notify} readOnly={reading} />}
+            {sideTab === 'links' && <AtlassianLinks targetType="document" targetId={draft.id} actorId={actorId} notify={notify} />}
             {sideTab === 'comments' && <>
               <div className="docs-panel-heading docs-comment-heading">
                 <div><h3 tabIndex={-1} ref={commentsHeading}>팀과 이야기하기</h3><p>문서에 대한 질문과 의견을 남겨주세요.</p></div>
@@ -3350,9 +3238,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               <DocumentLinkedWork key={selectedPage.id} data={data} document={selectedPage} openIssue={openIssue}
                 onOpenIssueForReview={onOpenIssueForReview} onOpenIssueSchedule={onOpenIssueSchedule}
                 refresh={refresh} notify={notify} issueDrawerOpen={issueDrawerOpen}>
-                {!reading && <Button variant="outline" size="sm" type="button" disabled={saving || restoring || !data.projects.length || draft.id !== selectedPage.id} onClick={event => openFollowUp(selectedPage, event.currentTarget)}><Plus aria-hidden="true" /> 후속 업무 만들기</Button>}
+                <Button variant="outline" size="sm" type="button" disabled={saving || restoring || !data.projects.length || draft.id !== selectedPage.id} onClick={event => openFollowUp(selectedPage, event.currentTarget)}><Plus aria-hidden="true" /> 후속 업무 만들기</Button>
               </DocumentLinkedWork>
-              <div hidden={reading}><ResourceLinkPicker key={`${actorId}:${selectedPage.id}`} kind="issue" items={candidateIssues} projects={data.projects}
+              <div><ResourceLinkPicker key={`${actorId}:${selectedPage.id}`} kind="issue" items={candidateIssues} projects={data.projects}
                 issueAliases={data.issueAliases} busy={linkBusy || draft.id !== selectedPage.id} onLink={linkIssue} /></div>
               <div className="docs-reference-list">
                 <h3>본문에서 참조하는 문서</h3>
@@ -3390,19 +3278,19 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   </button>;
                 })}
               </div>}
-              {!reading && <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><NativeSelectOption value="">최상위 문서</NativeSelectOption>{parentOptions.map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}</NativeSelect></label><label>작성 상태<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><NativeSelectOption value="draft">초안</NativeSelectOption><NativeSelectOption value="published">공유 표시</NativeSelectOption></NativeSelect></label><p className="docs-panel-muted">속성 변경은 자동으로 저장됩니다.</p><Button type="button" variant="ghost" size="sm" className="mt-4 -ml-2 text-xs text-danger-fg hover:text-danger-fg" onClick={() => void deleteDocument()} disabled={saving}><Trash2 className="size-3.5" aria-hidden="true" /> 문서 삭제</Button></div>}
+              <div className="docs-document-properties"><h3>문서 속성</h3><label>상위 문서<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.parentId || ''} onChange={event => updateDraft({ parentId: event.target.value || null })}><NativeSelectOption value="">최상위 문서</NativeSelectOption>{parentOptions.map(page => <NativeSelectOption key={page.id} value={page.id}>{page.title}</NativeSelectOption>)}</NativeSelect></label><label>작성 상태<NativeSelect wrapperClassName="mt-1.5 w-full" disabled={restoring} value={draft.status} onChange={event => updateDraft({ status: event.target.value as DocPage['status'] })}><NativeSelectOption value="draft">초안</NativeSelectOption><NativeSelectOption value="published">공유 표시</NativeSelectOption></NativeSelect></label><p className="docs-panel-muted">속성 변경은 자동으로 저장됩니다.</p><Button type="button" variant="ghost" size="sm" className="mt-4 -ml-2 text-xs text-danger-fg hover:text-danger-fg" onClick={() => void deleteDocument()} disabled={saving}><Trash2 className="size-3.5" aria-hidden="true" /> 문서 삭제</Button></div>
             </>}
             {sideTab === 'source' && <SourceOrigins resourceType="document" resourceId={draft.id}/>}
-            {sideTab === 'attachments' && <>{!reading && <div className="docs-panel-heading"><h3>문서에 자료 모으기</h3><p>첨부 링크나 이미지를 본문에 삽입하세요.</p></div>}<Attachments key={draft.id} resourceType="document" resourceId={draft.id} actorId={actorId} notify={notify} onChanged={refresh} readOnly={reading}
+            {sideTab === 'attachments' && <><div className="docs-panel-heading"><h3>문서에 자료 모으기</h3><p>첨부 링크나 이미지를 본문에 삽입하세요.</p></div><Attachments key={draft.id} resourceType="document" resourceId={draft.id} actorId={actorId} notify={notify} onChanged={refresh}
               reloadKey={clipboardAttachment?.documentId === draft.id ? clipboardAttachment.versionId : undefined}
-              onInsertFileLink={reading || bodyReadOnly || archivedLiveRecovery ? undefined : insertAttachmentLink}
-              onInsertImage={reading || bodyReadOnly ? undefined : url => { editor?.chain().focus().setImage({ src: url, alt: '첨부 이미지' }).run(); notify(liveMode ? '이미지를 삽입했습니다. 서버 동기화 상태를 확인해주세요.' : '이미지를 삽입했습니다. 문서를 저장하면 반영됩니다.', 'success'); }} /></>}
+              onInsertFileLink={bodyReadOnly || archivedLiveRecovery ? undefined : insertAttachmentLink}
+              onInsertImage={bodyReadOnly ? undefined : url => { editor?.chain().focus().setImage({ src: url, alt: '첨부 이미지' }).run(); notify(liveMode ? '이미지를 삽입했습니다. 서버 동기화 상태를 확인해주세요.' : '이미지를 삽입했습니다. 문서를 저장하면 반영됩니다.', 'success'); }} /></>}
             {sideTab === 'history' && <DocumentHistory key={historyScope} revisions={currentHistory?.revisions ?? []} loading={!currentHistory} error={currentHistory?.error ?? ''}
               onReload={() => setHistoryReload(value => value + 1)} restoreRecovery={restoreRecovery}
-              current={readingPage ? { ...readingPage, dirty: false } : { title: draft.title, content: draft.content, plainText: draft.plainText, version: draft.expectedVersion, dirty: draft.dirty }}
-              users={data.users} onRestore={reading ? undefined : restoreRevision}
+              current={{ title: draft.title, content: draft.content, plainText: draft.plainText, version: draft.expectedVersion, dirty: draft.dirty }}
+              users={data.users} onRestore={restoreRevision}
               restoreDisabled={saving || draft.dirty || confirmingSave || Boolean(confirmingRestore) || !data.restoreGeneration || !activeSession || manualRecovery || Boolean(liveMode && (liveState?.pending || liveState?.phase !== 'connected'))}
-              onSaveCopy={reading || confirmingSave || recoveringEditCopy ? undefined : saveCopy} saving={saving} />}
+              onSaveCopy={confirmingSave || recoveringEditCopy ? undefined : saveCopy} saving={saving} />}
           </div>
         </aside>}
       </> : filtersActive && !visible.length ? <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>조건에 맞는 문서가 없습니다.</h2></div>

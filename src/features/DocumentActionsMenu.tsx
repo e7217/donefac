@@ -21,8 +21,6 @@ export type DocumentMenuAction = {
 type Props = Pick<FeatureProps, 'actorId' | 'notify' | 'refresh'> & {
   triggerRef: RefObject<HTMLButtonElement | null>;
   document: DocPage;
-  /* Shown only while editing: reading mode has no space home or subscription change. */
-  editing: boolean;
   spaceHome?: DocumentSpaceHome;
   restoreGeneration?: string;
   busy: boolean;
@@ -34,7 +32,7 @@ type Props = Pick<FeatureProps, 'actorId' | 'notify' | 'refresh'> & {
 };
 
 /* The document header's "⋯" menu, like Docmost's page menu: the actions people rarely need live here instead of the header. */
-export function DocumentActionsMenu({ triggerRef, document, editing, spaceHome, restoreGeneration, busy, groups, toolbar, fullWidth, footer, actorId, notify, refresh }: Props) {
+export function DocumentActionsMenu({ triggerRef, document, spaceHome, restoreGeneration, busy, groups, toolbar, fullWidth, footer, actorId, notify, refresh }: Props) {
   const pending = useRef<((trigger: HTMLButtonElement) => void) | null>(null);
   const subscription = useNotificationSubscription({ actorId, notify, targetType: 'document', targetId: document.id });
   const home = useDocumentSpaceHome({ document, home: spaceHome, restoreGeneration, refresh, notify, disabled: busy });
@@ -55,13 +53,13 @@ export function DocumentActionsMenu({ triggerRef, document, editing, spaceHome, 
       trigger.focus({ preventScroll: true });
       action(trigger);
     }}>
-      {editing && actorId && <DropdownMenuItem disabled={subscription.busy} onSelect={() => { pending.current = () => void subscription.toggle(); }}>
+      {actorId && <DropdownMenuItem disabled={subscription.busy} onSelect={() => { pending.current = () => void subscription.toggle(); }}>
         <SubscriptionIcon aria-hidden="true" />{subscription.label}
       </DropdownMenuItem>}
       {groups.lead.map(item)}
-      {editing && <DropdownMenuItem disabled={home.disabled} aria-busy={home.busy} onSelect={() => { pending.current = () => void home.save(); }}>
+      <DropdownMenuItem disabled={home.disabled} aria-busy={home.busy} onSelect={() => { pending.current = () => void home.save(); }}>
         {home.busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <House aria-hidden="true" />}{home.label}
-      </DropdownMenuItem>}
+      </DropdownMenuItem>
       {groups.afterHome.map(item)}
       {groups.rest.filter(group => group.length).map((group, index) => <Fragment key={index}>
         <DropdownMenuSeparator />

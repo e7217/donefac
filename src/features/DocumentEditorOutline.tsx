@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
 import type { Node as EditorNode } from '@tiptap/pm/model';
 import { documentSectionHash, isDocumentSectionId, outlineHeadingTitle } from '../../shared/document-sections';
 import type { RichContent } from '../../shared/types';
 import { newRequestId } from '../lib/request-id';
-import { DocumentOutline, revealDocumentTarget, type DocumentOutlineEntry } from './DocumentOutline';
+import { FloatingDocumentOutline, revealDocumentTarget, type DocumentOutlineEntry } from './DocumentOutline';
 
 const emptyDocument = () => null;
 const headingCache = new WeakMap<EditorNode, DocumentOutlineEntry<number>[]>();
@@ -50,8 +51,43 @@ export function savedSectionIds(content: RichContent | null | undefined) {
   return ids;
 }
 
-export function DocumentEditorOutline({ editor, documentId, projectId, sectionId, savedContent, ready = true, canAssign = true }: {
+/* The heading at the top of the scrolled page, as Notion marks it in its floating table of contents. */
+function useActiveHeading(editor: Editor | null, content: EditorNode | null, entries: DocumentOutlineEntry<number>[], scrollRoot: HTMLElement | null) {
+  const [active, setActive] = useState<number>();
+  useEffect(() => {
+    // A stale heading position is ignored by the outline, which only marks a heading it still lists.
+    if (!editor || !scrollRoot || !entries.length) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      if (editor.isDestroyed || editor.state.doc !== content) return;
+      const line = scrollRoot.getBoundingClientRect().top + Math.min(120, scrollRoot.clientHeight / 3);
+      let current = entries[0].target;
+      for (const entry of entries) {
+        const heading = editor.view.nodeDOM(entry.target);
+        if (!(heading instanceof HTMLElement) || !heading.getClientRects().length) continue;
+        if (heading.getBoundingClientRect().top > line) break;
+        current = entry.target;
+      }
+      setActive(current);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    schedule();
+    scrollRoot.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      scrollRoot.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [editor, content, entries, scrollRoot]);
+  return active;
+}
+
+export function DocumentEditorOutline({ editor, documentId, projectId, sectionId, savedContent, ready = true, canAssign = true, floatingSlot }: {
   editor: Editor | null;
+  /* An element pinned to the top of the page's scroll area; the floating outline is drawn inside it. */
+  floatingSlot?: HTMLElement | null;
   documentId?: string;
   projectId?: string;
   sectionId?: string | null;
@@ -88,6 +124,8 @@ export function DocumentEditorOutline({ editor, documentId, projectId, sectionId
     return () => cancelAnimationFrame(frame);
   }, [ready, editor, content, documentId, sectionId, routeTarget]);
 
+  const activeTarget = useActiveHeading(editor, content, entries, floatingSlot?.parentElement ?? null);
+
   function navigate(target: number) {
     if (!editor || editor.isDestroyed || editor.state.doc !== content) return;
     const heading = editor.view.nodeDOM(target);
@@ -106,8 +144,8 @@ export function DocumentEditorOutline({ editor, documentId, projectId, sectionId
     {ready && content && sectionId && routeTarget === undefined && <p className="document-section-not-found" role="status">
       이 문서에서 연결된 절을 찾을 수 없습니다.
     </p>}
-    <DocumentOutline entries={entries} onNavigate={navigate} preservePointerSelection
+    {floatingSlot && createPortal(<FloatingDocumentOutline entries={entries} activeTarget={activeTarget} onNavigate={navigate}
       onCreateSectionLink={documentId && ready && canAssign ? assignSectionLink : undefined}
-      sectionLinkHref={documentId ? id => documentSectionHash(documentId, id, projectId) : undefined} />
+      sectionLinkHref={documentId ? id => documentSectionHash(documentId, id, projectId) : undefined} />, floatingSlot)}
   </>;
 }

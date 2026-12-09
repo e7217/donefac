@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type BrowserContext, type Dialog, type Page } from '@playwright/test';
-import { documentReadingHash, documentSectionHash } from '../../shared/document-sections';
+import { documentHash, documentSectionHash } from '../../shared/document-sections';
 import type { Comment, DocPage, Issue, RichContent, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { issueSaveStatus } from './issue-detail-helpers';
 
@@ -261,9 +261,9 @@ test('360px 문서에서 열린 티켓의 연결 문서를 새 탭의 절에서 
     await expect(reader).toContainText(linkedBody);
     await expect.poll(() => route(page)).toEqual({ path, query: { ...ticketQuery, documentPreview: linked.id } });
 
-    const read = reader.getByRole('link', { name: '새 탭에서 저장본 읽기', exact: true });
-    const documentHref = documentReadingHash(linked.id, relatedProject.id);
-    const sectionHref = documentReadingHash(linked.id, relatedProject.id, linkedSection);
+    const read = reader.getByRole('link', { name: '새 탭에서 열기', exact: true });
+    const documentHref = documentHash(linked.id, relatedProject.id);
+    const sectionHref = documentHash(linked.id, relatedProject.id, linkedSection);
     await expect(read).toHaveAttribute('href', documentHref);
     await reader.getByText('문서 목차', { exact: true }).click();
     await reader.getByText(`${prefix} 접힌 내용`, { exact: true }).click();
@@ -283,22 +283,14 @@ test('360px 문서에서 열린 티켓의 연결 문서를 새 탭의 절에서 
     await jump.click();
     await expect(read).toHaveAttribute('href', sectionHref);
 
-    const collaborationRequests: string[] = [];
-    const observe = (event: { url: () => string }) => {
-      if (new URL(event.url()).pathname === `/api/documents/${linked.id}/collaboration`) collaborationRequests.push(event.url());
-    };
-    context.on('request', observe);
+    const [separateReader] = await Promise.all([context.waitForEvent('page'), read.click()]);
     try {
-      const [separateReader] = await Promise.all([context.waitForEvent('page'), read.click()]);
-      try {
-        const saved = separateReader.getByRole('article', { name: '저장본 읽기', exact: true });
-        await expect(saved).toBeVisible();
-        await expect.poll(() => route(separateReader)).toEqual({ path: `#/${relatedProject.id}/documents/${linked.id}`, query: { mode: 'read', section: linkedSection } });
-        await expect(saved.getByRole('heading', { name: linkedHeading, exact: true })).toBeFocused();
-        await expect(saved.getByText(linkedBody, { exact: true })).toBeVisible();
-        expect(collaborationRequests).toEqual([]);
-      } finally { await separateReader.close(); }
-    } finally { context.off('request', observe); }
+      // The document opens in its single view, at the section the preview was reading.
+      await expect.poll(() => route(separateReader)).toEqual({ path: `#/${relatedProject.id}/documents/${linked.id}`, query: { section: linkedSection } });
+      const opened = separateReader.locator('.docs-prose');
+      await expect(opened.getByRole('heading', { name: linkedHeading, exact: true })).toBeFocused();
+      await expect(opened.getByText(linkedBody, { exact: true })).toBeVisible();
+    } finally { await separateReader.close(); }
     await expect(reader).toBeVisible();
     await expect.poll(() => route(page)).toEqual({ path, query: { ...ticketQuery, documentPreview: linked.id } });
     await page.keyboard.press('Escape');

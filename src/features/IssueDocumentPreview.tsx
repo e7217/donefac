@@ -3,8 +3,8 @@
 import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/src/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/src/components/ui/dialog';
-import { ArrowUpRight, BookOpen, X } from 'lucide-react';
-import { documentReadingHash, savedDocumentSectionTitle } from '../../shared/document-sections';
+import { ArrowUpRight, ExternalLink, X } from 'lucide-react';
+import { documentHash, savedDocumentSectionTitle } from '../../shared/document-sections';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import './issue-document-preview.css';
 
@@ -60,7 +60,7 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
   const markBodyReady = useCallback(() => setBodyReady(true), []);
   const readingSectionTitle = useMemo(() => readingSectionId ? savedDocumentSectionTitle(document.content, readingSectionId) : undefined,
     [document.content, readingSectionId]);
-  const readingHref = documentReadingHash(document.id, document.projectId ?? projectId,
+  const readingHref = documentHash(document.id, document.projectId ?? projectId,
     readingSectionTitle === undefined ? undefined : readingSectionId);
 
   useLayoutEffect(() => {
@@ -150,7 +150,7 @@ export function IssueDocumentPreview({ data, actorId, projectId, document, onClo
         </>}
         <Button asChild variant="outline" className={footerButton}>
           <a href={readingHref} target="_blank" rel="noopener noreferrer">
-            <BookOpen size={15} aria-hidden="true" />새 탭에서 저장본 읽기
+            <ExternalLink size={15} aria-hidden="true" />새 탭에서 열기
           </a>
         </Button>
         <Button type="button" variant="outline" className={footerButton} onClick={onOpenDocument}>

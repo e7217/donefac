@@ -132,16 +132,15 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
   await runDocumentMenuAction(page, '공간 홈으로 지정');
   await expectDocumentMenuItem(page, '공간 홈 해제');
-  await runDocumentMenuAction(page, '저장본 읽기');
-  await expect(page.getByRole('article', { name: '저장본 읽기' })).toContainText(documentBody);
 
   const second = await browser.newContext({ baseURL });
   try {
     await second.addInitScript(actor => localStorage.setItem('donefac.actor', actor), reader.id);
     const peer = await second.newPage();
     await peer.goto(`/#/${project.id}/documents`);
-    await expect(peer.getByRole('article', { name: '저장본 읽기' })).toContainText(documentBody);
-    await expect(peer.getByRole('article', { name: '저장본 읽기' }).getByRole('table')).toContainText(tableValue);
+    // The space home opens in the document's single view, like Notion.
+    await expect(peer.locator('.docs-prose')).toContainText(documentBody);
+    await expect(peer.locator('.docs-prose').getByRole('table')).toContainText(tableValue);
     await expect(peer.getByRole('combobox', { name: '작업자 선택' })).toHaveValue(reader.id);
     const saved = await workspace();
     const document = saved.documents.find(item => item.title === documentTitle)!;

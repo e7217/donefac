@@ -296,7 +296,7 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     const target = editor.getByRole('heading', { name: sixth, exact: true, level: 6 });
     await expect(target).toBeInViewport();
 
-    await page.locator('summary').filter({ hasText: '문서 목차' }).click();
+    await page.getByRole('button', { name: '문서 목차', exact: true }).click();
     const outline = page.getByRole('navigation', { name: '문서 제목', exact: true });
     await outline.getByRole('button', { name: `절 링크 만들기 ${sixth}`, exact: true }).click();
     const sectionId = await target.getAttribute('data-document-section-id');

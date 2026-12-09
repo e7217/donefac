@@ -75,7 +75,7 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
     const heading = editor.getByRole('heading', { name: sectionTitle, level: 2, exact: true });
     await expect(heading).toBeVisible({ timeout });
     await expect(editor).toContainText(publishedBody, { timeout });
-    await source.locator('summary').filter({ hasText: '문서 목차' }).click({ timeout });
+    await source.getByRole('button', { name: '문서 목차', exact: true }).click({ timeout });
     const outline = source.getByRole('navigation', { name: '문서 제목', exact: true });
     await outline.getByRole('button', { name: `절 링크 만들기 ${sectionTitle}`, exact: true }).click({ timeout });
     const sectionId = await heading.getAttribute('data-document-section-id', { timeout });
@@ -94,10 +94,7 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
     await expect(foundHeading).toBeFocused({ timeout });
     await expect(foundHeading).toHaveAttribute('data-document-section-id', sectionId, { timeout });
     expect(parseDocumentHash(new URL(peer.url()).hash)).toEqual({ id: documentId, sectionId });
-    await runDocumentMenuAction(peer, '저장본 읽기');
-    const reading = peer.getByRole('article', { name: '저장본 읽기', exact: true });
-    await expect(reading.getByRole('heading', { name: sectionTitle, level: 2, exact: true })).toBeVisible({ timeout });
-    await expect(reading).toContainText(publishedBody, { timeout });
+    await expect(peer.locator('.docs-prose')).toContainText(publishedBody, { timeout });
 
     await runDocumentMenuAction(source, '검토·발행');
     await sourcePublication.getByLabel('검토자', { exact: true }).selectOption(reviewerId, { timeout });
