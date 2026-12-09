@@ -48,6 +48,7 @@ import { WorkspaceSettings } from './features/WorkspaceSettings';
 import { readSettingsSection, SETTINGS_SECTIONS, type SettingsSectionId } from './features/workspace-settings-sections';
 import { SectionTabs, SECTION_TABS_HEIGHT } from './components/navigation/SectionTabs';
 import { WorkspaceSidebar } from './components/navigation/WorkspaceSidebar';
+import { DocumentTreeSlotProvider } from './components/navigation/document-tree-slot';
 import { SidebarInset, SidebarProvider, SidebarTrigger } from './components/ui/sidebar';
 import { activeNavTab, navGroupOf, navTab, NAV_GROUPS, type NavGroupId, type NavTabId } from './components/navigation/nav-groups';
 import TeamNotifications from './features/TeamNotifications';
@@ -1558,17 +1559,21 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         ...(currentGroup && currentTab ? [{ label: currentGroup.label, kind: 'group' as const }, { label: navTab(currentTab).label }]
           : [{ label: projectViewLabels[view] ?? '' }])];
 
-  return <FavoritesProvider actorId={actorId} notify={notify}><SidebarProvider className="workspace" openMobile={sidebarOpen} onOpenMobileChange={setSidebarOpen}>
+  // The documents screen shows its location in the document header and opens 검토함·발행본 from the topbar inbox,
+  // so it has neither the topbar breadcrumbs nor a tab bar.
+  const sectionTabsShown = Boolean(currentGroup && currentTab && currentGroup.id !== 'docs');
+
+  return <FavoritesProvider actorId={actorId} notify={notify}><DocumentTreeSlotProvider><SidebarProvider className="workspace" openMobile={sidebarOpen} onOpenMobileChange={setSidebarOpen}>
     <WorkspaceSidebar inert={workspaceObscured} onOpenSearch={() => setSearchOpen(true)}
       projects={data.projects} selectedProjectId={project?.id ?? ''} hasProject={Boolean(project)} location={navLocation}
       myWorkCount={countActiveMyWork(data, actorId, issueSubscriptions.ids)} issueCount={projectIssues.length}
       environmentLabel={environmentLabel} pilotAccess={pilotAccess} onNavigate={view => navigate(view)} onOpenGroup={openNavGroup}
       onSelectProject={id => navigate('overview', id)} onCreateProject={() => setProjectModal(true)} onGanttPointerDown={keepGanttDateFocus}/>
     <SidebarInset className="workspace-content" inert={workspaceObscured}
-      style={{ '--workspace-chrome-height': `${65 + (currentGroup ? SECTION_TABS_HEIGHT : 0)}px` } as CSSProperties}>
+      style={{ '--workspace-chrome-height': `${65 + (sectionTabsShown ? SECTION_TABS_HEIGHT : 0)}px` } as CSSProperties}>
       <header className="topbar"><div className="flex min-w-0 flex-1 items-center gap-2">
         <SidebarTrigger className="-ml-2 shrink-0" data-gantt-focus-control={view === 'gantt' ? '' : undefined}
-          onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined}/><Breadcrumbs crumbs={breadcrumbs}/></div><div className="topbar-actions">
+          onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined}/>{view !== 'documents' && <Breadcrumbs crumbs={breadcrumbs}/>}</div><div className="topbar-actions">
         <PublicationInboxButton actorId={actorId} onClick={() => navigate('publication')}/>
         {actorId && <TeamNotifications actorId={actorId} users={data.users} onOpen={openNotification}/>}
         <Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></Button>
@@ -1582,7 +1587,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
           setActorId(e.target.value);setActor(e.target.value);localStorage.setItem('donefac.actor',e.target.value);
         }}>{data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</NativeSelect></div>
       </div></header>
-      {currentGroup && currentTab && <SectionTabs group={currentGroup} activeTab={currentTab} onSelect={openNavTab}
+      {sectionTabsShown && currentGroup && currentTab && <SectionTabs group={currentGroup} activeTab={currentTab} onSelect={openNavTab}
         isDisabled={tab => Boolean(tab.requiresProject && !project)}
         keepsGanttFocus={tab => view === 'gantt' || Boolean(tab.gantt)} onGanttPointerDown={keepGanttDateFocus}/>}
       <main className={`main-content view-${view}`} ref={workspaceMain}
@@ -1696,7 +1701,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
         return true;
       }}/>}
     {toast && <div role="status" className={`toast ${toast.kind}`}>{toast.kind === 'success' ? <Check size={18}/> : <Bell size={18}/>}<span>{toast.message}</span><Button variant="ghost" size="icon-sm" onClick={() => setToast(null)} className="text-fg-tertiary" aria-label="알림 닫기"><X size={15}/></Button></div>}
-  </SidebarProvider></FavoritesProvider>;
+  </SidebarProvider></DocumentTreeSlotProvider></FavoritesProvider>;
 }
 
 type Crumb = { label: string; kind?: 'project' | 'group' };

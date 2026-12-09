@@ -141,7 +141,8 @@ test('잘못된 주소는 앱을 중단시키지 않고 문서 주소의 프로�
   await setHash(page, `#/${projectA.id}/documents/${document.id}`);
   await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(`#/${projectB.id}/documents/${document.id}`);
-  await expect(page.locator('.breadcrumbs')).toContainText(projectB.name);
+  // The documents screen shows its location in the document header, not the topbar.
+  await expect(page.getByRole('navigation', { name: '문서 위치', exact: true })).toContainText(projectB.name);
 
   await setHash(page, `#/${projectA.id}/documents/missing-document`);
   await expect.poll(canonical).toBe(true);
