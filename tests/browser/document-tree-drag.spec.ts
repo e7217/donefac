@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { DocPage, DocumentSiblingOrder, DocumentTreeMovePreview, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 function button(within: Page | Locator, name: string) {
   return within.getByRole('button', { name, exact: true });
@@ -34,7 +35,7 @@ async function fixture(request: APIRequestContext) {
       return saved;
     },
     async open(page: Page, document: DocPage) {
-      await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+      await signInAs(page, actor.id, { reload: false });
       await page.goto(`/#/${project.id}/documents/${document.id}`);
       await expect(page.getByRole('textbox', { name: '문서 제목' })).toHaveValue(document.title);
     },

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { Issue, IssueRelation, SchedulePasteApplyResult, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
 import type { IssueProjectMoveInput, IssueProjectMovePreview, IssueProjectMoveResult } from '../../shared/issue-project-move';
+import { signedInUserId } from './auth-helpers';
 
 const previewPath = '/api/schedule/manual-preview';
 const applyPath = '/api/schedule/manual-apply';
@@ -390,7 +391,7 @@ test('간트 새로고침 뒤 미확인 되돌리기를 먼저 확인하고 새 
     const newer = await fixture.create('다른 탭이 새로 편집할 업무', 4, 6);
     await page.setViewportSize({ width: 360, height: 820 });
     const { chart, undo } = await openChart(page, original);
-    const actorId = await page.getByLabel('작업자 선택', { exact: true }).inputValue();
+    const actorId = await signedInUserId(page);
     const headers = { 'X-Actor-Id': actorId, 'X-Donefac-Schedule-Undo-Scope': `project:${original.projectId}` };
     const end = chart.getByLabel(`${original.key} 종료일`, { exact: true });
     const applied = nextPost(page, applyPath);

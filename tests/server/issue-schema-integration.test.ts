@@ -12,7 +12,7 @@ import type { ApiKeyCreated, AutomaticSchedulePreview, CustomFieldDefinition, Is
 type Backup = WorkspaceSnapshot & { schemaVersion: number };
 async function fixture() {
   const dir=mkdtempSync(join(tmpdir(),'donefac-schema-integration-'));
-  const service=createApp({dataDir:dir});const server=service.app.listen(0,'127.0.0.1');await once(server,'listening');
+  const service=createApp({ identity: 'trusted-header', dataDir:dir});const server=service.app.listen(0,'127.0.0.1');await once(server,'listening');
   const base=`http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   return {
     async call<T=Record<string,unknown>>(path:string,method='GET',body?:unknown,token?:string){const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{'X-Actor-Id':'user-yun'})},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:response.status,data:await response.json() as T};},

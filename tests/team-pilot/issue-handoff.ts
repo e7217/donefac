@@ -32,8 +32,8 @@ export async function verifyIssueHandoff(writer: BrowserContext, reader: Browser
       await expect(board(page).locator('[data-issue-id]')).toHaveCount(1, { timeout });
       await expect(board(page).getByRole('button', { name: openIssue, exact: true })).toBeVisible({ timeout });
     }));
-    await expect(source.getByLabel('작업자 선택', { exact: true })).toHaveValue(actor.id, { timeout });
-    await expect(receiving.getByLabel('작업자 선택', { exact: true })).toHaveValue(observer.id, { timeout });
+    await expect(source.getByRole('button', { name: `계정 메뉴: ${actor.name}`, exact: true })).toBeVisible({ timeout });
+    await expect(receiving.getByRole('button', { name: `계정 메뉴: ${observer.name}`, exact: true })).toBeVisible({ timeout });
     const receivedCard = board(receiving).locator(`[data-issue-id="${issue.id}"]`);
     await expect(receivedCard.locator(`[data-board-status="${previousStatus.id}"]`)).toHaveText(previousStatus.label, { timeout });
     await expect(receivedCard.locator('.team-board-card-footer')).toContainText(actor.name, { timeout });

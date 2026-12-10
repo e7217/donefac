@@ -8,6 +8,7 @@ import { issueDialog, issueProperties, issuePropertyButton, openActivityTab, set
 import type { AttachmentHead, DocPage, Issue, IssueStatusChangeResult, LegacyPackageSummary, MigrationApplyResult, MigrationMappingFile, MigrationOptions, MigrationPreview, ProjectWorkflow, ResourceLink, SourceReconciliationAudit, SourceReconciliationAuthorFindingsPage, SourceReconciliationFileCheck, SourceReconciliationJiraStatusFindingsPage, SourceReconciliationResourceLinkFindingsPage, SourceRecordArchive, SourceRecordPage, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret, insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signedInUserId } from './auth-helpers';
 
 const csv = (rows: string[][]) => Buffer.from(rows.map(row => row.map(value => `"${value.replaceAll('"', '""')}"`).join(',')).join('\r\n'));
 const suffix = () => randomUUID().replaceAll('-', '').slice(0, 7).toUpperCase();
@@ -1121,7 +1122,7 @@ test('360px에서 별도 Jira REST 페이지로 기존 업무에 새 댓글과 �
     const unmapped = await preview(page, settings);
     expect(unmapped.canApply).toBe(false);
     expect(unmapped.counts).toMatchObject({ newJiraComments: 0, newJiraWorklogs: 0 });
-    const currentActor = await page.getByLabel('작업자 선택', { exact: true }).inputValue();
+    const currentActor = await signedInUserId(page);
     const mappedAuthor = initialWorkspace.users.find(user => user.id !== currentActor)!;
     expect(mappedAuthor).toBeTruthy();
     const mapAuthor = async () => {
@@ -2799,8 +2800,7 @@ test('Jira 매핑·진단 검토 후 실제 이관하고 409·408·대기 중 �
     await applyButton.click();
     const firstResult = await committed;
     expect(firstResult.duplicate).toBe(false);
-    await expect(keyInput).toBeDisabled(); const actor = await page.getByLabel('작업자 선택', { exact: true }).inputValue();
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(workspace.users.find(user => user.id !== actor)!.id); await expect(page.getByLabel('작업자 선택', { exact: true })).toHaveValue(actor);
+    await expect(keyInput).toBeDisabled();
     expect(await page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })))).toBe(false);
     release();
     await expectInputsPreserved(408);
@@ -2944,7 +2944,7 @@ test('360px에서 이관 작성자 매핑과 대체 기록을 확인하고 보�
   const created: DocPage[] = [];
   try {
     const { settings, workspace } = await open(page, request);
-    const actorId = await page.getByLabel('작업자 선택', { exact: true }).inputValue();
+    const actorId = await signedInUserId(page);
     const mappedUser = workspace.users.find(user => user.id !== actorId)!;
     const actor = workspace.users.find(user => user.id === actorId)!;
     expect(mappedUser).toBeTruthy();
@@ -3457,19 +3457,6 @@ test('360px 이관 검증에서 Jira 변경과 표시 대상을 비교하고 원
   }
 });
 
-test('매핑과 다른 설정이 함께 수정되면 한 탐색 거절이 모든 초안을 보존한다', async ({ page, request }) => {
-  const unique = suffix(), filename = `migration-guard-${unique}.csv`, key = `GU${unique}`, pkg = await upload(request, filename, jira(key, `탐색 검증 ${unique}`), `migration-guard-${unique}`);
-  try {
-    const { settings, workspace } = await open(page, request); await selectPackage(settings, filename);
-    const name = settings.getByLabel(`새 프로젝트 이름 원본 프로젝트 ${key}`, { exact: true }); await name.fill('내 이관 프로젝트 초안');
-    const legacy = page.getByRole('region', { name: '기존 도구 원본 분석', exact: true }).getByLabel('원본 인스턴스 식별값', { exact: true }); await legacy.fill('다른 설정 카드의 초안');
-    const actor = page.getByLabel('작업자 선택', { exact: true }), initial = await actor.inputValue(), target = workspace.users.find(user => user.id !== initial)!.id, url = page.url(); let count = 0;
-    const cancelSecond = (dialog: import('@playwright/test').Dialog) => { count++; if (count === 1) void dialog.accept(); else void dialog.dismiss(); }; page.on('dialog', cancelSecond); await actor.selectOption(target); page.off('dialog', cancelSecond);
-    await expect(actor).toHaveValue(initial); await expect(name).toHaveValue('내 이관 프로젝트 초안'); await expect(legacy).toHaveValue('다른 설정 카드의 초안'); expect(page.url()).toBe(url); expect(count).toBe(2);
-    const acceptAll = (dialog: import('@playwright/test').Dialog) => void dialog.accept(); page.on('dialog', acceptAll); await actor.selectOption(target); page.off('dialog', acceptAll); await expect(actor).toHaveValue(target); await expect(settings.getByLabel('이관 매핑', { exact: true })).toHaveCount(0); await expect(legacy).toHaveValue('');
-  } finally { await request.delete(`/api/legacy-import/packages/${pkg.id}?expectedVersion=${pkg.version}`); }
-});
-
 test('별도 Jira REST 댓글과 작업 시간 페이지를 이관하고 티켓과 기간 보고서에서 확인한다', async ({ page, request }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 360, height: 820 });
@@ -3500,7 +3487,7 @@ test('별도 Jira REST 댓글과 작업 시간 페이지를 이관하고 티켓�
   try {
     const {settings} = await open(page, request);
     await selectPackage(settings, filename);
-    const currentActor = await page.getByLabel('작업자 선택', {exact:true}).inputValue();
+    const currentActor = await signedInUserId(page);
     await settings.getByText('사용자 매핑', {exact:true}).click();
     await settings.getByLabel(`사용자 매핑 ${originalAuthor.displayName}`, {exact:true}).selectOption(currentActor);
     const checked = await preview(page, settings);

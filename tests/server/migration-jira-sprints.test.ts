@@ -20,7 +20,7 @@ const end = '2025-01-17';
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-jira-sprints-'));
-  const service = createApp({ dataDir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

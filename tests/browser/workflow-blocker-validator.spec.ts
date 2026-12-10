@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Issue, IssueRelation, ProjectIssueOrder, ProjectWorkflow, WorkflowTransition, WorkspaceSnapshot } from '../../shared/types';
 import { editIssueBody, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const workflowPath = (projectId: string) => `/api/projects/${projectId}/workflow`;
@@ -95,7 +96,7 @@ test('워크플로 전이에서 열린 차단 업무를 해결해야 보드와 �
       headers, data: { otherIssueId: target.id, type: 'blocks', direction: 'outgoing' },
     }), 201);
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/settings?section=work`);
     const settings = page.getByRole('region', { name: '프로젝트 워크플로 설정', exact: true });
     const transitions = settings.locator('.workflow-tabs button').filter({ hasText: '허용 전이' });
@@ -242,7 +243,7 @@ test('워크플로 전이에서 열린 하위 업무를 완료한 뒤 상위 업
     const parent = await createIssue('종료할 상위 업무');
     const child = await createIssue('진행 중인 하위 업무', parent.id);
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/settings?section=work`);
     const settings = page.getByRole('region', { name: '프로젝트 워크플로 설정', exact: true });
     const transitions = settings.locator('.workflow-tabs button').filter({ hasText: '허용 전이' });

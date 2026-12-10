@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePastePreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const day = (number: number) => `2026-11-${String(number).padStart(2, '0')}`;
 const previewPath = '/api/schedule/row-edit/preview';
@@ -70,7 +71,7 @@ async function openCalculator(within: Locator) {
 
 async function mobileGantt(page: Page, hash: string, actorId: string) {
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/${hash}`);
   const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
   await expect(search).toBeVisible();

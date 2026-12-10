@@ -1,19 +1,22 @@
-import { access, readFile, writeFile } from 'node:fs/promises';
+import { access, writeFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, request as apiRequest, test, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
 import type { Editor } from '@tiptap/core';
 import type { CollaborationClientMessage, CollaborationServerMessage, CollaborationSession } from '../../shared/collaboration';
 import { documentPlainText } from '../../shared/document-plain-text';
-import type { DocPage, DocRevision, Issue, TeamNotificationPage } from '../../shared/types';
+import type { AuthSession, DocPage, DocRevision, Issue, TeamNotificationPage } from '../../shared/types';
 import { prepareGitlabTraffic } from './gitlab-traffic';
 import { verifyIssueHandoff } from './issue-handoff';
 import { verifyWorkspaceTraffic, type ScheduledSuccessorPlan } from './workspace-traffic';
 import { verifyNativeKnowledge } from './native-knowledge';
 import { verifyNativeCycle } from './native-cycle';
 
+type Actor = { id: string; name: string; email: string; password: string };
+
 type Fixture = {
   actorIds: string[];
+  actors: Actor[];
   projectId: string;
   issueId: string;
   issueKey: string;
@@ -46,7 +49,7 @@ interface Peer {
 const TEAM_SIZE = 20;
 const OPEN_BATCH_SIZE = 4;
 const SYNC_TIMEOUT = 25_000;
-const SESSION_COOKIE = '__Host-donefac-pilot';
+const SESSION_COOKIE = '__Host-donefac-session';
 const state = (page: Page) => page.locator('.docs-collaboration-state');
 const editor = (page: Page) => page.locator('.docs-live-prose');
 const presence = (page: Page) => page.locator('.docs-collaboration-presence');
@@ -65,41 +68,42 @@ function loadFixture(): Fixture {
     !(fixture.source === 'native' ? fixture.intakeId && fixture.liveRestart &&
       isAbsolute(fixture.liveRestart.requestPath) && isAbsolute(fixture.liveRestart.readyPath) : fixture.source === 'migrated' &&
       fixture.originalJiraKey && fixture.gitlabOriginalJiraKey && fixture.gitlabJiraInstanceKey) ||
-    !fixture.documentId || !fixture.initialEpoch || !fixture.title || !fixture.initialText || !fixture.editingParagraph || !fixture.evidencePath) {
+    !fixture.documentId || !fixture.initialEpoch || !fixture.title || !fixture.initialText || !fixture.editingParagraph || !fixture.evidencePath ||
+    !Array.isArray(fixture.actors) || fixture.actors.length !== TEAM_SIZE || fixture.actors.some((actor, index) => actor?.id !== fixture.actorIds[index] ||
+      !actor.name || !actor.email || typeof actor.password !== 'string' || actor.password.length < 10)) {
     throw new Error('The isolated team pilot fixture is invalid.');
   }
   return fixture;
 }
 
-async function loadAccessCode() {
-  const filename = process.env.DONEFAC_PILOT_TEST_ACCESS_FILE;
-  if (!filename || !isAbsolute(filename)) throw new Error('An isolated pilot access file is required.');
-  const accessCode = (await readFile(filename, 'utf8').catch(() => {
-    throw new Error('The isolated pilot access file could not be read.');
-  })).trim();
-  if (!/^[0-9a-f]{64}$/.test(accessCode)) throw new Error('The isolated pilot access code is invalid.');
-  return accessCode;
-}
-
-async function signInRequests(request: APIRequestContext, accessCode: string) {
+/** Signs an API context in as one member; that member's session then decides the actor of every request. */
+async function signInRequests(request: APIRequestContext, actor: Actor) {
   expect((await request.get('/api/workspace')).status(), 'Anonymous pilot API access').toBe(401);
-  const status = await request.post('/pilot-access', { form: { accessCode }, maxRedirects: 0 })
-    .then(response => response.status())
-    .catch(() => { throw new Error('Could not submit the pilot API session login.'); });
-  expect(status, 'Pilot API session login').toBe(303);
+  const response = await request.post('/api/auth/login', { data: { email: actor.email, password: actor.password }, maxRedirects: 0 })
+    .catch(() => { throw new Error('Could not submit the pilot API sign-in.'); });
+  expect(response.status(), 'Pilot API sign-in').toBe(200);
+  expect((await response.json() as AuthSession & { status: 'authenticated' }).user.id).toBe(actor.id);
 }
 
-async function signInBrowser(peer: Pick<Peer, 'page' | 'context' | 'ordinal'>, baseURL: string, location: string, accessCode: string, sessionTokens: Set<string>) {
-  const password = peer.page.getByLabel('팀 접속 키', { exact: true });
+async function expectSignedIn(page: Page, actor: Actor) {
+  await expect(page.getByRole('button', { name: `계정 메뉴: ${actor.name}`, exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
+}
+
+async function signInBrowser(peer: Pick<Peer, 'page' | 'context' | 'ordinal'>, actor: Actor, baseURL: string, location: string, sessionTokens: Set<string>) {
+  const password = peer.page.getByLabel('비밀번호', { exact: true });
+  await expect(peer.page.getByRole('heading', { name: '로그인', exact: true })).toBeVisible({ timeout: SYNC_TIMEOUT });
   await expect(password).toHaveAttribute('type', 'password', { timeout: SYNC_TIMEOUT });
   try {
-    await password.fill(accessCode, { timeout: SYNC_TIMEOUT });
+    await peer.page.getByLabel('이메일', { exact: true }).fill(actor.email, { timeout: SYNC_TIMEOUT });
+    await password.fill(actor.password, { timeout: SYNC_TIMEOUT });
     const [response] = await Promise.all([
-      peer.page.waitForResponse(response => response.url() === `${baseURL}/pilot-access` && response.request().method() === 'POST', { timeout: SYNC_TIMEOUT }),
-      peer.page.getByRole('button', { name: '접속', exact: true }).click({ timeout: SYNC_TIMEOUT }),
+      peer.page.waitForResponse(response => response.url() === `${baseURL}/api/auth/login` && response.request().method() === 'POST', { timeout: SYNC_TIMEOUT }),
+      peer.page.getByRole('button', { name: '로그인', exact: true }).click({ timeout: SYNC_TIMEOUT }),
     ]);
-    if (response.status() !== 303) throw new Error('Pilot access did not redirect.');
-    await peer.page.waitForURL(`${baseURL}${location}`, { waitUntil: 'domcontentloaded', timeout: SYNC_TIMEOUT });
+    if (response.status() !== 200) throw new Error('Pilot sign-in was rejected.');
+    // Signing in keeps the shared document address the member opened.
+    await expect(peer.page).toHaveURL(`${baseURL}${location}`, { timeout: SYNC_TIMEOUT });
+    await expectSignedIn(peer.page, actor);
   } catch {
     throw new Error(`Player ${peer.ordinal} could not sign in and return to the document.`);
   }
@@ -201,26 +205,21 @@ function expectEdits(document: DocPage, original: string, edits: string[]) {
   expect((document.plainText.match(/\[team-edit-\d+-\d+\]/g) ?? []).sort()).toEqual([...edits].sort());
 }
 
-async function renewBrowserSession(peer: Peer, opener: Page, baseURL: string, accessCode: string, sessionTokens: Set<string>) {
-  const expired = await peer.context.request.get(`${baseURL}/api/workspace`);
-  expect(expired.status(), 'Old browser cookie after the backend restart').toBe(401);
-  const [login] = await Promise.all([
-    peer.context.waitForEvent('page'),
-    opener.getByRole('link', { name: '팀 접속', exact: true }).click(),
-  ]);
-  try { await signInBrowser({ ...peer, page: login }, baseURL, '/', accessCode, sessionTokens); }
-  finally { await login.close(); }
+/** Sessions are stored with the workspace, so an open tab keeps its cookie across a backend restart. */
+async function expectSessionSurvived(peer: Peer, page: Page, baseURL: string) {
+  const resumed = await peer.context.request.get(`${baseURL}/api/workspace`);
+  expect(resumed.status(), 'Old browser cookie after the backend restart').toBe(200);
+  await expect(page.getByRole('dialog', { name: '다시 로그인해 주세요', exact: true })).toHaveCount(0);
 }
 
-async function verifyLiveRestart({ documentPeer, schedulePeer, fixture, baseURL, accessCode, sessionTokens, before }: {
-  documentPeer: Peer; schedulePeer: Peer; fixture: Extract<Fixture, { source: 'native' }>; baseURL: string;
-  accessCode: string; sessionTokens: Set<string>; before: CollaborationSession;
+async function verifyLiveRestart({ documentPeer, schedulePeer, fixture, baseURL, before }: {
+  documentPeer: Peer; schedulePeer: Peer; fixture: Extract<Fixture, { source: 'native' }>; baseURL: string; before: CollaborationSession;
 }) {
   const startDate = '2031-05-06';
   const draftEnd = '2031-05-08';
   const requests = schedulePeer.context.request;
   const created = await requests.post(`${baseURL}/api/issues`, {
-    headers: { Origin: baseURL, 'X-Actor-Id': schedulePeer.actorId },
+    headers: { Origin: baseURL },
     data: { projectId: fixture.projectId, title: '재시작 중 일정 입력', startDate, endDate: startDate },
   });
   expect(created.status()).toBe(201);
@@ -246,8 +245,8 @@ async function verifyLiveRestart({ documentPeer, schedulePeer, fixture, baseURL,
     await expect.poll(() => access(fixture.liveRestart.readyPath).then(() => true, () => false), { timeout: SYNC_TIMEOUT }).toBe(true);
     await documentPeer.context.setOffline(false);
     await Promise.all([
-      renewBrowserSession(documentPeer, documentPeer.page, baseURL, accessCode, sessionTokens),
-      renewBrowserSession(schedulePeer, gantt, baseURL, accessCode, sessionTokens),
+      expectSessionSurvived(documentPeer, documentPeer.page, baseURL),
+      expectSessionSurvived(schedulePeer, gantt, baseURL),
     ]);
 
     await expect.poll(() => documentPeer.acknowledgments.size, { timeout: SYNC_TIMEOUT }).toBe(priorAcks + 1);
@@ -262,7 +261,7 @@ async function verifyLiveRestart({ documentPeer, schedulePeer, fixture, baseURL,
 
     const title = '다른 팀원이 저장한 재시작 업무 제목';
     const peerChange = await documentPeer.context.request.patch(`${baseURL}/api/issues/${issue.id}`, {
-      headers: { Origin: baseURL, 'X-Actor-Id': documentPeer.actorId }, data: { expectedVersion: issue.version, title },
+      headers: { Origin: baseURL }, data: { expectedVersion: issue.version, title },
     });
     expect(peerChange.status()).toBe(200);
     const latest = await peerChange.json() as Issue;
@@ -282,7 +281,7 @@ async function verifyLiveRestart({ documentPeer, schedulePeer, fixture, baseURL,
     expect(updated).toMatchObject([{ id: issue.id, title, startDate, endDate: draftEnd, version: latest.version + 1 }]);
     await expect(review).toHaveCount(0);
     await expect(date).toHaveValue(draftEnd);
-    console.log('Open browser tabs re-authenticated after a real backend restart, merged a queued edit once, and guarded a preserved Gantt draft.');
+    console.log('Open browser tabs kept their sessions across a real backend restart, merged a queued edit once, and guarded a preserved Gantt draft.');
     return { document: recovered.document, evidence: { pending, issue: updated[0] } };
   } finally { await gantt.close(); }
 }
@@ -336,7 +335,7 @@ async function verifyNativeIntake(peer: Peer, fixture: Extract<Fixture, { source
     const review = page.getByRole('dialog', { name: '접수 요청 검토', exact: true });
     await expect(review.getByRole('region', { name: '처리 결과', exact: true })).toContainText(fixture.issueKey);
     await expect.poll(async () => {
-      const response = await peer.context.request.get('/api/notifications', { headers: { 'X-Actor-Id': peer.actorId } });
+      const response = await peer.context.request.get('/api/notifications');
       expect(response.status()).toBe(200);
       const inbox = await response.json() as TeamNotificationPage;
       return inbox.items.find(item => item.targetId === fixture.intakeId)?.readAt;
@@ -346,14 +345,14 @@ async function verifyNativeIntake(peer: Peer, fixture: Extract<Fixture, { source
   }
 }
 
-async function createGanttSuccessor(peer: Peer, origin: string, lookupKey: string, plan: ScheduledSuccessorPlan): Promise<Issue> {
+async function createGanttSuccessor(peer: Peer, actor: Actor, origin: string, lookupKey: string, plan: ScheduledSuccessorPlan): Promise<Issue> {
   const { predecessor, calendarVersion, lagDays, startDate, endDate } = plan;
   const title = `${predecessor.key} 후속 일정`;
   const page = await peer.context.newPage();
   try {
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${predecessor.projectId}/gantt`, { waitUntil: 'domcontentloaded', timeout: SYNC_TIMEOUT });
-    await expect(page.getByLabel('작업자 선택', { exact: true })).toHaveValue(peer.actorId, { timeout: SYNC_TIMEOUT });
+    await expectSignedIn(page, actor);
     const search = page.getByLabel('간트 업무 검색', { exact: true });
     await search.fill(lookupKey, { timeout: SYNC_TIMEOUT });
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -383,7 +382,6 @@ async function createGanttSuccessor(peer: Peer, origin: string, lookupKey: strin
     expect(response.status(), await response.text()).toBe(201);
     const write = response.request();
     expect(await write.headerValue('origin')).toBe(origin);
-    expect(await write.headerValue('x-actor-id')).toBe(peer.actorId);
     expect(write.postDataJSON()).toMatchObject({ expectedPredecessorVersion: predecessor.version, expectedCalendarVersion: calendarVersion,
       type: 'FS', lagDays, issue: { title, startDate, endDate } });
     const successor = await response.json() as Issue;
@@ -426,29 +424,28 @@ test('twenty individually signed-in HTTPS browser actors collaborate, reconnect,
     throw new Error('The isolated HTTPS pilot origin is required.');
   }
   test.setTimeout((fixture.seconds + 240) * 1000);
-  const accessCode = await loadAccessCode();
   const request = await apiRequest.newContext({ baseURL, ignoreHTTPSErrors: true, extraHTTPHeaders: { Origin: baseURL } });
   const location = `/#/${fixture.projectId}/documents/${fixture.documentId}`;
   const peers: Peer[] = [];
   const contexts: BrowserContext[] = [];
   const sessionTokens = new Set<string>();
   try {
-    await signInRequests(request, accessCode);
+    // The shared API context acts as the first actor for checkpoints and restores.
+    await signInRequests(request, fixture.actors[0]);
     const initial = await session(request, fixture.documentId);
     expect(initial).toMatchObject({ enabled: true, epoch: fixture.initialEpoch, document: { plainText: fixture.initialText } });
     const originalEpoch = fixture.initialEpoch;
     for (let first = 0; first < TEAM_SIZE; first += OPEN_BATCH_SIZE) {
-      const opened = await Promise.allSettled(fixture.actorIds.slice(first, first + OPEN_BATCH_SIZE).map(async (actorId, index) => {
+      const opened = await Promise.allSettled(fixture.actors.slice(first, first + OPEN_BATCH_SIZE).map(async (actor, index) => {
         const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, viewport: { width: 1024, height: 768 } });
         contexts.push(context);
-        await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorId);
         const page = await context.newPage();
-        const peer: Peer = { actorId, ordinal: first + index + 1, context, page, connections: 0, closes: 0,
+        const peer: Peer = { actorId: actor.id, ordinal: first + index + 1, context, page, connections: 0, closes: 0,
           errors: [], welcomedEpochs: [], sentUpdates: new Set(), acknowledgments: new Set() };
         observeWire(peer, baseURL, fixture.documentId);
+        // Each member opens the shared document link and signs in with their own password.
         await page.goto(location, { waitUntil: 'domcontentloaded', timeout: SYNC_TIMEOUT });
-        await signInBrowser(peer, baseURL, location, accessCode, sessionTokens);
-        await expect(page.getByLabel('작업자 선택', { exact: true })).toHaveValue(actorId, { timeout: SYNC_TIMEOUT });
+        await signInBrowser(peer, actor, baseURL, location, sessionTokens);
         await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(fixture.title, { timeout: SYNC_TIMEOUT });
         await expect(state(page)).toHaveText('서버에 동기화됨', { timeout: SYNC_TIMEOUT });
         return peer;
@@ -505,7 +502,7 @@ test('twenty individually signed-in HTTPS browser actors collaborate, reconnect,
             projectId: fixture.projectId, issueId: fixture.issueId, actorId: peers[0].actorId, observerId: peers[1].actorId, origin: baseURL,
             concurrentActor: { requests: peers[2].context.request, actorId: peers[2].actorId },
             handOffIssue: plan => verifyIssueHandoff(peers[0].context, peers[1].context, baseURL, lookupKey, plan),
-            createScheduledSuccessor: plan => createGanttSuccessor(peers[0], baseURL, lookupKey, plan),
+            createScheduledSuccessor: plan => createGanttSuccessor(peers[0], fixture.actors[0], baseURL, lookupKey, plan),
           }),
           verifyGitlabTraffic(),
         ]);
@@ -552,9 +549,8 @@ test('twenty individually signed-in HTTPS browser actors collaborate, reconnect,
     await matchesRendered(peers, current, originalEpoch, fixture);
     console.log('Team pilot merged one cached offline edit exactly once after reconnecting in the same epoch.');
 
-    const headers = { 'X-Actor-Id': peers[0].actorId };
     const checkpointResponse = await request.post(`/api/documents/${fixture.documentId}/checkpoint`, {
-      headers, data: { expectedVersion: current.version, summary: '20명 파일럿 복구 지점' },
+      data: { expectedVersion: current.version, summary: '20명 파일럿 복구 지점' },
     });
     expect(checkpointResponse.status()).toBe(200);
     const checkpoint = await checkpointResponse.json() as DocRevision;
@@ -568,7 +564,7 @@ test('twenty individually signed-in HTTPS browser actors collaborate, reconnect,
     await append(delayed, staleMarker);
     await expect(state(delayed.page)).toHaveText('연결 끊김 · 편집 보관 중');
     const restoredResponse = await request.post(`/api/documents/${fixture.documentId}/restore`, {
-      headers, data: { expectedVersion: current.version, revisionId: checkpoint.id },
+      data: { expectedVersion: current.version, revisionId: checkpoint.id },
     });
     expect(restoredResponse.status()).toBe(200);
     const restored = await session(request, fixture.documentId);
@@ -604,7 +600,7 @@ test('twenty individually signed-in HTTPS browser actors collaborate, reconnect,
     expect(peers.flatMap(peer => peer.errors)).toEqual([]);
     console.log('Team pilot restored its checkpoint, saved the stale edit as a separate copy, and synchronized twenty fresh edits.');
     const restart = fixture.source === 'native' ? await verifyLiveRestart({
-      documentPeer: delayed, schedulePeer: peers[0], fixture, baseURL, accessCode, sessionTokens,
+      documentPeer: delayed, schedulePeer: peers[0], fixture, baseURL,
       before: { ...restored, document: final },
     }) : undefined;
     const saved = restart?.document ?? final;

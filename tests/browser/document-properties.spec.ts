@@ -5,6 +5,7 @@ import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -179,7 +180,7 @@ test('360px에서 문서 속성과 보고서를 작성하고 최신 집계와 �
 
     await page.goto(path(host));
     await expect(title(page)).toHaveValue(host.title);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     await runDocumentMenuAction(page, '검토·발행');
     const reviewing = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await reviewing.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
@@ -295,7 +296,7 @@ test('360px에서 라벨이 붙은 여러 프로젝트 문서의 속성을 모�
       expectedDocumentVersion: withCommon.version, reviewerId: reviewer.id,
     } });
     expect(requested.status(), await requested.text()).toBe(200);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     await runDocumentMenuAction(page, '검토·발행');
     const reviewing = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await reviewing.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
@@ -323,8 +324,8 @@ test('공동 편집에서 속성 값과 추가한 항목을 동기화하고 다�
     const sessionPath = `/api/documents/${source.id}/collaboration`;
     const enabled = await request.post(`${sessionPath}/enable`, { headers, data: { expectedVersion: source.version } });
     expect(enabled.status(), await enabled.text()).toBe(200);
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
-    await context.addInitScript(id => localStorage.setItem('donefac.actor', id), collaborator.id);
+    await signInAs(page, author.id, { reload: false });
+    await signInAs(context, collaborator.id, { reload: false });
     const peer = await context.newPage();
     await Promise.all([page.goto(path(source)), peer.goto(path(source))]);
     await expect(page.locator('.docs-collaboration-presence')).toContainText('2명 접속', { timeout: 30_000 });

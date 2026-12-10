@@ -7,6 +7,7 @@ import { readLegacyArchive } from '../../server/legacy-import-archive';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitManualEditor } from './document-save-helpers';
 import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const exportEndpoint = '/api/document-exports/markdown.zip';
 const body = (text: string, ...nodes: RichContent[]): RichContent => ({ type: 'doc', content: [
@@ -59,7 +60,7 @@ test('360px에서 문서 트리 ZIP을 내려받고 발행본이 없는 오류 �
       content: body(original, { type: 'documentReference', attrs: { documentId: child.id, label: '하위 작업 설명 열기' } }),
     } }));
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // Keep the edit unsaved: the manual editor's automatic save is held, so the export only sees the server copy.
     await blockCollaborationStart(page);
     await holdDocumentSaves(page, root.id);

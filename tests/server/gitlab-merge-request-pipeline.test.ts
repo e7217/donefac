@@ -98,7 +98,7 @@ async function fixture(t: TestContext, configuredRepositories = [targetRepositor
   mock.listen(0, '127.0.0.1');
   await once(mock, 'listening');
   baseUrl = 'http://127.0.0.1:' + (mock.address() as AddressInfo).port + '/forge';
-  const runtime = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const appUrl = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/api';

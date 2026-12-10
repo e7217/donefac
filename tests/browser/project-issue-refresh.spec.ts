@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import { STATUS, type Issue, type SavedView, type WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issuePropertyButton } from './issue-detail-helpers';
 import { chooseIssueListAction } from './issue-toolbar-helpers';
+import { signInAs } from './auth-helpers';
 
 const workspaceUrl = (url: URL) => url.pathname === '/api/workspace';
 const conditionalUrl = (url: URL) => workspaceUrl(url) && url.searchParams.has('ganttSince');
@@ -56,7 +57,7 @@ async function fixture(request: APIRequestContext, layout: SavedView['layout']) 
 async function openProject(page: Page, data: Awaited<ReturnType<typeof fixture>>) {
   await page.setViewportSize({ width: 360, height: 820 });
   await page.clock.install();
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), data.actor.id);
+  await signInAs(page, data.actor.id, { reload: false });
   await page.goto(`/${data.route}`);
   const search = page.getByLabel('업무 검색', { exact: true });
   const picker = page.getByLabel('저장된 업무 보기', { exact: true });

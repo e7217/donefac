@@ -6,6 +6,7 @@ import { prosemirrorJSONToYDoc } from 'y-prosemirror';
 import { createEditorSchema } from '../../shared/editor-schema';
 import type { CollaborationSession } from '../../shared/collaboration';
 import type { DocPage,RichContent,WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 function recoveryCopyResponse(page: Page, sourceId: string) {
   return page.waitForResponse(response => new URL(response.url()).pathname === `/api/documents/${sourceId}/recovery-copy` &&
@@ -28,7 +29,7 @@ const test=base.extend<{upgrade:UpgradeFixture}>({
 function legacyUpdate(text:string,blocks:RichContent[]=[]){const doc=prosemirrorJSONToYDoc(createEditorSchema(),{type:'doc',content:[{type:'paragraph',content:[{type:'text',text}]},...blocks]},'default');try{return Buffer.from(Y.encodeStateAsUpdate(doc)).toString('base64');}finally{doc.destroy();}}
 function cache(epoch:string,update:string,updatedAt='2099-01-01T00:00:00.000Z',schemaVersion=1){return JSON.stringify({epoch,schemaVersion,update,pending:true,updatedAt});}
 const cacheKey=(actor:string,id:string,epoch:string,version=1)=>`donefac:collaboration-pending:${actor}:${id}:${epoch}:${version}`;
-async function open(page:Page,f:UpgradeFixture,entries:Record<string,string>){await page.addInitScript(({actor,entries})=>{localStorage.setItem('donefac.actor',actor);for(const[key,value]of Object.entries(entries))localStorage.setItem(key,value);},{actor:f.actors[0],entries});await page.goto(`/#/${f.document.projectId}/documents/${f.document.id}`);await expect(page.getByRole('textbox',{name:'문서 제목',exact:true})).toHaveValue(f.document.title);await expect(page.locator('.docs-collaboration-recovery')).toBeVisible();}
+async function open(page:Page,f:UpgradeFixture,entries:Record<string,string>){await signInAs(page,f.actors[0],{reload:false});await page.addInitScript(entries=>{for(const[key,value]of Object.entries(entries))localStorage.setItem(key,value);},entries);await page.goto(`/#/${f.document.projectId}/documents/${f.document.id}`);await expect(page.getByRole('textbox',{name:'문서 제목',exact:true})).toHaveValue(f.document.title);await expect(page.locator('.docs-collaboration-recovery')).toBeVisible();}
 async function stored(page:Page){return page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).filter(key=>key.startsWith('donefac:collaboration-pending:')).map(key=>[key,localStorage.getItem(key)])));}
 async function canonical(f:UpgradeFixture){const data=await(await f.requests.get('/api/workspace')).json() as WorkspaceSnapshot;return data.documents.find(document=>document.id===f.document.id)!;}
 async function recoveryDownload(download:Download){const path=await download.path();expect(path).not.toBeNull();return JSON.parse(readFileSync(path!,'utf8')) as {update:string;content:unknown;caches:{key:string;value:string}[]};}

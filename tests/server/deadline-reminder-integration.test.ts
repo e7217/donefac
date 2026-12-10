@@ -20,7 +20,7 @@ async function fixture(t: TestContext, initialInstant: string, worker = true) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-deadline-route-'));
   let instant = initialInstant;
   async function start() {
-    const app = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: worker,
+    const app = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: worker,
       deadlineReminderIntervalMs: 25, deadlineReminderClock: () => new Date(instant) });
     const server = app.app.listen(0, '127.0.0.1');
     await once(server, 'listening');

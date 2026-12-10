@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { Issue, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { signInAs } from './auth-helpers';
 
 async function workspace(request: APIRequestContext) {
   const response = await request.get('/api/workspace');
@@ -104,11 +105,10 @@ test('360px에서 문서로 이동한 뒤 개인 담당자별 보드를 복원�
     const emptyGroup = page.getByRole('checkbox', { name: '빈 담당자 그룹 표시', exact: true, includeHidden: true });
     const pickBoard = page.getByRole('button', { name: '보드', exact: true });
     const grouping = page.getByLabel('보드 그룹', { exact: true });
-    const actorPicker = page.getByLabel('작업자 선택', { exact: true });
     const savedPicker = page.getByLabel('저장된 업무 보기', { exact: true });
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(base);
     await expect(list).toBeVisible();
     await pickBoard.click();
@@ -125,9 +125,9 @@ test('360px에서 문서로 이동한 뒤 개인 담당자별 보드를 복원�
     await expect(groupedBoard).toBeVisible();
     await expect(emptyGroup).toBeChecked();
 
-    await actorPicker.selectOption(teammate.id);
+    await signInAs(page, teammate.id);
     await expect(list).toBeVisible();
-    await actorPicker.selectOption(actor.id);
+    await signInAs(page, actor.id);
     await expect(groupedBoard).toBeVisible();
     await page.goto(`/#/${otherProject.id}/issues`);
     await expect(list).toBeVisible();

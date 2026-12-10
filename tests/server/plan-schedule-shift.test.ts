@@ -15,7 +15,7 @@ import type {
 
 async function fixture(directory?: string) {
   const dir = directory || mkdtempSync(join(tmpdir(), 'donefac-plan-shift-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { CustomFieldDefinition, Issue, Project, ProjectIssueSchema, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const issuePath = (issue: Pick<Issue, 'id'>) => `/api/issues/${issue.id}`;
 
@@ -31,7 +32,7 @@ function patchResponse(page: Page, issue: Issue) {
 }
 
 async function openIssue(page: Page, issue: Issue, actorId: string) {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
   const panel = page.getByRole('dialog', { name: issue.title, exact: true });
   await expect(panel).toBeVisible();

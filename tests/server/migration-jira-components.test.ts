@@ -22,7 +22,7 @@ const titles = ['이름이 바뀐 Jira 선택지', 'Jira에서 비운 선택', '
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-jira-components-'));
-  const service = createApp({ dataDir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

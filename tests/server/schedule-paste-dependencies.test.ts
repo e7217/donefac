@@ -17,7 +17,7 @@ type LinkShape = Pick<Dependency, 'type' | 'lagDays'>;
 
 async function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-paste-dependencies-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

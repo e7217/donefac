@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import type { Dependency, Issue, IssueCloseAsDuplicateResult, IssueRelation, WorkspaceSnapshot } from '../../shared/types';
 import { allowedNextStatuses, projectWorkflow } from '../../shared/workflow-helpers';
 import { issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 /** The dialog's name follows the saved title, so the issue panel is found by its title field. */
 const issuePanel = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('textbox', { name: '제목', exact: true }) });
@@ -197,7 +198,7 @@ test('업무 관계 수정 응답이 끊기면 같은 요청을 확인하고 이
       await route.abort('failed');
     });
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${source.id}`);
     await expect(page.getByRole('dialog', { name: source.title, exact: true })).toBeVisible();
     const panel = issuePanel(page);
@@ -485,7 +486,7 @@ for (const { name, editAfterClosure } of lostDuplicateResponseScenarios) {
       const issuePath = `/api/issues/${duplicate.id}`;
       let postCount = 0;
       const forwardedStatuses: number[] = [];
-      await page.addInitScript(userId => localStorage.setItem('donefac.actor', userId), actor.id);
+      await signInAs(page, actor.id, { reload: false });
       await page.route(`**${issuePath}/close-as-duplicate`, async route => {
         if (route.request().method() !== 'POST') return route.continue();
         postCount += 1;

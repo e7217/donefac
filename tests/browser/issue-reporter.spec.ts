@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
 import { revealIssueProperty, setIssueProperty } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -43,7 +44,7 @@ test('360px 업무의 요청자를 기본 지정하고 변경한 뒤 내가 요�
     const assignedOnly = await prepIssue('담당만 있는 업무', first.id, other.id, actor.id);
     const blank = await prepIssue('미지정 업무', second.id, null, actor.id);
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${first.id}/issues`);
     await page.getByRole('button', { name: '업무 만들기', exact: true }).first().click();
@@ -86,7 +87,7 @@ test('360px 업무의 요청자를 기본 지정하고 변경한 뒤 내가 요�
     await expect(row(issue)).toHaveCount(0);
     await expect(row(foreign)).toBeVisible();
 
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(other.id);
+    await signInAs(page, other.id);
     await modes.selectOption({ label: '내가 요청한 업무' });
     await expect(row(issue)).toBeVisible();
     await expect(row(assignedOnly)).toBeVisible();

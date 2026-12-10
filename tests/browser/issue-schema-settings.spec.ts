@@ -79,7 +79,7 @@ test('유형·속성·선택 항목의 이름과 순서 및 보관을 관리하�
   } finally { if (created) await request.delete(`/api/issues/${created.id}`); await restoreSchema(request, original); }
 });
 
-test('유형·속성 초안은 외부 갱신·버전 충돌과 복합 탐색 취소에서 보존되고 저장 중에는 잠긴다', async ({ page, request }) => {
+test('유형·속성 초안은 외부 갱신·버전 충돌에서 보존되고 저장 중에는 잠긴다', async ({ page, request }) => {
   const initial = await snapshot(request), project = initial.projects[0], original = await schema(request, project.id), user = initial.users[0];
   let release: () => void = () => undefined;
   try {
@@ -102,16 +102,6 @@ test('유형·속성 초안은 외부 갱신·버전 충돌과 복합 탐색 취
     await page.route(`**/api/projects/${project.id}/issue-schema`, async route => { if (route.request().method() !== 'PATCH') return route.continue(); const response = await route.fetch(); reached(); await gate; await route.fulfill({ response }); });
     await name.fill('지연 응답으로 저장한 유형'); await editor.getByRole('button', { name: '유형·속성 저장', exact: true }).click(); await intercepted;
     await expect(name).toBeDisabled(); expect(await page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })))).toBe(false); release(); await expect(name).toBeEnabled(); await expect(editor.getByRole('button', { name: '유형·속성 저장', exact: true })).toBeDisabled();
-    await name.fill('복합 탐색에서도 보존할 유형');
-    const actor = page.getByLabel('작업자 선택', { exact: true }), previousActor = await actor.inputValue(), nextActor = initial.users.find(value => value.id !== previousActor)!;
-    await decisions(page, [false], () => actor.selectOption(nextActor.id)); await expect(name).toHaveValue('복합 탐색에서도 보존할 유형');
-    await settingsSection(page, '업무 달력').click();
-    const calendarName = page.getByLabel('업무 달력 이름', { exact: true }); await calendarName.fill('함께 보존할 달력 초안');
-    const url = page.url(); await decisions(page, [true, false], () => actor.selectOption(nextActor.id));
-    await expect(actor).toHaveValue(previousActor); await expect(page).toHaveURL(url); await expect(calendarName).toHaveValue('함께 보존할 달력 초안');
-    await settingsSection(page, '업무 구성').click(); await expect(name).toHaveValue('복합 탐색에서도 보존할 유형');
-    await decisions(page, [true, true], () => actor.selectOption(nextActor.id)); await expect(actor).toHaveValue(nextActor.id); await expect(name).toHaveValue('지연 응답으로 저장한 유형');
-    await settingsSection(page, '업무 달력').click(); await expect(calendarName).toHaveValue(initial.calendars!.find(value => value.projectId === project.id)!.name);
   } finally { release(); await page.unroute(`**/api/projects/${project.id}/issue-schema`); await request.patch(`/api/users/${user.id}`, { data: { email: user.email } }); await restoreSchema(request, original); }
 });
 

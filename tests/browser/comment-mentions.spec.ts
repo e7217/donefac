@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Comment, DocPage, DocumentSelectionCommentResult, Issue, TeamNotificationPage, User, WorkspaceSnapshot } from '../../shared/types';
 import { openActivityTab } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, hasTouch: true });
 
@@ -60,7 +61,7 @@ test('360px 티켓 댓글 초안을 다시 열고 응답이 끊긴 등록을 한
   const confirmations: string[] = [];
   page.on('dialog', async dialog => { confirmations.push(dialog.message()); await dialog.dismiss(); });
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(url);
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
     const field = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
@@ -110,7 +111,7 @@ test('360px 업무 댓글에서 동명이인을 이메일로 구분하고 멘션
     headers: actor(author), data: { projectId: project.id, title: `${name} 업무`, assigneeId: recipient.id },
   }), 201);
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const panel = page.getByRole('dialog', { name: issue.title, exact: true });
     const field = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
@@ -155,7 +156,7 @@ test('360px 업무 댓글에서 동명이인을 이메일로 구분하고 멘션
     expect(issueCommentAlerts[0]).toMatchObject({ kind: 'issue-comment-mentioned', commentId: comment.id, readAt: null });
     expect((await inbox(request, lookalike)).some(item => item.targetId === issue.id)).toBeFalsy();
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(recipient.id);
+    await signInAs(page, recipient.id);
     await openNotification(page, '업무 댓글에서 멘션', issue.title);
     await expect(article).toBeFocused();
     await expect.poll(async () => (await inbox(request, recipient)).find(item => item.commentId === comment.id)?.readAt).toEqual(expect.any(String));
@@ -197,9 +198,7 @@ test('360px에서 문서 댓글 초안의 멘션과 문장 댓글 재시도를 �
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: paragraph }] }] } },
   }), 201);
   try {
-    await page.addInitScript(id => {
-      if (!localStorage.getItem('donefac.actor')) localStorage.setItem('donefac.actor', id);
-    }, author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(`/#/${project.id}/documents/${doc.id}`);
     const editor = page.locator('.docs-prose');
     await expect(editor).toHaveText(paragraph, { timeout: 30_000 });
@@ -257,7 +256,7 @@ test('360px에서 문서 댓글 초안의 멘션과 문장 댓글 재시도를 �
     expect(directAlerts.map(item => [item.kind, item.commentId])).toEqual([
       ['document-comment-mentioned', pinned.id], ['document-comment-mentioned', general.id],
     ]);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(recipient.id);
+    await signInAs(page, recipient.id);
     if (await draft.isVisible()) await page.getByRole('button', { name: '문서 정보 패널 닫기', exact: true }).click();
     await openNotification(page, '문서 댓글에서 멘션', doc.title);
     const pinnedArticle = page.locator(`#document-comment-${pinned.id}`);

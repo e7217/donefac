@@ -37,7 +37,7 @@ async function fixture(t: TestContext, worker = false) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-recurring-issues-'));
   let clock = defaultClock;
   async function start() {
-    const app = createApp({ dataDir: directory, outboundWorker: false, deadlineReminderWorker: false,
+    const app = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, deadlineReminderWorker: false,
       recurringIssueWorker: worker, recurringIssueIntervalMs: 25, recurringIssueClock: () => new Date(clock) });
     const server = app.app.listen(0, '127.0.0.1');
     await once(server, 'listening');

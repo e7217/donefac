@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator } from '@playwright/
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const layoutSelector = '[data-donefac-node="documentColumnLayout"]';
 const columnSelector = ':scope > [data-layout-grid] > [data-donefac-node="documentColumn"]';
@@ -129,10 +130,10 @@ test('공동 편집에서 경계를 가로질러 삭제하면 남은 단의 너�
   try {
     const enabled = await request.post(`/api/documents/${source.id}/collaboration/enable`, { data: { expectedVersion: source.version } });
     expect(enabled.status(), await enabled.text()).toBe(200);
+    await signInAs(other, peerUser.id, { reload: false });
     const peer = await other.newPage();
     const path = `/#/${project.id}/documents/${source.id}`;
     await Promise.all([page.goto(path), peer.goto(path)]);
-    await peer.getByLabel('작업자 선택', { exact: true }).selectOption(peerUser.id);
     const states = [page, peer].map(current => current.locator('.docs-collaboration-state'));
     await Promise.all(states.map(state => expect(state).toHaveText('서버에 동기화됨')));
 

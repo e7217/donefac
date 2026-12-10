@@ -15,7 +15,7 @@ import { zip } from '../fixtures/legacy-export-zip.mjs';
 
 async function workspace(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-confluence-hierarchy-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   runtime.attachWebSocket(server);
   const sockets = new Set<WebSocket>();

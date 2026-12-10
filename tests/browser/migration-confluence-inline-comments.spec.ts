@@ -3,6 +3,7 @@ import { expect, test, type APIResponse, type Response } from '@playwright/test'
 import { documentContentSchemaVersion } from '../../shared/document-nodes';
 import type { Comment, DocPage, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { signInAs } from './auth-helpers';
 
 const quote = '검토 반복 문구';
 const confirmed = '이 위치에서 조건을 확인해 주세요.';
@@ -97,7 +98,7 @@ test('360px에서 Confluence 원본 주소로 문장 댓글과 답글을 열고 
     const [projectId] = receipt.projectIds;
     const documents = (await json<WorkspaceSnapshot>(await request.get('/api/workspace'))).documents.filter(row => row.projectId === projectId);
     documentIds = documents.map(document => document.id);
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), reviewer.id);
+    await signInAs(page, reviewer.id, { reload: false });
     await page.goto(`/#/${projectId}/settings?section=migration`);
     const settings = page.getByRole('region', { name: '실제 데이터 이관', exact: true });
     const receipts = settings.getByRole('region', { name: '완료한 이관 영수증', exact: true });

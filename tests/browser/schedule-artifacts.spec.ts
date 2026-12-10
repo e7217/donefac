@@ -295,7 +295,7 @@ test('기준선 충돌은 입력을 보존하고 명시적 최신 확인 후 저
   } finally { release(); }
 });
 
-test('이정표 충돌과 탐색 취소는 입력을 보존하고 이동 및 작업자 변경을 승인하면 초기화한다', async ({ page, artifacts: f }) => {
+test('이정표 충돌과 탐색 취소는 입력을 보존하고 이동을 승인하면 초기화한다', async ({ page, artifacts: f }) => {
   const project = f.workspace.projects[0], issue = await createIssue(f, '연결 상세'), milestone = await createMilestone(f, '편집 대상', [issue.id]);
   const ganttPath = `#/${project.id}/gantt`, exitPath = `#/${project.id}/teamboard`;
   await page.goto(`/${ganttPath}`);
@@ -326,10 +326,5 @@ test('이정표 충돌과 탐색 취소는 입력을 보존하고 이동 및 작
   await panel.locator('summary').click();
   await panel.locator('.schedule-milestone-name').filter({ hasText: milestone.title }).click();
   await expect(editor.getByLabel('이정표 설명', { exact: true })).toHaveValue('외부 변경');
-  await title.fill(`${f.prefix} 작업자 임시 입력`);
-  const actor = page.getByLabel('작업자 선택', { exact: true }), oldActor = await actor.inputValue(), nextActor = f.workspace.users.find(value => value.id !== oldActor)!;
-  page.once('dialog', dialog => dialog.dismiss()); await actor.selectOption(nextActor.id); await expect(actor).toHaveValue(oldActor); await expect(title).toHaveValue(`${f.prefix} 작업자 임시 입력`);
-  page.once('dialog', dialog => dialog.accept()); await actor.selectOption(nextActor.id); await expect(editor).toHaveCount(0);
-  await panel.locator('summary').click(); await panel.locator('.schedule-milestone-name').filter({ hasText: milestone.title }).click();
   await expect(title).toHaveValue(milestone.title);
 });

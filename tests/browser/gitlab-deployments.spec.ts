@@ -24,7 +24,7 @@ const legacyDeploymentTest = test.extend<{ legacyWorkspace: { origin: string; re
   legacyWorkspace: async ({ playwright }, provide) => {
     // Native backup restore replaces only this API's disposable SQLite workspace.
     const dataDir = await mkdtemp(join(tmpdir(), 'donefac-legacy-deployment-browser-'));
-    const service = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+    const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
     const server = service.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -574,7 +574,9 @@ legacyDeploymentTest('360px에서 이전 파이프라인 배포를 보면서 티
 
     await page.route('**/api/**', async route => {
       const url = new URL(route.request().url());
-      const response = await route.fetch({ url: `${origin}${url.pathname}${url.search}` });
+      // The isolated API trusts the actor header, so the proxy names the member the page acts as.
+      const response = await route.fetch({ url: `${origin}${url.pathname}${url.search}`,
+        headers: { ...route.request().headers(), 'x-actor-id': actor.id } });
       await route.fulfill({ response });
     });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);

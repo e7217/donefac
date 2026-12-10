@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { documentSaveState, waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const text = (value: string): RichContent => ({ type: 'text', text: value });
@@ -183,7 +184,7 @@ test('공동 편집 중 찾기 위치가 다른 작업자의 변경을 따라가
   const f = await fixture(request);
   const contexts = await Promise.all(f.users.slice(0, 2).map(async user => {
     const context = await browser.newContext({ baseURL, viewport });
-    await context.addInitScript(id => localStorage.setItem('donefac.actor', id), user.id);
+    await signInAs(context, user.id, { reload: false });
     return context;
   }));
   try {

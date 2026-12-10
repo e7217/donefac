@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(request: APIRequestContext, path: string) {
   const response = await request.get(path);
@@ -132,8 +133,8 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     await included.getByRole('button', { name: `목록 문서 열기 ${partial.title}`, exact: true }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(partial.title);
 
+    await signInAs(page, reviewer.id, { reload: false });
     await page.goto(`${path}/${document.id}`);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
     await runDocumentMenuAction(page, '검토·발행');
     const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await dialog.getByRole('button', { name: '검토본 불러오기', exact: true }).click();

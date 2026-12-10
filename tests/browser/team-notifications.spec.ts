@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test('읽지 않을 알림을 보관하고 받은 알림으로 되돌릴 수 있다', async ({ page, request }) => {
   test.setTimeout(65_000);
@@ -24,7 +25,7 @@ test('읽지 않을 알림을 보관하고 받은 알림으로 되돌릴 수 있
     expect(notification).toBeDefined();
     const label = notification.targetLabel;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), recipient.id);
+    await signInAs(page, recipient.id, { reload: false });
     await page.goto(`/#/${project.id}/issues`);
     const trigger = page.getByRole('button', { name: '알림', exact: true });
     const popup = page.getByRole('dialog', { name: '팀 알림', exact: true });
@@ -79,10 +80,9 @@ test('팀 알림에서 새 업무를 열고 미저장 문서의 이동을 취소
   try {
     const docRoute = `/#/${project.id}/documents/${doc.id}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), recipient.id);
+    await signInAs(page, recipient.id, { reload: false });
     await page.goto(docRoute);
-    const selected = page.getByLabel('작업자 선택', { exact: true });
-    await expect(selected).toHaveValue(recipient.id);
+    expect(await signedInUserId(page)).toBe(recipient.id);
     const draft = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await draft.fill(`${prefix} 미저장 편집`);
     const assignment = await request.post('/api/issues', {
@@ -127,7 +127,7 @@ test('팀 알림에서 새 업무를 열고 미저장 문서의 이동을 취소
     await expect(page.getByRole('dialog', { name: issue.title, exact: true })).toBeVisible();
     await expect.poll(readState).toEqual(expect.any(String));
     await page.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
-    await selected.selectOption(author.id);
+    await signInAs(page, author.id);
     await trigger.click();
     await expect(popup.getByRole('button', { name: '알림함 닫기', exact: true })).toBeVisible();
     await expect(popup.locator('.team-notifications-results')).toHaveAttribute('aria-busy', 'false');

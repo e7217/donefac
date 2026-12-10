@@ -1,7 +1,7 @@
 import { expect, type APIResponse, type BrowserContext, type Page, type Response } from '@playwright/test';
 import { calendarDate, calendarDay } from '../../shared/calendar';
 import { cycleCompletionRecordHash } from '../../shared/cycle-completion-address';
-import type { CycleCompletionPreview, CycleCompletionResult, Issue, PlanningItem, ProjectWorkflow } from '../../shared/types';
+import type { AuthSession, CycleCompletionPreview, CycleCompletionResult, Issue, PlanningItem, ProjectWorkflow } from '../../shared/types';
 
 interface CycleFixture {
   projectId: string;
@@ -16,6 +16,13 @@ async function json<T>(response: APIResponse | Response, status = 200): Promise<
   const body = await response.text();
   expect(response.status(), body).toBe(status);
   return JSON.parse(body) as T;
+}
+
+/** The page shows its account menu, and the session behind it belongs to the expected member. */
+async function expectSignedInAs(page: Page, userId: string) {
+  await expect(page.getByRole('button', { name: /^계정 메뉴: / })).toBeVisible({ timeout });
+  const session = await json<AuthSession>(await page.context().request.get('/api/auth/session'));
+  expect(session.status === 'authenticated' ? session.user.id : null).toBe(userId);
 }
 
 function writeResponse(page: Page, pathname: string) {
@@ -44,7 +51,7 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
   const observer = await reader.newPage();
   try {
     await source.goto(`/#/${projectId}/planning/${cycle.id}`, { waitUntil: 'domcontentloaded', timeout });
-    await expect(source.getByLabel('작업자 선택', { exact: true })).toHaveValue(ownerId, { timeout });
+    await expectSignedInAs(source, ownerId);
     const editor = source.getByRole('region', { name: '스프린트 상세', exact: true });
     await expect(editor.getByLabel('계획 상태', { exact: true })).toHaveValue('active', { timeout });
     await editor.getByRole('button', { name: '스프린트 완료', exact: true }).click({ timeout });
@@ -86,7 +93,7 @@ export async function verifyNativeCycle(writer: BrowserContext, reader: BrowserC
 
     const recordHash = cycleCompletionRecordHash(projectId, result.recordId);
     await observer.goto(`/${recordHash}`, { waitUntil: 'domcontentloaded', timeout });
-    await expect(observer.getByLabel('작업자 선택', { exact: true })).toHaveValue(observerId, { timeout });
+    await expectSignedInAs(observer, observerId);
     await expect(record(observer).getByText(destination.name, { exact: true })).toBeVisible({ timeout });
     await record(observer).getByRole('button', { name: '회고 문서 열기', exact: true }).click({ timeout });
     await expect(observer).toHaveURL(url => url.hash === `#/${projectId}/documents/${documentId}`, { timeout });

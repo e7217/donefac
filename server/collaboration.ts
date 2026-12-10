@@ -18,7 +18,8 @@ import { Store } from './store.js';
 import { DocumentContentService,DocumentContentError,normalizeDocumentContent,type IssueBlockTargets } from './document-content.js';
 
 export const MAX_COLLABORATION_UPDATE=1024*1024;
-export type CollaborationUpgradeGuard = (request: IncomingMessage, socket: Duplex) => {status: 401 | 403 | 421} | null;
+/** Rejects an upgrade with a status, or names the signed-in actor (which then overrides the `actorId` query). */
+export type CollaborationUpgradeGuard = (request: IncomingMessage, socket: Duplex) => {status: 401 | 403 | 421} | {actorId: string} | null;
 const MAX_STATE=16*1024*1024;
 const CURSOR_UPDATE_INTERVAL_MS=50;
 const CURSOR_IDLE_MS=30_000;
@@ -398,13 +399,13 @@ export class CollaborationService {
     const upgrade=(req:IncomingMessage,socket:Duplex,head:Buffer)=>{
       let url:URL;try{url=new URL(req.url||'','http://localhost');}catch{socket.destroy();return;}
       if(url.pathname!=='/api/collaboration'){socket.end('HTTP/1.1 404 Not Found\r\n\r\n');return;}
-      const rejected=authorize?.(req,socket);
-      if(rejected){
-        const {status}=rejected;
+      const decision=authorize?.(req,socket);
+      if(decision&&'status' in decision){
+        const {status}=decision;
         socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
         return;
       }
-      const documentId=url.searchParams.get('documentId')||'',actorId=url.searchParams.get('actorId')||'';
+      const documentId=url.searchParams.get('documentId')||'',actorId=decision?.actorId||url.searchParams.get('actorId')||'';
       if(!this.store.get('users',actorId)||!this.store.get('documents',documentId)||!this.state(documentId)){socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');return;}
       wss.handleUpgrade(req,socket,head,ws=>{
         const peer:Peer={socket:ws,id:randomUUID(),actorId,documentId,epoch:null,ready:false,cursor:null};this.peers.add(peer);

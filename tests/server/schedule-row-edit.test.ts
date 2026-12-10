@@ -31,7 +31,7 @@ function assertHandoffConflict(preview: Pick<SchedulePreview, 'warnings' | 'team
 async function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-schedule-row-edit-'));
   async function start() {
-    const service = createApp({ dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
+    const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
     const server = service.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return { service, server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` };

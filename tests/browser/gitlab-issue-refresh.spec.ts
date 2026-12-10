@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { AutomationRule, GitlabIssueRefreshResult, GitlabLink, GitlabSettings, GitlabSyncResult, Issue, IssueAutomationRunPage, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const rulesPath = '/api/automation-rules';
@@ -292,7 +293,7 @@ test('360px 티켓의 GitLab 상태 제안을 검토하고 초안과 워크플�
     expect(runsBefore.items).toEqual([]);
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
+    await signInAs(page, editor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const panel = issueDialog(page);
     const gitlab = panel.getByRole('region', { name: 'GitLab', exact: true });
@@ -484,7 +485,7 @@ test('360px 티켓에서 동기화한 열린 MR로 상태를 검토하고 저장
     updatedAt = new Date().toISOString();
     const synchronized = await workspace();
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
+    await signInAs(page, editor.id, { reload: false });
 
     for (const { issue, iid } of cases) {
       const issuePath = `/api/issues/${issue.id}`;
@@ -663,7 +664,7 @@ test('360px 닫힌 MR 상태 제안은 저장 전 재개를 감지하고 다시 
     calls.length = 0;
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
+    await signInAs(page, editor.id, { reload: false });
     const route = `#/${project.id}/issues?issue=${ticket.id}`;
     await page.goto(`/${route}`);
     const panel = issueDialog(page);

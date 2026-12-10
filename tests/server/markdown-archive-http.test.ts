@@ -15,7 +15,7 @@ import { zip } from '../fixtures/legacy-export-zip.mjs';
 
 async function archiveServer(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-markdown-archive-http-'));
-  const service = createApp({ dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));

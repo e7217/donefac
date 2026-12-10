@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, IssueBulkEditPreview, IssueBulkEditResult, Project, ProjectWorkflow, TeamIssueBulkEditPreviewInput, WorkflowStatus, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/team/issues/bulk-preview';
 const applyPath = '/api/team/issues/bulk-apply';
@@ -64,7 +65,7 @@ test('360px 팀 보드에서 보이는 업무를 프로젝트별 상태로 검�
     const right = await createIssue(second, '대상 둘째');
     const hidden = await createIssue(first, '별도 카드');
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${first.id}/teamboard`);
     const board = page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
     const search = page.getByRole('searchbox', { name: '보드 업무 검색', exact: true });

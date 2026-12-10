@@ -7,6 +7,7 @@ import type {
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { runDocumentEditAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const beforeList = '공유할 운영 절차입니다.';
 const afterList = '업무 표 다음의 회의 기록입니다.';
@@ -289,10 +290,10 @@ test('공동 작업자가 이관 Jira 원본을 편집하면 검토 중인 목�
   try {
     const enabled = await request.post(`/api/documents/${f.original.id}/collaboration/enable`, { data: { expectedVersion: f.original.version } });
     expect(enabled.ok(), await enabled.text()).toBe(true);
+    await signInAs(context, f.secondActor.id, { reload: false });
     const peer = await context.newPage();
     const path = `/#/${f.original.projectId}/documents/${f.original.id}`;
     await Promise.all([page.goto(path), peer.goto(path)]);
-    await peer.getByLabel('작업자 선택', { exact: true }).selectOption(f.secondActor.id);
     await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     await expect(peer.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     const editor = page.locator('.docs-live-prose[contenteditable=true]');

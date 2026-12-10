@@ -6,6 +6,7 @@ import { contentReferences } from '../../shared/document-nodes';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const paragraph = (text = ''): RichContent => ({ type: 'paragraph', ...(text ? { content: [{ type: 'text', text }] } : {}) });
 const doc = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -334,8 +335,8 @@ test('포함 렌더러는 순환·깊이·전체 표시 한도를 명시하며 �
 
 test('두 공동 편집자가 새 블록을 동기화하고 접기 표시를 로컬에만 바꾸며 복구 후에도 새 스키마가 유지된다', async ({ page, browser, baseURL, blocks: f }) => {
   expect((await f.requests.post(`/api/documents/${f.source.id}/collaboration/enable`, { data: { expectedVersion: f.source.version } })).status()).toBe(200);
-  const [actorA, actorB] = f.workspace.users; await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorA.id);
-  const second = await browser.newContext({ baseURL }); await second.addInitScript(id => localStorage.setItem('donefac.actor', id), actorB.id); const peer = await second.newPage(); let sent = 0;
+  const [actorA, actorB] = f.workspace.users; await signInAs(page, actorA.id, { reload: false });
+  const second = await browser.newContext({ baseURL }); await signInAs(second, actorB.id, { reload: false }); const peer = await second.newPage(); let sent = 0;
   page.on('websocket', socket => socket.on('framesent', frame => { try { if (JSON.parse(String(frame.payload)).type === 'update') sent++; } catch { /* Other frames are irrelevant to the no-write toggle assertion. */ } }));
   try {
     await open(page, f); await open(peer, f); await expect(page.locator('.docs-collaboration-presence')).toContainText('2명 접속');

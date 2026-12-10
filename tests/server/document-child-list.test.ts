@@ -89,7 +89,7 @@ test('child list ranks live siblings from custom orders in the selected space an
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-document-child-list-'));
-  const service = createApp({ dataDir: directory, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

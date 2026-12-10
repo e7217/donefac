@@ -88,7 +88,7 @@ test('saved views and workflows migrate due date conditions to the end date', ()
 test('startup removes stored due dates once, records dropped values and migrates views and workflows', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-due-date-'));
   try {
-    createApp({ dataDir: dir, deadlineReminderWorker: false }).close();
+    createApp({ identity: 'trusted-header', dataDir: dir, deadlineReminderWorker: false }).close();
     const store = new Store(dir);
     const [first, second, third] = store.all<Issue>('issues').sort((a, b) => a.id.localeCompare(b.id));
     const write = (issue: Issue, values: Record<string, unknown>) => store.db.prepare('UPDATE issues SET json=? WHERE id=?')
@@ -106,7 +106,7 @@ test('startup removes stored due dates once, records dropped values and migrates
     store.put('workflows', { ...workflow, fieldRules: [{ issueType: '*', statusId: workflow.initialStatusId, requiredFields: ['dueDate'] }] });
     store.db.close();
 
-    createApp({ dataDir: dir, deadlineReminderWorker: false }).close();
+    createApp({ identity: 'trusted-header', dataDir: dir, deadlineReminderWorker: false }).close();
     const reopened = new Store(dir);
     const issue = (id: string) => reopened.get<LegacyIssue>('issues', id)!;
     assert.equal(issue(first.id).endDate, '2026-12-09');
@@ -133,7 +133,7 @@ test('startup removes stored due dates once, records dropped values and migrates
     }
     reopened.db.close();
 
-    createApp({ dataDir: dir, deadlineReminderWorker: false }).close();
+    createApp({ identity: 'trusted-header', dataDir: dir, deadlineReminderWorker: false }).close();
     const again = new Store(dir);
     assert.equal(again.get<Issue>('issues', first.id)!.version, first.version + 1);
     assert.equal(again.all<Activity>('activities').filter(activity => activity.action === DUE_DATE_CLEANUP_ACTION).length, 2);
@@ -146,7 +146,7 @@ test('startup removes stored due dates once, records dropped values and migrates
 
 test('the API refuses a target due date value and ignores an empty one', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-due-date-api-'));
-  const runtime = createApp({ dataDir: dir, deadlineReminderWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: dir, deadlineReminderWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   try {
     await new Promise<void>(resolve => server.once('listening', resolve));

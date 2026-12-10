@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Dependency, DependencyType, Issue, IssueRelation, SchedulePasteApplyResult, SchedulePastePreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -68,7 +69,7 @@ async function fixture(request: APIRequestContext, holiday = day(23)) {
 
 async function openProposal(page: Page, issue: Issue, actorId: string, team = false) {
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   const query = team ? `?${new URLSearchParams({ scope: 'team', ganttProject: issue.projectId })}` : '';
   await page.goto(`/#/${issue.projectId}/gantt${query}`);
   const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
@@ -328,7 +329,7 @@ test('티켓 상세에서 연결 해제와 변경 초안을 날짜 제안에 반
     const removed = await f.link(blocking, anchor, 'FS', 0);
     const updated = await f.link(revised, anchor, 'FF', 2);
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
+    await signInAs(page, f.actor.id, { reload: false });
     const { detail, editor } = await openTicketScheduleEditor(page, anchor);
     const suggestion = editor.getByRole('region', { name: '선후행 연결로 날짜 제안', exact: true });
     const range = suggestion.getByLabel('제안 날짜 범위', { exact: true });

@@ -58,7 +58,7 @@ import { Badge } from './components/ui/badge';
 import { Button } from './components/ui/button';
 import { Card } from './components/ui/card';
 import { Dialog, DialogContent, DialogTitle } from './components/ui/dialog';
-import { NativeSelect } from './components/ui/native-select';
+import { AccountMenu, type SignedInSession } from './features/AuthGate';
 import { searchIssueKey, searchResultLabel, searchResultLabels, searchResultPath } from './features/search-result-styles';
 const Development = lazy(() => import('./features/Development').then(module => ({default:module.Development})));
 const Planning = lazy(() => import('./features/Planning').then(module => ({default: module.Planning})));
@@ -573,13 +573,14 @@ function normalizeRoute(snapshot: WorkspaceSnapshot, hash: string): WorkspaceRou
     settingsSection: view === 'settings' ? readSettingsSection(section) : undefined };
 }
 
-export default function Workspace({environmentLabel = '로컬 개발 환경', pilotAccess = false}: { environmentLabel?: string; pilotAccess?: boolean } = {}) {
+export default function Workspace({environmentLabel = '로컬 개발 환경', session, onSignOut}: { environmentLabel?: string; session: SignedInSession; onSignOut: () => void }) {
   const [data, setData] = useState<WorkspaceSnapshot | null>(null);
   const dataRef = useRef<WorkspaceSnapshot | null>(null);
   const [failure, setFailure] = useState('');
   const [projectId, setProjectId] = useState('');
   const [actorId, setActorId] = useState('');
   const actorRef = useRef('');
+  const sessionUser = useRef(session.user.id);
   const issueSubscriptions = useIssueSubscriptions(actorId);
   const [view, setView] = useState<View>('overview');
   const [issueId, setIssueId] = useState<string | null>(null);
@@ -663,8 +664,8 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
     setData(snapshot);
     setFailure('');
     setProjectId(id => snapshot.projects.some(p => p.id === id) ? id : snapshot.projects[0]?.id || '');
-    const storedActor = actorRef.current || localStorage.getItem('donefac.actor') || '';
-    const selectedActor = snapshot.users.some(user => user.id === storedActor) ? storedActor : snapshot.users[0]?.id || '';
+    // The signed-in member is the actor; the server applies the same identity to every request.
+    const selectedActor = snapshot.users.some(user => user.id === sessionUser.current) ? sessionUser.current : '';
     if (selectedActor !== actorRef.current) {
       publicationOpenRequest.current++;
       setPublicationReturnFocus(null);
@@ -1548,21 +1549,13 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', pi
   // so it has no tab bar.
   const sectionTabsShown = Boolean(currentGroup && currentTab && currentGroup.id !== 'docs');
 
-  const userPicker = <div className="flex min-w-0 items-center gap-1.5"><span className="avatar" style={{background: readableFill(actor?.color)}}>{actor?.name.slice(0,1)}</span><label className="sr-only" htmlFor="actor-select">작업자 선택</label><NativeSelect id="actor-select" size="sm" className="min-w-0 flex-1 border-transparent max-[680px]:max-w-[84px] bg-transparent hover:border-input" value={actorId} onChange={e => {
-          if(!dispatchWorkspaceNavigation())return;
-          publicationOpenRequest.current++;notificationOpenRequest.current++;
-          setPublicationReturnFocus(null);
-          setIssueReview(null);
-          setCommentFocus(focus => focus?.actorId === null ? focus : null);
-          actorRef.current = e.target.value;
-          setActorId(e.target.value);setActor(e.target.value);localStorage.setItem('donefac.actor',e.target.value);
-        }}>{data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</NativeSelect></div>;
+  const userPicker = <AccountMenu user={actor ?? session.user} role={session.role} compact={mobile} onSignOut={() => { if (dispatchWorkspaceNavigation()) onSignOut(); }}/>;
 
   return <FavoritesProvider actorId={actorId} notify={notify}><DocumentTreeSlotProvider><SidebarProvider className="workspace" openMobile={sidebarOpen} onOpenMobileChange={setSidebarOpen}>
     <WorkspaceSidebar inert={workspaceObscured} onOpenSearch={() => setSearchOpen(true)}
       projects={data.projects} selectedProjectId={project?.id ?? ''} hasProject={Boolean(project)} location={navLocation}
       myWorkCount={countActiveMyWork(data, actorId, issueSubscriptions.ids)} issueCount={projectIssues.length}
-      environmentLabel={environmentLabel} pilotAccess={pilotAccess} onNavigate={view => navigate(view)} onOpenGroup={openNavGroup}
+      environmentLabel={environmentLabel} onNavigate={view => navigate(view)} onOpenGroup={openNavGroup}
       onSelectProject={id => navigate('overview', id)} onCreateProject={() => setProjectModal(true)} onGanttPointerDown={keepGanttDateFocus}
       publicationCount={publicationInboxCount} onOpenPublication={() => navigate('publication')}
       notifications={actorId && !mobile ? closeMobile => <TeamNotifications actorId={actorId} users={data.users} variant="sidebar" onOpen={async notification => {

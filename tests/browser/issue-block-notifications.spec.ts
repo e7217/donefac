@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, IssueRelation, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
 import { issueProperties, issuePropertyButton } from './issue-detail-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 async function readJson<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -52,9 +53,10 @@ test('360px 팀 알림에서 다른 프로젝트의 차단 추가와 해소, 종
     }
     await subscribe(editor.id);
 
-    await page.addInitScript(actor => localStorage.setItem('donefac.actor', actor), recipient.id);
+    await signInAs(page, recipient.id, { reload: false });
     await page.goto(`/#/${otherProject.id}/issues`);
-    await expect(page.getByLabel('작업자 선택', { exact: true })).toHaveValue(recipient.id);
+    await expect(page.getByRole('button', { name: `계정 메뉴: ${recipient.name}`, exact: true }).first()).toBeVisible();
+    expect(await signedInUserId(page)).toBe(recipient.id);
     const trigger = page.getByRole('button', { name: '알림', exact: true });
     const inbox = page.getByRole('dialog', { name: '팀 알림', exact: true });
     const unread = inbox.getByRole('button', { name: '읽지 않음', exact: true });

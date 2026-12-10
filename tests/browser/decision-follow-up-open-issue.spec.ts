@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import { waitIssueSaved } from './issue-detail-helpers';
 import type { DecisionFollowUpPage, DocPage, DocumentTreeMovePreview, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const reportPath = '/api/decision-follow-ups';
 const workspacePath = '/api/workspace';
@@ -60,7 +61,7 @@ function nextReport(page: Page, projectId: string, query: string) {
 
 async function openReport(page: Page, setup: Awaited<ReturnType<typeof fixture>>) {
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), setup.actor.id);
+  await signInAs(page, setup.actor.id, { reload: false });
   const initial = nextReport(page, setup.project.id, setup.prefix);
   await page.goto(`/${setup.route()}`);
   expect((await json<DecisionFollowUpPage>(await initial)).total).toBe(1);

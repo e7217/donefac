@@ -4,6 +4,7 @@ import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocRevision, DocumentSiblingOrder, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const content = (...nodes: RichContent[]): RichContent => ({ type: 'doc', content: nodes });
@@ -310,10 +311,10 @@ test('공동 편집에서 다른 상위 문서 범위와 제목 형식이 동기
   });
   expect(enabled.status(), await enabled.text()).toBe(200);
   const [author, collaborator] = wiki.workspace.users;
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+  await signInAs(page, author.id, { reload: false });
   const context = await browser.newContext({ baseURL });
   try {
-    await context.addInitScript(id => localStorage.setItem('donefac.actor', id), collaborator.id);
+    await signInAs(context, collaborator.id, { reload: false });
     const peer = await context.newPage();
     await Promise.all([openDocument(page, root), openDocument(peer, root)]);
     await expect(page.locator('.docs-collaboration-presence')).toContainText('2명 접속');

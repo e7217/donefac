@@ -24,7 +24,7 @@ type Backup = WorkspaceSnapshot & { schemaVersion: number; teamNotifications: Te
 const subscriptionPath = (targetType: NotificationSubscriptionTarget, targetId: string) => `/notifications/subscriptions/${targetType}/${encodeURIComponent(targetId)}`;
 
 async function open(dataDir: string) {
-  const app = createApp({ dataDir, outboundWorker: false });
+  const app = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = app.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

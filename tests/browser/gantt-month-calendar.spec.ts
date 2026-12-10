@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, Milestone, Project, ScheduleRowEditInput, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -46,7 +47,7 @@ async function fixture(request: APIRequestContext) {
 }
 
 async function openGantt(page: Page, f: Awaited<ReturnType<typeof fixture>>, date: string, team = false) {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
+  await signInAs(page, f.actor.id, { reload: false });
   await page.setViewportSize({ width: 360, height: 820 });
   await page.goto(`/#/${f.project.id}/gantt?ganttDate=${date}&ganttScale=day${team ? '&scope=team' : ''}`);
   const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });

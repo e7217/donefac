@@ -17,7 +17,7 @@ import { createApp } from '../../server/app.js';
 import { MAX_COLLABORATION_UPDATE } from '../../server/collaboration.js';
 
 async function fixture(dir=mkdtempSync(join(tmpdir(),'donefac-collab-'))){
-  const service=createApp({dataDir:dir});const server=service.app.listen(0,'127.0.0.1');service.attachWebSocket(server);await once(server,'listening');
+  const service=createApp({ identity: 'trusted-header', dataDir:dir});const server=service.app.listen(0,'127.0.0.1');service.attachWebSocket(server);await once(server,'listening');
   const base=`http://127.0.0.1:${(server.address() as any).port}`;let closed=false;
   const request=async(path:string,method='GET',body?:unknown,actorId='user-min')=>{const response=await fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json','X-Actor-Id':actorId},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:response.status,data:await response.json() as any};};
   return{dir,base,request,close:async()=>{if(closed)return;closed=true;service.close();await new Promise<void>(resolve=>server.close(()=>resolve()));},remove:()=>rmSync(dir,{recursive:true,force:true})};

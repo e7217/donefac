@@ -332,7 +332,8 @@ test('360px 간트에서 보이는 선택 업무의 날짜만 검토하고 응�
         lostResult = await readJson<SchedulePasteApplyResult>(await route.fetch(), 200);
         await route.fulfill({ status: 408, json: { error: '합성 프록시 응답 시간 초과' } });
       } else if (attempts.length === 2) {
-        await route.fulfill({ status: 401, json: { error: '합성 접속 확인 필요' } });
+        // A 401 now opens the sign-in dialog over the workspace; 403 takes the same recovery path without it.
+        await route.fulfill({ status: 403, json: { error: '합성 접속 확인 필요' } });
       } else {
         await route.continue();
       }

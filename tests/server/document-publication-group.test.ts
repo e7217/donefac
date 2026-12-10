@@ -33,7 +33,7 @@ function content(text: string): RichContent {
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-document-publication-group-'));
-  const service = createApp({ dataDir, outboundWorker: false, recurringIssueWorker: false, deadlineReminderWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, recurringIssueWorker: false, deadlineReminderWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;

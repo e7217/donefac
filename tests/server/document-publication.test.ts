@@ -36,7 +36,7 @@ const content = (text: string): RichContent => ({ type: 'doc', content: [{ type:
 
 async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-document-publication-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   service.attachWebSocket(server);
   await once(server, 'listening');

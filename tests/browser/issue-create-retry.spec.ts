@@ -56,7 +56,8 @@ test('360px 업무 목록에서 생성 응답 유실과 접속 오류 뒤 같은
         committed = await response.json() as Issue;
         await route.abort('failed');
       } else if (attempts.length === 2) {
-        await route.fulfill({ status: 401, json: { error: '팀 접속 세션이 필요합니다.' } });
+        // A refused (403) replay keeps the result uncertain. A 401 would instead open the re-sign-in dialog.
+        await route.fulfill({ status: 403, json: { error: '이 작업을 할 권한이 없습니다.' } });
       } else {
         await route.continue();
       }

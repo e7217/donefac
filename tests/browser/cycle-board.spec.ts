@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type APIResponse, type Locator, t
 import type { Comment, CycleBoardMoveInput, CycleBoardMoveResult, Issue, IssueBulkEditPreview, IssueBulkEditResult, IssueStatusChangeRequest, IssueStatusChangeResult, PlanningItem, ProjectIssueOrder, WorkspaceSnapshot } from '../../shared/types';
 import { setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
 import { chooseIssueListAction } from './issue-toolbar-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -60,7 +61,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 const rowSelector = (issue: Issue) => `[data-issue-id="${issue.id}"]`;
 
 async function openBoard(page: Page, f: Fixture, from: 'issues' | 'backlog', cycle?: PlanningItem) {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
+  await signInAs(page, f.actor.id, { reload: false });
   await page.goto(`/#/${f.project.id}/${from}${cycle ? `/${cycle.id}` : ''}`);
   if (from === 'issues') await chooseIssueListAction(page, '백로그 · 스프린트');
   await expect(page.getByRole('heading', { name: '백로그 · 스프린트', exact: true })).toBeVisible({ timeout: 30_000 });

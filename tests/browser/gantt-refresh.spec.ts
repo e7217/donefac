@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page, type Response } from '@playwright/test';
 import type { Dependency, Issue, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const friday = '2026-11-20';
 const monday = '2026-11-23';
@@ -66,7 +67,7 @@ async function fixture(request: APIRequestContext) {
 
 async function openChart(page: Page, hash: string, query: string, actorId: string) {
   await page.clock.install();
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/${hash}`);
   await expect(chart(page)).toBeVisible();
   expect(await page.evaluate(() => document.visibilityState)).toBe('visible');

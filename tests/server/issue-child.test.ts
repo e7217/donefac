@@ -21,7 +21,7 @@ const requestFor = (parent: Issue, issue: Record<string, unknown>) => ({
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-issue-child-'));
   async function start() {
-    const runtime = createApp({ dataDir: directory, outboundWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return { runtime, server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` };

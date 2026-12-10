@@ -14,7 +14,7 @@ interface WorklogList { entries: WorklogEntry[]; totalMinutes: number; totalEntr
 type WorklogBackup = WorkspaceSnapshot & { schemaVersion: number; worklogs: (WorklogEntry & { createHash: string; deletedAt: string | null })[] };
 async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-worklogs-integration-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false }), server = service.app.listen(0, '127.0.0.1');
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false }), server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   const call = async <T = Record<string, unknown>>(path: string, method = 'GET', body?: unknown, actorId = 'user-yun', token?: string) => {

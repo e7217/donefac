@@ -29,7 +29,7 @@ function scratch(t: TestContext) {
 }
 
 async function appFixture(t: TestContext, directory: string, atlassianEnv: NodeJS.ProcessEnv = {NODE_ENV:'test'}) {
-  const app = createApp({ dataDir: join(directory, 'data'), outboundWorker: false, atlassianEnv });
+  const app = createApp({ identity: 'trusted-header', dataDir: join(directory, 'data'), outboundWorker: false, atlassianEnv });
   const listener = app.app.listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const base = `http://127.0.0.1:${(listener.address() as AddressInfo).port}/api`;

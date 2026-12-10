@@ -13,7 +13,7 @@ import { AttachmentFiles } from '../../server/attachments.js';
 
 async function fixture(dataDir?:string,seed=true){
   const dir=dataDir||mkdtempSync(join(tmpdir(),'donefac-test-'));
-  const service=createApp({dataDir:dir,seed});
+  const service=createApp({ identity: 'trusted-header', dataDir:dir,seed});
   const server=service.app.listen(0,'127.0.0.1');await once(server,'listening');
   const base=`http://127.0.0.1:${(server.address() as any).port}`;
   const request=async(path:string,method='GET',body?:unknown,headers:Record<string,string>={})=>{const response=await fetch(base+'/api'+path,{method,headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});return{status:response.status,data:await response.json() as any};};

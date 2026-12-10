@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
 import { openIssueDisplay } from './issue-toolbar-helpers';
+import { signInAs } from './auth-helpers';
 
 test.use({ hasTouch: true, viewport: { width: 360, height: 820 } });
 
@@ -23,7 +24,7 @@ test('보드 칸에서 해당 상태와 담당자를 기본값으로 새 업무�
   const issues: Issue[] = [];
 
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues`);
     await page.getByRole('button', { name: '보드', exact: true }).click();
     const board = page.getByRole('region', { name: '업무 보드', exact: true });

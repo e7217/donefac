@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
 import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const body = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -88,7 +89,7 @@ test('360px에서 지정한 검토자가 고정된 버전을 확인하고 발행
     } });
     expect(changedInclude.status(), await changedInclude.text()).toBe(200);
     await page.reload();
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     await expect(title).toHaveValue(laterTitle);
 
     await open.click();
@@ -182,7 +183,7 @@ test('360px에서 발행본과 고정 검토본의 차이를 보고 메모와 �
     const later = await update(candidate, latestTitle, '다음 초안의 본문은 검토와 별개');
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/documents/${original.id}`);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(latestTitle);
     await title.fill(unsavedTitle);

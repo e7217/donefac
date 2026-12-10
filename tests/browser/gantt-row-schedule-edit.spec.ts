@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePastePreview, ScheduleRowEditInput, WorkspaceSnapshot } from '../../shared/types';
 import { expectScheduleDialogTabContained } from './schedule-dialog-keyboard';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/row-edit/preview';
 const applyPath = '/api/schedule/row-edit/apply';
@@ -49,7 +50,7 @@ function waitPost(page: Page, path: string) {
 
 async function openRow(page: Page, issue: Issue, actorId: string) {
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/#/${issue.projectId}/gantt`);
   const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
   await expect(search).toBeVisible({ timeout: 35_000 });
@@ -71,7 +72,7 @@ test('360px 간트에서 날짜 초안과 기존 연결 방향을 함께 저장�
       predecessorId: anchor.id, successorId: other.id, type: 'FS', lagDays: 0,
     } }), 201);
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
+    await signInAs(page, f.actor.id, { reload: false });
     await page.goto(`/#/${f.project.id}/gantt`);
     const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
     await expect(search).toBeVisible({ timeout: 35_000 });

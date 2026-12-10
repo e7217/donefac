@@ -4,6 +4,7 @@ import { calendarDate, calendarDay } from '../../shared/calendar';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
 import type { Issue, PlanningItem, WorkspaceSnapshot } from '../../shared/types';
 import { revealIssueProperty } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -36,7 +37,7 @@ test('모바일 백로그와 계획 상세에서 추이를 열고 날짜별 업�
     const observedDate = reservationLocalDateTime(unestimated.createdAt, 'Asia/Seoul').slice(0, 10);
     const unobservedDate = calendarDate(calendarDay(observedDate) - 3);
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/backlog/${cycle.id}`);
     const panel = page.getByRole('region', { name: '스프린트 진행 추이', exact: true });
     const toggle = panel.getByRole('button', { name: '스프린트 진행 추이', exact: true });

@@ -22,7 +22,7 @@ const report = (attrs: Record<string, unknown>): RichContent => ({ type: 'docume
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-document-properties-'));
-  const service = createApp({ dataDir: directory, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

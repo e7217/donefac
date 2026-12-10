@@ -46,7 +46,7 @@ type CommentBackup = Omit<Backup, 'trashEntries' | 'trashItems'> & {
 const branchInTrash = (backup: GitlabBackup, entry: TrashEntrySummary) => backup.trashEntries.find(row => row.id === entry.id)?.gitlabLinks.find(link => link.kind === 'branch');
 
 async function open(dataDir: string) {
-  const runtime = createApp({ dataDir, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   runtime.attachWebSocket(server);
   await once(server, 'listening');

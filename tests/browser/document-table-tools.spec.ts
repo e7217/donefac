@@ -8,6 +8,7 @@ import type {
 import { zip } from '../fixtures/legacy-export-zip.mjs';
 import { editorCaret, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const horizontal = '가로 병합 머리글';
@@ -199,7 +200,7 @@ test('공동 편집에서 키보드로 셀을 선택하고 다른 편집자와 �
   } }), 201);
   const contexts = await Promise.all(users.slice(0, 2).map(async user => {
     const context = await browser.newContext({ baseURL, viewport: { width: 960, height: 880 } });
-    await context.addInitScript(actor => localStorage.setItem('donefac.actor', actor), user.id);
+    await signInAs(context, user.id, { reload: false });
     return context;
   }));
   try {

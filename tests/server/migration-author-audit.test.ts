@@ -18,7 +18,7 @@ const originalDate = '2025-01-02T00:00:00.000Z';
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-migration-author-audit-'));
-  const service = createApp({ dataDir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   const db = new DatabaseSync(join(dataDir, 'donefac.sqlite'));
   t.after(async () => {

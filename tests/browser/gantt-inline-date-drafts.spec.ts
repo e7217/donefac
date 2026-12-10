@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, Project, SchedulePasteApplyResult, SchedulePastePreview, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueProperties, issuePropertyButton, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 const manualPreview = '/api/schedule/manual-preview';
 const manualApply = '/api/schedule/manual-apply';
@@ -58,7 +59,7 @@ function scheduleWrites(page: Page) {
 
 async function openChart(page: Page, project: Project, actorId: string, prefix: string, scope: '' | '?scope=team') {
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/#/${project.id}/gantt${scope}`);
   await page.getByRole('textbox', { name: '간트 업무 검색', exact: true }).fill(prefix);
   const chart = page.getByRole('region', { name: '간트 차트', exact: true });

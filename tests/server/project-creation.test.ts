@@ -13,7 +13,7 @@ import type { Issue, Project, WorkspaceSnapshot } from '../../shared/types.js';
 test('project creation commits one project, issue sequence and actor activity across retry and restart, and fences stale restores', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-project-create-'));
   function start() {
-    const runtime = createApp({ dataDir: directory, outboundWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
     return { runtime, server: runtime.app.listen(0, '127.0.0.1') };
   }
   let service = start();

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -29,10 +30,9 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
     const guide = await create('참고 자료 하위', reference.id);
 
     await page.setViewportSize({ width: 360, height: 820 });
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/documents/${landing.id}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
-    const actorPicker = page.getByLabel('작업자 선택', { exact: true });
-    await actorPicker.selectOption(actor.id);
     await expect(title).toHaveValue(landing.title);
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const entry = (document: DocPage) => tree.locator('.docs-tree-link').getByText(document.title, { exact: true });
@@ -51,10 +51,10 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
     await expect(entry(guide)).toHaveCount(0);
     await expect(toggle(handover, '펼치기')).toHaveAttribute('aria-expanded', 'false');
 
-    await actorPicker.selectOption(peer.id);
+    await signInAs(page, peer.id);
     await expect(entry(meeting)).toBeVisible();
     await expect(entry(guide)).toBeVisible();
-    await actorPicker.selectOption(actor.id);
+    await signInAs(page, actor.id);
     await expect(entry(archived)).toHaveCount(0);
     await expect(entry(guide)).toHaveCount(0);
 

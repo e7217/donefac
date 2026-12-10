@@ -5,6 +5,7 @@ import { documentSectionHash, isDocumentSectionId } from '../../shared/document-
 import type { DocPage, DocumentPublicationView, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentMenuAction } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const firstHeading = '배포 계획';
 const renamedHeading = '수정한 배포 계획';
@@ -138,7 +139,7 @@ test('360px 본문 목차는 같은 제목의 정확한 절을 열고 편집본�
     await page.reload();
     await expect(headingInToc(toc, renamedHeading)).toBeVisible();
 
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     await runDocumentMenuAction(page, '검토·발행');
     const publication = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
     await publication.getByRole('button', { name: '검토본 불러오기', exact: true }).click();
@@ -322,7 +323,7 @@ test('360px에서 제목 4~6을 편집하고 공동 편집과 고정 검토본�
     expect(revisionId).toBeTruthy();
 
     // Collaboration started when the document was opened; both editors reopen in it.
-    await peerContext.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), reviewer.id);
+    await signInAs(peerContext, reviewer.id, { reload: false });
     const peer = await peerContext.newPage();
     await Promise.all([page.reload(), peer.goto(copied.href)]);
     const peerEditor = peer.locator('.docs-live-prose[contenteditable=true]');
@@ -370,10 +371,10 @@ test('공동 편집에서 만든 본문 목차가 다른 작업자의 제목 변
   try {
     const enabled = await request.post(`/api/documents/${document.id}/collaboration/enable`, { headers, data: { expectedVersion: document.version } });
     expect(enabled.ok(), await enabled.text()).toBe(true);
+    await signInAs(peerContext, collaborator.id, { reload: false });
     const peer = await peerContext.newPage();
     const path = `/#/${project.id}/documents/${document.id}`;
     await Promise.all([page.goto(path), peer.goto(path)]);
-    await peer.getByLabel('작업자 선택', { exact: true }).selectOption(collaborator.id);
     await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     await expect(peer.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
 

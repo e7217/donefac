@@ -21,7 +21,7 @@ const expected = ({ id, version }: Issue) => ({ id, expectedVersion: version });
 async function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-undo-'));
   async function start() {
-    const service = createApp({ dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
+    const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
     const server = service.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return {

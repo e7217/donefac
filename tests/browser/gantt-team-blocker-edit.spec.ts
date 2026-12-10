@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import type { AutomaticSchedulePreview, Issue, IssueRelation, SchedulePasteApplyResult, ScheduleTeamBlockerApplyResult, ScheduleTeamBlockerPreview, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/team-blocker-edit/preview';
 const applyPath = '/api/schedule/team-blocker-edit/apply';
@@ -62,7 +63,7 @@ test('360px 팀 간트에서 두 프로젝트의 날짜와 차단 관계를 적�
     const sourceEnd = '2026-11-23', targetStart = '2026-11-24', targetEnd = '2026-11-27', unrelatedEnd = '2026-11-30';
     const route = `#/${first.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${route}`);
     const search = page.getByRole('textbox', { name: '간트 업무 검색', exact: true });
     await expect(search).toHaveValue(prefix);
@@ -273,7 +274,7 @@ test('360px 차단 관계 검토에서 저장값과 간트 입력을 날짜별�
     }));
     const route = `#/${first.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${route}`);
 
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
@@ -419,7 +420,7 @@ test('팀 간트에서 선택한 차단 관계를 날짜 초안으로 검토하�
     const before = await stored();
     const route = `#/${first.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${route}`);
 
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });

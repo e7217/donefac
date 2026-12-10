@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, IssueFieldBreakdown, SavedView, WorkspaceSnapshot } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
 import { chooseIssueListAction, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드·간트와 문서에서 적용한다', async ({ page, request }) => {
   test.setTimeout(85_000);
@@ -41,7 +42,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     const matching = [byDefault, explicit];
     const nonmatching = [teammateIssue, inProgress, unassigned, foreign];
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), reporter.id);
+    await signInAs(page, reporter.id, { reload: false });
     await page.setViewportSize({ width: 360, height: 820 });
     const path = `/#/${project.id}/issues`;
     await page.goto(path);
@@ -103,9 +104,8 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
 
     const savedPath = `${path}?savedView=${saved.id}`;
     await page.goto(savedPath);
-    const actor = page.getByRole('combobox', { name: '작업자 선택', exact: true });
-    await actor.selectOption(teammate.id);
-    await expect(actor).toHaveValue(teammate.id);
+    await signInAs(page, teammate.id);
+    expect(await signedInUserId(page)).toBe(teammate.id);
     await expect(picker).toHaveValue(saved.id);
     await expect(filter).toHaveValue(`member:${reporter.id}`);
     await expect(status).toHaveValue('todo');

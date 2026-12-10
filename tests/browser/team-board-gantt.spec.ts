@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
 import { ganttExport } from './gantt-menus';
+import { signInAs } from './auth-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -84,7 +85,7 @@ test('360px 팀 보드의 GitLab 검토 범위를 간트에서 열고 여러 프
     const projectScope = { ...teamScope, ganttProject: second.id };
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${boardScope.path}`);
     await boardSearch.fill(query);
     await project.selectOption(second.id);

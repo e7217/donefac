@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: APIResponse, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -36,7 +37,7 @@ test.describe('issue panel resize', () => {
       projectId: project.id, title: `패널 너비 ${randomUUID().slice(0, 8)}`,
     } }), 201);
     try {
-      await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+      await signInAs(page, actor.id, { reload: false });
       await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
       const panel = page.getByRole('dialog', { name: issue.title, exact: true });
       await expect(panel).toBeVisible();

@@ -8,6 +8,7 @@ import type { DecisionFollowUpPage, DocPage, DocRevision, DocumentChecklistWork,
   LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, Project, ProjectWorkflow, ResourceLink, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret, insertDocumentBlock } from './document-editor-helpers';
 import { blockCollaborationStart, documentSaveState, holdDocumentSaves, waitCollaborationStarted, waitDocumentEditable, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 async function workspace(request: APIRequestContext): Promise<WorkspaceSnapshot> {
   const response = await request.get('/api/workspace');
@@ -660,7 +661,7 @@ test('360px 티켓에서 동료가 고정한 결정 근거를 확인한 뒤 문�
     const plain = await linked.json() as ResourceLink;
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const route = `#/${project.id}/issues?issue=${issue.id}`;
     await page.goto(`/${route}`);
     // The panel is found by its title field: its name follows the saved title.
@@ -1407,7 +1408,7 @@ test('360px 팀 결정 후속 업무에서 여러 프로젝트와 공통 문서�
     expect(changedSource.ok(), await changedSource.text()).toBeTruthy();
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${base.id}/overview`);
     await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
     await page.getByRole('navigation', { name: '워크스페이스', exact: true }).getByRole('button', { name: '팀 개요', exact: true }).click();
@@ -1709,7 +1710,7 @@ test('360px에서 체크리스트 항목을 후속 업무로 만들고 기존 �
     const existing = await created.json() as Issue;
     const enabled = await request.post(`/api/documents/${source.id}/collaboration/enable`, { data: { expectedVersion: source.version } });
     expect(enabled.ok(), await enabled.text()).toBe(true);
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await openDecision(page, source, project.id);
     const editor = page.locator('.docs-live-prose');
     await expect(editor).toHaveAttribute('contenteditable', 'true');
@@ -1778,7 +1779,7 @@ test('360px에서 체크리스트 원문이 바뀌면 작성한 업무 입력을
   const path = `/api/documents/${source.id}/follow-up-issues`;
   const nextRequest = () => page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // Reselecting a checklist item after an unsaved body edit is a manual-editor flow.
     await blockCollaborationStart(page);
     await openDecision(page, source, project.id);
@@ -1886,7 +1887,7 @@ test('360px에서 같은 문구의 기존 체크리스트 항목은 앞 문단�
     const first = await createIssue('상위 항목의 연결 업무');
     const additional = await createIssue('상위 항목의 추가 업무');
     const nested = await createIssue('하위 항목의 연결 업무');
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // Links are told apart after an unsaved, then saved, body edit of the manual editor.
     await blockCollaborationStart(page);
     await openDecision(page, source, project.id);
@@ -2020,7 +2021,7 @@ test('360px에서 저장한 체크리스트 ID로 같은 문구의 순서와 문
       issues.push(await result.json() as Issue);
     }
     const [first, second, anonymous] = issues;
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // Checklist IDs are stamped by saves of the manual editor, which the test lets through one at a time.
     await blockCollaborationStart(page);
     await openDecision(page, source, project.id);

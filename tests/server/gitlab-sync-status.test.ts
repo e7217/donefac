@@ -19,7 +19,7 @@ const deploymentPath = `${integration}/deployments/sync`;
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-gitlab-sync-status-'));
   async function start() {
-    const app = createApp({ dataDir, outboundWorker: false });
+    const app = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
     const listener = app.app.listen(0, '127.0.0.1');
     await once(listener, 'listening');
     return {

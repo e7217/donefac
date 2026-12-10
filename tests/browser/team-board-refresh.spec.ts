@@ -4,6 +4,7 @@ import type { AutomationRule, AutomationRun, Dependency, DocPage, GitlabSettings
 import { projectWorkflow } from '../../shared/workflow-helpers';
 import { editIssueBody, issueProperties, waitIssueSaved } from './issue-detail-helpers';
 import { runDocumentEditAction } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const settingsPath = '/api/integrations/gitlab';
 const board = (page: Page) => page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });
@@ -32,7 +33,7 @@ async function purge(request: APIRequestContext, path: string, headers: Record<s
 
 async function openBoard(page: Page, route: string, actorId: string) {
   await page.clock.install();
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/${route}`);
   await expect(board(page)).toBeVisible();
   expect(await page.evaluate(() => document.visibilityState)).toBe('visible');

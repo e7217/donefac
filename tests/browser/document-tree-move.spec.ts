@@ -6,6 +6,7 @@ import type { DocPage, DocumentTreeMovePreview, RichContent, WorkspaceSnapshot }
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { blockCollaborationStart, failDocumentSaves, waitCollaborationStarted, waitManualEditor } from './document-save-helpers';
 import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 function moveResponse(page: Page, path: string) {
   return page.waitForResponse(response => new URL(response.url()).pathname === path && response.request().method() === 'POST');
@@ -47,7 +48,7 @@ test('360px에서 라벨로 가려진 문서 경로를 열고 상위 문서로 �
     const query = new URLSearchParams({ label: documentLabelKey(filter) });
     const address = (document: DocPage) => `#/${project.id}/documents/${document.id}?${query}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     // The draft must stay unsaved so leaving the document asks first: keep the manual editor and fail its saves.
     await blockCollaborationStart(page);
     await failDocumentSaves(page, leaf.id);
@@ -336,7 +337,7 @@ test('360px에서 같은 제목의 상위 문서를 경로로 구분해 이동�
     const firstChoice = `${firstPath} · ${firstParent.id}`;
     const secondPath = `${secondBranch.title} / ${repeatedTitle}`;
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(`/#/${source.id}/documents/${original.id}`);
     await runDocumentMenuAction(page, '문서 이동');
     const move = page.getByRole('dialog', { name: '문서 이동', exact: true });
@@ -416,7 +417,7 @@ test('다른 사용자가 문서를 옮겨도 공동 편집 연결과 열린 초
       openedConnections++;
       socket.on('close', () => { closedConnections++; });
     });
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(`/#/${source.id}/documents/${document.id}`);
     const liveStatus = page.locator('.docs-collaboration-state');
     const editor = page.locator('.docs-live-prose');

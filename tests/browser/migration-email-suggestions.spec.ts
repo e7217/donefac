@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page, type Response } from '@playwright/test';
 import type { Comment, LegacyPackageSummary, MigrationApplyResult, MigrationOptions, MigrationPreview, User, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -207,10 +208,11 @@ test('360px에서 같은 Jira 원본 계정에 팀원 매핑을 재사용하고 
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 360, height: 820 });
   const workspace = await json<WorkspaceSnapshot>(await request.get('/api/workspace'));
-  const [actor, member, conflictFirstMember, conflictSecondMember] = ['user-seo', 'user-min', 'user-jun', 'user-yun']
+  const [member, conflictFirstMember, conflictSecondMember] = ['user-min', 'user-jun', 'user-yun']
     .map(id => workspace.users.find(user => user.id === id)!);
-  expect([actor, member, conflictFirstMember, conflictSecondMember].every(Boolean)).toBe(true);
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+  expect([member, conflictFirstMember, conflictSecondMember].every(Boolean)).toBe(true);
+  // Migrations are admin-only; the seeded first member is the workspace admin.
+  await signInAs(page, member.id, { reload: false });
 
   const suffix = randomUUID().slice(0, 7).toUpperCase();
   const instance = `same-jira-${suffix.toLowerCase()}`;

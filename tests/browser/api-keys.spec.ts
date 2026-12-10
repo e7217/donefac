@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 import type { ApiKeyCreated, ApiKeyIssuanceInput, ApiKeyRecord, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 interface KeyFixture { requests: APIRequestContext; workspace: WorkspaceSnapshot; created: { id: string; actorId: string }[]; prefix: string }
 const test = base.extend<{ keys: KeyFixture }>({
@@ -24,7 +25,7 @@ const test = base.extend<{ keys: KeyFixture }>({
 
 test('API 키 전체 값은 한 번만 표시되고 명시적으로 닫은 뒤 실제 자동화 접근·폐기가 동작한다', async ({ page, context, keys }) => {
   const actorId = keys.workspace.users[0].id;
-  await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorId);
+  await signInAs(context, actorId, { reload: false });
   await page.goto(`/#/${keys.workspace.projects[0].id}/settings?section=integrations`);
   await expect(page.getByRole('heading', { name: '개인 API 키', exact: true })).toBeVisible();
   await page.getByLabel('API 키 이름', { exact: true }).fill(keys.prefix);
@@ -65,42 +66,6 @@ test('API 키 전체 값은 한 번만 표시되고 명시적으로 닫은 뒤 �
   await expect(page.getByLabel('발급한 API 키', { exact: true })).toHaveCount(0);
 });
 
-test('폐기 응답이 늦어져도 작업자를 바꾸면 이전 작업자의 목록으로 덮어쓰지 않는다', async ({ page, context, keys }) => {
-  const [actorA, actorB] = keys.workspace.users;
-  const records: ApiKeyCreated[] = [];
-  for (const [index, actor] of [actorA, actorB].entries()) {
-    const response = await keys.requests.post('/api/api-keys', { headers: { 'X-Actor-Id': actor.id }, data: { name: `${keys.prefix}-${index}`, access: 'read', projectIds: [keys.workspace.projects[0].id], expiresAt: null } });
-    expect(response.status()).toBe(201); const value = await response.json() as ApiKeyCreated;
-    records.push(value); keys.created.push({ id: value.key.id, actorId: actor.id });
-  }
-  await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorA.id);
-  await page.goto(`/#/${keys.workspace.projects[0].id}/settings?section=integrations`);
-  await expect(page.locator('.api-key-row').filter({ hasText: records[0].key.name })).toBeVisible();
-  let releaseResponse = () => {};
-  const gate = new Promise<void>(resolve => { releaseResponse = resolve; });
-  let reportHeld = () => {};
-  const held = new Promise<void>(resolve => { reportHeld = resolve; });
-  await page.route(`**/api/api-keys/${records[0].key.id}/revoke`, async route => {
-    const response = await route.fetch(); reportHeld(); await gate; await route.fulfill({ response });
-  });
-  const owners: string[] = [];
-  page.on('request', request => { if (request.method() === 'GET' && request.url().endsWith('/api/api-keys')) owners.push(request.headers()['x-actor-id']); });
-  try {
-    page.once('dialog', value => value.accept());
-    await page.getByRole('button', { name: `${records[0].key.name} API 키 폐기`, exact: true }).click();
-    await held;
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(actorB.id);
-    await expect(page.locator('.api-key-row').filter({ hasText: records[1].key.name })).toBeVisible();
-    owners.length = 0;
-    const completion = page.waitForResponse(response => response.url().endsWith(`/api/api-keys/${records[0].key.id}/revoke`));
-    releaseResponse(); await completion;
-    await page.getByRole('button', { name: 'API 키 목록 새로고침', exact: true }).click();
-    await expect(page.locator('.api-key-row').filter({ hasText: records[1].key.name })).toBeVisible();
-    await expect(page.locator('.api-key-row').filter({ hasText: records[0].key.name })).toHaveCount(0);
-    expect(owners.every(owner => owner === actorB.id)).toBe(true);
-  } finally { releaseResponse(); }
-});
-
 test('발급과 폐기 응답을 잃어도 같은 API 키를 확인하고 새 키를 발급한다', async ({ page, context, keys }) => {
   const actorId = keys.workspace.users[0].id;
   const projectId = keys.workspace.projects[0].id;
@@ -108,7 +73,7 @@ test('발급과 폐기 응답을 잃어도 같은 API 키를 확인하고 새 �
   const sent: { body: string | null; actor: string }[] = [];
   let lost: ApiKeyCreated | undefined;
   let replacement: ApiKeyCreated | undefined;
-  await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorId);
+  await signInAs(context, actorId, { reload: false });
   await page.goto(`/#/${projectId}/settings?section=integrations`);
   const keyName = page.getByLabel('API 키 이름', { exact: true });
   const issue = page.getByRole('button', { name: 'API 키 발급', exact: true });

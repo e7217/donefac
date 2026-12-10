@@ -15,7 +15,7 @@ type WorklogBackup = { worklogs: (WorklogEntry & { createHash: string; deletedAt
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-project-move-'));
   async function start() {
-    const runtime = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();

@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type WebSocketRoute
 import type { CollaborationSession } from '../../shared/collaboration';
 import type { Comment, DocPage, DocumentFollowUpResult, DocumentSelectionCommentResult, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitCollaborationStarted, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const actionLabel = '선택한 본문에 댓글 남기기';
 const content = (...children: RichContent[]): RichContent => ({ type: 'doc', content: children });
@@ -286,9 +287,9 @@ test('공동 편집 문장 댓글은 ACK를 기다리고 오래된 발췌를 거
     const editor = page.locator('.docs-live-prose');
     const action = page.getByRole('button', { name: actionLabel, exact: true });
     await expect(live).toHaveText('서버에 동기화됨');
+    await signInAs(peerContext, peerActor.id, { reload: false });
     const peer = await peerContext.newPage();
     await peer.goto(route);
-    await peer.getByLabel('작업자 선택', { exact: true }).selectOption(peerActor.id);
     await expect(peer.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
 
     holdAck = true;

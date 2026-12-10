@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Response } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
 import { editIssueBody, openActivityTab, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), (await response.text()).slice(0, 1200)).toBe(status);
@@ -34,7 +35,7 @@ test('360px에서 필드의 변경 전후를 더 읽고 티켓 편집 초안을 
 
     const historyRequests: string[] = [];
     page.on('request', sent => { if (new URL(sent.url()).pathname === historyPath) historyRequests.push(sent.url()); });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const ticket = page.getByRole('dialog', { name: title, exact: true });
     const description = ticket.getByRole('textbox', { name: '본문', exact: true });

@@ -36,7 +36,7 @@ type RequestOptions = { method?: string; body?: unknown; actor?: string; headers
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-comment-edit-'));
   async function start() {
-    const app = createApp({ dataDir: directory, outboundWorker: false, deadlineReminderWorker: false });
+    const app = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, deadlineReminderWorker: false });
     const server = app.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return { app, server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` };

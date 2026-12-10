@@ -43,7 +43,7 @@ test('GitLab 연결409는 주소와 토큰 초안을 보존하며 명시적 최�
   const saved = await (await requests.get('/api/integrations/gitlab')).json() as GitlabSettings; expect(saved.baseUrl).toBe(baseUrl); expect(saved.tokenConfigured).toBe(false); expect(saved.version).toBeGreaterThan(current.version);
 });
 
-test('자동화·웹훅 입력은409와 복합 탐색 취소에서 유지되고 최신 규칙 및 저장 대기는 안전하게 처리된다', async ({ page, fixture }) => {
+test('자동화·웹훅 입력은409에서 유지되고 최신 규칙 및 저장 대기는 안전하게 처리된다', async ({ page, fixture }) => {
   const { requests, data, prefix, baseUrl } = fixture, project = data.projects[0];
   const createdRule = await requests.post('/api/automation-rules', { data: { projectId: project.id, name: `${prefix} 규칙`, enabled: false, trigger: 'merge_request.merged', gitlabProjectIds: [42], branchPattern: '*', issueTypes: [], fromStatuses: ['todo'], toStatusId: 'done', actorId: data.users[0].id, priority: 10 } }); expect(createdRule.ok()).toBeTruthy(); const rule = await createdRule.json() as AutomationRule;
   const createdEndpoint = await requests.post('/api/webhook-endpoints', { data: { name: `${prefix} 수신처`, url: `${baseUrl}/events`, projectIds: [project.id], eventTypes: ['issue.updated'], enabled: false } }); expect(createdEndpoint.ok()).toBeTruthy(); const endpoint = (await createdEndpoint.json() as WebhookEndpointCreated).endpoint;
@@ -66,12 +66,7 @@ test('자동화·웹훅 입력은409와 복합 탐색 취소에서 유지되고 
     let reached: () => void = () => undefined; const gate = new Promise<void>(resolve => { release = resolve; }), intercepted = new Promise<void>(resolve => { reached = resolve; });
     await page.route(`**/api/automation-rules/${rule.id}`, async route => { if (route.request().method() !== 'PATCH') return route.continue(); const response = await route.fetch(); reached(); await gate; await route.fulfill({ response }); });
     await ruleName.fill(`${prefix} 지연 저장 규칙`); await ruleEditor.getByRole('button', { name: '규칙 저장', exact: true }).click(); await intercepted; await expect(ruleName).toBeDisabled();
-    const actor = page.getByLabel('작업자 선택', { exact: true }), previousActor = await actor.inputValue(), nextActor = data.users.find(value => value.id !== previousActor)!;
-    const prompts: string[] = []; const unexpected = (dialog: Dialog) => { prompts.push(dialog.message()); void dialog.dismiss(); }; page.on('dialog', unexpected); await actor.selectOption(nextActor.id); page.off('dialog', unexpected); expect(prompts).toHaveLength(0); await expect(actor).toHaveValue(previousActor); expect(await page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })))).toBe(false);
+    expect(await page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })))).toBe(false);
     release(); await expect(ruleName).toBeEnabled(); await expect(ruleEditor.getByRole('button', { name: '규칙 저장', exact: true })).toBeDisabled(); await expect(ruleName).toHaveValue(`${prefix} 지연 저장 규칙`);
-    await ruleName.fill(`${prefix} 취소할 때 보존할 규칙`); await endpointName.fill(`${prefix} 취소할 때 보존할 수신처`);
-    const originalUrl = page.url(); const confirmations = await decisions(page, [true, false], () => actor.selectOption(nextActor.id)); expect(confirmations.some(value => value.includes('자동화'))).toBe(true); expect(confirmations.some(value => value.includes('웹훅'))).toBe(true);
-    await expect(actor).toHaveValue(previousActor); await expect(page).toHaveURL(originalUrl); await expect(ruleName).toHaveValue(`${prefix} 취소할 때 보존할 규칙`); await expect(endpointName).toHaveValue(`${prefix} 취소할 때 보존할 수신처`);
-    await decisions(page, [true, true], () => actor.selectOption(nextActor.id)); await expect(actor).toHaveValue(nextActor.id); await expect(ruleEditor).toHaveCount(0); await expect(endpointEditor).toHaveCount(0);
   } finally { release(); await page.unroute(`**/api/automation-rules/${rule.id}`); }
 });

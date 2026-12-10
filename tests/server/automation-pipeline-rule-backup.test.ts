@@ -13,7 +13,7 @@ type Backup = { schemaVersion: number; automationRules: AutomationRule[]; automa
 
 test('native backup retains pipeline rule filters and decision metadata and restores rules disabled', async t => {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-pipeline-rule-backup-'));
-  const runtime = createApp({ dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   t.after(async () => {
     server.closeAllConnections();

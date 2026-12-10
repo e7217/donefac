@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { Comment, Issue, IssueStatusChangeRequest, IssueStatusChangeResult, TeamNotificationPage, User, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 test.use({ viewport: { width: 360, height: 820 } });
 
@@ -31,7 +32,7 @@ async function fixture(request: APIRequestContext) {
 }
 
 async function openChange(page: Page, issue: Issue, author: User, mode: 'teamboard' | 'issues', unassignedOnly = false) {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+  await signInAs(page, author.id, { reload: false });
   const query = mode === 'teamboard' ? `?${new URLSearchParams({ boardQuery: issue.title, ...(unassignedOnly && { boardMember: '' }) })}` : '';
   await page.goto(`/#/${issue.projectId}/${mode}${query}`);
   const row = page.locator(`[data-issue-id="${issue.id}"]`);
@@ -83,10 +84,10 @@ test('상태와 인수인계 댓글 응답 유실 후 보드에서 사라진 업
     const recovery = page.getByRole('region', { name: '업무 상태 변경 결과', exact: true });
     await expect(recovery).toContainText(issue.key);
     await expect(page.locator(`[data-issue-id="${issue.id}"]`)).toHaveCount(0);
-    const actorField = page.getByLabel('작업자 선택', { exact: true });
-    await actorField.selectOption(peer.id);
+    // The recovery record belongs to the member who made the change.
+    await signInAs(page, peer.id);
     await expect(recovery).toHaveCount(0);
-    await actorField.selectOption(owner.id);
+    await signInAs(page, owner.id);
     await expect(recovery).toBeVisible();
     await button(recovery, '상태 변경 결과 다시 확인').click();
     await expect(recovery.getByRole('alert')).toContainText('합성 업무 조회 실패');
@@ -148,7 +149,8 @@ test('360px 팀 보드에서 상태·담당자·멘션 댓글을 함께 저장�
     await page.route(`**${transitionPath(issue)}`, async route => {
       submitted.push(route.request().postDataJSON() as IssueStatusChangeRequest);
       if (responseMode === 'unauthorized') {
-        await route.fulfill({ status: 401, json: { error: 'synthetic session expired' } });
+        // A 401 now opens the sign-in dialog over the workspace; 403 takes the same recovery path without it.
+        await route.fulfill({ status: 403, json: { error: 'synthetic permission rejected' } });
         return;
       }
       const response = await route.fetch();
@@ -170,7 +172,7 @@ test('360px 팀 보드에서 상태·담당자·멘션 댓글을 함께 저장�
       mentions: [expect.objectContaining({ userId: peer.id })] });
     await expect(note).toHaveValue(`다음 검토 부탁합니다 @${peer.name} `);
     responseMode = 'unauthorized';
-    const denied = page.waitForResponse(response => new URL(response.url()).pathname === transitionPath(issue) && response.status() === 401);
+    const denied = page.waitForResponse(response => new URL(response.url()).pathname === transitionPath(issue) && response.status() === 403);
     await retry.click();
     await denied;
     await expect(retry).toBeEnabled();

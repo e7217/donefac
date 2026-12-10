@@ -15,7 +15,7 @@ type Clock = { now: number };
 
 async function fixture(clock: Clock) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-auto-checkpoint-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false,
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false,
     collaborationClock: () => clock.now });
   const server = service.app.listen(0, '127.0.0.1');
   service.attachWebSocket(server);

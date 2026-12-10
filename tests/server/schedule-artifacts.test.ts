@@ -16,7 +16,7 @@ import type { Issue, Milestone, Project, ScheduleBaseline, User, WorkCalendar, W
 type Export = WorkspaceSnapshot & { schemaVersion: number; comments: unknown[]; revisions: unknown[]; attachments: unknown[]; attachmentContents: unknown[]; trashEntries?: unknown[] };
 async function fixture(withSeed = true) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-schedule-artifacts-'));
-  const service = createApp({ dataDir: dir, seed: withSeed }); const server = service.app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, seed: withSeed }); const server = service.app.listen(0, '127.0.0.1'); await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   return {
     async request<T = { error: string }>(path: string, method = 'GET', body?: unknown) {

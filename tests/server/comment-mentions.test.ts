@@ -31,7 +31,7 @@ type Backup = WorkspaceSnapshot & {
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-comment-mentions-'));
-  const app = createApp({ dataDir: directory, outboundWorker: false, deadlineReminderWorker: false });
+  const app = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, deadlineReminderWorker: false });
   const server = app.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

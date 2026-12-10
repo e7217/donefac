@@ -41,7 +41,7 @@ async function asJson<T>(response: Response, expected = 200) {
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-document-offline-export-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(async () => {

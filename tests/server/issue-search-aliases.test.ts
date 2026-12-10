@@ -12,7 +12,7 @@ import type { ApiKeyCreated, Issue, IssueKeyMatch, LegacyPackageSummary, Migrati
 
 async function open(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-issue-aliases-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false, recurringIssueWorker: false, deadlineReminderWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, recurringIssueWorker: false, deadlineReminderWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   const database = new DatabaseSync(join(directory, 'donefac.sqlite'));
   t.after(async () => {

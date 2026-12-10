@@ -20,7 +20,7 @@ type Conflict = { details: { reason: string } };
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-delivery-blockers-'));
-  const app = createApp({ dataDir: directory, outboundWorker: false });
+  const app = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = app.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

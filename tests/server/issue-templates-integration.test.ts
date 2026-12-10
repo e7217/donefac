@@ -25,7 +25,7 @@ type Backup = { schemaVersion: number; issueTemplates?: IssueTemplate[] };
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-issue-template-'));
-  const service = createApp({ dataDir: directory, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     server.closeAllConnections();
