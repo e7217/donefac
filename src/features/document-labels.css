@@ -1,11 +1,11 @@
+/* On the author line under the title, the chips and the "+ 라벨" field fill the rest of the line and wrap there. */
 .docs-label-editor {
   display: flex;
+  flex: 1 1 240px;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: 6px;
-  margin: 40px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid var(--border-subtle);
+  min-width: 0;
 }
 .docs-label-editor > [role="alert"] { flex-basis: 100%; }
 .docs-label-chips {
@@ -35,7 +35,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  padding: 5px 7px;
+  padding: 2px 6px;
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -46,7 +46,7 @@
   place-items: center;
   flex-shrink: 0;
   border-left: 1px solid var(--brand-border);
-  padding: 4px;
+  padding: 2px 3px;
 }
 .docs-label-filters {
   display: flex;

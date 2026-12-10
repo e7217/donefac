@@ -49,11 +49,19 @@ test('the document header keeps a few actions and moves the rest into the docume
     await expect(move).toBeHidden();
     await expect(documentMenuButton(page)).toBeFocused();
 
-    // Labels sit under the body, like Confluence.
+    // The header is one thin line, like Notion and Docmost.
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(45);
+
+    // Labels sit on the line under the title, like Notion's properties; nothing follows the body.
     const labelInput = page.getByRole('textbox', { name: '문서 라벨', exact: true });
+    const titleBox = await page.getByRole('textbox', { name: '문서 제목', exact: true }).boundingBox();
+    const authorBox = await page.locator('.docs-author-row').boundingBox();
     const editorBox = await page.locator('.docs-editor-wrap').boundingBox();
     const labelBox = await labelInput.boundingBox();
-    expect(editorBox && labelBox && labelBox.y > editorBox.y + editorBox.height - 1).toBe(true);
+    expect(titleBox && labelBox && labelBox.y >= titleBox.y + titleBox.height - 1).toBe(true);
+    expect(editorBox && labelBox && labelBox.y + labelBox.height <= editorBox.y + 1).toBe(true);
+    expect(authorBox && labelBox && labelBox.y >= authorBox.y - 1 && labelBox.y + labelBox.height <= authorBox.y + authorBox.height + 1).toBe(true);
+    await expect(page.locator('.docs-author-row').getByRole('list', { name: '문서에 적용한 라벨', exact: true })).toContainText(`정리 ${suffix}`);
     await expect(page.getByRole('button', { name: '라벨 추가', exact: true })).toHaveCount(0);
     await labelInput.fill(`추가 ${suffix}`);
     await expect(page.getByRole('button', { name: '라벨 추가', exact: true })).toBeVisible();
