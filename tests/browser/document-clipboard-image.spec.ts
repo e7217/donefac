@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Res
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentEditable, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const lead = '스크린샷 앞의 문장';
@@ -176,7 +177,7 @@ test('공동 편집에서 스크린샷 업로드 중 동료가 앞에 문단을 
   const document = await createDocument(request, project.id, `클립보드 공동 편집 ${suffix}`);
   const contexts = await Promise.all([firstActor, secondActor].map(async actor => {
     const context = await browser.newContext({ baseURL, viewport });
-    await context.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(context, actor.id, { reload: false });
     return context;
   }));
   try {

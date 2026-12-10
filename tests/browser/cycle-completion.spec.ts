@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { CycleCompletionPreview, CycleCompletionResult, DocPage, Issue, PlanningItem, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -397,7 +398,7 @@ test('360px에서 스프린트 완료 기록을 회고 문서로 만들고 응�
     const recordPath = `/api/projects/${project.id}/cycle-completion-records/${result.recordId}`;
     const path = `${recordPath}/retrospective`;
     expect((await request.post(path.replace(project.id, otherProject.id), { headers, data: {} })).status()).toBe(404);
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/planning/${cycle.id}`);
     await page.getByRole('button', { name: '스프린트 완료 기록', exact: true }).click();
     const record = page.getByRole('article', { name: '선택한 스프린트 완료 기록', exact: true });

@@ -1,13 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Project, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 test('360px에서 프로젝트를 한 번 만들고 응답과 목록 갱신이 끊겨도 같은 개요로 이동한다', async ({ page, request }) => {
   const before = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
   const name = `합성 새 프로젝트 ${randomUUID()}`;
   const key = `PJ${randomUUID().replaceAll('-', '').slice(0, 10)}`.toUpperCase();
   const actor = before.users[1].id;
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor);
+  await signInAs(page, actor, { reload: false });
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(`/#/${before.projects[0].id}/overview`);
   await page.getByRole('button', { name: '메뉴 열기' }).click();

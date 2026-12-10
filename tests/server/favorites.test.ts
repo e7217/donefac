@@ -16,7 +16,7 @@ type Backup = WorkspaceSnapshot & { schemaVersion: number; favorites?: FavoriteR
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-favorites-'));
   async function start() {
-    const runtime = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();

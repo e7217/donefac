@@ -4,6 +4,7 @@ import { expect, test, type APIResponse } from '@playwright/test';
 import type { AttachmentHead, DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, holdDocumentSaves, waitCollaborationStarted, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 import { runDocumentMenuAction } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const previewEndpoint = '/api/document-markdown-import/preview';
 const applyEndpoint = '/api/document-markdown-import/apply';
@@ -66,7 +67,7 @@ test('360px에서 문서 ZIP을 검토하고 다른 공간에 첨부와 본문 �
       ] }),
     } }));
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // Keep the source edit unsaved: the manual editor's automatic save is held, so the
     // export and the import below only see the server copy.
     await blockCollaborationStart(page);

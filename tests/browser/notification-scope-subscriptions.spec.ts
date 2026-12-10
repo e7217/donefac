@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { documentNotificationSpaceId, type DocPage, type Issue, type TeamNotificationPage, type WorkspaceSnapshot } from '../../shared/types';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test('360px에서 프로젝트 업무와 문서 공간을 구독하고 알림의 새 항목을 연다', async ({ page, request }) => {
   const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -41,7 +42,6 @@ test('360px에서 프로젝트 업무와 문서 공간을 구독하고 알림의
     return inbox.items.filter(item => item.targetId === targetId).map(item => item.kind);
   }
 
-  const actor = page.getByLabel('작업자 선택', { exact: true });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const subscribeIssues = button('프로젝트 업무 구독');
   const unsubscribeIssues = button('프로젝트 업무 구독 해제');
@@ -54,12 +54,12 @@ test('360px에서 프로젝트 업무와 문서 공간을 구독하고 알림의
 
   try {
     await page.setViewportSize({ width: 360, height: 820 });
+    await signInAs(page, watcher.id, { reload: false });
     await page.goto(`/#/${project.id}/issues`);
-    await actor.selectOption(watcher.id);
     await subscribeIssues.click();
     await expect(unsubscribeIssues).toBeEnabled();
     await page.reload();
-    await expect(actor).toHaveValue(watcher.id);
+    expect(await signedInUserId(page)).toBe(watcher.id);
     await expect(unsubscribeIssues).toBeEnabled();
     await button('보드').click();
     await expect(unsubscribeIssues).toBeEnabled();
@@ -77,10 +77,10 @@ test('360px에서 프로젝트 업무와 문서 공간을 구독하고 알림의
 
     await subscribeCommon.click();
     await expect(unsubscribeCommon).toBeEnabled();
-    await actor.selectOption(editor.id);
+    await signInAs(page, editor.id);
     await expect(subscribeSpace).toBeEnabled();
     await expect(subscribeCommon).toBeEnabled();
-    await actor.selectOption(watcher.id);
+    await signInAs(page, watcher.id);
     await expect(unsubscribeSpace).toBeEnabled();
     await expect(unsubscribeCommon).toBeEnabled();
     const commonDocument = await createDocument(null, '구독 뒤 공통 문서');

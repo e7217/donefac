@@ -25,7 +25,7 @@ type Backup = { schemaVersion: number; issueChangeHistory?: IssueChangeHistoryEn
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-issue-change-history-'));
   async function start() {
-    const service = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false });
+    const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false });
     const server = service.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();

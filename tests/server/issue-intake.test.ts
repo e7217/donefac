@@ -23,7 +23,7 @@ const conflict = (reason: string) => (data: { details?: { reason?: string } }) =
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-issue-intake-'));
   async function open() {
-    const runtime = createApp({ dataDir: directory, outboundWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;

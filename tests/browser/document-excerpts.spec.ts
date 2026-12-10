@@ -5,6 +5,7 @@ import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import type { DocPage, DocumentPublicationView, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { insertDocumentBlock, runDocumentEditAction, runDocumentMenuAction } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const paragraph = (text: string): RichContent => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const documentBody = (...content: RichContent[]): RichContent => ({ type: 'doc', content });
@@ -107,7 +108,7 @@ test('360px에서 숨긴 발췌를 포함하고 원본 변경과 발행 당시�
     const hostChild = await create('포함 문서의 하위 문서', '포함 하위의 본문', host.id);
     const withoutExcerpt = await create('발췌가 없는 참고 문서', '일반 본문만 있는 문서');
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     // This check reads saved bodies and refreshes the source through the API, so it keeps the manual editor.
     await blockCollaborationStart(page);
     await openDocument(page, source);
@@ -230,8 +231,8 @@ test('공동 편집에서 선택한 발췌의 본문과 원본 숨김 설정이 
       headers, data: { expectedVersion: source.version },
     }), 200);
     expect(session.schemaVersion).toBe(COLLABORATION_SCHEMA);
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
-    await peerContext.addInitScript(id => localStorage.setItem('donefac.actor', id), reviewer.id);
+    await signInAs(page, author.id, { reload: false });
+    await signInAs(peerContext, reviewer.id, { reload: false });
     const peer = await peerContext.newPage();
     await openDocument(page, source);
     await openDocument(peer, source);

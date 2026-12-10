@@ -13,7 +13,7 @@ type Backup = { schemaVersion: number; issues: Issue[]; trashEntries: TrashArchi
 
 async function open(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-issue-reporter-backup-'));
-  const app = createApp({ dataDir });
+  const app = createApp({ identity: 'trusted-header', dataDir });
   const server = app.app.listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
 import type { Issue, Project, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const shiftedDate = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
 const shortDate = (date: string) => `${Number(date.slice(5, 7))}.${Number(date.slice(8, 10))}`;
@@ -16,7 +17,7 @@ async function createProject(request: APIRequestContext, prefix: string) {
 test('프로젝트 개요가 실제 일정을 보여 주고 지표 카드가 같은 업무 목록으로 이어진다', async ({ page, request }) => {
   test.setTimeout(60_000);
   const { users: [actor] } = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
+  await signInAs(page, actor.id, { reload: false });
   const today = reservationLocalDateTime(new Date().toISOString()).slice(0, 10);
   const key = randomUUID().slice(0, 8);
   const issues: Issue[] = [];

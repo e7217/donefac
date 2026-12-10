@@ -23,7 +23,7 @@ const previewMacro = (filename: string, id?: string, owner?: string) => `<ac:str
 
 test('a real Confluence ZIP keeps exact file-preview download bytes and rejects conflicting owner and name evidence', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-confluence-file-preview-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   t.after(async () => {
     server.closeAllConnections();

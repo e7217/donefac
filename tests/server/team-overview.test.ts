@@ -19,7 +19,7 @@ const query = new URLSearchParams({ date: reference }).toString();
 
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-overview-'));
-  const service = createApp({ dataDir: directory, seed: false, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory, seed: false, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;

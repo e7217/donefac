@@ -46,7 +46,7 @@ type HistoryFixture = { origin: string; request: APIRequestContext };
 const test = base.extend<{ fixture: HistoryFixture }>({
   fixture: async ({ playwright }, provide) => {
     const directory = await mkdtemp(join(tmpdir(), 'donefac-webhook-history-browser-'));
-    const runtime = createApp({ dataDir: directory, outboundWorker: false, deadlineReminderWorker: false,
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, deadlineReminderWorker: false,
       recurringIssueWorker: false, gitlabWebhookPublicOrigin: publicOrigin });
     const server = createServer(runtime.app);
     const origin = await listen(server);
@@ -155,7 +155,6 @@ test('360px에서 GitLab의 전송 실패와 Donefac 인증 수신을 대조하�
     const receiptsBefore = await readJson<GitlabWebhookStatus>(await request.get(statusPath));
     const latest = receiptsBefore.repositories.find(item => item.repositoryId === repositoryId)?.lastDelivery;
     expect(latest).toMatchObject({ event: 'push', authentication: 'secret-token', linked: 0 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
     await page.route('**/api/**', async route => {
       const destination = new URL(route.request().url());
       if (destination.pathname === historyPath) {
@@ -163,7 +162,10 @@ test('360px에서 GitLab의 전송 실패와 Donefac 인증 수신을 대조하�
         expect(destination.search).toBe('');
         browserCalls.push(route.request().postDataJSON());
       }
-      const response = await route.fetch({ url: `${fixture.origin}${destination.pathname}${destination.search}` });
+      // The isolated app trusts X-Actor-Id instead of a sign-in, so every forwarded request
+      // (the session check included) names the member the page works as.
+      const response = await route.fetch({ url: `${fixture.origin}${destination.pathname}${destination.search}`,
+        headers: { ...route.request().headers(), 'x-actor-id': actor.id } });
       await route.fulfill({ response });
     });
     await page.goto(`/#/${project.id}/development`);

@@ -4,6 +4,7 @@ import { contentReferences, DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared
 import type { AttachmentHead, DocPage, DocRevision, DocumentTreeCopyOptions, DocumentTreeCopyPreview, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
 import { runDocumentMenuAction } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const button = (within: Page | Locator, name: string) => within.getByRole('button', { name, exact: true });
 const documentPath = (id: string) => `/api/documents/${id}`;
@@ -96,7 +97,7 @@ test('360px에서 저장된 문서 트리를 다른 공간으로 복제하고 �
       includeDescendants: true, expectedSourceVersion: source.version } satisfies DocumentTreeCopyOptions;
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     // The source edit must stay unsaved while the saved tree is copied: keep the manual editor and make its saves fail.
     await blockCollaborationStart(page);
     await failDocumentSaves(page, source.id);

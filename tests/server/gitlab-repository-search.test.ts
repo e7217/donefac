@@ -38,7 +38,7 @@ async function source(t: TestContext, listener: RequestListener) {
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'donefac-gitlab-search-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = createServer(runtime.app);
   t.after(async () => {
     try { await close(server); }

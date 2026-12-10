@@ -49,7 +49,7 @@ function refuses(operation, source, target, message) {
 }
 
 async function withWorkspace(directory, exercise) {
-  const runtime = createApp({ dataDir: directory, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   try {
     await once(server, 'listening');

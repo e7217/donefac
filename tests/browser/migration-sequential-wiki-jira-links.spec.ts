@@ -4,6 +4,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { MigratedJiraTarget } from '../../shared/jira-migration-address';
 import type { Comment, DocPage, DocRevision, LegacyPackageSummary, MigrationOptions, MigrationPreview, WorkspaceSnapshot } from '../../shared/types';
 import { zip } from '../fixtures/legacy-export-zip.mjs';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   const text = await response.text();
@@ -103,7 +104,7 @@ test('360px에서 먼저 이관한 Confluence 문서에서 나중에 이관한 J
     const sectionHash = documentSectionHash(original.id, sectionId, original.projectId);
     const editor = page.locator('.docs-editor-wrap .docs-prose');
     const link = (name: LinkName) => editor.getByRole('link', { name, exact: true });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${sectionHash}`);
     for (const name of Object.keys(links) as LinkName[]) await expect(link(name)).toHaveAttribute('href', links[name]);
     await link('지정한 Jira 댓글').click();

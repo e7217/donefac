@@ -4,6 +4,7 @@ import type {
   Dependency, Issue, IssueRelation, Project, SchedulePasteApplyResult, SchedulePreview, ScheduleUndoResult,
   WorkCalendar, WorkspaceSnapshot,
 } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/manual-preview';
 const applyPath = '/api/schedule/manual-apply';
@@ -80,7 +81,7 @@ test('360px 여러 날짜 초안과 프로젝트 간 공통 후행 일정을 함
     }
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const chartHash = `#/${sourceProject.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`;
     await page.goto(`/${chartHash}`);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });

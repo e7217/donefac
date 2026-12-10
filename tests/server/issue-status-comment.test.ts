@@ -19,7 +19,7 @@ type TransitionError = { details?: { reason?: string; currentVersion?: number; r
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-issue-status-comment-'));
   async function start() {
-    const runtime = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
     const listener = runtime.app.listen(0, '127.0.0.1');
     await once(listener, 'listening');
     const address = listener.address();

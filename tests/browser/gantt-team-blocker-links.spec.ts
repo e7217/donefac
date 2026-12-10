@@ -4,6 +4,7 @@ import type {
   Dependency, Issue, IssueRelation, Project, ScheduleBlockerLinkInput, ScheduleBlockerLinkPage,
   SchedulePasteApplyResult, SchedulePastePreview, WorkspaceSnapshot,
 } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const listPath = '/api/schedule/blocker-links';
 const previewPath = `${listPath}/preview`;
@@ -76,7 +77,7 @@ test('360px 팀 간트에서 프로젝트별 차단 연결을 한 번에 적용�
     ];
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${first.id}/gantt?scope=team`);
     await expect(page.getByRole('combobox', { name: '프로젝트 필터', exact: true })).toHaveValue('');
     const opener = page.getByRole('button', { name: '차단 관계로 일정 연결', exact: true });

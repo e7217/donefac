@@ -28,6 +28,7 @@ type IssuanceReceipt = { keyId: string; fingerprint: string };
  * strict Bearer gateway; it reuses the application's normal mutation routes. */
 export class ApiKeyService {
   private contexts = new WeakMap<Request, Context>();
+  private activeActor: (actorId: string) => boolean = () => true;
   constructor(private readonly store: Store) {
     store.db.exec(`CREATE TABLE IF NOT EXISTS api_keys(
       id TEXT PRIMARY KEY,
@@ -48,8 +49,12 @@ export class ApiKeyService {
   private get(id: string): ApiKeyRecord | undefined {
     return metadata(this.store.db.prepare('SELECT json FROM api_keys WHERE id=?').get(id) as { json: string } | undefined);
   }
+  /** Rejects keys whose owner can no longer sign in (for example a disabled member). */
+  setActiveActorCheck(check: (actorId: string) => boolean) { this.activeActor = check; }
+  /** True when this request was authenticated with a Bearer API key. */
+  isKeyRequest(request: Request) { return this.contexts.has(request); }
   private valid(record: ApiKeyRecord | undefined): ApiKeyRecord {
-    if (!record || record.revokedAt || !this.store.get('users', record.actorId)) return unauthorized();
+    if (!record || record.revokedAt || !this.store.get('users', record.actorId) || !this.activeActor(record.actorId)) return unauthorized();
     if (record.expiresAt && (!Number.isFinite(Date.parse(record.expiresAt)) || Date.parse(record.expiresAt) <= Date.now())) return unauthorized();
     return record;
   }

@@ -13,7 +13,7 @@ import type { ApiKeyCreated, ApiKeyIssuanceResult, ApiKeyRecord, AttachmentHead,
 
 async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-api-key-test-'));
-  const service = createApp({ dataDir: dir });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir });
   const server = service.app.listen(0, '127.0.0.1'); await once(server, 'listening');
   const address = server.address(); if (!address || typeof address === 'string') throw new Error('No test server');
   const base = `http://127.0.0.1:${address.port}`;

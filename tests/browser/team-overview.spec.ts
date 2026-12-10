@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { reservationInstant, reservationLocalDateTime } from '../../shared/time-reservations';
 import type { DocPage, DocumentPublicationView, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'America/Los_Angeles' });
 
@@ -114,8 +115,8 @@ test('360px 팀 개요의 프로젝트·팀원 조건을 적용하고 원래 업
     await reserve(wrongProject, member.id, '09:30', '10:30');
     await reserve(wrongMember, anotherMember.id, '08:30', '09:30');
 
+    await signInAs(page, member.id, { reload: false });
     await page.goto(`/#/${project.id}/overview`);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(member.id);
     await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
     await page.getByRole('button', { name: '팀 개요', exact: true }).click();
     await expect(page.getByRole('heading', { name: '팀 개요', exact: true })).toBeVisible();

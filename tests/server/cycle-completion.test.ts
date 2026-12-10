@@ -14,7 +14,7 @@ import type {
 const projectId = 'project-neo';
 
 async function open(dir: string) {
-  const service = createApp({ dataDir: dir });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

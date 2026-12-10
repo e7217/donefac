@@ -15,7 +15,7 @@ const yesterday = '2026-11-22';
 const tomorrow = '2026-11-24';
 
 async function open(dataDir: string) {
-  const service = createApp({ dataDir });
+  const service = createApp({ identity: 'trusted-header', dataDir });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

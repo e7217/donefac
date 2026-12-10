@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type APIResponse, type BrowserContext, type Page, type Response } from '@playwright/test';
 import { documentSectionHash, isDocumentSectionId, parseDocumentHash } from '../../shared/document-sections';
-import type { DocPage, DocumentPublicationView, LinkedDocumentCreationResult, WorkspaceSnapshot } from '../../shared/types';
+import type { AuthSession, DocPage, DocumentPublicationView, LinkedDocumentCreationResult, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentMenuAction } from '../browser/document-editor-helpers';
 
 interface NativeKnowledgeFixture {
@@ -18,6 +18,13 @@ async function json<T>(response: APIResponse | Response, status = 200): Promise<
   const body = await response.text();
   expect(response.status(), body).toBe(status);
   return JSON.parse(body) as T;
+}
+
+/** The page shows its account menu, and the session behind it belongs to the expected member. */
+async function expectSignedInAs(page: Page, userId: string) {
+  await expect(page.getByRole('button', { name: /^계정 메뉴: / })).toBeVisible({ timeout });
+  const session = await json<AuthSession>(await page.context().request.get('/api/auth/session'));
+  expect(session.status === 'authenticated' ? session.user.id : null).toBe(userId);
 }
 
 function nextWrite(page: Page, method: string, pathname: string) {
@@ -44,9 +51,11 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
   const peer = await reader.newPage();
   try {
     await source.goto(new URL(`${prefix}/issues?${new URLSearchParams({ issue: issueId })}`, origin).href, { waitUntil: 'domcontentloaded', timeout });
-    await expect(source.getByLabel('작업자 선택', { exact: true })).toHaveValue(authorId, { timeout });
+    await expectSignedInAs(source, authorId);
     const ticket = source.getByRole('dialog', { name: issue.title, exact: true });
     const linked = ticket.getByRole('region', { name: '연결된 문서', exact: true });
+    // A ticket without linked documents starts that section from its action bar.
+    await ticket.getByRole('toolbar', { name: '업무 기능', exact: true }).getByRole('button', { name: '문서 연결', exact: true }).click({ timeout });
     await linked.getByRole('button', { name: '새 연결 문서 만들기', exact: true }).click({ timeout });
     const creator = source.getByRole('dialog', { name: '연결 문서 만들기', exact: true });
     await expect(creator.getByRole('combobox', { name: '공간', exact: true })).toHaveValue(projectId, { timeout });
@@ -85,7 +94,7 @@ export async function verifyNativeKnowledge(writer: BrowserContext, reader: Brow
 
     const search = new URLSearchParams({ q: searchTerm, type: 'document', space: `project:${projectId}` });
     await peer.goto(new URL(`${prefix}/search?${search}`, origin).href, { waitUntil: 'domcontentloaded', timeout });
-    await expect(peer.getByLabel('작업자 선택', { exact: true })).toHaveValue(reviewerId, { timeout });
+    await expectSignedInAs(peer, reviewerId);
     const result = peer.getByRole('region', { name: '검색 결과', exact: true })
       .getByRole('button', { name: `${publishedTitle} 문서 열기` });
     await expect(result).toContainText(searchTerm, { timeout });

@@ -2,19 +2,19 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type BrowserContext, type Page, type Route } from '@playwright/test';
 import { createApp } from '../../server/app.js';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { waitCollaborationStarted } from './document-save-helpers';
 
-interface LegacyFixture { requests: APIRequestContext; apiOrigin: string; document: DocPage; backup: Record<string, unknown> }
+interface LegacyFixture { requests: APIRequestContext; apiOrigin: string; actorId: string; document: DocPage; backup: Record<string, unknown> }
 // Native legacy import replaces this private in-process SQLite instance only.
 // The retained developer API and every other browser fixture remain untouched.
 const test = base.extend<{ legacy: LegacyFixture }>({
   legacy: [async ({ playwright }, provide) => {
     const dataDir = mkdtempSync(join(tmpdir(), 'donefac-legacy-browser-'));
-    const service = createApp({ dataDir });
+    const service = createApp({ identity: 'trusted-header', dataDir });
     const server = service.app.listen(0, '127.0.0.1');
     service.attachWebSocket(server);
     await once(server, 'listening');
@@ -29,7 +29,7 @@ const test = base.extend<{ legacy: LegacyFixture }>({
       backup.schemaVersion = 2;
       delete backup.collabStates; delete backup.workflows; delete backup.savedViews;
       expect((await requests.post(`/api/documents/${document.id}/collaboration/enable`, { data: { expectedVersion: document.version } })).status()).toBe(200);
-      await provide({ requests, apiOrigin, document, backup });
+      await provide({ requests, apiOrigin, actorId: snapshot.users[0].id, document, backup });
     } finally {
       await requests.dispose();
       service.close();
@@ -38,6 +38,12 @@ const test = base.extend<{ legacy: LegacyFixture }>({
     }
   }, { timeout: 30_000 }],
 });
+
+// The isolated app trusts X-Actor-Id instead of a sign-in, so forwarded browser
+// requests (the session check included) name the member the page works as.
+function isolatedHeaders(route: Route, fixture: LegacyFixture) {
+  return { ...route.request().headers(), 'x-actor-id': fixture.actorId };
+}
 
 async function isolatedPage(context: BrowserContext, fixture: LegacyFixture): Promise<Page> {
   await context.addInitScript(origin => {
@@ -57,7 +63,7 @@ async function isolatedPage(context: BrowserContext, fixture: LegacyFixture): Pr
   const page = await context.newPage();
   await page.route('**/api/**', async route => {
     const source = new URL(route.request().url());
-    const response = await route.fetch({ url: `${fixture.apiOrigin}${source.pathname}${source.search}` });
+    const response = await route.fetch({ url: `${fixture.apiOrigin}${source.pathname}${source.search}`, headers: isolatedHeaders(route, fixture) });
     await route.fulfill({ response });
   });
   await page.goto(`/#/${fixture.document.projectId}/documents/${fixture.document.id}`);
@@ -141,7 +147,7 @@ test('이전 형식 가져오기 뒤 재접속·재열기에서도 오래된 오
     await page.route('**/api/workspace', route => blockList ? route.abort('failed') : route.fallback());
     await page.route(url => url.pathname === '/api/documents' || url.pathname === `/api/documents/${legacy.document.id}/recovery-copy`, async route => {
       if (route.request().method() !== 'POST') return route.fallback();
-      const response = await route.fetch({ url: `${legacy.apiOrigin}${new URL(route.request().url()).pathname}` });
+      const response = await route.fetch({ url: `${legacy.apiOrigin}${new URL(route.request().url()).pathname}`, headers: isolatedHeaders(route, legacy) });
       expect(response.ok(), await response.text()).toBe(true);
       const copy = await response.json() as DocPage;
       if (!copied) {

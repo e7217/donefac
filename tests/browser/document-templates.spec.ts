@@ -7,6 +7,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { AttachmentHead, DocPage, DocRevision, DocumentTemplateSummary, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentEditAction, runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
 import { waitCollaborationStarted } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse, expectedStatus = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(expectedStatus);
@@ -97,7 +98,7 @@ test('360px 내장 템플릿의 문서 생성 응답을 잃어도 한 번만 만
   const createdDocuments = () => workspace(request).then(snapshot => snapshot.documents.filter(document => document.title === title));
 
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     page.on('dialog', dialog => void dialog.accept());
     await page.goto(`/#/${project.id}/documents/${parent.id}`);
     await waitCollaborationStarted(page);
@@ -135,10 +136,10 @@ test('360px 내장 템플릿의 문서 생성 응답을 잃어도 한 번만 만
     const recovery = page.getByRole('region', { name: '새 문서 생성 결과', exact: true });
     const openRecovery = recovery.getByRole('button', { name: '생성 결과 열기', exact: true });
     await expect(recovery).toContainText(title);
-    const actorPicker = page.getByLabel('작업자 선택', { exact: true });
-    await actorPicker.selectOption(otherActor.id);
+    // The recovery record belongs to the member who created it.
+    await signInAs(page, otherActor.id);
     await expect(recovery).toHaveCount(0);
-    await actorPicker.selectOption(actor.id);
+    await signInAs(page, actor.id);
     await openRecovery.click();
     await expect(titleInput).toHaveValue(title);
     await expect(parentInput).toHaveValue(parent.id);
@@ -180,7 +181,7 @@ test('빈 문서 공간에서 저장한 문서가 목록에 나타날 때까지 
   let showCreatedDocument = false;
 
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.route('**/api/workspace', async route => {
       const response = await route.fetch();
       const snapshot = await response.json() as WorkspaceSnapshot;
@@ -243,7 +244,7 @@ test('360px에서 원본이 삭제된 템플릿의 본문 이미지와 첨부를
     const source = await json<DocPage>(await request.patch(`/api/documents/${original.id}`, { data: {
       expectedVersion: original.version, contentSchemaVersion: DOCUMENT_CONTENT_SCHEMA_VERSION, content,
     } }));
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/documents/${source.id}`);
     await waitCollaborationStarted(page);
     await runDocumentMenuAction(page, '팀 템플릿으로 저장');
@@ -347,7 +348,7 @@ test('360px에서 저장한 문서 템플릿으로 독립 초안을 만들고 �
     const source = await json<DocPage>(await request.patch(`/api/documents/${original.id}`, { data: {
       expectedVersion: original.version, contentSchemaVersion: DOCUMENT_CONTENT_SCHEMA_VERSION, content,
     } }));
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/documents/${source.id}`);
     await waitCollaborationStarted(page);
     const opened = await current(request, source.id);

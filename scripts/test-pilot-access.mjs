@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,10 +16,11 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const scratch = mkdtempSync(join(tmpdir(), 'donefac-pilot-access-'));
 const dataDir = join(scratch, 'data');
 const backupDir = join(scratch, 'backup');
-const accessFile = join(scratch, 'access-key');
-const accessCode = randomBytes(32).toString('hex');
+const adminPassword = `pilot-${randomBytes(12).toString('hex')}`;
+const colleaguePassword = `pilot-${randomBytes(12).toString('hex')}`;
 const gitlabSecret = randomBytes(24).toString('hex');
-const protectedValues = [accessCode, gitlabSecret];
+const protectedValues = [adminPassword, colleaguePassword, gitlabSecret];
+let setupToken;
 const socketTimeout = 8000;
 const expectSoon = expect.configure({ timeout: 8000 });
 const interruption = new AbortController();
@@ -48,20 +49,22 @@ async function deadline(work, message, milliseconds = socketTimeout) {
   finally { clearTimeout(timer); }
 }
 
-function checkCredentials(bytes, source) {
+// One-time setup and password links carry their token in the address by design; the token is spent once used.
+const linkTokens = new Set();
+function checkCredentials(bytes, source, allowLinkTokens = false) {
   for (const value of protectedValues) {
+    if (allowLinkTokens && linkTokens.has(value)) continue;
     assert.ok(!bytes.includes(value), `${source} exposed a credential.`);
   }
 }
 
 async function startBackend(origin) {
   interruption.signal.throwIfAborted();
-  writeFileSync(accessFile, `${accessCode}\n`, { mode: 0o600 });
   backend = spawn('bash', ['scripts/pilot-lock.sh', dataDir, process.execPath, '--import', 'tsx', 'server/pilot.ts'], {
     cwd: repo, stdio: ['ignore', 'pipe', 'pipe'], env: {
       ...process.env,
       DONEFAC_PILOT_PORT: '0', DONEFAC_PILOT_DEMO: '1', DONEFAC_PILOT_OUTBOUND: '0',
-      DONEFAC_PILOT_ORIGIN: origin, DONEFAC_PILOT_ACCESS_FILE: accessFile,
+      DONEFAC_PILOT_ORIGIN: origin,
     },
   });
   backendExit = once(backend, 'close');
@@ -70,7 +73,14 @@ async function startBackend(origin) {
     backend.stdout.on('data', chunk => {
       backendLogs += chunk;
       const match = /Donefac pilot listening on http:\/\/127\.0\.0\.1:(\d+)\s/.exec(backendLogs);
-      if (match) resolve(Number(match[1]));
+      const setup = /Donefac first administrator setup: (\S+)\/#\/setup\/([A-Za-z0-9_-]{43})\s/.exec(backendLogs);
+      if (match && setup) {
+        assert.equal(setup[1], origin, 'The setup link must use the team HTTPS address.');
+        setupToken = setup[2];
+        protectedValues.push(setupToken);
+        linkTokens.add(setupToken);
+        resolve(Number(match[1]));
+      }
     });
   });
   const port = await deadline(Promise.race([ready, backendExit.then(([code, signal]) => {
@@ -114,7 +124,7 @@ async function rejectSocket(url, headers, status) {
   } finally { socket.terminate(); }
 }
 
-async function verifyIntegrations(session, anonymous, origin) {
+async function verifyIntegrations(session, anonymous, origin, colleague) {
   const gitlabPath = '/api/integrations/gitlab';
   const repositorySearchPath = `${gitlabPath}/repository-search`;
   const webhookStatusPath = `${gitlabPath}/webhook-status`;
@@ -273,8 +283,9 @@ async function verifyIntegrations(session, anonymous, origin) {
   const duplicateDraft = await (await call(session, 'POST', decisionDraftPath, 200, { headers: { Origin: origin }, data: decisionDraftInput })).json();
   assert.deepEqual(duplicateDraft, { ...draft, duplicate: true });
 
-  const writer = await (await call(session, 'POST', '/api/api-keys', 201, {
-    headers: { Origin: origin, 'X-Actor-Id': 'user-seo' },
+  // The colleague's own session issues the key; the key then acts as that member.
+  const writer = await (await call(colleague, 'POST', '/api/api-keys', 201, {
+    headers: { Origin: origin },
     data: { name: 'HTTPS 문서 후속 업무', access: 'write', projectIds: ['project-neo'], expiresAt: null },
   })).json();
   protectedValues.push(writer.token);
@@ -556,7 +567,6 @@ async function verifyBrowser(origin) {
   try {
     session.setDefaultTimeout(socketTimeout);
     colleagueSession.setDefaultTimeout(socketTimeout);
-    await colleagueSession.addInitScript(() => localStorage.setItem('donefac.actor', 'user-seo'));
     const page = await session.newPage();
     const seenUrls = [];
     session.on('request', entry => seenUrls.push(entry.url()));
@@ -565,40 +575,65 @@ async function verifyBrowser(origin) {
     const initial = await page.goto(`/${fragment}`);
     assert.equal(initial.status(), 200);
     checkCredentials(await initial.body(), 'Signed-out HTML');
-    const secret = page.getByLabel('팀 접속 키', { exact: true });
-    const login = page.getByRole('button', { name: '접속', exact: true });
-    await expectSoon(secret).toHaveAttribute('type', 'password');
+    const email = page.getByLabel('이메일', { exact: true });
+    const password = page.getByLabel('비밀번호', { exact: true });
+    const login = page.getByRole('button', { name: '로그인', exact: true });
+    await expectSoon(page.getByText('아직 로그인할 수 있는 관리자가 없습니다.', { exact: false })).toBeVisible();
+    await expectSoon(password).toHaveAttribute('type', 'password');
     const probe = await session.newPage();
     try {
       const blocked = await probe.goto('/api/workspace');
       assert.equal(blocked.status(), 401, 'A signed-out browser could retrieve workspace data.');
     } finally { await probe.close(); }
 
-    await secret.fill('0'.repeat(64));
+    await email.fill('minsu@example.test');
+    await password.fill(adminPassword);
     const [wrongLogin] = await Promise.all([
-      page.waitForResponse(response => response.url() === `${origin}/pilot-access` && response.request().method() === 'POST'),
+      page.waitForResponse(response => response.url() === `${origin}/api/auth/login` && response.request().method() === 'POST'),
       login.click(),
     ]);
-    assert.equal(wrongLogin.status(), 401);
-    await expectSoon(secret).toBeVisible();
+    assert.equal(wrongLogin.status(), 401, 'A member without a password signed in.');
+    await expectSoon(page.getByRole('alert')).toHaveText('이메일 또는 비밀번호가 맞지 않습니다.');
     assert.equal((await session.cookies()).length, 0);
-    await secret.fill(accessCode);
+
+    // The first administrator claims the seeded member with the same email through the one-time link.
+    await call(anonymous, 'POST', '/api/auth/setup', 403, { headers: { Origin: 'https://other.example.test' },
+      data: { token: setupToken, name: '김민수', email: 'minsu@example.test', password: adminPassword } });
+    await page.goto(`/#/setup/${setupToken}`);
+    await page.getByLabel('이름', { exact: true }).fill('김민수');
+    await page.getByLabel('이메일', { exact: true }).fill('minsu@example.test');
+    await page.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill(adminPassword);
+    await page.getByLabel('새 비밀번호 확인', { exact: true }).fill(adminPassword);
+    await page.getByRole('button', { name: '관리자 계정 만들기', exact: true }).click();
+    const account = page.getByRole('button', { name: '계정 메뉴: 김민수', exact: true });
+    await expectSoon(account).toBeVisible();
+    await expectSoon(page).not.toHaveURL(/#\/setup\//);
+    await call(anonymous, 'POST', '/api/auth/setup', 403, { headers: { Origin: origin },
+      data: { token: setupToken, name: '다른 사람', email: 'other@example.test', password: adminPassword } });
+
+    // Signing out and back in keeps the shared link the member opened.
+    await account.click();
+    await page.getByRole('menuitem', { name: '로그아웃', exact: true }).click();
+    await expectSoon(page.getByRole('heading', { name: '로그인', exact: true })).toBeVisible();
+    await page.goto(`/${fragment}`);
+    await email.fill('minsu@example.test');
+    await password.fill(adminPassword);
     // Opening the document starts collaboration on its own, so its socket opens right after login.
     const socketOpened = page.waitForEvent('websocket', value => new URL(value.url()).pathname === '/api/collaboration');
     await login.click();
     await expectSoon(page).toHaveURL(`${origin}/${fragment}`);
     await expectSoon(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue('엣지 플랫폼 개요');
     const [cookie] = await session.cookies(origin);
-    assert.ok(cookie && cookie.name.startsWith('__Host-') && cookie.path === '/' && cookie.httpOnly && cookie.secure && cookie.sameSite === 'Lax',
+    assert.ok(cookie && cookie.name === '__Host-donefac-session' && cookie.path === '/' && cookie.httpOnly && cookie.secure && cookie.sameSite === 'Lax',
       'The pilot session must use an HttpOnly, Secure, SameSite=Lax host cookie.');
-    assert.ok(cookie.value && cookie.value !== accessCode, 'The session cookie must carry an opaque token.');
+    assert.ok(cookie.value && cookie.value !== adminPassword, 'The session cookie must carry an opaque token.');
     protectedValues.push(cookie.value);
     assert.equal(await page.evaluate(name => document.cookie.includes(name), cookie.name), false);
     const sessionCookie = `${cookie.name}=${cookie.value}`;
     const wrongOrigin = 'https://other.example.test';
     await call(session.request, 'GET', '/api/workspace', 421, { headers: { Host: 'other.example.test', 'X-Forwarded-Host': new URL(origin).host } });
     await call(session.request, 'PATCH', '/api/issues/issue-1', 403, { headers: { Origin: wrongOrigin }, data: {} });
-    await call(anonymous, 'POST', '/pilot-access', 403, { headers: { Origin: wrongOrigin }, form: { accessCode } });
+    await call(anonymous, 'POST', '/api/auth/login', 403, { headers: { Origin: wrongOrigin }, data: { email: 'minsu@example.test', password: adminPassword } });
 
     const socketUrl = new URL('/api/collaboration?documentId=doc-overview&actorId=user-min', origin);
     socketUrl.protocol = 'wss:';
@@ -607,15 +642,26 @@ async function verifyBrowser(origin) {
     await expectSoon(editor).toBeVisible();
     await expectSoon(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
 
+    // The administrator hands the colleague a one-time password link.
+    const link = await (await call(session.request, 'POST', '/api/workspace-members/user-seo/password-link', 201, { headers: { Origin: origin }, data: {} })).json();
+    protectedValues.push(link.token);
+    linkTokens.add(link.token);
     const colleague = await colleagueSession.newPage();
+    await colleague.goto(`/#/password/${link.token}`);
+    await expectSoon(colleague.getByRole('heading', { name: '계정 활성화', exact: true })).toBeVisible();
+    await colleague.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill(colleaguePassword);
+    await colleague.getByLabel('새 비밀번호 확인', { exact: true }).fill(colleaguePassword);
+    await colleague.getByRole('button', { name: '비밀번호 저장하고 로그인', exact: true }).click();
+    await expectSoon(colleague.getByRole('button', { name: '계정 메뉴: 이서연', exact: true })).toBeVisible();
+    await call(anonymous, 'POST', `/api/auth/password-links/${link.token}`, 404, { headers: { Origin: origin }, data: { password: colleaguePassword } });
     await colleague.goto(`/${fragment}`);
-    await colleague.getByLabel('팀 접속 키', { exact: true }).fill(accessCode);
-    await colleague.getByRole('button', { name: '접속', exact: true }).click();
-    await expectSoon(colleague).toHaveURL(`${origin}/${fragment}`);
     await expectSoon(colleague.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
     await expectSoon(colleague.locator('.docs-collaboration-presence')).toContainText('2명 접속');
-    await colleague.getByRole('button', { name: '문서 구독', exact: true }).click();
-    await expectSoon(colleague.getByRole('button', { name: '문서 구독 해제', exact: true })).toBeEnabled();
+    // Document actions live in the '문서 메뉴' (DESIGN.md).
+    await colleague.getByRole('button', { name: '문서 메뉴', exact: true }).click();
+    await colleague.getByRole('menuitem', { name: '문서 구독', exact: true }).click();
+    await expectSoon.poll(async () => (await (await call(colleagueSession.request, 'GET',
+      '/api/notifications/subscriptions/document/doc-overview', 200)).json()).subscribed).toBe(true);
     const [colleagueCookie] = await colleagueSession.cookies(origin);
     assert.ok(colleagueCookie && colleagueCookie.value !== cookie.value, 'Separate browser contexts must have separate sessions.');
     protectedValues.push(colleagueCookie.value);
@@ -629,9 +675,11 @@ async function verifyBrowser(origin) {
       const response = await call(session.request, 'GET', '/api/documents/doc-overview/collaboration', 200);
       return (await response.json()).document.plainText;
     }).toContain(edit.trim());
-    await page.getByRole('button', { name: '버전 기록', exact: true }).click();
+    await page.getByRole('button', { name: '문서 메뉴', exact: true }).click();
+    await page.getByRole('menuitem', { name: '버전 기록', exact: true }).click();
     await expectSoon.poll(async () => {
-      const inbox = await call(colleagueSession.request, 'GET', '/api/notifications', 200, { headers: { 'X-Actor-Id': 'user-seo' } });
+      // The session decides whose inbox this is; a different actor header is ignored.
+      const inbox = await call(colleagueSession.request, 'GET', '/api/notifications', 200, { headers: { 'X-Actor-Id': 'user-min' } });
       return (await inbox.json()).items.map(item => item.kind);
     }).toEqual(['document-updated']);
     assert.equal(new URL(socket.url()).origin, socketUrl.origin);
@@ -640,7 +688,7 @@ async function verifyBrowser(origin) {
     await rejectSocket(socketUrl, { Origin: origin, Host: 'other.example.test', Cookie: sessionCookie }, 421);
     await rejectSocket(socketUrl, { Cookie: sessionCookie }, 403);
 
-    await verifyIntegrations(session.request, anonymous, origin);
+    await verifyIntegrations(session.request, anonymous, origin, colleagueSession.request);
     const boardPage = await session.newPage();
     try {
       const boardUrl = `${origin}/#/project-neo/teamboard?boardGitlab=open_merge_request`;
@@ -654,28 +702,28 @@ async function verifyBrowser(origin) {
     await verifySignedGitlabWebhooks(session.request, anonymous, origin);
     await verifyGitlabMessageCorrelation(session.request, anonymous, origin);
     for (const path of ['/api/workspace', '/api/export', '/api/api-keys', '/api/integrations/gitlab',
-      '/api/integrations/gitlab/webhook-status', '/api/integrations/gitlab/sync-status']) {
+      '/api/integrations/gitlab/webhook-status', '/api/integrations/gitlab/sync-status', '/api/workspace-members']) {
       const response = await call(session.request, 'GET', path, 200);
       checkCredentials(await response.body(), path);
     }
+    await call(colleagueSession.request, 'GET', '/api/export', 403);
     checkCredentials(socket.url(), 'Collaboration WebSocket URL');
 
-    const [logout] = await Promise.all([
-      session.waitForEvent('page'),
-      page.getByRole('link', { name: '팀 접속', exact: true }).click(),
-    ]);
-    await expectSoon(logout).toHaveURL(`${origin}/pilot-access`);
+    // Signing out in another tab ends this session, including the document tab's live socket.
+    const logout = await session.newPage();
+    await logout.goto('/#/project-neo/overview');
     assert.equal(socket.isClosed(), false, 'The collaboration socket must still be open before logout.');
     const closed = new Promise(resolve => socket.once('close', resolve));
-    await logout.getByRole('button', { name: '접속 종료', exact: true }).click();
-    await expectSoon(logout.getByLabel('팀 접속 키', { exact: true })).toBeVisible();
+    await logout.getByRole('button', { name: '계정 메뉴: 김민수', exact: true }).click();
+    await logout.getByRole('menuitem', { name: '로그아웃', exact: true }).click();
+    await expectSoon(logout.getByRole('heading', { name: '로그인', exact: true })).toBeVisible();
     await deadline(closed, 'Logout did not close the other tab’s collaboration socket.');
     assert.ok(!(await session.cookies(origin)).some(entry => entry.name === cookie.name), 'Logout did not clear the session cookie.');
     await call(anonymous, 'GET', '/api/workspace', 401, { headers: { Cookie: sessionCookie } });
     await rejectSocket(socketUrl, { Origin: origin, Cookie: sessionCookie }, 401);
     await call(colleagueSession.request, 'GET', '/api/workspace', 200);
     await expectSoon(colleague.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');
-    checkCredentials(seenUrls.join('\n'), 'Browser request URLs');
+    checkCredentials(seenUrls.join('\n'), 'Browser request URLs', true);
   } finally {
     await Promise.all([session.close(), colleagueSession.close(), anonymous.dispose()]);
   }
@@ -690,7 +738,8 @@ async function run() {
     await startBackend(origin);
     await verifyBrowser(origin);
     await stopBackend();
-    checkCredentials(backendLogs, 'Pilot process logs');
+    // The server prints the first-administrator link for the operator; that token is spent by now.
+    checkCredentials(backendLogs, 'Pilot process logs', true);
     interruption.signal.throwIfAborted();
 
     const backup = spawnSync(process.execPath, ['scripts/pilot-backup.mjs', 'backup', dataDir, backupDir], {
@@ -702,7 +751,7 @@ async function run() {
     for (const entry of readdirSync(backupDir, { recursive: true, withFileTypes: true })) {
       if (entry.isFile()) checkCredentials(readFileSync(join(entry.parentPath, entry.name)), 'Pilot backup');
     }
-    console.log('Pilot HTTPS access, browser collaboration, board and Gantt refresh, scoped field breakdowns and decision follow-ups, weekly reports and release readiness, signed GitLab delivery, logout and backup verified.');
+    console.log('Pilot HTTPS personal sign-in, first-administrator setup, member activation, browser collaboration, board and Gantt refresh, scoped field breakdowns and decision follow-ups, weekly reports and release readiness, signed GitLab delivery, logout and backup verified.');
   } finally {
     try {
       await browser?.close();

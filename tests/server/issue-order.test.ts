@@ -13,7 +13,7 @@ type MoveResult = { order: ProjectIssueOrder; issue: Issue };
 const projectPath = (projectId: string) => `/projects/${projectId}/issue-order`;
 
 async function server(dataDir: string) {
-  const runtime = createApp({ dataDir, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const listener = runtime.app.listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const address = listener.address();

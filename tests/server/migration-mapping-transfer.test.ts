@@ -23,7 +23,7 @@ const wikiTitle = '원본 이관 프로젝트 문서';
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-mapping-transfer-'));
-  const service = createApp({ dataDir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

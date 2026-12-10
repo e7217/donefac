@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { GitlabIssueBranchResult, GitlabIssueBranchReview, GitlabSettings, Issue, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, revealGitlabSection } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -75,7 +76,7 @@ test('360px 티켓에서 GitLab 브랜치 응답 유실을 확인하고 삭제 �
     const settings = await json<GitlabSettings>(await request.patch('/api/integrations/gitlab', {
       headers, data: { expectedVersion: original.version, baseUrl, projectIds: [repoId], token: readToken, webhookSecret },
     }));
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const query = new URLSearchParams({ boardQuery: issue.title });
     await page.goto(`/#/${project.id}/teamboard?${query}`);
     const board = page.getByRole('region', { name: '전체 프로젝트 보드', exact: true });

@@ -3,6 +3,7 @@ import { expect, test, type APIResponse } from '@playwright/test';
 import type { Comment, Issue, IssueCloneResult, IssueRelation, Project, ProjectIssueSchema, WorkspaceSnapshot } from '../../shared/types';
 import { projectWorkflow } from '../../shared/workflow-helpers';
 import { editIssueBody, issueSaveStatus } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -45,7 +46,7 @@ test('360px에서 저장된 업무를 복제하고 원본 초안, 편집한 날�
   const path = `/api/issues/${original.id}/clone`;
 
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), author.id);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${original.id}`);
     const originalPanel = page.getByRole('dialog', { name: original.title, exact: true });
     const sourceComment = originalPanel.getByRole('textbox', { name: '댓글 내용', exact: true });

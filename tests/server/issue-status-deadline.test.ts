@@ -20,7 +20,7 @@ const review = (workflow: ProjectWorkflow) => workflow.statuses.find(status => s
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-status-deadline-'));
-  const runtime = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
   const listener = runtime.app.listen(0, '127.0.0.1');
   await once(listener, 'listening');
   const address = listener.address();

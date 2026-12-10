@@ -40,7 +40,7 @@ function sourceIssue(id: string, links: ReturnType<typeof link>[] = [], sourcePr
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-jira-relation-refresh-'));
-  const runtime = createApp({ dataDir, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

@@ -13,7 +13,7 @@ import type { ApiKeyCreated, Project, User, UserEmailChangeResult, WorkspaceSnap
 test('member email compare-and-set and durable recovery preserve the member and key without overwriting a later change', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-member-email-'));
   function start() {
-    const runtime = createApp({ dataDir: directory, outboundWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
     return { runtime, server: runtime.app.listen(0, '127.0.0.1') };
   }
   let service = start();

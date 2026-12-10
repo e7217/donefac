@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Comment, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentMenuAction, expectDocumentMenuItem } from '../browser/document-editor-helpers';
+import { signedInUserId, signInAs } from '../browser/auth-helpers';
 
 test('a blank built pilot supports intake, Gantt planning and a linked document handoff', async ({ page, browser, baseURL, request }) => {
   test.setTimeout(90_000);
@@ -23,19 +24,28 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   const monthlyTitle = '선택한 날에 공유 준비';
   const tableValue = '시범 검토 완료';
 
+  // A blank loopback pilot has no members: the local operator creates the first administrator.
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: '첫 관리자 설정', exact: true })).toBeVisible();
+  await page.getByLabel('이름', { exact: true }).fill(openerName);
+  await page.getByLabel('이메일', { exact: true }).fill('planner@example.test');
+  await page.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill('synthetic-pilot-password');
+  await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('synthetic-pilot-password');
+  await page.getByRole('button', { name: '관리자 계정 만들기', exact: true }).click();
   const sidebar = page.locator('.sidebar');
   await sidebar.getByRole('button', { name: '워크스페이스 설정', exact: true }).click();
-  for (const [name, email] of [[openerName, 'planner@example.test'], [readerName, 'reader@example.test']]) {
+  for (const [name, email] of [[readerName, 'reader@example.test']]) {
     await page.getByRole('textbox', { name: '새 팀원 이름' }).fill(name);
     await page.getByRole('textbox', { name: '새 팀원 이메일' }).fill(email);
     await page.getByRole('button', { name: '팀원 추가', exact: true }).click();
-    await expect(page.locator('.team-list')).toContainText(email);
+    // Adding a member opens the one-time password link to hand over.
+    await page.getByRole('dialog', { name: `${name} 님의 비밀번호 설정 링크` }).getByRole('button', { name: '닫기' }).last().click();
+    await expect(page.locator('.team-row').filter({ hasText: email })).toBeVisible();
   }
   const { users } = await workspace();
   const owner = users.find(user => user.name === openerName)!;
   const reader = users.find(user => user.name === readerName)!;
-  await page.getByRole('combobox', { name: '작업자 선택' }).selectOption(owner.id);
+  await signInAs(page, owner.id);
   await sidebar.getByRole('button', { name: '프로젝트 만들기', exact: true }).click();
   const projectForm = page.locator('form').filter({ has: page.getByLabel('프로젝트 이름', { exact: true }) });
   await projectForm.getByLabel('프로젝트 이름').fill(projectName);
@@ -49,8 +59,7 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   await page.getByRole('navigation', { name: '업무 화면', exact: true }).getByRole('button', { name: '간트', exact: true }).click();
   const chart = page.getByRole('region', { name: '간트 차트', exact: true });
   await expect(chart).toContainText('표시할 업무가 없습니다');
-  const actorSwitch = page.getByRole('combobox', { name: '작업자 선택' });
-  await actorSwitch.selectOption(reader.id);
+  await signInAs(page, reader.id);
   await sidebar.getByRole('button', { name: '업무 접수', exact: true }).click();
   await page.getByRole('button', { name: '요청 작성', exact: true }).click();
   const submitRequest = page.getByRole('dialog', { name: '업무 요청 작성', exact: true });
@@ -59,7 +68,7 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   await submitRequest.getByRole('button', { name: '요청 접수', exact: true }).click();
   await expect(submitRequest).toHaveCount(0);
   expect((await workspace()).issues).toEqual([]);
-  await actorSwitch.selectOption(owner.id);
+  await signInAs(page, owner.id);
   await page.getByRole('list', { name: '접수 요청', exact: true }).getByText(intakeTitle, { exact: true }).click();
   const review = page.getByRole('dialog', { name: '접수 요청 검토', exact: true });
   await review.getByRole('combobox', { name: '담당자', exact: true }).selectOption(owner.id);
@@ -135,13 +144,13 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
 
   const second = await browser.newContext({ baseURL });
   try {
-    await second.addInitScript(actor => localStorage.setItem('donefac.actor', actor), reader.id);
+    await signInAs(second, reader.id, { reload: false });
     const peer = await second.newPage();
     await peer.goto(`/#/${project.id}/documents`);
     // The space home opens in the document's single view, like Notion.
     await expect(peer.locator('.docs-prose')).toContainText(documentBody);
     await expect(peer.locator('.docs-prose').getByRole('table')).toContainText(tableValue);
-    await expect(peer.getByRole('combobox', { name: '작업자 선택' })).toHaveValue(reader.id);
+    expect(await signedInUserId(peer)).toBe(reader.id);
     const saved = await workspace();
     const document = saved.documents.find(item => item.title === documentTitle)!;
     expect(document).toMatchObject({ projectId: project.id });

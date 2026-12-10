@@ -21,6 +21,8 @@ import { IssueIntakeError, IssueIntakeService } from './issue-intake.js';
 import { CycleCompletionRecords, CycleCompletionRecordsError } from './cycle-completion-records.js';
 import { cycleRetrospectiveDraft, cycleRetrospectiveId } from './cycle-retrospective.js';
 import { aggregateCycleProgress, CycleProgressError } from './cycle-progress.js';
+import { AccountError, AccountService } from './accounts.js';
+import { Identity, type IdentityMode } from './identity.js';
 import { ApiKeyService, ApiKeyError } from './api-keys.js';
 import { CalendarService, CalendarError } from './calendars.js';
 import { AutomaticScheduleService, AutomaticScheduleError, AUTO_RESULT_RETENTION_MS, type ScheduleUndoOrigin } from './automatic-schedule.js';
@@ -245,6 +247,10 @@ export function createApp(options: {
   editRestrictedConfluencePages?: ReadonlyMap<string, ReadonlySet<string>>;
   confluenceReviews?: readonly PilotConfluenceReview[];
   confluenceReviewCoverage?: readonly MigrationConfluenceReviewCoverage[];
+  /** `session` (default) requires personal sign-in. `trusted-header` is the legacy test mode. */
+  identity?: IdentityMode;
+  /** Browser test server only. See IdentityOptions.testLogin. */
+  testLogin?: boolean;
 } = {}) {
   const dataDir=options.dataDir || process.env.DONEFAC_DATA_DIR || process.env[`${LEGACY_PRODUCT_ID.toUpperCase()}_DATA_DIR`] || resolve('data');
   const migrationRehearsal = options.migrationRehearsal === true;
@@ -344,6 +350,21 @@ export function createApp(options: {
   const worklogs=new WorklogService(store);
   const timeReservations=new TimeReservationService(store);
   const apiKeys=new ApiKeyService(store);
+  const accounts = new AccountService(store);
+  apiKeys.setActiveActorCheck(actorId => accounts.isActive(actorId));
+  const identityMode: IdentityMode = options.identity ?? 'session';
+  const identity = new Identity({ mode: identityMode, secureCookie: options.browserOrigin?.startsWith('https:') === true, testLogin: options.testLogin === true }, {
+    store, accounts, apiKeyRequest: req => apiKeys.isKeyRequest(req),
+    ensureSetupUser: (name, email) => {
+      const address = validateEmail(email);
+      const existing = store.all<User>('users').find(user => user.email.toLowerCase() === address);
+      if (existing) return existing;
+      const user = validateUser({ id: uid(), name: name as string, email: address, color: '#5879ed' });
+      store.put('users', user);
+      return user;
+    },
+    activity: (actorId, resourceType, resourceId, action, detail = '') => { recordActivity(actorId, resourceType, resourceId, action, detail); },
+  });
   const calendars=new CalendarService(store),scheduleArtifacts=new ScheduleArtifactService(store);
   const workload=new ProjectWorkloadService(store);
   const teamCapacity=new TeamWorkloadCapacityService(store);
@@ -363,6 +384,7 @@ export function createApp(options: {
   const documentTreeCopy = new DocumentTreeCopyService(store, new DocumentCopyAssets(store, files, attachmentVersions), documentOrders);
   const app = express(); app.disable('x-powered-by');
   apiKeys.installAuthentication(app);
+  identity.installAuthentication(app);
   app.use('/api/attachments',(req,res,next)=>{if(req.method!=='POST')return next();if(!req.is('application/octet-stream'))return res.status(415).json({error:'첨부파일은 application/octet-stream 형식으로 전송해 주세요.'});express.raw({type:'application/octet-stream',limit:MAX_FILE_BYTES})(req,res,next);});
   app.use('/api/legacy-import/packages',(req,res,next)=>{if(req.method!=='POST')return next();if(!req.is('application/octet-stream'))return res.status(415).json({error:'원본 패키지는 application/octet-stream 형식으로 전송해 주세요.'});express.raw({type:'application/octet-stream',limit:MAX_PACKAGE_BYTES})(req,res,next);});
   app.use('/api/document-markdown-import', (req, res, next) => {
@@ -375,6 +397,7 @@ export function createApp(options: {
   app.use((req,res,next)=>{req.body??={};if(req.method!=='GET'&&(typeof req.body!=='object'||Array.isArray(req.body)))return res.status(400).json({error:'JSON 객체가 필요합니다.'});next();});
   apiKeys.installAuthorization(app);
   app.use((req,res,next)=>{const explicit=req.header('X-Actor-Id');if(req.method!=='GET'&&explicit&&!store.get('users',explicit))return res.status(400).json({error:'작업자를 찾을 수 없습니다.'});next();});
+  identity.installRoutes(app);
   const get = <T = any>(table: string, id: any): T => typeof id === 'string' && store.get<T>(table,id) || fail('대상을 찾을 수 없습니다.',404);
   const resolveActor = (req: Request): string | null => {
     const explicit = req.header('X-Actor-Id') || req.body?.actorId;
@@ -1606,6 +1629,8 @@ export function createApp(options: {
   app.post('/api/users',(req,res)=>{const u=validateUser({id:uid(),name:req.body.name,email:req.body.email,color:req.body.color||'#5879ed'});store.put('users',u);res.status(201).json(u);});
   app.patch('/api/users/:id',(req,res)=>{
     const id = String(req.params.id);
+    const signedIn = identity.signedInUser(req);
+    if (signedIn && signedIn !== id && accounts.role(signedIn) !== 'admin') return fail('다른 팀원의 정보는 워크스페이스 관리자만 바꿀 수 있습니다.', 403, { reason: 'admin_required' });
     const body = req.body as Record<string, unknown>;
     if (['requestId', 'expectedVersion', 'restoreGeneration'].some(key => Object.hasOwn(body, key))) {
       const actorId = requireSelectedActor(req);
@@ -4132,6 +4157,7 @@ export function createApp(options: {
 
   app.use('/api',(_req,res)=>res.status(404).json({error:'API 경로를 찾을 수 없습니다.'}));
   app.use((error:any,_req:Request,res:Response,_next:NextFunction)=>{
+    if(error instanceof AccountError)return res.status(error.status).set('Cache-Control','no-store').json({error:error.message,details:error.details});
     if(error instanceof DecisionFollowUpError)return res.status(error.status).json({error:error.message,details:error.details});
     if(error instanceof DocumentTreeMoveError||error instanceof DocumentCopyAssetError)return res.status(error.status).json({error:error.message});
     if(error instanceof DocumentTreeCopyError||error instanceof DocumentOrderError||error instanceof DocumentSpaceHomeError)return res.status(error.status).json({error:error.message,details:error.details});
@@ -4187,7 +4213,13 @@ export function createApp(options: {
   return {
     app,
     runRecurringIssues,
-    attachWebSocket: (server: import('node:http').Server, authorize?: CollaborationUpgradeGuard) => collaboration.attachWebSocket(server, authorize),
+    attachWebSocket: (server: import('node:http').Server, authorize?: CollaborationUpgradeGuard) => collaboration.attachWebSocket(server, (request, socket) => {
+      const outer = authorize?.(request, socket);
+      if (outer && 'status' in outer) return outer;
+      return identity.authorizeUpgrade(request, socket);
+    }),
+    /** While no administrator can sign in, the one-time token for `#/setup/<token>`. */
+    setupToken: () => identityMode === 'session' && options.testLogin !== true ? accounts.setupToken() : null,
     close: () => {
       if (deadlineReminderTimer) clearInterval(deadlineReminderTimer);
       if (recurringIssueTimer) clearInterval(recurringIssueTimer);

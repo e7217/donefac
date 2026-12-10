@@ -5,7 +5,11 @@ function digest(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-/** Build the native project using only the signed-in, same-origin browser API. */
+/**
+ * Build the native project using only the signed-in, same-origin browser API.
+ * `X-Actor-Id` here selects which member's session cookie the HTTPS helper sends; the server takes the actor from
+ * that session. The key owner changes their email below, so later sign-ins must look up the current address.
+ */
 export async function prepareNativeTeamPilot(pilot, actorIds) {
   const [ownerId, reporterId, keyOwnerId] = actorIds;
   const api = pilot.api;
@@ -94,6 +98,7 @@ export async function prepareNativeTeamPilot(pilot, actorIds) {
   assert.equal(edited.user.email, email);
   assert.equal(edited.appliedVersion, emailRequest.expectedVersion + 1);
   assert.equal(edited.duplicate, false);
+  assert.equal((await api('/auth/session', { headers: keyOwner })).user.email, email, 'The key owner session must follow the changed email.');
   const emailReplay = await api(`/users/${keyOwnerId}`, { method: 'PATCH', headers: keyOwner, body: emailRequest });
   assert.deepEqual(emailReplay, { ...edited, duplicate: true });
   assert.equal((await api(keyPath, { headers: authorization })).id, issue.id);

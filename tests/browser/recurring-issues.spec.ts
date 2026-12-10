@@ -15,7 +15,7 @@ const test = base.extend<{ recurring: RecurringFixture }>({
   recurring: async ({ playwright }, provide) => {
     const dataDir = mkdtempSync(join(tmpdir(), 'donefac-recurring-browser-api-'));
     let instant = '2026-01-04T14:59:59.999Z';
-    const app = createApp({ dataDir, outboundWorker: false, deadlineReminderWorker: false,
+    const app = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false, deadlineReminderWorker: false,
       recurringIssueIntervalMs: 25, recurringIssueClock: () => new Date(instant) });
     const server = app.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
@@ -70,11 +70,12 @@ test('360px에서 주간 반복 업무의 저장 결과를 다시 확인하고 �
   const template = await f.template('설정');
   const runnable = await f.template('생성');
   await page.setViewportSize({ width: 360, height: 820 });
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), f.actor.id);
   const submissions: unknown[] = [];
   await page.route('**/api/**', async route => {
     const source = new URL(route.request().url());
-    const response = await route.fetch({ url: `${recurring.origin}${source.pathname}${source.search}` });
+    // The isolated API trusts the actor header, so the proxy names the member the page acts as.
+    const response = await route.fetch({ url: `${recurring.origin}${source.pathname}${source.search}`,
+      headers: { ...route.request().headers(), 'x-actor-id': f.actor.id } });
     if (source.pathname === f.rulePath && route.request().method() === 'POST') {
       submissions.push(route.request().postDataJSON());
       if (submissions.length === 1) {

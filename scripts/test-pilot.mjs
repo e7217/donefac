@@ -56,34 +56,38 @@ async function deadline(completion, milliseconds, message) {
   } finally { clearTimeout(timer); }
 }
 
-async function start(dataDir, demo = false, access) {
+async function start(dataDir, demo = false, origin) {
   interruption.signal.throwIfAborted();
   const env = {...process.env, DONEFAC_PILOT_PORT: '0', DONEFAC_PILOT_DEMO: demo ? '1' : '0', DONEFAC_PILOT_OUTBOUND: '0'};
   delete env.DONEFAC_PILOT_ORIGIN;
   delete env.DONEFAC_PILOT_ACCESS_FILE;
-  if (access) {
-    env.DONEFAC_PILOT_ORIGIN = access.origin;
-    env.DONEFAC_PILOT_ACCESS_FILE = access.file;
-  }
+  if (origin) env.DONEFAC_PILOT_ORIGIN = origin;
   const child = spawn('bash', ['scripts/pilot-lock.sh', dataDir, process.execPath, '--import', 'tsx', 'server/pilot.ts'], {
     cwd: repo, stdio: ['ignore', 'pipe', 'pipe'], env,
   });
   const exit = once(child, 'exit');
   pilots.add({ child, exit });
   let logs = '';
+  let announced = '';
   child.stderr.on('data', chunk => { logs = (logs + chunk).slice(-3000); });
+  // While no administrator can sign in, the pilot prints a one-time setup link right after it starts listening.
+  let foundSetup;
+  const setup = new Promise(resolve => { foundSetup = resolve; });
   const ready = new Promise(resolve => {
     child.stdout.on('data', chunk => {
       logs = (logs + chunk).slice(-3000);
-      const url = /Donefac pilot listening on (http:\/\/127\.0\.0\.1:\d+)\s/.exec(logs)?.[1];
+      announced = (announced + chunk).slice(-3000);
+      const url = /Donefac pilot listening on (http:\/\/127\.0\.0\.1:\d+)\s/.exec(announced)?.[1];
       if (url) resolve(url);
+      const link = /Donefac first administrator setup: (\S+)\/#\/setup\/([A-Za-z0-9_-]{43})\s/.exec(announced);
+      if (link) foundSetup({ origin: link[1], token: link[2] });
     });
   });
   const url = await deadline(Promise.race([ready, exit.then(([code, signal]) => {
     throw new Error(`Pilot exited during startup (${code ?? signal}).\n${logs}`);
   })]), 25_000, 'Pilot startup timed out.');
   interruption.signal.throwIfAborted();
-  return {child,exit,url};
+  return {child,exit,url,setup};
 }
 
 async function stop({child,exit}) {
@@ -125,38 +129,135 @@ function requestTeamPilot(proxy, path, { method = 'GET', body, headers = {} } = 
   });
 }
 
-async function openTeamPilot(proxy, access, dataDir, retiredCookies) {
-  const pilot = await start(dataDir, false, access);
+const SESSION_COOKIE = '__Host-donefac-session';
+const sessionCookiePattern = new RegExp(`^${SESSION_COOKIE}=([A-Za-z0-9_-]{43}); Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax; Secure$`);
+const syntheticPassword = () => `pilot-${randomBytes(16).toString('hex')}`;
+
+/**
+ * Synthetic credentials shared by the source workspace and its physical restore.
+ * Every value here is secret test material that must never reach evidence, backups or logs.
+ */
+function createTeamAccounts(origin) {
+  return {
+    origin,
+    admin: { id: null, name: '합성 관리자', email: 'pilot-admin@example.invalid', password: syntheticPassword() },
+    passwords: new Map(),
+    retiredCookies: new Set(),
+    issuedTokens: new Set(),
+    secrets() { return [this.admin.password, ...this.passwords.values(), ...this.issuedTokens]; },
+  };
+}
+
+function sessionFrom(reply, accounts, message) {
+  const header = reply.headers['set-cookie'] ?? [];
+  assert.equal(header.length, 1, message);
+  const token = sessionCookiePattern.exec(header[0])?.[1];
+  assert.ok(token, `${message} The session cookie must be an opaque, HttpOnly, Secure, SameSite=Lax host cookie.`);
+  assert.ok(!accounts.issuedTokens.has(token), `${message} Each sign-in must issue a fresh session.`);
+  accounts.issuedTokens.add(token);
+  return `${SESSION_COOKIE}=${token}`;
+}
+
+async function openTeamPilot(proxy, accounts, dataDir) {
+  const pilot = await start(dataDir, false, accounts.origin);
   proxy.setBackendPort(Number(new URL(pilot.url).port));
   const sessionProbe = '/api/workspace';
   assert.equal((await requestTeamPilot(proxy, sessionProbe)).status, 401, 'Anonymous HTTPS could read the pilot workspace.');
-  for (const cookie of retiredCookies) {
+  for (const cookie of accounts.retiredCookies) {
     assert.equal((await requestTeamPilot(proxy, sessionProbe, { headers: { Cookie: cookie } })).status, 401,
-      'A prior session could read the restarted or restored workspace.');
+      'A signed-out session could read the restarted or restored workspace.');
+  }
+  const auth = async (path, body, cookie) => {
+    const reply = await requestTeamPilot(proxy, `/api/auth/${path}`, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Origin: proxy.origin, ...(cookie ? { Cookie: cookie } : {}) },
+    });
+    return { ...reply, json: () => JSON.parse(reply.bytes.toString('utf8')) };
+  };
+
+  // The first start of a data directory creates the administrator from the one-time link printed on stdout.
+  let adminCookie;
+  const { admin } = accounts;
+  if (!admin.id) {
+    const link = await deadline(pilot.setup, 5_000, 'The pilot did not print the first administrator setup link.');
+    assert.equal(link.origin, proxy.origin, 'The setup link must use the team HTTPS address.');
+    accounts.issuedTokens.add(link.token);
+    const created = await auth('setup', { token: link.token, name: admin.name, email: admin.email, password: admin.password });
+    assert.equal(created.status, 200, 'The first administrator setup failed.');
+    adminCookie = sessionFrom(created, accounts, 'First administrator setup.');
+    const session = created.json();
+    assert.deepEqual([session.status, session.role, session.user.email], ['authenticated', 'admin', admin.email]);
+    admin.id = session.user.id;
+  } else {
+    const login = await auth('login', { email: admin.email, password: admin.password });
+    assert.equal(login.status, 200, 'The administrator could not sign in again.');
+    adminCookie = sessionFrom(login, accounts, 'Administrator sign-in.');
   }
 
-  const login = await requestTeamPilot(proxy, '/pilot-access', {
-    method: 'POST', headers: { Origin: proxy.origin, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ accessCode: access.code }).toString(),
+  const send = async (path, { method = 'GET', body, headers = {} }, cookie) => requestTeamPilot(proxy, `/api${path}`, {
+    method, headers: { 'Content-Type': 'application/json', ...headers, Origin: proxy.origin, ...(cookie ? { Cookie: cookie } : {}) },
+    body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
-  assert.equal(login.status, 303, 'The team pilot did not accept the synthetic key.');
-  const [cookie] = login.headers['set-cookie'] ?? [];
-  const token = /^__Host-donefac-pilot=([A-Za-z0-9_-]{43});/.exec(cookie)?.[1];
-  assert.ok(token && /; Secure; HttpOnly; SameSite=Lax$/.test(cookie), 'Missing opaque secure team session.');
-  const session = `__Host-donefac-pilot=${token}`;
-  assert.ok(!retiredCookies.has(session), 'A new session must have a fresh cookie.');
-  retiredCookies.add(session);
+  const memberCookies = new Map();
+  async function signInMember(actorId) {
+    const known = accounts.passwords.get(actorId);
+    if (known) {
+      // Read the current address: a member may have changed their email since the last sign-in.
+      const users = JSON.parse((await send('/workspace', {}, adminCookie)).bytes.toString('utf8')).users;
+      const email = users.find(user => user.id === actorId)?.email;
+      assert.ok(email, 'A synthetic member lost their email address.');
+      const login = await auth('login', { email, password: known });
+      assert.equal(login.status, 200, 'A synthetic member could not sign in with their password.');
+      return sessionFrom(login, accounts, 'Member sign-in.');
+    }
+    // The administrator hands each member a one-time password link, as in the real pilot.
+    const issued = await send(`/workspace-members/${encodeURIComponent(actorId)}/password-link`, { method: 'POST', body: {} }, adminCookie);
+    assert.equal(issued.status, 201, 'The administrator could not issue a password link.');
+    const { userId, token } = JSON.parse(issued.bytes.toString('utf8'));
+    assert.equal(userId, actorId);
+    accounts.issuedTokens.add(token);
+    const password = syntheticPassword();
+    const activated = await auth(`password-links/${token}`, { password });
+    assert.equal(activated.status, 200, 'A synthetic member could not activate their account.');
+    assert.equal(activated.json().user.id, actorId);
+    accounts.passwords.set(actorId, password);
+    return sessionFrom(activated, accounts, 'Member activation.');
+  }
+  const cookieFor = actorId => {
+    if (!actorId) return adminCookie;
+    if (!memberCookies.has(actorId)) {
+      const pending = signInMember(actorId);
+      memberCookies.set(actorId, pending);
+      pending.catch(() => memberCookies.delete(actorId));
+    }
+    return memberCookies.get(actorId);
+  };
 
+  // `X-Actor-Id` only picks the signed-in member; the server takes the actor from that member's session.
+  // Personal API key requests carry no browser session at all.
   const request = async (path, { method = 'GET', body, headers = {}, status = 200 } = {}) => {
-    const reply = await requestTeamPilot(proxy, `/api${path}`, {
-      method, headers: { 'Content-Type': 'application/json', ...headers, Origin: proxy.origin, Cookie: session },
-      body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body),
-    });
+    const { 'X-Actor-Id': actorId, ...rest } = headers;
+    const cookie = rest.Authorization ? undefined : await cookieFor(actorId);
+    const reply = await send(path, { method, body, headers: rest }, cookie);
     assert.equal(reply.status, status, `${method} ${path} returned ${reply.status} through the HTTPS proxy.`);
     return new Response(reply.bytes.length ? reply.bytes : null, { status: reply.status, headers: reply.headers });
   };
   const api = async (path, options) => (await request(path, options)).json();
-  return { ...pilot, request, api };
+  async function close() {
+    // Sign every API session out first; the reopened pilot must then reject exactly these cookies.
+    const cookies = [adminCookie, ...await Promise.all(memberCookies.values())];
+    for (const cookie of cookies) {
+      const reply = await auth('logout', {}, cookie);
+      assert.equal(reply.status, 200, 'An API session could not sign out.');
+      assert.equal((await requestTeamPilot(proxy, sessionProbe, { headers: { Cookie: cookie } })).status, 401,
+        'A signed-out session could still read the workspace.');
+      accounts.retiredCookies.add(cookie);
+    }
+    memberCookies.clear();
+    proxy.setBackendPort(null);
+    await stop(pilot);
+  }
+  return { ...pilot, request, api, close };
 }
 
 function cli(action, from, to) {
@@ -449,15 +550,13 @@ async function verifyPilotCrossProjectJiraRelation(url, { receipt, sourceIssueId
   return { relation, blocker, reported, evidence: audit.targetContent.issueRelations };
 }
 
-async function browser(url, { teamFixture, accessFile, spec } = {}) {
+async function browser(url, { teamFixture, spec } = {}) {
   interruption.signal.throwIfAborted();
   const playwright = fileURLToPath(new URL('../node_modules/@playwright/test/cli.js', import.meta.url));
   const env = { ...process.env, DONEFAC_PILOT_TEST_URL: url };
   delete env.DONEFAC_PILOT_TEAM_FIXTURE;
-  delete env.DONEFAC_PILOT_TEST_ACCESS_FILE;
   if (teamFixture) {
     env.DONEFAC_PILOT_TEAM_FIXTURE = JSON.stringify(teamFixture);
-    env.DONEFAC_PILOT_TEST_ACCESS_FILE = accessFile;
     delete env.DEBUG;
     delete env.PWDEBUG;
     delete env.NODE_DEBUG;
@@ -531,7 +630,8 @@ async function teamSnapshot(api, fixture, evidence) {
   assert.equal(recovery.plainText.split(evidence.staleMarker).length, 2, 'The recovery copy must contain the stale offline edit once.');
   assert.equal(recovery.projectId, fixture.projectId);
   assert.equal(recovery.authorId, fixture.actorIds.at(-1));
-  assert.deepEqual(new Set(workspace.users.map(user => user.id)), new Set(fixture.actorIds));
+  // The administrator created by the first-run setup is the only member besides the synthetic actors.
+  assert.deepEqual(new Set(workspace.users.map(user => user.id)), new Set([...fixture.actorIds, fixture.adminId]));
   const restartIssue = evidence.liveRestart && workspace.issues.find(issue => issue.id === evidence.liveRestart.issue.id);
   if (fixture.liveRestart) {
     assert.ok(evidence.liveRestart?.pending && restartIssue, 'The restored workspace must retain the browser restart evidence.');
@@ -680,11 +780,8 @@ async function verifyTeamMigration(pilot, migration, dataDir, fixture) {
 }
 
 async function runTeamPilot(seconds) {
-  const file = join(scratch, 'team-access-key');
-  const code = randomBytes(32).toString('hex');
-  writeFileSync(file, `${code}\n`, { flag: 'wx', mode: 0o600 });
   const proxy = await startPilotTestProxy(scratch);
-  try { await rehearseTeamPilot(seconds, proxy, { origin: proxy.origin, file, code }); }
+  try { await rehearseTeamPilot(seconds, proxy, createTeamAccounts(proxy.origin)); }
   finally { await proxy.close(); }
 }
 
@@ -699,9 +796,8 @@ async function waitForBrowserRestart(requestPath, signal) {
   return false;
 }
 
-async function rehearseTeamPilot(seconds, proxy, access) {
-  const retiredCookies = new Set();
-  let pilot = await openTeamPilot(proxy, access, source, retiredCookies);
+async function rehearseTeamPilot(seconds, proxy, accounts) {
+  let pilot = await openTeamPilot(proxy, accounts, source);
   const actorIds = [];
   for (let index = 1; index <= 20; index++) {
     const actorNumber = String(index).padStart(2, '0');
@@ -711,6 +807,23 @@ async function rehearseTeamPilot(seconds, proxy, access) {
     actorIds.push(user.id);
   }
   assert.equal(new Set(actorIds).size, 20);
+  assert.ok(!actorIds.includes(accounts.admin.id), 'The setup administrator is not one of the synthetic actors.');
+  // Two actors also administer the workspace: one imports the legacy data, the other connects GitLab.
+  for (const actorId of actorIds.slice(0, 2)) {
+    const member = (await pilot.api('/workspace-members')).find(value => value.userId === actorId);
+    assert.equal(member?.role, 'member');
+    const promoted = await pilot.api(`/workspace-members/${actorId}`, { method: 'PATCH', body: { role: 'admin', expectedVersion: member.version } });
+    assert.equal(promoted.role, 'admin');
+  }
+  // Every actor activates a password through a one-time link; the session, not the header, then names the actor.
+  for (const actorId of actorIds) {
+    const signedIn = await pilot.api('/auth/session', { headers: { 'X-Actor-Id': actorId } });
+    assert.deepEqual([signedIn.status, signedIn.user.id], ['authenticated', actorId]);
+  }
+  const memberOnly = await pilot.api('/legacy-import/packages?filename=x.zip&product=jira&instanceKey=pilot-member', {
+    method: 'POST', status: 403, headers: { 'X-Actor-Id': actorIds[2], 'Content-Type': 'application/octet-stream' }, body: Buffer.from('x'),
+  });
+  assert.equal(memberOnly.details?.reason, 'admin_required');
   const headers = { 'X-Actor-Id': actorIds[0] };
   const native = mode === '--team-native' ? await prepareNativeTeamPilot(pilot, actorIds) : null;
   const migration = native ? null : await applyPilotSourceMigration(pilot.request, actorIds[0], actorIds[0]);
@@ -748,8 +861,15 @@ async function rehearseTeamPilot(seconds, proxy, access) {
   assert.ok(session.enabled && session.epoch);
   const evidencePath = join(scratch, 'team-evidence.json');
   const liveRestart = native ? { requestPath: join(scratch, 'restart-requested'), readyPath: join(scratch, 'restart-ready') } : undefined;
+  // Each browser signs in with its own member's current address and synthetic password.
+  const { users } = await pilot.api('/workspace');
+  const actors = actorIds.map(id => {
+    const user = users.find(value => value.id === id);
+    const password = accounts.passwords.get(id) ?? (() => { throw new Error('A browser actor has no synthetic password yet.'); })();
+    return { id, name: user.name, email: user.email, password };
+  });
   const fixture = {
-    actorIds, projectId: issue.projectId, documentId: document.id, issueId: issue.id,
+    actorIds, actors, adminId: accounts.admin.id, projectId: issue.projectId, documentId: document.id, issueId: issue.id,
     title: document.title, initialText: session.document.plainText, editingParagraph,
     issueKey: issue.key, gitlabIssueId: gitlabIssue.id,
     ...(native ? { source: 'native', intakeId: native.intake.id, liveRestart } : {
@@ -761,21 +881,21 @@ async function rehearseTeamPilot(seconds, proxy, access) {
   const browserEnded = new AbortController();
   async function restartDuringBrowser() {
     if (!liveRestart || !await waitForBrowserRestart(liveRestart.requestPath, browserEnded.signal)) return;
-    proxy.setBackendPort(null);
-    await stop(pilot);
-    pilot = await openTeamPilot(proxy, access, source, retiredCookies);
+    await pilot.close();
+    pilot = await openTeamPilot(proxy, accounts, source);
     writeFileSync(liveRestart.readyPath, '', { flag: 'wx', mode: 0o600 });
   }
   const [restartResult, browserResult] = await Promise.allSettled([
     restartDuringBrowser(),
-    browser(proxy.origin, { teamFixture: fixture, accessFile: access.file }).finally(() => browserEnded.abort()),
+    browser(proxy.origin, { teamFixture: fixture }).finally(() => browserEnded.abort()),
   ]);
   if (restartResult.status === 'rejected') throw restartResult.reason;
   if (browserResult.status === 'rejected') throw browserResult.reason;
   if (liveRestart) assert.ok(existsSync(liveRestart.readyPath), 'The live browser restart did not complete.');
 
   const browserEvidence = readFileSync(evidencePath, 'utf8');
-  assert.ok(!browserEvidence.includes(access.code), 'The browser evidence must exclude the access key.');
+  assert.ok(accounts.secrets().every(secret => !browserEvidence.includes(secret)),
+    'The browser evidence must exclude synthetic passwords, links and session tokens.');
   const evidence = JSON.parse(browserEvidence);
   assert.deepEqual(evidence.authentication, { transport: 'https', browserSessions: actorIds.length });
   assert.equal(evidence.documentId, document.id);
@@ -807,35 +927,33 @@ async function rehearseTeamPilot(seconds, proxy, access) {
     ? running => verifyNativeTeamData(running, native, evidence.knowledge, evidence.cycle)
     : (running, dataDir) => verifyTeamMigration(running, migration, dataDir, fixture);
   const dataBaseline = await verifyDetails(pilot, source);
-  await stop(pilot);
-  proxy.setBackendPort(null);
+  await pilot.close();
 
-  const reopened = await openTeamPilot(proxy, access, source, retiredCookies);
+  // Sessions survive a restart; only the cookies signed out above must stop working.
+  const reopened = await openTeamPilot(proxy, accounts, source);
   assert.deepEqual(await teamSnapshot(reopened.api, fixture, evidence), baseline, 'The source changed across a restart.');
   assert.equal(await verifyDetails(reopened, source), dataBaseline, 'Team workflow evidence changed across a restart.');
-  await stop(reopened);
-  proxy.setBackendPort(null);
+  await reopened.close();
 
   const saved = cli('backup', source, backup);
   assert.equal(saved.status, 0, saved.stderr);
   for (const entry of readdirSync(backup, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const bytes = readFileSync(join(entry.parentPath, entry.name));
-    assert.ok(!bytes.includes(access.code) && (!native || !bytes.includes(native.key.token)) &&
-      [...retiredCookies].every(cookie => !bytes.includes(cookie.split('=')[1])),
-      'The pilot backup must exclude raw API keys, the access key, and active session tokens.');
+    assert.ok((!native || !bytes.includes(native.key.token)) && accounts.secrets().every(secret => !bytes.includes(secret)),
+      'The pilot backup must exclude raw API keys, synthetic passwords, one-time links and session tokens.');
   }
   const recovery = cli('restore', backup, restored);
   assert.equal(recovery.status, 0, recovery.stderr);
-  const copy = await openTeamPilot(proxy, access, restored, retiredCookies);
+  const copy = await openTeamPilot(proxy, accounts, restored);
   assert.deepEqual(await teamSnapshot(copy.api, fixture, evidence), baseline, 'The separate restoration changed the saved data.');
   assert.equal(await verifyDetails(copy, restored), dataBaseline, 'The separate restoration changed the team workflow evidence.');
-  await stop(copy);
+  await copy.close();
   const records = native
     ? 'native intake, cycle carryover and retrospective, published and draft documents, attachment bytes, member email, revoked API key, and GitLab activity by Donefac key and authenticated webhook evidence'
     : 'Jira and Confluence records, attachment bytes and GitLab links by original Jira key';
   console.log(`Team pilot passed: ${evidence.peerCount} independent HTTPS browser sessions, ${evidence.rounds} rounds, ${evidence.editCount} retained edits, ` +
-    `${(evidence.elapsedMs / 1000).toFixed(1)}s. Re-authenticated after restart and separate restore, then matched ${records}, ` +
+    `${(evidence.elapsedMs / 1000).toFixed(1)}s. Signed-out sessions stayed rejected after restart and separate restore; members signed in again, then matched ${records}, ` +
     'cross-project schedules and receipts, and the single automation transition.');
 }
 

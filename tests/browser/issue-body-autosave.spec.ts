@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 const restoredNotice = '저장하지 않은 본문을 복원했습니다';
 
@@ -18,7 +19,7 @@ async function setup(page: Page, request: APIRequestContext, input: { descriptio
   const issue = await read<Issue>(await request.post('/api/issues', { headers: { 'X-Actor-Id': actor.id }, data: {
     projectId: project.id, title, ...input,
   } }), 201);
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+  await signInAs(page, actor.id, { reload: false });
   return { issue, actor, peer: peer ?? actor };
 }
 

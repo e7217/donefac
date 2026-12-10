@@ -113,7 +113,7 @@ try {
     const runtimeDir = join(checkoutRoot, '.sites-runtime');
     const env = { ...process.env, PORT: String(apiPort), API_PORT: String(apiPort), WEB_PORT: String(webPort), DONEFAC_DATA_DIR: join(taskDataDir, 'workspace'), BROWSER: 'none', CI: '1', SITES_RUNTIME_ROOT: runtimeDir, WRANGLER_REGISTRY_PATH: join(runtimeDir, 'wrangler/dev-registry'), MINIFLARE_REGISTRY_PATH: join(runtimeDir, 'wrangler/registry'), WRANGLER_LOG_PATH: join(runtimeDir, 'wrangler/logs'), WRANGLER_SEND_METRICS: 'false', WRANGLER_WRITE_LOGS: 'false' };
     console.log(`[browser-server] isolated workspace ${taskDataDir}; web=${webPort}, api=${apiPort}`);
-    launch('api', ['--import', 'tsx', 'server/index.ts'], env);
+    launch('api', ['--import', 'tsx', 'server/browser-test-entry.ts'], env);
     await healthy(`http://127.0.0.1:${apiPort}/api/health`, 20_000);
     if (!stopping) {
       launch('web', ['scripts/run-framework.mjs', 'dev', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], env);

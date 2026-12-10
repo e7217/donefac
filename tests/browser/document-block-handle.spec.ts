@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret } from './document-editor-helpers';
 import { waitCollaborationStarted } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 // The handle is for the default screen, where the formatting toolbar is hidden.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -133,8 +134,8 @@ test('a dragged block keeps a peer’s caret and typing inside it', async ({ pag
   const peerContext = await browser.newContext({ baseURL, viewport: { width: 1200, height: 900 }, storageState: { cookies: [], origins: [] } });
   try {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[0].id);
-    await peerContext.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[1].id);
+    await signInAs(page, users[0].id, { reload: false });
+    await signInAs(peerContext, users[1].id, { reload: false });
     const peer = await peerContext.newPage();
     await open(page, document);
     await open(peer, document);

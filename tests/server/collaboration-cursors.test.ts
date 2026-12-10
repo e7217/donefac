@@ -74,7 +74,7 @@ class CursorSocket {
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-collaboration-cursors-'));
-  const service = createApp({ dataDir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   service.attachWebSocket(server);
   await once(server, 'listening');

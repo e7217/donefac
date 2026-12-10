@@ -4,6 +4,7 @@ import type {
   Comment, IssueCommentView, JiraOriginalCommentLinksResult, LegacyPackageSummary, MigrationApplyResult,
   MigrationOptions, MigrationPreview, SourceRecordArchive, WorkspaceSnapshot,
 } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'text' | 'status'>, status = 200): Promise<T> {
   const body = await response.text();
@@ -90,7 +91,7 @@ test('360px에서 Jira 댓글의 링크를 이관하고 댓글 수정과 백업 
     } }), 201);
     expect(native.mentions).toEqual(mentions);
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}`);
     const panel = page.getByRole('dialog', { name: title, exact: true });
     const article = (comment: Comment) => panel.locator(`#issue-comment-${comment.id}`);

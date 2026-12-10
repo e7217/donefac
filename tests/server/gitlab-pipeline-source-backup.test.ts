@@ -13,7 +13,7 @@ type Backup = WorkspaceSnapshot & { schemaVersion: number; trashEntries: { id: s
 
 test('pipeline execution metadata survives native backup and archived issue restore and is versioned', async t => {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-pipeline-source-backup-'));
-  const runtime = createApp({ dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

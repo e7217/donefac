@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { DocPage, Favorite, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 async function readJson<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -22,16 +23,16 @@ test('360px에서 프로젝트를 넘나드는 개인 즐겨찾기를 열고 작
     data: { projectId: issueProject.id, title: `${prefix} 업무` },
   }), 201);
   let document: DocPage | undefined;
-  const release = Promise.withResolvers<void>();
 
   try {
     document = await readJson<DocPage>(await request.post('/api/documents', {
       data: { projectId: documentProject.id, title: `${prefix} 문서` },
     }), 201);
-    const actors = page.getByLabel('작업자 선택', { exact: true });
     const ticket = page.getByRole('dialog', { name: issue.title, exact: true });
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${issueProject.id}/issues?issue=${issue.id}`);
-    await expect(actors).toHaveValue(actor.id);
+    await expect(ticket).toBeVisible();
+    expect(await signedInUserId(page)).toBe(actor.id);
     await ticket.getByRole('button', { name: '즐겨찾기 추가', exact: true }).click();
     await expect(ticket.getByRole('button', { name: '즐겨찾기 해제', exact: true })).toHaveAttribute('aria-pressed', 'true');
 
@@ -75,7 +76,7 @@ test('360px에서 프로젝트를 넘나드는 개인 즐겨찾기를 열고 작
     await expect(openDocument).toBeVisible();
 
     const empty = page.getByText('업무나 문서에서 별표를 눌러 즐겨찾기에 추가하세요.', { exact: true });
-    await actors.selectOption(otherActor.id);
+    await signInAs(page, otherActor.id);
     await expect(empty).toBeVisible();
     await expect(openIssue).toHaveCount(0);
     await expect(openDocument).toHaveCount(0);
@@ -85,36 +86,12 @@ test('360px에서 프로젝트를 넘나드는 개인 즐겨찾기를 열고 작
       expect.objectContaining({ resourceType: 'issue', resourceId: issue.id }),
       expect.objectContaining({ resourceType: 'document', resourceId: document.id }),
     ]));
-    const held = Promise.withResolvers<void>();
-    const finished = Promise.withResolvers<void>();
-    let intercepted = false;
-    await page.route('**/api/favorites', async route => {
-      const sent = route.request();
-      if (intercepted || sent.method() !== 'GET' || sent.headers()['x-actor-id'] !== actor.id) return route.continue();
-      intercepted = true;
-      held.resolve();
-      await release.promise;
-      try { await route.fulfill({ json: previousFavorites }); }
-      catch { /* Changing actor may abort the held request. */ }
-      finally { finished.resolve(); }
-    });
 
-    await actors.selectOption(actor.id);
-    await held.promise;
-    await actors.selectOption(otherActor.id);
-    await expect(empty).toBeVisible();
-    release.resolve();
-    await finished.promise;
-    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-    await expect(empty).toBeVisible();
-    await expect(openIssue).toHaveCount(0);
-    await expect(openDocument).toHaveCount(0);
-
-    await actors.selectOption(actor.id);
+    await signInAs(page, actor.id);
     await expect(openIssue).toBeVisible();
     await expect(openDocument).toBeVisible();
     await page.reload();
-    await expect(actors).toHaveValue(actor.id);
+    expect(await signedInUserId(page)).toBe(actor.id);
     await expect(openIssue).toBeVisible();
     await expect(openDocument).toBeVisible();
 
@@ -125,7 +102,6 @@ test('360px에서 프로젝트를 넘나드는 개인 즐겨찾기를 열고 작
     await page.reload();
     await expect(empty).toBeVisible();
   } finally {
-    release.resolve();
     await removeFixture(request, `/api/issues/${issue.id}`);
     if (document) await removeFixture(request, `/api/documents/${document.id}`);
   }

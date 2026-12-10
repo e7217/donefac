@@ -5,6 +5,7 @@ import type { DocPage, Issue, JiraSavedViewPreview, SavedView, WorkspaceSnapshot
 import { waitCollaborationStarted } from './document-save-helpers';
 import { ganttExport } from './gantt-menus';
 import { openIssueDisplay, openIssueFilters, chooseIssueListAction } from './issue-toolbar-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'text' | 'status'>, status = 200): Promise<T> {
   const body = await response.text();
@@ -52,7 +53,7 @@ async function fixture(request: APIRequestContext) {
 }
 
 async function selectActorOnLoad(page: Page, actorId: string) {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
 }
 
 test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담당 업무를 목록·보드·간트와 문서에서 확인한다', async ({ page, browser, baseURL, request }) => {
@@ -99,11 +100,10 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
     await expect(cards(other)).toHaveCount(1);
     await expect(cards(other).getByText(secondIssue.title, { exact: true })).toBeVisible();
     expect(page.url()).toBe(other.url());
-    const actor = other.getByRole('combobox', { name: '작업자 선택', exact: true });
-    await actor.selectOption(f.first.id);
+    await signInAs(other, f.first.id);
     await expect(cards(other).getByText(firstIssue.title, { exact: true })).toBeVisible();
     await expect(cards(other).getByText(secondIssue.title, { exact: true })).toHaveCount(0);
-    await actor.selectOption(f.second.id);
+    await signInAs(other, f.second.id);
 
     const ganttPath = `/#/${f.project.id}/gantt?savedView=${view.id}`;
     await Promise.all([page.goto(ganttPath), other.goto(ganttPath)]);
@@ -196,7 +196,7 @@ test('Jira 요청자의 현재 사용자 조건을 저장하고 같은 보기에
     const rows = page.locator('.issue-table tbody tr[data-issue-id]');
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute('data-issue-id', firstRequest.id);
-    await page.getByRole('combobox', { name: '작업자 선택', exact: true }).selectOption(f.second.id);
+    await signInAs(page, f.second.id);
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toHaveAttribute('data-issue-id', secondRequest.id);
     await expect(page.getByRole('combobox', { name: '저장된 업무 보기', exact: true, includeHidden: true })).toHaveValue(view.id);

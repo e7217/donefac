@@ -235,11 +235,9 @@ test('자동 일정의 차단 진단과 오래된 제안은 적용하지 않고 
     await dialog.getByRole('button', { name: '자동 일정 미리보기', exact: true }).click();
     await expect(dialog.locator('.automatic-blocking')).toBeVisible();
     await expect(dialog.getByRole('button', { name: '자동 일정 적용', exact: true })).toBeDisabled();
-    const actor = page.getByLabel('작업자 선택', { exact: true }), previousActor = await actor.inputValue(), nextActor = initial.users.find(value => value.id !== previousActor)!;
-    page.once('dialog', value => value.dismiss()); await actor.selectOption(nextActor.id); await expect(actor).toHaveValue(previousActor); await expect(dialog.locator('.automatic-blocking')).toBeVisible();
-    page.once('dialog', value => value.accept()); await actor.selectOption(nextActor.id); await expect(dialog).toHaveCount(0);
-    await page.getByLabel('간트 업무 검색').fill(prefix);
-    await page.getByRole('checkbox', { name: `${undated.key} 선택`, exact: true }).check();
+    page.once('dialog', value => value.accept()); await dialog.getByRole('button', { name: '자동 일정 닫기', exact: true }).click(); await expect(dialog).toHaveCount(0);
+    await page.getByRole('checkbox', { name: `${partial.key} 선택`, exact: true }).uncheck();
+    await expect(page.getByRole('checkbox', { name: `${undated.key} 선택`, exact: true })).toBeChecked();
     await (await ganttAction(page, '자동 일정')).click();
     await dialog.getByRole('checkbox', { name: '날짜가 없는 업무에 명시한 기간 사용', exact: true }).check();
     await dialog.getByLabel('자동 일정 기준 시작일', { exact: true }).fill(monday);
@@ -264,17 +262,11 @@ test('자동 일정의 차단 진단과 오래된 제안은 적용하지 않고 
   } finally { await cleanup(request, [undated.id, partial.id]); }
 });
 
-test('간트 초안의 작업자 탐색을 보호하고 외부 갱신 후 날짜 저장은 원래 버전으로 충돌한다', async ({ page, request }) => {
+test('간트에서 외부 갱신 후 날짜 저장은 원래 버전으로 충돌한다', async ({ page, request }) => {
   const initial = await snapshot(request), project = initial.projects[0], monday = nextMonday(), prefix = `날짜 초안 ${Date.now()}`;
   const first = await issue(request, project.id, `${prefix} 첫 업무`, monday, addDays(monday, 1)), second = await issue(request, project.id, `${prefix} 새로고침 업무`, monday, addDays(monday, 1));
   try {
     await page.goto(`/#/${project.id}/gantt`); await page.getByLabel('간트 업무 검색').fill(prefix);
-    await page.getByRole('button', { name: '업무 추가', exact: true }).click();
-    const create = page.getByRole('form', { name: '간트에서 업무 만들기' }); await create.getByLabel('추가할 업무 제목').fill('보존할 간트 초안');
-    const actor = page.getByLabel('작업자 선택', { exact: true }), previousActor = await actor.inputValue(), nextActor = initial.users.find(value => value.id !== previousActor)!;
-    page.once('dialog', value => value.dismiss()); await actor.selectOption(nextActor.id); await expect(create.getByLabel('추가할 업무 제목')).toHaveValue('보존할 간트 초안');
-    page.once('dialog', value => value.accept()); await actor.selectOption(nextActor.id); await expect(create).toHaveCount(0);
-    await page.getByLabel('간트 업무 검색').fill(prefix);
     await page.getByLabel(`${second.key} 종료일`, { exact: true }).fill(addDays(monday, 4)); await page.getByLabel(`${second.key} 종료일`, { exact: true }).press('Enter');
     await expect(page.getByRole('button', { name: '되돌리기', exact: true })).toBeEnabled();
     const end = page.getByLabel(`${first.key} 종료일`, { exact: true }); await end.fill(addDays(monday, 3));

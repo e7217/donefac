@@ -4,6 +4,7 @@ import type { AutomaticSchedulePreview, Issue, IssueRelation, LegacyPackageSumma
   Project, SchedulePasteApplyResult, TeamScheduleBlocker, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
 import { expectTabContained } from './gantt-link-review';
 import { editIssueBody, issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -50,7 +51,7 @@ test('차단 관계가 바뀌면 선행 날짜 입력을 유지하고 최신 후
     const oldRelation = await block(removed);
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${first.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`);
     await page.getByRole('button', { name: '프로젝트 간 차단', exact: true }).click();
     const blockers = page.getByRole('region', { name: '프로젝트 간 차단', exact: true });
@@ -126,7 +127,7 @@ test('360px 간트 날짜 초안을 티켓 후행 검토에서 수정해 저장�
     }), 201);
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${first.id}/gantt?${new URLSearchParams({ scope: 'team', ganttQ: prefix })}`);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const row = (value: Issue) => chart.locator(`[data-issue-id="${value.id}"]`);
@@ -259,7 +260,7 @@ test('360px 차단 목록에서 고른 여러 프로젝트의 후행 일정만 �
     const boardHash = `#/${sourceProject.id}/gantt?${new URLSearchParams({ scope: 'team', ganttProject: sourceProject.id, ganttQ: prefix })}`;
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${boardHash}`);
     await page.getByRole('button', { name: '프로젝트 간 차단', exact: true }).click();
     const blockers = page.getByRole('region', { name: '프로젝트 간 차단', exact: true });
@@ -426,7 +427,7 @@ test('360px에서는 간트의 날짜 초안과 고른 Jira 이관 관계를 함
     const applyPath = '/api/schedule/team-follow-up-apply';
     const nextEnd = '2026-11-24';
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const crossArrows = chart.locator('path[data-team-blocker-id]');
     const teamScope = new URLSearchParams({ scope: 'team', ganttQ: prefix });
@@ -542,7 +543,7 @@ test('360px 티켓에서 날짜 초안을 넘겨 여러 프로젝트의 후행�
     }
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${sourceProject.id}/issues?issue=${source.id}`);
     const details = issueDialog(page);
     const comment = details.getByRole('textbox', { name: '댓글 내용', exact: true });

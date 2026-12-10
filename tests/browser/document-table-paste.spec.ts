@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const labels = ['처음 선택한 단락', '표를 넣을 단락', '아래에 남길 단락'];
@@ -108,7 +109,7 @@ test('공동 편집에서 동료가 고치고 옮긴 블록을 따라가 표만 
   const f = await fixture(request);
   const contexts = await Promise.all(f.users.slice(0, 2).map(async user => {
     const context = await browser.newContext({ viewport, baseURL });
-    await context.addInitScript(actor => localStorage.setItem('donefac.actor', actor), user.id);
+    await signInAs(context, user.id, { reload: false });
     return context;
   }));
   try {

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { test as base, expect, type APIRequestContext, type Page, type Request, type Response } from '@playwright/test';
 import type { Attachment, DocPage, Issue, Project, RichContent, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from '../browser/auth-helpers';
 
 interface PilotFixture {
   requests: APIRequestContext;
@@ -192,7 +193,7 @@ test('built same-origin pilot serves issue/Gantt, persists document edits and do
 test('built pilot upgrades real WebSockets and persists edits from two browser actors through reload', async ({ browser, baseURL, pilot: f }) => {
   const contexts = await Promise.all(f.actors.map(() => browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 } })));
   try {
-    for (const [index, context] of contexts.entries()) await context.addInitScript(actor => localStorage.setItem('donefac.actor', actor), f.actors[index]);
+    for (const [index, context] of contexts.entries()) await signInAs(context, f.actors[index], { reload: false });
     const [a, b] = await Promise.all(contexts.map(context => context.newPage()));
     const evidence = [runtimeEvidence(a, baseURL!), runtimeEvidence(b, baseURL!)];
     await Promise.all([a, b].map(page => page.goto(`/#/${f.project.id}/documents/${f.document.id}`)));

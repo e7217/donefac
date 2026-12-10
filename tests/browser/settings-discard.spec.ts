@@ -1,5 +1,6 @@
 import { test, expect, type Dialog, type Locator, type Page } from '@playwright/test';
 import type { ApiKeyCreated, ApiKeyRecord, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function decisions(page: Page, choices: boolean[], action: () => Promise<unknown>) {
   const messages: string[] = [];
@@ -62,7 +63,9 @@ test('워크플로와 달력을 함께 편집하면 뒤의 탐색 취소가 앞�
 test('한 번 표시하는 API 키와 달력은 두 확인 순서 모두에서 탐색 취소 시 함께 유지된다', async ({ page, request }) => {
   const data = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot, project = data.projects[0];
   const originalCalendar = data.calendars!.find(value => value.projectId === project.id)!;
-  const [nextActor, owner] = data.users;
+  const owner = data.users[1];
+  // An in-app navigation request; each mounted editor asks before it is allowed.
+  const navigate = () => page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })));
   let created: ApiKeyCreated | null = null;
   try {
     await page.goto(`/#/${project.id}/settings?section=calendar`);
@@ -73,8 +76,8 @@ test('한 번 표시하는 API 키와 달력은 두 확인 순서 모두에서 �
     await settingsSection(page, '업무 구성').click();
     await expect(page.getByLabel('상태 1 이름', { exact: true })).toBeEnabled();
     await settingsSection(page, '업무 달력').click();
-    // Warmed modules remount together, registering Calendar before API Keys.
-    const actor = page.getByLabel('작업자 선택', { exact: true }); await actor.selectOption(owner.id);
+    // Warmed modules remount together after signing in, registering Calendar before API Keys.
+    await signInAs(page, owner.id);
     await expect(calendarName).toBeEnabled(); await calendarName.fill('키와 함께 보존할 달력');
     await settingsSection(page, 'API 키').click();
     await page.getByLabel('API 키 이름', { exact: true }).fill(`복합 탐색 합성 키 ${Date.now()}`);
@@ -85,9 +88,9 @@ test('한 번 표시하는 API 키와 달력은 두 확인 순서 모두에서 �
     await expect(secret.getByLabel('발급한 API 키', { exact: true })).toHaveValue(created.token);
     await expect(page.getByLabel('API 키 이름', { exact: true })).toBeEnabled();
     let currentUrl = page.url();
-    const calendarFirst = await decisions(page, [true, false], () => actor.selectOption(nextActor.id));
+    const calendarFirst = await decisions(page, [true, false], navigate);
     expect(calendarFirst[0]).toContain('달력'); expect(calendarFirst[1]).toContain('API 키');
-    await expect(actor).toHaveValue(owner.id); await expect(page).toHaveURL(currentUrl);
+    await expect(page).toHaveURL(currentUrl);
     await expect(secret.getByLabel('발급한 API 키', { exact: true })).toHaveValue(created.token);
     // The one-time key dialog is modal. A section switch (forced here past the inert
     // page) is refused, so the dialog never ends up inside a hidden section; the
@@ -105,13 +108,13 @@ test('한 번 표시하는 API 키와 달력은 두 확인 순서 모두에서 �
     await expect(hiddenCalendarName).toHaveValue(originalCalendar.name); await expect(hiddenCalendarName).toBeEnabled();
     await setHiddenInputValue(hiddenCalendarName, '반대 순서에서도 보존할 달력');
     currentUrl = page.url();
-    const keyFirst = await decisions(page, [true, false], () => actor.selectOption(nextActor.id));
+    const keyFirst = await decisions(page, [true, false], navigate);
     expect(keyFirst[0]).toContain('API 키'); expect(keyFirst[1]).toContain('달력');
-    await expect(actor).toHaveValue(owner.id); await expect(page).toHaveURL(currentUrl);
+    await expect(page).toHaveURL(currentUrl);
     await expect(hiddenCalendarName).toHaveValue('반대 순서에서도 보존할 달력');
     await expect(secret.getByLabel('발급한 API 키', { exact: true })).toHaveValue(created.token);
-    await decisions(page, [true, true], () => actor.selectOption(nextActor.id));
-    await expect(actor).toHaveValue(nextActor.id); await expect(secret).toHaveCount(0);
+    await decisions(page, [true, true], navigate);
+    await expect(secret).toHaveCount(0);
     await settingsSection(page, '업무 달력').click(); await expect(calendarName).toHaveValue(originalCalendar.name);
   } finally {
     if (created) { const keys = await (await request.get('/api/api-keys', { headers: { 'X-Actor-Id': owner.id } })).json() as ApiKeyRecord[]; const key = keys.find(value => value.id === created!.key.id); if (key && !key.revokedAt) expect((await request.post(`/api/api-keys/${key.id}/revoke`, { headers: { 'X-Actor-Id': owner.id }, data: { expectedVersion: key.version } })).status()).toBe(200); }

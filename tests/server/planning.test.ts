@@ -13,7 +13,7 @@ import { planningFields } from '../../shared/planning-helpers.js';
 import type { Issue, PlanningItem, PlanningKind, WorkspaceSnapshot } from '../../shared/types.js';
 
 async function fixture(dir=mkdtempSync(join(tmpdir(),'donefac-planning-')),withSeed=true){
-  const service=createApp({dataDir:dir,seed:withSeed}),server=service.app.listen(0,'127.0.0.1');await once(server,'listening');const base=`http://127.0.0.1:${(server.address() as any).port}/api`;let closed=false;
+  const service=createApp({ identity: 'trusted-header', dataDir:dir,seed:withSeed}),server=service.app.listen(0,'127.0.0.1');await once(server,'listening');const base=`http://127.0.0.1:${(server.address() as any).port}/api`;let closed=false;
   const request=async(path:string,method='GET',data?:unknown)=>{const response=await fetch(base+path,{method,headers:{'Content-Type':'application/json'},...(data===undefined?{}:{body:JSON.stringify(data)})});return{status:response.status,data:await response.json() as any};};
   return{dir,request,close:async()=>{if(closed)return;closed=true;service.close();await new Promise<void>(resolve=>server.close(()=>resolve()));},remove:()=>rmSync(dir,{recursive:true,force:true})};
 }

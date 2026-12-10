@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,43 +17,55 @@ import type { ApiKeyCreated, DocPage, DocRevision, Issue, Project, ProjectReport
 type Backup = WorkspaceSnapshot & { schemaVersion: number; exportedAt: string; reportingLedger: ReportingLedgerData; reportSnapshots: ReportSnapshot[]; revisions: DocRevision[] };
 async function fixture(teamAccess = false) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-reporting-integration-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false });
   let access: PilotAccess | null = null;
+  let service: ReturnType<typeof createApp> | undefined;
   const web = express();
   web.use((request, response, next) => access ? access.middleware(request, response, next) : next());
-  web.use(service.app);
+  web.use((request, response, next) => service!.app(request, response, next));
   const server = web.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = `127.0.0.1:${(server.address() as AddressInfo).port}`;
   const base = `http://${address}/api`, origin = `https://${address}`;
+  // The team pilot stack: HTTPS origin guard plus personal sign-in for each member.
+  service = createApp(teamAccess
+    ? { dataDir: dir, outboundWorker: false, browserOrigin: origin }
+    : { identity: 'trusted-header', dataDir: dir, outboundWorker: false });
   async function close() {
     await new Promise<void>(resolve => server.close(() => resolve()));
     access?.close();
-    service.close();
+    service!.close();
     rmSync(dir, { recursive: true, force: true });
   }
-  let cookie = '';
+  const cookies = new Map<string, string>();
+  const post = async (path: string, body: unknown, cookie?: string) => {
+    const response = await fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(body) });
+    assert.equal(response.status < 300, true, await response.clone().text());
+    return { response, data: await response.json() as Record<string, unknown> };
+  };
+  const sessionCookie = (response: Response) => response.headers.getSetCookie()[0]?.split(';')[0] ?? '';
   if (teamAccess) {
     try {
-      const accessCode = 'a'.repeat(64), accessFile = join(dir, 'access.code');
-      writeFileSync(accessFile, accessCode, { mode: 0o600 });
-      access = createPilotAccess({ NODE_ENV: 'test', DONEFAC_PILOT_ORIGIN: origin, DONEFAC_PILOT_ACCESS_FILE: accessFile });
-      const login = await fetch(`http://${address}/pilot-access`, {
-        method: 'POST', headers: { Origin: origin }, redirect: 'manual', body: new URLSearchParams({ accessCode }),
-      });
-      cookie = login.headers.getSetCookie()[0]?.split(';')[0] ?? '';
-      assert.equal(login.status, 303);
-      assert.ok(cookie);
+      access = createPilotAccess({ NODE_ENV: 'test', DONEFAC_PILOT_ORIGIN: origin });
+      const setup = await post('/auth/setup', { token: service.setupToken(), name: '정윤지', email: 'yunji@example.test', password: 'synthetic-password-1' });
+      cookies.set('user-yun', sessionCookie(setup.response));
+      assert.match(cookies.get('user-yun')!, /^__Host-donefac-session=/);
     } catch (error) {
       await close();
       throw error;
     }
   }
+  const signIn = async (actorId: string) => {
+    const known = cookies.get(actorId);
+    if (known) return known;
+    const link = await post(`/workspace-members/${actorId}/password-link`, {}, cookies.get('user-yun'));
+    const used = await post(`/auth/password-links/${link.data.token}`, { password: 'synthetic-password-1' });
+    cookies.set(actorId, sessionCookie(used.response));
+    return cookies.get(actorId)!;
+  };
   async function call<T = Record<string, unknown>>(path: string, method = 'GET', body?: unknown, actorId = 'user-yun', signedIn = true, token?: string) {
     const headers: Record<string, string> = { 'X-Actor-Id': actorId };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    if (teamAccess && signedIn) headers.Origin = origin;
-    if (cookie && signedIn) headers.Cookie = cookie;
+    if (teamAccess && signedIn) { headers.Origin = origin; headers.Cookie = await signIn(actorId); }
     if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetch(base + path, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     return { status: response.status, data: await response.json() as T };

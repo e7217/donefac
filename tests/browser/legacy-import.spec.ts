@@ -120,8 +120,6 @@ test('파일·분석 설정은 오류와 다중 탐색 거절에서 보존되고
   try {
     await settings.getByRole('button', { name: '원본 분석 시작', exact: true }).click(); await held;
     await expect(instance).toBeDisabled(); expect(await page.evaluate(() => window.dispatchEvent(new Event('donefac:navigate', { cancelable: true })))).toBe(false);
-    const actor = page.getByLabel('작업자 선택', { exact: true }), previous = await actor.inputValue();
-    await actor.selectOption(f.workspace.users.find(value => value.id !== previous)!.id); await expect(actor).toHaveValue(previous);
     release(); await expect(settings.locator('.legacy-package-item').filter({ hasText: f.filename })).toBeVisible();
     await expect(instance).toBeEnabled(); await expect(instance).toHaveValue(f.instanceKey);
   } finally { release(); }

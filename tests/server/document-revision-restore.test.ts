@@ -14,7 +14,7 @@ const content = (text: string) => ({ type: 'doc', content: [{ type: 'paragraph',
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-document-revision-restore-'));
-  const runtime = createApp({ dataDir, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try {

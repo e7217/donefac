@@ -3,6 +3,7 @@ import { expect, test, type APIResponse, type Response } from '@playwright/test'
 import type { Comment, Issue, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
 import { statusMeta } from '../../shared/workflow-helpers';
 import { issueProperties, issuePropertyButton, setIssueProperty } from './issue-detail-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 async function json<T>(response: APIResponse | Response, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -37,7 +38,6 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     const issueId = issue.id;
     const route = `/#/${project.id}/issues?issue=${issueId}`;
     const panel = page.getByRole('dialog', { name: title, exact: true });
-    const selectedActor = page.getByLabel('작업자 선택', { exact: true });
     const closeIssue = panel.getByRole('button', { name: '업무 상세 닫기', exact: true });
     const commentField = panel.getByRole('textbox', { name: '댓글 내용', exact: true });
     const trigger = page.getByRole('button', { name: '알림', exact: true });
@@ -54,7 +54,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     }
     async function openAs(actorId: string) {
       await page.goto(route);
-      await expect(selectedActor).toHaveValue(actorId);
+      expect(await signedInUserId(page)).toBe(actorId);
       await expect(panel).toBeVisible();
     }
     async function changeStatus(status: string) {
@@ -72,9 +72,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
       return comment;
     }
 
-    await page.addInitScript(id => {
-      if (!localStorage.getItem('donefac.actor')) localStorage.setItem('donefac.actor', id);
-    }, editor.id);
+    await signInAs(page, editor.id, { reload: false });
     await openAs(editor.id);
     await changeStatus('in_progress');
     await commentField.fill('재현 결과를 확인했습니다.');
@@ -88,7 +86,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
 
     await closeIssue.click();
     await page.goto(`/#/${otherProject.id}/issues`);
-    await selectedActor.selectOption(reporter.id);
+    await signInAs(page, reporter.id);
     await trigger.click();
     const transitionAction = notification('업무 상태 변경');
     await expect(transitionAction).toContainText(statusDetail('todo', 'in_progress'));
@@ -118,7 +116,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     expect((await reporterAlerts()).map(item => item.id).sort()).toEqual(first.map(item => item.id).sort());
 
     await closeIssue.click();
-    await selectedActor.selectOption(editor.id);
+    await signInAs(page, editor.id);
     await openAs(editor.id);
     await changeStatus('done');
     await commentField.fill(`완료했습니다. @${reporter.email}`);
@@ -137,7 +135,7 @@ test('360px 요청자가 상태 변경과 댓글 알림에서 업무와 원래 �
     ]));
 
     await closeIssue.click();
-    await selectedActor.selectOption(reporter.id);
+    await signInAs(page, reporter.id);
     await trigger.click();
     await notification('업무 댓글에서 멘션').click();
     await expect(commentArticle(tagged.id)).toBeFocused();

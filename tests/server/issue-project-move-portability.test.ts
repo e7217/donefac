@@ -23,7 +23,7 @@ const repository = 423;
 
 async function open(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-project-move-portable-'));
-  const service = createApp({ dataDir: directory, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });

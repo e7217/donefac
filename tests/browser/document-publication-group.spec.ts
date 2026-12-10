@@ -3,12 +3,18 @@ import { expect, test, type Page } from '@playwright/test';
 import type { DocPage, DocumentPublicationView, RichContent, User, WorkspaceSnapshot } from '../../shared/types';
 import { waitCollaborationStarted } from './document-save-helpers';
 import { runDocumentMenuAction } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const body = (text: string): RichContent => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const viewport = { width: 360, height: 820 };
 const dialogFor = (page: Page) => page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
 const inboxFor = (page: Page) => page.getByRole('button', { name: '검토함·발행본', exact: true });
 const libraryFor = (page: Page) => page.getByRole('region', { name: '문서 검토·발행 목록' });
+// At 360px the sidebar holding 검토함·발행본 is a sheet behind the menu button.
+async function openInbox(page: Page) {
+  if (!await inboxFor(page).isVisible()) await page.getByRole('button', { name: '메뉴 열기', exact: true }).click();
+  await inboxFor(page).click();
+}
 
 test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 판단을 남기고 모두 승인한 뒤 발행본을 연다', async ({ browser, page, request }) => {
   test.setTimeout(75_000);
@@ -27,8 +33,8 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
   let firstPage: Page | undefined;
 
   async function openAssigned(target: Page, reviewer: User) {
-    await target.getByLabel('작업자 선택', { exact: true }).selectOption(reviewer.id);
-    await inboxFor(target).click();
+    await signInAs(target, reviewer.id);
+    await openInbox(target);
     await libraryFor(target).getByRole('button', { name: `${title} 검토본 열기`, exact: true }).click();
     const dialog = dialogFor(target);
     const content = dialog.getByRole('region', { name: '검토 고정본 내용' });
@@ -39,9 +45,9 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
 
   try {
     await page.setViewportSize(viewport);
+    await signInAs(page, author.id, { reload: false });
     await page.goto(location);
     await waitCollaborationStarted(page);
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(author.id);
     await runDocumentMenuAction(page, '검토·발행');
     const authorDialog = dialogFor(page);
     const bounds = await authorDialog.boundingBox();
@@ -89,7 +95,7 @@ test('360px에서 여러 검토자가 최신 초안과 별개인 저장본에 �
     await expect(firstDialog.getByRole('list', { name: '검토자별 상태', exact: true })).toContainText(firstNote);
     await expect(firstDialog.getByRole('button', { name: '승인', exact: true })).toHaveCount(0);
     await firstDialog.getByRole('button', { name: '검토·발행 닫기', exact: true }).click();
-    await inboxFor(firstPage).click();
+    await openInbox(firstPage);
     await expect(libraryFor(firstPage).getByRole('button', { name: `${title} 검토본 열기`, exact: true })).toHaveCount(0);
 
     const approve = secondDialog.getByRole('button', { name: '승인', exact: true });

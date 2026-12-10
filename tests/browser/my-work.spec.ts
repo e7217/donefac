@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { Comment, Issue, IssueBulkEditPreview, IssueStatusChangeRequest, ProjectWorkflow, TeamIssueBulkEditPreviewInput, WorkspaceSnapshot } from '../../shared/types';
 import { issueDialog, issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'Asia/Seoul' });
 
@@ -32,7 +33,7 @@ test('내 업무 검색은 전체 페이지를 검색하고 참여 조건과 검
     const excluded = await create('장비 역할 외 검토', projectB.id, '2026-07-17', { assigneeId: actor.id, collaboratorIds: [] });
     const closed = await create('장비 완료 업무', projectB.id, '2026-07-17', { status: 'done' });
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.clock.setFixedTime(new Date('2026-07-16T16:00:00Z'));
     const queueHash = `#/${projectA.id}/mywork`;
     await page.goto(`/${queueHash}`);
@@ -137,7 +138,7 @@ test('내 업무에서 현재 페이지의 두 프로젝트 업무를 일괄 검
     const today = await create(second.id, '오늘 종료', '2026-07-17');
     const excluded = await create(second.id, '참여 범위 밖', '2026-07-17', []);
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.clock.setFixedTime(new Date('2026-07-16T16:00:00Z'));
     const queueHash = `#/${first.id}/mywork`;
     await page.goto(`/${queueHash}`);
@@ -263,7 +264,7 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
     const watched = await create('구독만 하는 업무', projectB.id, actor.id, peer.id);
     const assigned = await create('담당하면서 구독한 업무', projectA.id, actor.id, actor.id);
     const other = await create('동료가 구독한 업무', projectB.id, peer.id);
-    await page.addInitScript(id => window.localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     let rejectReads = true;
     await page.route('**/api/notifications/subscriptions/issues', route => rejectReads
       ? route.fulfill({ status: 503, json: { error: '합성 구독 조회 오류' } }) : route.continue());
@@ -309,7 +310,7 @@ test('구독한 업무는 현재 작업자별로 모아 보고 상세에서 해�
     await expect(row(watched)).toHaveCount(0);
     await withMenu(() => expect(badge).toHaveText(String(beforeCount - 1)));
 
-    await page.getByLabel('작업자 선택', { exact: true }).selectOption(peer.id);
+    await signInAs(page, peer.id);
     await participation.selectOption('subscribed');
     await expect(row(other)).toBeVisible();
     await expect(row(assigned)).toHaveCount(0);
@@ -376,10 +377,9 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 종료�
 
     // Seoul is already on July 17 while UTC is on July 16.
     await page.clock.setFixedTime(new Date('2026-07-16T16:00:00Z'));
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${projectA.id}/mywork`);
     await expect(page.getByRole('heading', { name: '내 업무', exact: true })).toBeVisible({ timeout: 20_000 });
-    const actorPicker = page.getByLabel('작업자 선택', { exact: true });
-    await actorPicker.selectOption(actor.id);
     const project = page.getByRole('combobox', { name: '프로젝트', exact: true });
     const scope = page.getByRole('combobox', { name: '참여 범위', exact: true });
     const grouping = page.getByRole('combobox', { name: '묶는 기준', exact: true });
@@ -433,7 +433,7 @@ test('내 업무에서 프로젝트를 넘어 담당과 협력 업무의 종료�
     await expect(scope.locator('option:checked')).toHaveText('협력 업무');
     await expect(row(today)).toBeVisible();
 
-    await actorPicker.selectOption(otherActor.id);
+    await signInAs(page, otherActor.id);
     await expect(project).toHaveValue(allProjects);
     await expect(scope.locator('option:checked')).toHaveText('전체 참여 업무');
     await expect(row(other)).toBeVisible();
@@ -464,7 +464,7 @@ test('360px 내 업무에서 상세를 열지 않고 상태와 인수인계를 �
   const changePath = `${issuePath}/status-change`;
 
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const address = `#/${contextProject.id}/mywork`;
     await page.goto(`/${address}`);
     const pageHeading = page.getByRole('heading', { name: '내 업무', exact: true });
@@ -588,14 +588,13 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     const role = page.getByRole('combobox', { name: '참여 범위', exact: true });
     const grouping = page.getByRole('combobox', { name: '묶는 기준', exact: true });
     const projectFilter = page.getByRole('combobox', { name: '프로젝트', exact: true });
-    const worker = page.getByLabel('작업자 선택', { exact: true });
     const includeClosed = page.getByRole('checkbox', { name: '완료·취소 포함', exact: true });
 
     await page.clock.setFixedTime(new Date('2026-07-16T16:00:00Z'));
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${queueHash}`);
     const heading = page.getByRole('heading', { name: '내 업무', exact: true });
     await expect(heading).toBeVisible({ timeout: 25_000 });
-    await worker.selectOption(actor.id);
     await role.selectOption('collaborating');
     const overdue = page.getByRole('region', { name: '종료일 지남', exact: true });
     const paging = overdue.getByRole('navigation', { name: '종료일 지남 페이지', exact: true });
@@ -669,7 +668,7 @@ test('내 업무에서 보이는 페이지 순서로 두 프로젝트의 티켓�
     await expect(page).toHaveURL(url => url.hash === queueHash);
     await expect(panel(today)).toHaveCount(0);
     await expect(heading).toBeFocused();
-    await expect(worker).toHaveValue(actor.id);
+    expect(await signedInUserId(page)).toBe(actor.id);
     await expect(projectFilter).toHaveValue('');
     await expect(role).toHaveValue('collaborating');
     await expect(grouping).toHaveValue('deadline');

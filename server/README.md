@@ -6,13 +6,14 @@ Run with `node --import tsx server/index.ts`. The process listens on `127.0.0.1:
 
 Storage is SQLite WAL with foreign keys, transactions, per-project issue sequences, and JSON for rich content/arrays. Tickets, documents, workflows, and saved views carry monotonically increasing versions. Send `expectedVersion` when patching, restoring, or applying schedules; a stale version returns HTTP 409. Live documents store authoritative Yjs state and a derived JSON snapshot in the same transaction.
 
-Use `X-Actor-Id` to attribute operations to a team member. This identifies the actor and is **not authentication**. The first team member is used when no actor is supplied. This development API must not be exposed as a multi-user authenticated service without adding access controls. Account editing here changes team contact data; there is no email login, verification, SSO, or password system.
+Browser API requests need a personal session (`POST /api/auth/login`); the signed-in member is the actor and any `X-Actor-Id` header is replaced by it (a body `actorId` never names the requester; fields such as an automation rule's `actorId` keep their meaning). While no administrator can sign in, the server prints a one-time first-administrator link (`/#/setup/<token>`). Admins add members and hand out one-time password links; there is no email delivery or SSO. `createApp({ identity: 'trusted-header' })` restores the legacy behaviour where `X-Actor-Id` names the actor (first member by default); only tests use it. `createApp({ testLogin: true })` is for loopback servers (the browser test server and a pilot without `DONEFAC_PILOT_ORIGIN`): pages without a session are signed in as the first member, cookie-less requests keep the trusted header, and `POST /api/auth/test-session {userId}` switches members. See [sign-in API](../docs/API.md#로그인과-작업자).
 
 ## Supported APIs
 
 - `GET /api/health`, `GET /api/workspace`
 - `GET /api/atlassian-links?targetType=issue|document&targetId=...`, `POST /api/atlassian-links`, `DELETE /api/atlassian-links/:id`, and `GET /api/atlassian-links/:id/preview` handle Donefac links to Jira and Confluence. POST accepts `{targetType,targetId,product,url}`. Preview retrieves `{title,status,locator,updatedAt}` from the configured instance via GET. The browser API supports these routes. [Configuration](../docs/PILOT.md#jiraconfluence-원본-조회)
-- `POST /api/projects`, `POST /api/users`, `PATCH /api/users/:id`
+- `GET /api/auth/session`, `POST /api/auth/login|logout|setup|password`, `GET|POST /api/auth/password-links/:token`, `GET /api/workspace-members`, `PATCH /api/workspace-members/:userId`, `POST /api/workspace-members/:userId/password-link`
+- `POST /api/projects`, `POST /api/users` (admin), `PATCH /api/users/:id` (admin or self)
 - `POST /api/issues`, `PATCH /api/issues/:id`, `DELETE /api/issues/:id`. Creation accepts an optional UUID v4 `requestId`. A successful replay by the same actor with the same input returns the current issue and HTTP 200.
 - `POST /api/issues/:id/clone` accepts a request UUID, the expected saved source version and edited creation fields. It creates the issue in the source project and saves a related issue link in the creation transaction. Matching retries return the saved issue and its current relation. The `/api/v1` route uses a project-scoped write key.
 - `GET|POST /api/issues/:id/worklogs`, `PATCH|DELETE /api/issues/:id/worklogs/:entryId`, `GET /api/projects/:id/worklog-report`
@@ -23,7 +24,7 @@ Use `X-Actor-Id` to attribute operations to a team member. This identifies the a
 - Comment creation accepts optional `mentions` with `userId` and half-open UTF-16 `from` and `to` offsets in the trimmed body. A mention writes one targeted notification per selected teammate and includes the exact comment ID. See the [comment API](../docs/API.md#댓글-멘션).
 - `GET /api/documents/:id/include-revisions/:revisionId` opens the selected saved revision. `GET /api/documents/:id/include-revisions/:revisionId/images/:fileId` serves an inline attachment linked in that revision. Both browser routes can read a document in the trash.
 - `GET /api/documents/:id/collaboration`, `POST /api/documents/:id/collaboration/enable`, `POST /api/documents/:id/checkpoint`
-- `WS /api/collaboration?documentId=...&actorId=...`
+- `WS /api/collaboration?documentId=...` (the session decides the actor; `actorId` is read only in trusted mode)
 - `GET|PATCH /api/projects/:projectId/issue-schema`
 - `GET|PATCH /api/projects/:projectId/workflow`
 - `GET|POST /api/projects/:projectId/recurring-issues`, `PATCH /api/projects/:projectId/recurring-issues/:ruleId` manage templates scheduled weekly in Seoul time. The project-scoped Bearer API supports the same routes. The worker checks at startup and once per minute. Each rule processes the most recent due slot and commits the generated issue, activity, notifications and next run together. [Recurring issue API](../docs/API.md#주간-반복-업무)

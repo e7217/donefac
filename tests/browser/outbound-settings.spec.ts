@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 import type { Issue, Project, WebhookDelivery, WebhookEndpoint, WebhookEndpointCreated, WebhookEnvelope, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 interface ReceivedWebhook { method: string | undefined; headers: IncomingHttpHeaders; body: string }
 interface OutboundFixture {
@@ -49,7 +50,7 @@ const test = base.extend<{ outbound: OutboundFixture }>({
 test('한 번 발급한 웹훅 키를 확인하고 활성화하면 실제 서명 전송·이력·최신 키 교체가 동작한다', async ({ page, context, outbound: f }) => {
   test.setTimeout(60_000);
   const actorId = f.workspace.users[0].id;
-  await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorId);
+  await signInAs(context, actorId, { reload: false });
   await page.goto(`/#/${f.project.id}/development`);
   const settings = page.getByRole('region', { name: '외부 웹훅 설정', exact: true });
   await settings.getByRole('button', { name: '엔드포인트 만들기', exact: true }).click();

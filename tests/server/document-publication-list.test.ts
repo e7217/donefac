@@ -35,7 +35,7 @@ const privateNote = 'PRIVATE_REVIEW_NOTE_DO_NOT_LIST';
 
 async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-publication-list-'));
-  const service = createApp({ dataDir: dir, outboundWorker: false });
+  const service = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false });
   const server = service.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

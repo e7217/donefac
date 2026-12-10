@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse } from '@playwright/test';
 import type { Issue, IssueCloneResult, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: Pick<APIResponse, 'status' | 'text' | 'json'>, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -32,7 +33,7 @@ test('360px에서 Markdown 설명을 편집·미리보기·저장하고 복제�
     await intercepted.abort();
   });
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues`);
     await page.locator('.issue-heading-actions').getByRole('button', { name: '업무 만들기', exact: true }).click();
     const create = page.getByRole('dialog', { name: '새 업무 만들기', exact: true });
@@ -114,7 +115,7 @@ test('기존 평문을 그대로 보여 주고 버전 충돌에서 Markdown 방�
     projectId: project.id, title, description: '## 일반 입력 그대로',
   } }), 201);
   try {
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${old.id}`);
     const details = page.getByRole('dialog', { name: title, exact: true });
     const body = details.getByRole('textbox', { name: '본문', exact: true });

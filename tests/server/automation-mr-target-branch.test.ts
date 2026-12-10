@@ -24,7 +24,7 @@ type Backup = Pick<WorkspaceSnapshot, 'gitlabLinks'> & { schemaVersion: number; 
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-mr-target-branch-'));
-  const runtime = createApp({ dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   const details = new Map<string, unknown>();
   const calls: { path: string; method?: string; credential?: string | string[] }[] = [];

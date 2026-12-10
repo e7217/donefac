@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { DocPage, Issue, TeamNotificationPage, WorkspaceSnapshot } from '../../shared/types';
 import { runDocumentMenuAction, expectDocumentMenuItem } from './document-editor-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원래 항목을 연다', async ({ page, request }) => {
   const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -41,7 +42,6 @@ test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원�
     });
     const docSubscribe = documentMenuEntry('문서 구독');
     const docUnsubscribe = documentMenuEntry('문서 구독 해제');
-    const selected = page.getByLabel('작업자 선택', { exact: true });
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     const notifications = page.getByRole('button', { name: '알림', exact: true });
     const inbox = page.getByRole('dialog', { name: '팀 알림', exact: true });
@@ -53,22 +53,21 @@ test('360px에서 업무와 문서 구독을 저장하고 팀 알림에서 원�
     };
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.goto(issuesRoute);
-    await selected.selectOption(watcher.id);
+    await signInAs(page, watcher.id, { reload: false });
     await page.goto(`${issuesRoute}?issue=${issue.id}`);
     await issueSubscribe.click();
     await expect(issueUnsubscribe).toBeEnabled();
     await page.reload();
-    await expect(selected).toHaveValue(watcher.id);
+    expect(await signedInUserId(page)).toBe(watcher.id);
     await expect(issueUnsubscribe).toBeEnabled();
 
     await issuePanel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
     await page.goto(docRoute);
     await docSubscribe.click();
     await docUnsubscribe.toBeEnabled();
-    await selected.selectOption(editor.id);
+    await signInAs(page, editor.id);
     await docSubscribe.toBeEnabled();
-    await selected.selectOption(watcher.id);
+    await signInAs(page, watcher.id);
     await docUnsubscribe.toBeEnabled();
 
     for (const [resourceType, resourceId] of [['issue', issue.id], ['document', doc.id]]) {

@@ -26,19 +26,23 @@ DONEFAC_DATA_DIR="$HOME/donefac-pilot/workspace" npm run start:pilot
 
 기존 HTTPS 리버스 프록시에서 팀 주소의 루트 경로를 같은 호스트의 `http://127.0.0.1:5190`으로 연결한다. 원래 `Host`와 `Origin`을 전달하고 `/api/collaboration`에서 WebSocket 업그레이드를 지원한다. 첨부와 원본 패키지를 올릴 경우 프록시에서 최대 64MiB 요청 본문을 받도록 설정한다. [Nginx WebSocket 프록시 문서](https://nginx.org/en/docs/http/websocket.html)
 
-접속 키를 처음 만들 때는 데이터 디렉터리와 Git 저장소 밖에 별도 파일을 생성한다. `donefac.example.internal`은 사용할 팀 주소로 바꾼다.
+`DONEFAC_PILOT_ORIGIN`으로 팀 주소를 지정하면 팀원마다 개인 계정으로 로그인해야 한다. `donefac.example.internal`은 사용할 팀 주소로 바꾼다.
 
 ```bash
 mkdir -p "$HOME/donefac-pilot"
-(umask 077; set -o noclobber; openssl rand -hex 32 > "$HOME/donefac-pilot/team-access.key")
 DONEFAC_DATA_DIR="$HOME/donefac-pilot/workspace" \
-DONEFAC_PILOT_ORIGIN=https://donefac.example.internal \
-DONEFAC_PILOT_ACCESS_FILE="$HOME/donefac-pilot/team-access.key" npm run start:pilot
+DONEFAC_PILOT_ORIGIN=https://donefac.example.internal npm run start:pilot
 ```
 
-팀원은 브라우저에서 HTTPS 주소를 열고 공용 키를 입력한 뒤 앱에서 작업자를 선택한다. 기존 업무나 문서 링크로 들어오면 접속 뒤 같은 위치를 연다. 브라우저 세션은 12시간 유지되며, 파일럿을 재시작하면 다시 접속한다. 편집 화면을 열어 둔 상태에서 접속이 만료되면 사이드바의 **팀 접속**을 새 탭에서 열고 키를 다시 입력할 수 있다. **접속 종료**는 해당 브라우저의 세션과 공동 편집 연결을 종료한다. `/api/v1`은 개인 API 키를 사용하고 GitLab 웹훅은 별도 수신 자격 증명을 사용한다.
+로그인할 관리자가 아직 없으면 서버가 시작할 때 `Donefac first administrator setup: https://donefac.example.internal/#/setup/…` 줄을 출력한다. 이 링크는 다음 재시작 전까지 한 번만 쓸 수 있다. 링크를 열어 관리자 계정을 만든다. 이미 등록된 팀원의 이메일을 쓰면 그 팀원이 관리자가 된다. 그다음 **워크스페이스 설정 → 팀원**에서 팀원을 추가하고, 표시되는 비밀번호 설정 링크(72시간 동안 한 번 사용)를 각자에게 전달한다. 기존 팀원은 같은 메뉴의 **비밀번호 설정 링크 만들기**로 활성화한다. 메일은 보내지 않는다.
 
-`npm run test:pilot:access`는 OpenSSL과 Chromium을 사용해 임시 루프백 HTTPS 프록시에서 접속, 공동 편집, 연동 경로를 검증한다.
+기존 업무나 문서 링크로 들어오면 로그인한 뒤 같은 위치를 연다. 로그인은 서버에 저장되므로 파일럿을 재시작해도 유지되고, 최대 30일(14일 동안 쓰지 않으면 그 전에) 뒤 만료된다. 작업 중 만료되면 화면에 다시 로그인 창이 뜨고 작성 중인 내용은 그대로 남는다. 사이드바 아래 **계정 메뉴**에서 비밀번호를 바꾸거나 로그아웃한다. 로그아웃하면 그 브라우저의 세션과 공동 편집 연결이 끝난다. 관리자가 팀원을 비활성화하면 그 팀원의 세션·공동 편집·API 키가 바로 끊긴다. `/api/v1`은 개인 API 키를 사용하고 GitLab 웹훅은 별도 수신 자격 증명을 사용한다.
+
+예전의 공용 접속 키(`DONEFAC_PILOT_ACCESS_FILE`)는 더 이상 쓰지 않는다. 설정해 두면 경고만 출력하고 무시한다.
+
+`DONEFAC_PILOT_ORIGIN` 없이 실행한 파일럿은 루프백 주소에서만 받는 로컬 모드다. 이전처럼 로그인 없이 첫 팀원으로 열리고, 팀원이 없으면 첫 관리자 설정 화면을 바로 보여 준다. 팀에 공개할 때는 반드시 팀 주소를 지정한다.
+
+`npm run test:pilot:access`는 OpenSSL과 Chromium을 사용해 임시 루프백 HTTPS 프록시에서 첫 관리자 설정, 로그인·로그아웃, 동료의 비밀번호 설정 링크, 공동 편집, 연동 경로를 검증한다.
 
 ## 상태 변경에 인수인계 남기기
 
@@ -456,7 +460,7 @@ npm run test:pilot:team
 DONEFAC_PILOT_TEAM_SECONDS=120 npm run test:pilot:team
 ```
 
-이 명령은 OpenSSL로 임시 인증서를 만들고 루프백 HTTPS 프록시 뒤에 별도 파일럿을 띄운다. 먼저 합성 Jira 관리자 백업과 Confluence 공간 ZIP을 같은 프로젝트에 이관한다. 인증한 브라우저가 Confluence 문서에서 연결된 티켓을 열고 원래 Jira 키로 같은 티켓을 찾는지 확인한다. Chromium 컨텍스트 20개에서 각각 팀 접속 폼에 로그인해 서로 다른 세션 쿠키와 같은 주소의 WSS 연결을 확인한다. 모두 이관한 문서를 동시에 편집하며, 각 편집이 서버에 정확히 한 번 저장되어 모든 브라우저에 보이고 티켓 참조가 유지되는지 검사한다.
+이 명령은 OpenSSL로 임시 인증서를 만들고 루프백 HTTPS 프록시 뒤에 별도 파일럿을 띄운다. 먼저 합성 Jira 관리자 백업과 Confluence 공간 ZIP을 같은 프로젝트에 이관한다. 인증한 브라우저가 Confluence 문서에서 연결된 티켓을 열고 원래 Jira 키로 같은 티켓을 찾는지 확인한다. Chromium 컨텍스트 20개에서 각각 합성 팀원 계정으로 로그인해 서로 다른 세션 쿠키와 같은 주소의 WSS 연결을 확인한다. 모두 이관한 문서를 동시에 편집하며, 각 편집이 서버에 정확히 한 번 저장되어 모든 브라우저에 보이고 티켓 참조가 유지되는지 검사한다.
 
 공동 편집 중 한 팀원이 원래 Jira 키로 티켓을 검색해 상태와 담당자를 바꾼다. 담당자로 지정된 다른 팀원은 이미 열어 둔 팀 보드를 새로고침해 이동한 카드와 배정을 확인하고, 변경 이력에서 작업자와 저장 버전을 대조한다. 같은 팀 세션의 별도 360px 탭에서 **새 후행 업무 추가**를 열어 날짜와 완료 후 시작(FS)·1근무일 연결을 검토한 뒤 저장한다. 브라우저 요청의 작업자와 HTTPS 출처, 저장한 날짜와 연결을 대조한다. 이관 티켓을 2근무일 이동하고 충돌을 확인한 뒤 같은 후행 업무를 자동으로 재배치한다. 프로젝트와 팀의 작업량, 저장 보기와 연결 문서, 간트 화면의 변경 날짜와 의존성을 확인한다.
 

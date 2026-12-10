@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { Dependency, Issue, SchedulePasteApplyResult, SchedulePreview, WorkspaceSnapshot } from '../../shared/types';
 import { expectTabContained } from './gantt-link-review';
+import { signInAs } from './auth-helpers';
 
 const previewPath = '/api/schedule/manual-preview';
 const applyPath = '/api/schedule/manual-apply';
@@ -70,7 +71,7 @@ test('360px에서 여러 행의 날짜 초안을 유지하고 공유 후행 일�
     }
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/#/${project.id}/gantt`);
     await page.getByLabel('간트 업무 검색', { exact: true }).fill(visiblePrefix);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });

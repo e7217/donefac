@@ -4,6 +4,7 @@ import { documentLabelKey } from '../../shared/document-labels';
 import type { DocPage, DocRevision, DocumentSiblingOrder, WorkspaceSnapshot } from '../../shared/types';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitManualEditor } from './document-save-helpers';
 import { runDocumentMenuAction, documentMenuButton } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 const name = '문서 순서 편집';
 const orderPath = (document: DocPage) => `/api/documents/${document.id}/sibling-order`;
@@ -67,7 +68,7 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     const initialActivity = orderActivity(await workspace(request));
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     const documentUrl = `/#/${project.id}/documents/${first.id}`;
     // The body draft below must stay unsaved: keep the manual editor and make its automatic saves fail.
     await blockCollaborationStart(page);

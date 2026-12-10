@@ -20,7 +20,7 @@ type RejectedMove = { details?: { reason: string; currentVersion?: string; curre
 async function fixture(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), 'donefac-cycle-board-move-'));
   async function start() {
-    const app = createApp({ dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
+    const app = createApp({ identity: 'trusted-header', dataDir: dir, outboundWorker: false, deadlineReminderWorker: false });
     const server = app.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     return { app, server, base: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api` };

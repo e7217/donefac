@@ -5,6 +5,7 @@ import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { holdDocumentSaves } from './document-save-helpers';
 import { runDocumentMenuAction } from './document-editor-helpers';
+import { signInAs } from './auth-helpers';
 
 interface CollaborativeFixture { document: DocPage; requests: APIRequestContext; actorIds: string[]; initialText: string }
 const test = base.extend<{ collaborativeDocument: CollaborativeFixture }>({
@@ -32,7 +33,7 @@ const test = base.extend<{ collaborativeDocument: CollaborativeFixture }>({
 });
 
 async function setActor(context: BrowserContext, actorId: string) {
-  await context.addInitScript(value => localStorage.setItem('donefac.actor', value), actorId);
+  await signInAs(context, actorId, { reload: false });
 }
 async function open(page: Page, document: DocPage) {
   await page.goto(`/#/${document.projectId}/documents/${document.id}`);

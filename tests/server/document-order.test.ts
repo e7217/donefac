@@ -18,7 +18,7 @@ type OrderFailure = { details: { reason: string } };
 
 async function fixture(t: TestContext) {
   const dataDir = mkdtempSync(join(tmpdir(), 'donefac-order-http-'));
-  const runtime = createApp({ dataDir, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const address = server.address();

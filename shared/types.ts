@@ -279,6 +279,21 @@ export type Priority = keyof typeof PRIORITY;
 export const ISSUE_TYPES = ['큰틀', '작업', '부작업', '버그', '개선', '신규', '요구사항', '회의', '기획'] as const;
 export interface User { id: string; name: string; email: string; color: string; version?: number }
 export interface UserEmailChangeResult { user: User; appliedVersion: number; duplicate: boolean }
+/** Workspace-level role. Admins manage members and workspace-wide settings. */
+export type WorkspaceRole = 'admin' | 'member';
+/** A workspace member's account state. `activated` is false until the member sets a password. */
+export interface WorkspaceMember {
+  userId: string; role: WorkspaceRole; disabledAt: string | null; activated: boolean;
+  lastSignInAt: string | null; version: number;
+}
+/** `GET /api/auth/session`. `setup-required` means no administrator can sign in yet. */
+export type AuthSession =
+  | { status: 'authenticated'; user: User; role: WorkspaceRole }
+  | { status: 'anonymous'; setupRequired: boolean; localSetup?: boolean };
+/** A one-time link that lets a member set (or reset) a password. Shown to admins once. */
+export interface PasswordLink { userId: string; token: string; expiresAt: string }
+/** What the password page shows before the member chooses a password. */
+export interface PasswordLinkInfo { name: string; email: string; activated: boolean; expiresAt: string }
 export type LegacyFormat = 'jira-backup-xml' | 'jira-search-xml' | 'jira-csv' | 'jira-json' | 'confluence-xml';
 export type LegacyRecordKind = 'identity' | 'project' | 'issue' | 'page' | 'comment' | 'revision' | 'history' | 'attachment' | 'relation' | 'field' | 'option' | 'workflow';
 export type LegacyValue = string | number | boolean | null | LegacyValue[] | {[key:string]:LegacyValue};

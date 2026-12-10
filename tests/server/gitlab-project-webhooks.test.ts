@@ -75,7 +75,7 @@ async function gitlab(t: TestContext, handler: (call: RemoteCall, response: Serv
 
 async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'donefac-gitlab-project-webhooks-'));
-  const start = () => createApp({ dataDir: directory, outboundWorker: false, gitlabWebhookPublicOrigin: publicOrigin });
+  const start = () => createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false, gitlabWebhookPublicOrigin: publicOrigin });
   let runtime = start();
   let server = createServer(runtime.app);
   let baseUrl = await listen(server);

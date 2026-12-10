@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Page } from '@playwright/test';
 import type { Issue, TrashPage, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function read<T>(response: APIResponse, status = 200) {
   expect(response.status(), await response.text()).toBe(status);
@@ -21,7 +22,7 @@ async function createIssue(request: APIRequestContext, title: string) {
 }
 
 async function openIssue(page: Page, issue: Issue, actorId: string, query = '') {
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actorId);
+  await signInAs(page, actorId, { reload: false });
   await page.goto(`/#/${issue.projectId}/issues?issue=${issue.id}${query}`);
   const panel = page.getByRole('dialog', { name: issue.title, exact: true });
   await expect(panel).toBeVisible();

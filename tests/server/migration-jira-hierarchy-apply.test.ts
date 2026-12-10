@@ -15,7 +15,7 @@ import type {
 
 async function workspace(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-jira-hierarchy-'));
-  const runtime = createApp({ dataDir: directory, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   const db = new DatabaseSync(join(directory, 'donefac.sqlite'));
   db.exec('PRAGMA busy_timeout=5000');

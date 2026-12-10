@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { expect, test, type APIRequestContext, type APIResponse } from '@playwright/test';
 import type { AutomationRule, GitlabSettings, Issue, IssueAutomationRunPage, Project, ProjectWorkflow, WorkspaceSnapshot } from '../../shared/types';
 import { issueProperties, issuePropertyButton, setIssueProperty, waitIssueSaved } from './issue-detail-helpers';
+import { signInAs } from './auth-helpers';
 
 async function json<T>(response: APIResponse, status = 200): Promise<T> {
   expect(response.status(), await response.text()).toBe(status);
@@ -52,7 +53,7 @@ test('360px 티켓에서 GitLab 상태 자동화 차단을 확인하고 초안�
     const headers = { 'X-Gitlab-Token': secret, 'X-Gitlab-Event': 'Merge Request Hook', 'webhook-id': eventId };
 
     await page.setViewportSize({ width: 360, height: 820 });
-    await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), editor.id);
+    await signInAs(page, editor.id, { reload: false });
     await page.goto(`/#/${project.id}/issues?issue=${issue.id}`);
     const ticket = page.getByRole('dialog');
     const title = ticket.getByRole('textbox', { name: '제목', exact: true });

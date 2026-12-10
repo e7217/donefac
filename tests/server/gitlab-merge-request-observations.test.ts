@@ -47,7 +47,7 @@ test('scoped MR reads establish a monotone baseline that survives restart and va
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
   async function startWorkspace() {
-    const runtime = createApp({ dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir, seed: true, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;

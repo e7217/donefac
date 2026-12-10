@@ -23,7 +23,7 @@ const bulkPath = (projectId: string, action: 'preview' | 'apply') => `/projects/
 async function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-workflow-status-migration-'));
   async function start() {
-    const runtime = createApp({ dataDir: directory, outboundWorker: false });
+    const runtime = createApp({ identity: 'trusted-header', dataDir: directory, outboundWorker: false });
     const server = runtime.app.listen(0, '127.0.0.1');
     await once(server, 'listening');
     const address = server.address();

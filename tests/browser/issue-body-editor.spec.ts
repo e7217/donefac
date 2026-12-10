@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext, type APIResponse, type Locator, type Page } from '@playwright/test';
 import type { AttachmentHead, Issue, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 // Runs once the editor is wired into the issue panel with autosave (Task 7).
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=', 'base64');
@@ -18,7 +19,7 @@ async function setup(page: Page, request: APIRequestContext, description: string
   const issue = await read<Issue>(await request.post('/api/issues', { headers, data: {
     projectId: project.id, title, description, ...(descriptionFormat ? { descriptionFormat } : {}),
   } }), 201);
-  await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+  await signInAs(page, actor.id, { reload: false });
   return { project, headers, issue };
 }
 

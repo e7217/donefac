@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { DocPage, Issue, Project, WorkspaceSnapshot } from '../../shared/types';
 import { issueSaveStatus } from './issue-detail-helpers';
+import { signedInUserId } from './auth-helpers';
+import { blockCollaborationStart, failDocumentSaves, waitManualEditor } from './document-save-helpers';
 
 type NavigationFixture = {
   requests: APIRequestContext;
@@ -151,36 +153,28 @@ test('잘못된 주소는 앱을 중단시키지 않고 문서 주소의 프로�
   expect(errors).toEqual([]);
 });
 
-test('문서 작업자 전환은 초안을 분리하고 가져오기 승인 뒤에는 이전 ID의 로컬 초안을 비운다', async ({ page, syntheticNavigation }) => {
-  const { document, initialText, workspace, requests } = syntheticNavigation;
+test('가져오기 승인 뒤에는 이전 ID의 로컬 문서 초안을 비운다', async ({ page, syntheticNavigation }) => {
+  const { document, initialText, requests } = syntheticNavigation;
+  // Unsaved drafts are kept in this browser only by the manual editor, while its saves are refused.
+  await blockCollaborationStart(page);
+  await failDocumentSaves(page, document.id);
   await page.goto(`/#/${document.projectId}/documents/${document.id}`);
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
   const editor = page.locator('.docs-prose');
   await expect(title).toHaveValue(document.title);
   await expect(editor).toContainText(initialText);
-  const picker = page.getByLabel('작업자 선택', { exact: true });
-  const originalActor = await picker.inputValue();
-  const otherActor = workspace.users.find(user => user.id !== originalActor)!.id;
-  const draftText = '이전 작업자에게만 남겨둘 미저장 합성 초안입니다.';
+  await waitManualEditor(page);
+  const originalActor = await signedInUserId(page);
+  const draftText = '가져오기 전에 남겨둔 미저장 합성 초안입니다.';
   await editor.fill(draftText);
-  page.once('dialog', dialog => dialog.dismiss());
-  await picker.selectOption(otherActor);
-  await expect(picker).toHaveValue(originalActor);
-  await expect(editor).toContainText(draftText);
-  page.once('dialog', dialog => dialog.accept());
-  await picker.selectOption(otherActor);
-  await expect(picker).toHaveValue(otherActor);
-  await expect(editor).toContainText(initialText);
-  await expect(editor).not.toContainText(draftText);
-  await picker.selectOption(originalActor);
-  await expect(editor).toContainText(draftText);
+  const draftKey = `donefac:document-draft:${originalActor}:${document.id}`;
+  await expect.poll(() => page.evaluate(key => Boolean(localStorage.getItem(key)), draftKey)).toBe(true);
 
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: '워크스페이스 설정', exact: true }).click();
   // Backup import lives in the '데이터' settings section.
   await page.getByRole('navigation', { name: '설정 섹션' }).getByRole('button', { name: '데이터', exact: true }).click();
   await expect(page).toHaveURL(/\/settings\?section=data$/);
-  const draftKey = `donefac:document-draft:${originalActor}:${document.id}`;
   await expect.poll(() => page.evaluate(key => Boolean(localStorage.getItem(key)), draftKey)).toBe(true);
   await page.evaluate(() => localStorage.setItem('navigation-test-marker', 'keep'));
 

@@ -13,7 +13,7 @@ import type {
 
 async function open(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'donefac-completion-records-backup-'));
-  const service = createApp({ dataDir: directory });
+  const service = createApp({ identity: 'trusted-header', dataDir: directory });
   const server = service.app.listen(0, '127.0.0.1');
   t.after(async () => {
     await new Promise<void>(resolve => server.close(() => resolve()));

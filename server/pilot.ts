@@ -1,5 +1,5 @@
 import express from 'express';
-import { fstatSync, readFileSync, statSync } from 'node:fs';
+import { fstatSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
@@ -38,9 +38,12 @@ try {
 
 const access = createPilotAccess();
 const confluenceReview = await readPilotConfluenceReview(process.env, Boolean(access), process.stdin);
-const teamIndex = access ? readFileSync(index, 'utf8').replace('</head>', '<meta name="donefac-pilot-access" content="enabled"></head>') : null;
 const api = createApp({
   dataDir,
+  // A pilot served to the team (DONEFAC_PILOT_ORIGIN) requires personal sign-in. Without a team
+  // address it listens on loopback only for local rehearsal, as before, and signs the browser
+  // in as the first member.
+  testLogin: !access,
   migrationRehearsal,
   browserOrigin: access?.origin,
   gitlabWebhookPublicOrigin: access?.origin,
@@ -53,10 +56,7 @@ const api = createApp({
 const web = express();
 web.disable('x-powered-by');
 if (access) web.use(access.middleware);
-web.get('/', (_request, response) => {
-  if (teamIndex !== null) response.type('html').send(teamIndex);
-  else response.sendFile(index, { headers: { 'Cache-Control': 'no-cache' } });
-});
+web.get('/', (_request, response) => response.sendFile(index, { headers: { 'Cache-Control': 'no-cache' } }));
 web.get('/donefac.svg', (_request, response) => response.sendFile(join(webDirectory, 'donefac.svg')));
 web.use('/assets', express.static(assetDirectory, { index: false, redirect: false, immutable: true, maxAge: '1y' }));
 web.use('/assets', (_request, response) => response.sendStatus(404));
@@ -94,4 +94,7 @@ server.once('error', error => { console.error(error); finish(1); });
 server.listen(port, '127.0.0.1', () => {
   const address = server.address();
   if (address && typeof address !== 'string') console.log(`Donefac pilot listening on http://127.0.0.1:${address.port}`);
+  const setup = api.setupToken();
+  const base = access?.origin ?? (address && typeof address !== 'string' ? `http://127.0.0.1:${address.port}` : '');
+  if (setup) console.log(`Donefac first administrator setup: ${base}/#/setup/${setup}`);
 });

@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { DOCUMENT_CONTENT_SCHEMA_VERSION } from '../../shared/document-nodes';
 import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, DocumentPublicationList, DocumentPublicationView, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 async function publicationFixture(request: APIRequestContext) {
   const workspace = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -68,14 +69,13 @@ test('검토함에서 버전을 열고 새 발행 뒤에도 처음 발행한 본
 
     await page.setViewportSize({ width: 360, height: 820 });
     await page.goto(`/#/${project.id}/overview`);
-    const actor = page.getByLabel('작업자 선택', { exact: true });
-    await expect(actor).toBeVisible();
+    await expect(page.getByRole('button', { name: /^계정 메뉴: / }).first()).toBeVisible();
     // The first workspace snapshot predates this document. The row still opens
     // through the normal route after it refreshes the workspace on demand.
     const assigned = await create(`맡은 검토 ${key}`, '검토 당시 안내 문구', project.id);
     const assignedState = await transition(assigned, await state(assigned), author.id, 'request');
     const inbox = page.getByRole('button', { name: '검토함·발행본', exact: true });
-    await actor.selectOption(reviewer.id);
+    await signInAs(page, reviewer.id);
     await expect(inbox).toHaveAttribute('aria-description', '배정된 검토 1개');
     await inbox.click();
     const library = page.getByRole('region', { name: '문서 검토·발행 목록' });
@@ -102,7 +102,7 @@ test('검토함에서 버전을 열고 새 발행 뒤에도 처음 발행한 본
     await page.goBack();
     await expect(assignedTab).toHaveAttribute('aria-selected', 'true');
     await expect(assignedRow).toHaveCount(0);
-    await actor.selectOption(author.id);
+    await signInAs(page, author.id);
     const requestedTab = library.getByRole('tab', { name: '내 요청', exact: true });
     await requestedTab.click();
     await expect(page).toHaveURL(/\/publication\/requested$/);
@@ -175,7 +175,6 @@ test('360px 검토함에서 프로젝트와 검색 페이지를 주소로 복원
   const next = pagination.getByRole('button', { name: '검토·발행 다음 페이지', exact: true });
   const reviewRows = library.getByRole('button', { name: `${title} 검토본 열기`, exact: true });
   const publishedRows = library.getByRole('button', { name: `${title} 발행본 열기`, exact: true });
-  const actor = page.getByLabel('작업자 선택', { exact: true });
   const dialog = page.getByRole('dialog', { name: '문서 검토·발행', exact: true });
 
   async function submitFilters() {
@@ -217,7 +216,7 @@ test('360px 검토함에서 프로젝트와 검색 페이지를 주소로 복원
       await transition(decoy, await state(decoy), author.id, 'request');
     }
 
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), reviewer.id);
+    await signInAs(page, reviewer.id, { reload: false });
     await page.goto(`/#/${contextProject.id}/publication/assigned`);
     await expect(library.getByRole('tab', { name: '내 검토', exact: true })).toHaveAttribute('aria-selected', 'true');
     await submitFilters();
@@ -283,8 +282,8 @@ test('360px 검토함에서 프로젝트와 검색 페이지를 주소로 복원
     await expectQueue('published', 0);
     await expect(publishedRows.first()).toBeFocused();
     await openPublishedDocument();
-    await actor.selectOption(author.id);
-    await expect(actor).toHaveValue(author.id);
+    await signInAs(page, author.id);
+    expect(await signedInUserId(page)).toBe(author.id);
     await page.goBack();
     await expectQueue('published', 0);
     await expect(publishedRows).toHaveCount(2);

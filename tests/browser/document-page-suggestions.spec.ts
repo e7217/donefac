@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret } from './document-editor-helpers';
 import { waitCollaborationStarted, waitDocumentSaved } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const introduction = '참고 자료';
@@ -115,7 +116,7 @@ test('공동 편집 중 다른 사용자가 수정하면 열린 제안을 닫고
   try {
     const enabled = await request.post(`/api/documents/${source.id}/collaboration/enable`, { data: { expectedVersion: source.version } });
     expect(enabled.ok(), await enabled.text()).toBe(true);
-    await context.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[1].id);
+    await signInAs(context, users[1].id, { reload: false });
     const peer = await context.newPage();
     await Promise.all([open(page, source), open(peer, source)]);
     await expect(page.locator('.docs-collaboration-state')).toHaveText('서버에 동기화됨');

@@ -97,7 +97,7 @@ test('revision selection pages contain only summaries and exact reads follow tra
 
 test('version-specific links download the saved file through trash and backup without sharing archived files across documents', async t => {
   const scratch = mkdtempSync(join(tmpdir(), 'donefac-revision-files-'));
-  const runtime = createApp({ dataDir: scratch, outboundWorker: false });
+  const runtime = createApp({ identity: 'trusted-header', dataDir: scratch, outboundWorker: false });
   const server = runtime.app.listen(0, '127.0.0.1');
   t.after(async () => {
     try { await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())); }

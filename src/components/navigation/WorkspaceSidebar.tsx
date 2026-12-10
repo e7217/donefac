@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type PointerEventHandler, type ReactNode } from 'react';
-import { BarChart3, BookOpen, CalendarRange, ChevronDown, ChevronRight, CircleDot, ClipboardList, Command, GitBranch, KeyRound,
+import { BarChart3, BookOpen, CalendarRange, ChevronDown, ChevronRight, CircleDot, ClipboardList, Command, GitBranch,
   Inbox, LayoutDashboard, ListTodo, MoreHorizontal, Plus, Search, Settings2, Star, Trash2, X, type LucideIcon } from 'lucide-react';
 import type { Project } from '@/shared/types';
 import { Button } from '@/src/components/ui/button';
@@ -25,7 +25,6 @@ type WorkspaceSidebarProps = {
   myWorkCount: number;
   issueCount: number;
   environmentLabel: string;
-  pilotAccess: boolean;
   onNavigate: (view: SidebarView) => void;
   onOpenGroup: (group: NavGroupId) => void;
   onSelectProject: (id: string) => void;
@@ -156,9 +155,6 @@ export function WorkspaceSidebar(props: WorkspaceSidebarProps) {
       <SidebarMenu>
         <SidebarMenuItem><NavItem icon={Trash2} label="휴지통" active={location.view === 'trash'} onClick={() => onNavigate('trash')}/></SidebarMenuItem>
         <SidebarMenuItem><NavItem icon={Settings2} label="워크스페이스 설정" active={location.view === 'settings'} onClick={() => onNavigate('settings')}/></SidebarMenuItem>
-        {props.pilotAccess && <SidebarMenuItem><SidebarMenuButton asChild tooltip="팀 접속" className="nav-item">
-          <a href="/pilot-access" target="_blank" rel="noopener noreferrer"><KeyRound aria-hidden="true"/><span className="min-w-0 flex-1 truncate">팀 접속</span></a>
-        </SidebarMenuButton></SidebarMenuItem>}
       </SidebarMenu>
       <div className="mt-2 border-t border-border-subtle pt-2 group-data-[collapsible=icon]:hidden">{props.user}</div>
       <div className="local-status flex items-center gap-1.5 px-2.5 pt-2 text-2xs text-fg-tertiary group-data-[collapsible=icon]:hidden">

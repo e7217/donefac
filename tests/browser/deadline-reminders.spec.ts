@@ -4,6 +4,7 @@ import { calendarDate, calendarDay } from '../../shared/calendar';
 import { reservationLocalDateTime } from '../../shared/time-reservations';
 import type { DeadlineReminderPreferences, Issue, TeamNotificationPage, TeamOverviewResult, User, WorkspaceSnapshot } from '../../shared/types';
 import { projectWorkflow } from '../../shared/workflow-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 test.use({ viewport: { width: 360, height: 820 }, timezoneId: 'America/Los_Angeles' });
 
@@ -27,13 +28,12 @@ async function makeRecipient(request: APIRequestContext, name: string) {
 }
 
 async function openSettings(page: Page, projectId: string, recipient: User) {
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), recipient.id);
+  await signInAs(page, recipient.id, { reload: false });
   await page.goto(`/#/${projectId}/settings`);
-  const actor = page.getByLabel('작업자 선택', { exact: true });
-  await expect(actor).toHaveValue(recipient.id, { timeout: 35_000 });
+  await expect(page.getByRole('button', { name: `계정 메뉴: ${recipient.name}`, exact: true }).first()).toBeVisible({ timeout: 35_000 });
+  expect(await signedInUserId(page)).toBe(recipient.id);
   const settings = page.getByRole('region', { name: '업무 종료일 알림', exact: true });
   return {
-    actor,
     settings,
     days: settings.getByRole('combobox', { name: '종료일 전 알림', exact: true }),
     todayToggle: settings.getByRole('checkbox', { name: '종료일 당일', exact: true }),
@@ -77,7 +77,7 @@ test('360px에서 담당 업무의 서울 기준 종료일 알림을 설정하�
   try {
     const editorPreferences = await preferences(editorHeaders);
     expect(await preferences()).toEqual(defaultPreferences);
-    const { actor, days, todayToggle, overdueToggle, save } = await openSettings(page, project.id, recipient);
+    const { days, todayToggle, overdueToggle, save } = await openSettings(page, project.id, recipient);
     await expect(days).toHaveValue('0');
     await expect(todayToggle).not.toBeChecked();
     await expect(overdueToggle).not.toBeChecked();
@@ -134,9 +134,9 @@ test('360px에서 담당 업무의 서울 기준 종료일 알림을 설정하�
     await expect(days).toHaveValue('2');
     await expect(todayToggle).toBeChecked();
     await expect(overdueToggle).toBeChecked();
-    await actor.selectOption(editor.id);
+    await signInAs(page, editor.id);
     await expect(days).toHaveValue(String(editorPreferences.daysBefore));
-    await actor.selectOption(recipient.id);
+    await signInAs(page, recipient.id);
     await expect(days).toHaveValue('2');
     expect(await preferences(editorHeaders)).toEqual(editorPreferences);
 

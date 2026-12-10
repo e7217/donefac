@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import type { User, UserEmailChangeResult, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 test('팀원 이메일 충돌에서 초안을 유지하고 응답이 끊기면 이후 변경을 덮어쓰지 않고 저장을 확인한다', async ({ page, request }) => {
   const initial = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
@@ -13,7 +14,7 @@ test('팀원 이메일 충돌에서 초안을 유지하고 응답이 끊기면 �
   const received: { body: string | null; actor: string | undefined }[] = [];
   let committed: UserEmailChangeResult | undefined;
   let rejectRefresh = false;
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), actor.id);
+  await signInAs(page, actor.id, { reload: false });
   await page.setViewportSize({ width: 360, height: 800 });
   try {
     await page.goto(`/#/${initial.projects[0].id}/settings`);

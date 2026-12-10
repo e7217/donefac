@@ -32,12 +32,12 @@ test('marked data refuses ordinary API startup before opening SQLite, even for m
     const dataDir = join(scratch, String(index));
     mkdirSync(dataDir);
     makeMarker(join(dataDir, PILOT_REHEARSAL_DIRECTORY));
-    assert.throws(() => createApp({ dataDir }), reviewOnly);
+    assert.throws(() => createApp({ identity: 'trusted-header', dataDir }), reviewOnly);
     assertStoreUnopened(dataDir);
   }
 
   const dataDir = join(scratch, 'unmarked');
-  const ordinary = createApp({ dataDir, seed: false, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
+  const ordinary = createApp({ identity: 'trusted-header', dataDir, seed: false, outboundWorker: false, deadlineReminderWorker: false, recurringIssueWorker: false });
   try { assert.ok(existsSync(join(dataDir, 'donefac.sqlite'))); }
   finally { ordinary.close(); }
 });
@@ -60,7 +60,7 @@ test('pilot startup refuses marked data and refuses team access in rehearsal mod
     assert.doesNotMatch(result.stdout, /listening/);
     assertStoreUnopened(dataDir);
   }
-  assert.throws(() => createApp({ dataDir, migrationRehearsal: true, browserOrigin: 'https://example.invalid' }), teamAccess);
+  assert.throws(() => createApp({ identity: 'trusted-header', dataDir, migrationRehearsal: true, browserOrigin: 'https://example.invalid' }), teamAccess);
   assertStoreUnopened(dataDir);
 });
 
@@ -70,7 +70,7 @@ test('isolated app startup forces demo data and scheduled work off for a rehears
   const work = t.mock.method(OutboundWebhookService.prototype, 'tick', async () => 0);
   const deadline = t.mock.fn(() => new Date());
   const recurring = t.mock.fn(() => new Date());
-  const service = createApp({ dataDir, migrationRehearsal: true, seed: true, outboundWorker: true,
+  const service = createApp({ identity: 'trusted-header', dataDir, migrationRehearsal: true, seed: true, outboundWorker: true,
     deadlineReminderWorker: true, deadlineReminderClock: deadline, deadlineReminderIntervalMs: 10,
     recurringIssueWorker: true, recurringIssueClock: recurring, recurringIssueIntervalMs: 10 });
   try {

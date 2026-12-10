@@ -1,5 +1,26 @@
 # 자동화 API
 
+## 로그인과 작업자
+
+브라우저용 `/api`는 로그인 세션이 필요하다. 세션이 없으면 `401`과 `details.reason: "unauthenticated"`를 돌려준다. 로그인한 팀원이 작업자이며, 요청의 `X-Actor-Id` 헤더는 세션의 팀원으로 바뀐다. 본문의 `actorId`가 작업자를 정하지 않는다(자동화 규칙의 `actorId`처럼 대상 값을 뜻하는 필드는 그대로 저장한다). 세션 쿠키(`donefac-session`, HTTPS 팀 주소에서는 `__Host-donefac-session`)는 HttpOnly·SameSite=Lax이고 서버에는 해시만 저장한다. 다른 사이트에서 보낸 상태 변경 요청(`Sec-Fetch-Site: cross-site`)은 `403`이다.
+
+| 경로 | 설명 |
+|---|---|
+| `GET /api/auth/session` | `{status:"authenticated",user,role}` 또는 `{status:"anonymous",setupRequired}` |
+| `POST /api/auth/login` | `{email,password}`. 틀리면 `401`, 비활성 계정은 `403`, 같은 이메일로 5번 넘게 틀리면 점점 길게(최대 30초) `429` |
+| `POST /api/auth/logout` | 세션을 지우고 그 세션의 공동 편집 연결을 닫는다 |
+| `POST /api/auth/setup` | `{token,name,email,password}`. 로그인할 수 있는 관리자가 없을 때 서버 로그의 일회용 토큰으로 첫 관리자를 만든다. 같은 이메일의 팀원이 있으면 그 팀원이 관리자가 된다 |
+| `GET /api/auth/password-links/:token` | 비밀번호 설정 링크의 대상 팀원 이름·이메일·활성화 여부 |
+| `POST /api/auth/password-links/:token` | `{password}`. 비밀번호를 정하고 로그인한다. 링크는 한 번만 쓰고 그 팀원의 다른 세션은 끝난다 |
+| `POST /api/auth/password` | `{currentPassword,password}`. 현재 세션을 뺀 나머지 세션을 끝낸다 |
+| `GET /api/workspace-members` | 팀원별 `{userId,role,disabledAt,activated,lastSignInAt,version}` |
+| `PATCH /api/workspace-members/:userId` | 관리자 전용. `{role,expectedVersion}` 또는 `{disabled,expectedVersion}`. 다른 관리자가 먼저 바꿨으면 `409`(`member_changed`), 마지막 관리자를 강등·비활성화하면 `409`(`last_admin`) |
+| `POST /api/workspace-members/:userId/password-link` | 관리자 전용. 72시간 동안 한 번 쓰는 `{userId,token,expiresAt}`를 만들고 그 팀원의 이전 링크를 무효로 한다 |
+
+비밀번호는 10자 이상이며 scrypt로 해시한다. 팀원 추가(`POST /api/users`), 다른 팀원 정보 변경, 백업 내보내기·가져오기, GitLab 연결 설정과 프로젝트 웹훅 등록, 자동화 규칙, 외부 웹훅, 원본 패키지, 이관 미리보기·적용은 워크스페이스 관리자만 할 수 있다(`403`, `details.reason: "admin_required"`). 비활성화한 팀원의 세션·API 키·공동 편집 연결은 바로 끊긴다. 계정 정보(비밀번호 해시·세션·역할)는 물리 백업에는 들어가지만 자체 JSON 백업에는 들어가지 않는다.
+
+## API 키
+
 설정의 **API 키**에서 현재 작업자의 키를 발급한다. 읽기/쓰기 권한, 전체 또는 선택한 프로젝트, 만료 시각을 지정할 수 있다. 원문 키는 발급 직후 한 번만 표시된다. 서버에는 해시만 보관하며 목록·워크스페이스 백업에는 원문이 포함되지 않는다.
 
 자동화 클라이언트는 `/api/v1` 경로와 `Authorization: Bearer ...` 헤더를 사용한다. 키를 회수하거나 만료되면 사용할 수 없다. 변경 이력의 작업자는 키 소유자로 고정된다. 요청의 `X-Actor-Id`나 `actorId`로 다른 작업자를 지정하지 않는다.
@@ -217,7 +238,7 @@ Jira 이관 원본에서 양쪽 업무와 방향을 확인하면 응답에 `veri
 
 ## 팀원 이메일 변경
 
-`PATCH /api/users/:id`에 `X-Actor-Id`와 `{email,expectedVersion,restoreGeneration,requestId}`를 보낸다. `expectedVersion`과 `restoreGeneration`은 현재 워크스페이스에서 읽고, 버전이 없는 기존 팀원은 `1`을 사용한다. 최초 적용은 `{user,appliedVersion,duplicate:false}`를 반환한다. 같은 작업자와 UUID v4 요청을 다시 보내면 `duplicate:true`와 최초 적용 버전, 현재 팀원 정보를 반환한다. 그 사이 저장된 이메일은 유지된다.
+`PATCH /api/users/:id`에 `{email,expectedVersion,restoreGeneration,requestId}`를 보낸다. 워크스페이스 관리자나 그 팀원 본인만 바꿀 수 있다. `expectedVersion`과 `restoreGeneration`은 현재 워크스페이스에서 읽고, 버전이 없는 기존 팀원은 `1`을 사용한다. 최초 적용은 `{user,appliedVersion,duplicate:false}`를 반환한다. 같은 작업자와 UUID v4 요청을 다시 보내면 `duplicate:true`와 최초 적용 버전, 현재 팀원 정보를 반환한다. 그 사이 저장된 이메일은 유지된다.
 
 다른 작업자가 먼저 변경했으면 `409`와 `details.reason: "member_changed"`, `details.currentUser`를 반환한다. 다른 내용으로 같은 요청 ID를 사용하거나 복원 세대가 다를 때도 `409`를 반환한다. 이메일을 바꿔도 팀원 ID와 발급한 API 키는 유지된다. `{email}`만 보내는 기존 호출은 이전과 같은 팀원 응답 형식을 사용한다.
 

@@ -10,7 +10,7 @@ import type { GitlabLink, Issue, IssueViewSortRule, PlanningItem, PlanningKind, 
 
 async function fixture(directory?: string) {
   const dir = directory || mkdtempSync(join(tmpdir(), 'donefac-views-'));
-  const runtime = createApp({dataDir:dir});
+  const runtime = createApp({ identity: 'trusted-header', dataDir:dir});
   const server = runtime.app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   const address = server.address();

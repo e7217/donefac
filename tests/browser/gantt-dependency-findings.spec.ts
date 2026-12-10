@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type APIResponse, type Locator, type Response } from '@playwright/test';
 import type { AutomaticSchedulePreview, Dependency, Issue, IssueRelation, Project, SavedView,
   SchedulePasteApplyResult, WorkCalendar, WorkspaceSnapshot } from '../../shared/types';
+import { signInAs } from './auth-helpers';
 
 async function expectUsableFocus(field: Locator) {
   await expect(field).toBeFocused();
@@ -259,7 +260,7 @@ test('360px 팀 간트에서 가려진 프로젝트 간 차단의 날짜 충돌�
     const relation = await block(source, target), missingRelation = await block(source, missing);
     const ignored = [await block(completed, target), await block(source, outside)];
     const route = `#/${receiving.id}/gantt?${new URLSearchParams({ scope: 'team', ganttProject: receiving.id, ganttQ: prefix })}`;
-    await page.addInitScript(id => localStorage.setItem('donefac.actor', id), actor.id);
+    await signInAs(page, actor.id, { reload: false });
     await page.goto(`/${route}`);
     const chart = page.getByRole('region', { name: '간트 차트', exact: true });
     const row = (issue: Issue) => chart.locator(`[data-issue-id="${issue.id}"]`);

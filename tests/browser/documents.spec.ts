@@ -7,6 +7,7 @@ import { issueDialog, issueSaveStatus, waitIssueSaved } from './issue-detail-hel
 import { openDocumentPanel, openDocumentPanelTab } from './document-panel-helpers';
 import { insertDocumentBlock, expectDocumentMenuItem } from './document-editor-helpers';
 import { blockCollaborationStart, documentSaveState, failDocumentSaves, holdDocumentSaves, waitCollaborationStarted, waitDocumentEditable, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs, signedInUserId } from './auth-helpers';
 
 const richParagraph = (text: string): RichContent => ({
   type: 'doc',
@@ -69,6 +70,13 @@ async function openDocument(page: Page, document: DocPage) {
 }
 
 const issuesNavigation = (page: Page) => page.locator('.project-navigation').getByRole('button', { name: /^업무(?: \d+)?$/ });
+
+/** Signs in as another member on an open page, accepting the leave prompt an unsent draft raises. */
+async function signInLeavingPage(page: Page, userId: string) {
+  const accept = (dialog: Dialog) => { if (dialog.type() === 'beforeunload') void dialog.accept(); };
+  page.on('dialog', accept);
+  try { await signInAs(page, userId); } finally { page.off('dialog', accept); }
+}
 
 async function loseFirstSaveResponse(page: Page, path: string) {
   const attempts: unknown[] = [];
@@ -456,7 +464,7 @@ test('수동 문서의 제목 초안은 다른 사용자가 저장한 본문·�
     if (request.url().endsWith(path) && request.method() === 'PATCH') browserWrites.push(request.postDataJSON());
   });
 
-  await page.addInitScript(actorId => localStorage.setItem('donefac.actor', actorId), document.authorId);
+  await signInAs(page, document.authorId, { reload: false });
   await blockCollaborationStart(page);
   await openDocument(page, document);
   const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
@@ -766,8 +774,7 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
     data: { projectId: document.projectId, title: `${document.title} 두 번째 문서`, content: richParagraph('두 번째 합성 문서') },
   })).json() as DocPage;
   await openDocument(page, document);
-  const actorPicker = page.getByLabel('작업자 선택', { exact: true });
-  const initialActor = await actorPicker.inputValue();
+  const initialActor = await signedInUserId(page);
   const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
   const otherActor = snapshot.users.find(user => user.id !== initialActor);
   expect(otherActor).toBeDefined();
@@ -792,13 +799,13 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   await page.locator('.docs-tree-link').getByText(document.title, { exact: true }).click();
   await expect(commentInput).toHaveValue(commentA);
 
-  page.once('dialog', dialog => dialog.accept());
-  await actorPicker.selectOption(otherActor!.id);
-  await expect(actorPicker).toHaveValue(otherActor!.id);
+  // Unsent comments belong to the member: another member signed in on this browser starts empty.
+  await signInLeavingPage(page, otherActor!.id);
+  await openDocumentPanel(page);
   await expect(commentInput).toHaveValue('');
   await commentInput.fill(commentOtherActor);
-  page.once('dialog', dialog => dialog.accept());
-  await actorPicker.selectOption(initialActor);
+  await signInLeavingPage(page, initialActor);
+  await openDocumentPanel(page);
   await expect(commentInput).toHaveValue(commentA);
 
   page.once('dialog', dialog => dialog.dismiss());
@@ -820,63 +827,6 @@ test('보내지 않은 문서 댓글은 이동을 막고 문서·작업자별로
   await openDocumentPanel(page);
   await expect(commentInput).toHaveValue('');
   await expect(page.locator('.docs-comment p')).toHaveText(commentA);
-});
-
-test('문서 저장 응답을 기다리는 동안 작업자 전환을 막고 다른 작업자의 초안은 보존한다', async ({ page, syntheticDocument }) => {
-  const { document, requests } = syntheticDocument;
-  await blockCollaborationStart(page);
-  await openDocument(page, document);
-  const picker = page.getByLabel('작업자 선택', { exact: true });
-  const actorA = await picker.inputValue();
-  const snapshot = await (await requests.get('/api/workspace')).json() as WorkspaceSnapshot;
-  const actorB = snapshot.users.find(user => user.id !== actorA);
-  expect(actorB).toBeDefined();
-
-  // Actor B's saves fail, so B's draft stays local; actor A's save waits for the gate.
-  let releaseResponse = () => {};
-  const responseGate = new Promise<void>(resolve => { releaseResponse = resolve; });
-  let observeRequest = () => {};
-  const requestObserved = new Promise<void>(resolve => { observeRequest = resolve; });
-  let requestActor = '';
-  await page.route(`**/api/documents/${document.id}`, async route => {
-    if (route.request().method() !== 'PATCH') { await route.continue(); return; }
-    const actor = route.request().headers()['x-actor-id'];
-    if (actor === actorB!.id) {
-      await route.abort('failed');
-      return;
-    }
-    requestActor = actor;
-    const response = await route.fetch();
-    observeRequest();
-    await responseGate;
-    await route.fulfill({ response });
-  });
-
-  await picker.selectOption(actorB!.id);
-  // The editor is read-only for a moment while it reloads for the new actor.
-  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
-  await page.locator('.docs-prose').fill('작업자 B의 아직 저장하지 않은 초안');
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 결과 미확인');
-  page.once('dialog', dialog => dialog.accept());
-  await picker.selectOption(actorA);
-  await expect(page.locator('.docs-prose')).not.toContainText('작업자 B의 아직 저장하지 않은 초안');
-  await expect(page.locator('.docs-prose')).toHaveAttribute('contenteditable', 'true');
-  try {
-    await page.locator('.docs-prose').fill('작업자 A가 저장하는 내용');
-    await requestObserved;
-    await expect(page.locator('.docs-save-state')).toHaveText('저장 중');
-    await picker.selectOption(actorB!.id);
-    await expect(picker).toHaveValue(actorA);
-    await expect(page.locator('.docs-prose')).toContainText('작업자 A가 저장하는 내용');
-  } finally { releaseResponse(); }
-  await expect(page.locator('.docs-save-state')).toHaveText('저장됨');
-  expect(requestActor).toBe(actorA);
-  await picker.selectOption(actorB!.id);
-  await expect(page.locator('.docs-prose')).toContainText('작업자 B의 아직 저장하지 않은 초안');
-  await expect(page.locator('.docs-save-state')).toHaveText('저장 결과 미확인');
-  const revisions = await (await requests.get(`/api/documents/${document.id}/revisions`)).json() as DocRevision[];
-  expect(revisions[0].authorId).toBe(actorA);
-  expect(revisions[0].plainText).toBe('작업자 A가 저장하는 내용');
 });
 
 test('360px에서 다른 프로젝트 연결 업무를 열고 돌아와도 문서 절과 초안을 유지한다', async ({ page, syntheticDocument }) => {

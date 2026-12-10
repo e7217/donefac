@@ -4,6 +4,7 @@ import { documentSectionHash } from '../../shared/document-sections';
 import type { DocPage, RichContent, WorkspaceSnapshot } from '../../shared/types';
 import { editorCaret } from './document-editor-helpers';
 import { blockCollaborationStart, waitDocumentSaved, waitManualEditor } from './document-save-helpers';
+import { signInAs } from './auth-helpers';
 
 const viewport = { width: 360, height: 820 };
 const headingText = '연결된 검토 절';
@@ -130,9 +131,9 @@ test('공동 편집에서 블록을 옮겨도 같은 절의 동료 입력과 커
   const peerContext = await browser.newContext({ baseURL, viewport: { width: 1050, height: 840 } });
   const offlineContext = await browser.newContext({ baseURL, viewport });
   try {
-    await page.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[0].id);
-    await peerContext.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[1].id);
-    await offlineContext.addInitScript(actor => localStorage.setItem('donefac.actor', actor), users[2].id);
+    await signInAs(page, users[0].id, { reload: false });
+    await signInAs(peerContext, users[1].id, { reload: false });
+    await signInAs(offlineContext, users[2].id, { reload: false });
     const peer = await peerContext.newPage(), offline = await offlineContext.newPage();
     const enabled = await request.post(`/api/documents/${document.id}/collaboration/enable`, { data: { expectedVersion: document.version } });
     expect(enabled.ok(), await enabled.text()).toBe(true);
