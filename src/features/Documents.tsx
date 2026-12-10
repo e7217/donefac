@@ -2956,7 +2956,9 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             <div ref={setOutlineSlot} className="docs-floating-outline-slot" />
             <div className={`docs-paper${fullWidth ? ' is-full-width' : ''}`}>
               <input ref={titleInput} className="docs-title-input" disabled={restoring || checklistReselecting} value={draft.title} onChange={event => updateDraft({ title: event.target.value })} placeholder="제목 없는 문서" aria-label="문서 제목" />
-              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span></div>
+              <div className="docs-author-row"><span className="docs-avatar" style={{ background: readableFill(documentAuthor?.color) || 'var(--chart-7)' }}>{documentAuthor?.name.slice(0, 1) || '팀'}</span><span>{authorName}</span><span className="docs-meta-dot">·</span><span>{relativeTime((latestPage ?? selectedPage).updatedAt)} 수정</span><span className={`docs-status-pill ${draft.status === 'published' ? 'is-published' : ''}`}>{draft.status === 'published' ? '공유 표시' : '초안'}</span>
+                {/* Like Notion's properties, labels sit at the end of this line; nothing follows the body. */}
+                <span className="docs-meta-dot" aria-hidden="true">·</span><DocumentLabels key={`${actorId}:${draft.id}`} labels={draft.labels} activeKey={documentLabel} disabled={restoring || checklistReselecting} onChange={labels => updateDraft({ labels })} onFilter={onChangeDocumentLabel} /></div>
 
               <div className="docs-editor-sticky">
               {/* Like Plane's sticky toolbar, formatting buttons show only when turned on in the document menu;
@@ -3109,8 +3111,6 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                     onMouseDown={event => event.preventDefault()} onClick={() => runSlash(command)}>{command.label}</button>)}
                 </div>}
               </div>
-              <DocumentLabels key={`${actorId}:${draft.id}`} labels={draft.labels} activeKey={documentLabel} disabled={restoring || checklistReselecting}
-                onChange={labels => updateDraft({ labels })} onFilter={onChangeDocumentLabel} />
             </div>
           </div>
         </main>
