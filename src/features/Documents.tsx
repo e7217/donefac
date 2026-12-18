@@ -84,7 +84,7 @@ import { CommentEditBody, CommentEditButton, CommentEditedMark, useCommentEditin
 import { COMMENT_LIST_CHANGED, CommentTrashButton } from './CommentTrashButton';
 import { CommentMentionInput, commentDraftPayload, decodeCommentDraft, emptyCommentDraft, encodeCommentDraft, sameCommentDraft, type CommentDraft } from './CommentMentions';
 import { DocumentReplyComposer, DocumentReplyList, useDocumentCommentReply } from './DocumentCommentReplies';
-import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
+import { useNotificationSubscription } from './NotificationSubscriptionButton';
 import { DocumentActionsMenu } from './DocumentActionsMenu';
 import { useDocumentFullWidthPreference, useDocumentToolbarPreference } from './document-toolbar-preference';
 import { useIsMobile } from '../hooks/use-mobile';
@@ -108,6 +108,7 @@ import './documents.css';
 import './document-comment-review.css';
 
 type Props = FeatureProps & {
+  teamDocuments: boolean;
   selectedDocumentId: string | null;
   onSelectDocument: (id: string, recovery?: { documentId: string | null; expectedRestoreGeneration?: string; beforeOpen: () => void }) => boolean;
   openDocument: (id: string, sectionId?: string) => void;
@@ -290,11 +291,13 @@ function mergeCommentUpdate(current: Comment, updated: Comment): Comment {
   return { ...latestBody, resolution: latestResolution.resolution };
 }
 
-export function Documents({ data, projectId, actorId, refresh, notify, openIssue, openDocument, selectedDocumentId, onSelectDocument,
+export function Documents({ data, projectId, teamDocuments, actorId, refresh, notify, openIssue, openDocument, selectedDocumentId, onSelectDocument,
   documentLabel, onChangeDocumentLabel, sectionId, publicationLink, onClosePublicationLink, issueDrawerOpen = false,
   commentFocus, onCopyCommentLink, onOpenIssueForReview, onOpenIssueSchedule, onOpenMigratedIssue }: Props) {
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [homeEntryReady, setHomeEntryReady] = useState<string | null>(null);
+  const spaceProjectId = teamDocuments ? null : projectId;
+  const [homeEntryReady, setHomeEntryReady] = useState<string | null>();
+  const subscription = useNotificationSubscription({ actorId, notify, targetType: 'space', targetId: documentNotificationSpaceId(spaceProjectId) });
   const [findScope, setFindScope] = useState<string | null>(null);
   const findOpener = useRef<HTMLButtonElement>(null);
   const findInput = useRef<HTMLInputElement>(null);
@@ -420,7 +423,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const [historyReload, setHistoryReload] = useState(0);
   const [newOpen, setNewOpen] = useState(false);
   const [newParent, setNewParent] = useState('');
-  const [newProject, setNewProject] = useState(projectId === 'all' ? '' : projectId);
+  const [newProject, setNewProject] = useState(spaceProjectId ?? '');
   const [newTitle, setNewTitle] = useState('');
   const [newTemplate, setNewTemplate] = useState('blank');
   const [creating, setCreating] = useState(false);
@@ -502,6 +505,13 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const treeButton = useRef<HTMLButtonElement>(null);
   const treeSearch = useRef<HTMLInputElement>(null);
   const [labelFilterOpen, setLabelFilterOpen] = useState(false);
+  const [searchSpace, setSearchSpace] = useState(spaceProjectId);
+  if (searchSpace !== spaceProjectId) {
+    setSearchSpace(spaceProjectId);
+    setTreeOpen(false);
+    setSearch('');
+    setLabelFilterOpen(false);
+  }
   const labelFilterId = useId();
   const offlineExportOpener = useRef<HTMLButtonElement>(null);
   const [offlineExport, setOfflineExport] = useState<DocumentOfflineExportScope | null>(null);
@@ -665,16 +675,14 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const moveOpen = Boolean(moveRequest);
   const copyOpen = Boolean(selectedPage && selectedPage.id === copyDocumentId);
   const orderOpen = Boolean(orderRequest);
-  const currentProject = data.projects.find(project => project.id === projectId);
+  const navigationProject = data.projects.find(project => project.id === projectId);
+  const currentProject = teamDocuments ? undefined : navigationProject;
   const pagesById = useMemo(() => new Map(data.documents.map(page => [page.id, page])), [data.documents]);
-  const configuredProjectHome = currentProject ? data.documentSpaceHomes?.find(home => home.projectId === currentProject.id) : undefined;
-  const configuredTeamHome = data.documentSpaceHomes?.find(home => home.projectId === null);
-  const projectHomePage = configuredProjectHome?.documentId ? pagesById.get(configuredProjectHome.documentId) : undefined;
-  const teamHomePage = configuredTeamHome?.documentId ? pagesById.get(configuredTeamHome.documentId) : undefined;
-  const projectHome = projectHomePage?.projectId === currentProject?.id ? projectHomePage : undefined;
-  const teamHome = teamHomePage?.projectId === null ? teamHomePage : undefined;
+  const configuredHome = data.documentSpaceHomes?.find(home => home.projectId === spaceProjectId);
+  const homePage = configuredHome?.documentId ? pagesById.get(configuredHome.documentId) : undefined;
+  const spaceHome = homePage?.projectId === spaceProjectId ? homePage : undefined;
   const moveSource = moveRequest && (pagesById.get(moveRequest.source.id) ?? moveRequest.source);
-  const scoped = useMemo(() => data.documents.filter(page => projectId === 'all' || page.projectId === projectId || page.projectId === null), [data.documents, projectId]);
+  const scoped = useMemo(() => data.documents.filter(page => page.projectId === spaceProjectId), [data.documents, spaceProjectId]);
   const activeSession = session?.document.id === selectedPageId ? session : null;
   const manualSession = activeSession?.enabled === false;
   const liveMode = Boolean(activeSession && (activeSession.enabled || archivedLiveRecovery) && !manualRecovery);
@@ -716,14 +724,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const searchPaths = useMemo(() => {
     if (!filtersActive) return new Map<string, string>();
     const currentPages = new Map(filterPages.map(page => [page.id, page]));
-    const projects = new Map(data.projects.map(project => [project.id, project.name]));
     return new Map(filterPages.map(page => {
       const parents = documentAncestors(page, currentPages).map(parent => parent.title || '제목 없는 문서');
-      const space = projectId === 'all' ? page.projectId === null ? '팀 공통 문서' : projects.get(page.projectId) : undefined;
-      if (space) parents.unshift(space);
       return [page.id, parents.join(' / ') || '최상위 문서'];
     }));
-  }, [data.projects, filterPages, filtersActive, projectId]);
+  }, [filterPages, filtersActive]);
   const visible = useMemo(() => {
     if (!filtersActive) return filterPages;
     const terms = searchKey.split(/[/\s]+/u).filter(Boolean);
@@ -1066,20 +1071,20 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
   useEffect(() => {
     if (archiveImport || selectedDocumentId || filtersActive) {
-      setHomeEntryReady(null);
+      setHomeEntryReady(undefined);
       return;
     }
     let active = true;
     // A teammate can change the home while this workspace remains open.
-    void refresh().catch(() => {}).finally(() => { if (active) setHomeEntryReady(projectId); });
+    void refresh().catch(() => {}).finally(() => { if (active) setHomeEntryReady(spaceProjectId); });
     return () => { active = false; };
-  }, [archiveImport, selectedDocumentId, filtersActive, projectId, refresh]);
+  }, [archiveImport, selectedDocumentId, filtersActive, spaceProjectId, refresh]);
   useEffect(() => {
-    if (archiveImport || selectedDocumentId || (!filtersActive && homeEntryReady !== projectId)) return;
-    if (projectHome && !filtersActive) {
-      onSelectDocument(projectHome.id);
+    if (archiveImport || selectedDocumentId || (!filtersActive && homeEntryReady !== spaceProjectId)) return;
+    if (spaceHome && !filtersActive) {
+      onSelectDocument(spaceHome.id);
     } else if (visible.length) onSelectDocument(visible[0].id);
-  }, [archiveImport, selectedDocumentId, projectHome, filtersActive, homeEntryReady, projectId, visible, onSelectDocument]);
+  }, [archiveImport, selectedDocumentId, spaceHome, filtersActive, homeEntryReady, spaceProjectId, visible, onSelectDocument]);
 
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
@@ -1510,7 +1515,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   }
 
   function openSpaceHome(page: DocPage) {
-    if (page.id !== selectedDocumentId) selectDocument(page.id);
+    if (page.id !== selectedDocumentId && !selectDocument(page.id)) return;
+    if (collapsibleTree) {
+      setTreeOpen(false);
+      treeButton.current?.focus({ preventScroll: true });
+    }
   }
 
   function openNew(parentId = '', template = 'blank') {
@@ -1521,7 +1530,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
     const parent = data.documents.find(page => page.id === parentId);
     createOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setNewParent(parentId);
-    setNewProject(parent ? parent.projectId || '' : projectId === 'all' ? '' : projectId);
+    setNewProject(parent ? parent.projectId || '' : spaceProjectId ?? '');
     setNewTemplate(template);
     setNewTitle(template === 'blank' ? '' : DOCUMENT_TEMPLATES.find(item => item.id === template)?.name || '');
     newTitleCustomized.current = false;
@@ -2477,7 +2486,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const dragAvailable = !filtersActive && !checklistReselecting && !moveOpen && !orderOpen && !copyOpen &&
     !saving && !restoring && !publicationOpen && !issueDrawerOpen;
   const helpId = useId();
-  const treeDrag = useDocumentTreeDrag(JSON.stringify([actorId, projectId, data.restoreGeneration]), dragAvailable, pagesById, (id, target) => {
+  const treeDrag = useDocumentTreeDrag(JSON.stringify([actorId, spaceProjectId, data.restoreGeneration]), dragAvailable, pagesById, (id, target) => {
     if (target.kind === 'move') {
       const page = pagesById.get(id);
       if (page) openMove(page, target.destination);
@@ -2767,6 +2776,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const documentAuthor = selectedPage ? data.users.find(user => user.id === selectedPage.authorId) : undefined;
   const authorName = documentAuthor?.name || '팀원';
   const toolbarHidden = !toolbarShown && !checklistReselecting;
+  const spaceLabel = teamDocuments ? '팀 공통 문서' : '프로젝트 문서';
   const labelFilterShown = labelFilterOpen || Boolean(documentLabel);
   const livePeers = liveState ? [...new Map(liveState.peers.map(peer => [peer.actorId, peer])).values()] : [];
 
@@ -2784,17 +2794,17 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
         className={`docs-tree${treeTarget ? ' in-sidebar' : ''}`} aria-label="문서 목록" aria-describedby={helpId}
         inert={checklistReselecting || Boolean(treeTarget && layoutInert)}>
         <p id={helpId} className="sr-only">순서나 위치를 바꾸려면 문서의 순서 편집 또는 이동 버튼을 사용하세요. 문서 목록의 손잡이를 끌어 배치할 수도 있습니다.</p>
-        <div className={treeTarget ? 'mt-1 mb-2 flex items-center gap-1' : 'mx-[13px] mt-[17px] mb-3.5 flex items-center gap-1 max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]'}>
+        <div className={treeTarget ? 'mb-2 flex items-center gap-0.5' : 'mx-2 mt-4 mb-3.5 flex items-center gap-0.5 max-[560px]:mb-[7px]'}>
           <label className="relative block min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
-            <Input ref={treeSearch} className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
+            <Input ref={treeSearch} className="pr-1 pl-7 text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
           </label>
-          {onChangeDocumentLabel && <Button type="button" variant="ghost" size="icon" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
+          {onChangeDocumentLabel && <Button type="button" variant="ghost" size="icon-sm" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
             aria-label="라벨 필터" title={documentLabel ? "라벨 필터가 켜져 있어 닫을 수 없습니다" : "라벨 필터"} aria-expanded={labelFilterShown} aria-controls={labelFilterId} data-active={labelFilterShown || undefined}
             disabled={Boolean(documentLabel)} onClick={() => setLabelFilterOpen(value => !value)}><ListFilter aria-hidden="true" /></Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button ref={spaceActionsTrigger} variant="ghost" size="icon" type="button" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
+              <Button ref={spaceActionsTrigger} variant="ghost" size="icon-sm" type="button" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
                 aria-label="문서 동작 더 보기" title="문서 동작 더 보기"><Ellipsis aria-hidden="true" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onCloseAutoFocus={event => {
@@ -2806,7 +2816,17 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               spaceActionsTrigger.current?.focus({ preventScroll: true });
               action();
             }}>
+              {spaceHome && <DropdownMenuItem title={spaceHome.title} onSelect={() => { spaceMenuAction.current = () => openSpaceHome(spaceHome); }}>
+                <House aria-hidden="true" />{spaceLabel} 홈 열기
+              </DropdownMenuItem>}
+              {actorId && <DropdownMenuItem disabled={subscription.busy} onSelect={() => void subscription.toggle()}>
+                <subscription.Icon aria-hidden="true" />{subscription.label}
+              </DropdownMenuItem>}
+              <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => openNew(); }}><Plus aria-hidden="true" />새 문서</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => openNew('', 'meeting'); }}>
+                <FilePlus2 aria-hidden="true" />템플릿으로 시작하기
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => { spaceMenuAction.current = () => { if (spaceActionsTrigger.current) manageTemplates(spaceActionsTrigger.current); }; }}>
                 <FileStack aria-hidden="true" />팀 템플릿 관리
               </DropdownMenuItem>
@@ -2819,6 +2839,8 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <Button type="button" variant="ghost" size="icon-sm" className={`shrink-0 text-fg-secondary ${docsTouchTargetClass}`}
+            aria-label={`${spaceLabel} 추가`} title={`${spaceLabel} 추가`} onClick={() => openNew()}><Plus aria-hidden="true" /></Button>
         </div>
         {onChangeDocumentLabel && labelFilterShown && <div className="docs-label-filters" id={labelFilterId}>
           <NativeSelect wrapperClassName="w-full" aria-label="문서 라벨 필터" value={documentLabel ?? ''} onChange={event => { setLabelFilterOpen(true); onChangeDocumentLabel(event.target.value || null); }}>
@@ -2829,29 +2851,16 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           {documentLabel && <Button type="button" variant="outline" size="icon" aria-label="라벨 필터 해제" title="라벨 필터 해제" onClick={() => { setLabelFilterOpen(true); onChangeDocumentLabel(null); }}><X className="size-3.5" aria-hidden="true" /></Button>}
         </div>}
         {filtersActive && <p role="status" className="docs-filter-count">{activeLabel && <>{activeLabel} · </>}문서 {visible.length}개</p>}
-        <div className="docs-tree-content">
-          <div className="docs-tree-group" {...(currentProject && treeDrag.space(currentProject.id))}><span>{currentProject?.name || '프로젝트 문서'}</span>
-            <div className="docs-tree-group-actions">
-              {projectHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="프로젝트 문서 홈 열기"
-                title={projectHome.title} onClick={() => openSpaceHome(projectHome)}><House aria-hidden="true" /></Button>}
-              {currentProject && <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(currentProject.id)} notify={notify} compact />}
-              <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="프로젝트 문서 추가" onClick={() => openNew()}><Plus aria-hidden="true" /></Button>
-            </div>
-          </div>
-          {tree(treePages.filter(page => page.projectId !== null))}
-          <div className="docs-tree-group docs-tree-common" {...treeDrag.space(null)}><span>팀 공통 문서</span>
-            <div className="docs-tree-group-actions">
-              {teamHome && <Button variant="ghost" size="icon-xs" className="text-fg-tertiary" type="button" aria-label="팀 공통 문서 홈 열기"
-                title={teamHome.title} onClick={() => openSpaceHome(teamHome)}><House aria-hidden="true" /></Button>}
-              <NotificationSubscriptionButton actorId={actorId} targetType="space" targetId={documentNotificationSpaceId(null)} notify={notify} compact />
-              <Button type="button" variant="ghost" size="icon-xs" className="text-fg-tertiary" aria-label="팀 공통 문서 추가" onClick={() => { openNew(); setNewProject(''); }}><Plus aria-hidden="true" /></Button>
-            </div>
-          </div>
-          {tree(treePages.filter(page => page.projectId === null))}
+        <div className="docs-tree-content" key={spaceProjectId ?? 'team'}>
+          {tree(treePages)}
+          {selectedPage && filtersActive && !visible.length && <p className="px-2 py-4 text-center text-xs text-fg-tertiary">조건에 맞는 문서가 없습니다.</p>}
         </div>
-        <Button type="button" variant="ghost" className={treeTarget ? 'h-8 w-full shrink-0 justify-start gap-2 px-2 text-xs font-normal text-fg-tertiary hover:text-brand-fg'
-          : 'h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border-subtle px-[15px] py-[18px] text-xs font-normal text-fg-tertiary hover:text-brand-fg max-[800px]:gap-1.5 max-[800px]:px-2.5 max-[800px]:py-[15px] max-[560px]:hidden'}
-          onClick={() => openNew('', 'meeting')}><FilePlus2 aria-hidden="true" /><span className="flex-1 text-left">템플릿으로 시작하기</span><ChevronRight className="size-3.5" aria-hidden="true" /></Button>
+        {treeDrag.draggedId && <div className="flex shrink-0 flex-col gap-1 py-1">
+          {navigationProject && <div className="docs-tree-group" {...treeDrag.space(navigationProject.id)}>
+            <span>{navigationProject.name} 최상위로 이동</span>
+          </div>}
+          <div className="docs-tree-group" {...treeDrag.space(null)}>팀 공통 문서 최상위로 이동</div>
+        </div>}
       </aside>
   );
 
@@ -2914,7 +2923,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
                   className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-2xs font-semibold leading-none text-primary-foreground">{comments.length > 99 ? '99+' : comments.length}</span>}
               </Button>
               <DocumentActionsMenu key={`${actorId}:${selectedPage.id}`} triggerRef={documentMenuTrigger} document={selectedPage}
-                spaceHome={selectedPage.projectId === null ? configuredTeamHome : configuredProjectHome} restoreGeneration={data.restoreGeneration}
+                spaceHome={configuredHome} restoreGeneration={data.restoreGeneration}
                 busy={saving || restoring} actorId={actorId} notify={notify} refresh={refresh}
                 groups={{
                   lead: [
@@ -3318,7 +3327,7 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
           </div>
         </aside>}
       </> : filtersActive && !visible.length ? <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>조건에 맞는 문서가 없습니다.</h2></div>
-        : <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>팀의 다음 아이디어를 기록하세요</h2><p>업무와 문서를 연결하면, 결정의 맥락이 남습니다.</p><Button type="button" onClick={() => openNew()}><Plus aria-hidden="true" /> 첫 문서 작성하기</Button><div className="docs-welcome-templates">{DOCUMENT_TEMPLATES.filter(template => template.id !== 'blank').map(template => <button key={template.id} onClick={() => openNew('', template.id)}><span>{template.icon}</span><strong>{template.name}</strong><p>{template.description}</p></button>)}</div></div>}
+        : <div className="docs-welcome"><div className="docs-welcome-icon"><FileText size={31} /></div><h2>{currentProject?.name ?? '팀 공통'} 문서</h2><p>첫 문서를 작성하거나 템플릿으로 시작하세요.</p><Button type="button" onClick={() => openNew()}><Plus aria-hidden="true" /> 첫 문서 작성하기</Button><div className="docs-welcome-templates">{DOCUMENT_TEMPLATES.filter(template => template.id !== 'blank').map(template => <button key={template.id} onClick={() => openNew('', template.id)}><span>{template.icon}</span><strong>{template.name}</strong><p>{template.description}</p></button>)}</div></div>}
     </div>
 
     {offlineExport && <DocumentOfflineExport document={selectedPage} project={currentProject} initialScope={offlineExport}

@@ -118,7 +118,7 @@ test('the document list sits in the expanded sidebar and returns beside the docu
     const sidebar = page.locator('[data-slot="sidebar"].sidebar');
     const projectMenu = sidebar.getByRole('navigation', { name: `${project.name} 메뉴`, exact: true });
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
-    await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
     await expect(page.locator('.docs-layout').getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
     await expect(tree.locator('.docs-tree-link[aria-current="page"]')).toContainText(document.title);
     // The search text belongs to the documents screen, so it survives the list moving.
@@ -127,7 +127,7 @@ test('the document list sits in the expanded sidebar and returns beside the docu
     await expect(page.locator('.docs-layout').getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
     await expect(tree.getByRole('textbox', { name: '문서 찾기', exact: true })).toHaveValue(document.title);
     await page.getByRole('button', { name: '사이드바 접기/펴기', exact: true }).click();
-    await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+    await expect(sidebar.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
     // Other screens have no list in the sidebar.
     await projectMenu.getByRole('button', { name: '개요', exact: true }).click();
     await expect(tree).toHaveCount(0);

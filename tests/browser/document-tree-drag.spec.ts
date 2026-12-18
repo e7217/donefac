@@ -57,6 +57,23 @@ function row(page: Page, document: DocPage) {
 }
 function grip(page: Page, document: DocPage) { return row(page, document).locator('.docs-tree-grip'); }
 
+// The space targets only appear after the pointer starts dragging.
+async function dragToSpace(page: Page, source: DocPage, target: Locator) {
+  const handle = grip(page, source);
+  await handle.hover();
+  const bounds = (await handle.boundingBox())!;
+  await page.mouse.down();
+  try {
+    await page.mouse.move(bounds.x - 16, bounds.y + bounds.height / 2, { steps: 5 });
+    await target.hover();
+    // Chromium fires dragover on the move after dragenter.
+    await target.hover({ position: { x: 20, y: 12 } });
+    await expect(target).toHaveAttribute('data-document-drop', 'root');
+  } finally {
+    await page.mouse.up();
+  }
+}
+
 async function drag(page: Page, source: DocPage, target: Locator, zone: 'before' | 'after' | 'inside' = 'inside') {
   await target.scrollIntoViewIfNeeded();
   const bounds = await target.boundingBox();
@@ -160,7 +177,7 @@ test('sidebar nesting reviews the subtree, protects its dirty child and can retu
     const dialog = page.getByRole('dialog', { name: '문서 이동', exact: true });
     await drag(page, moving, row(page, child));
     await expect(dialog).toHaveCount(0);
-    await drag(page, moving, row(page, common));
+    await dragToSpace(page, moving, tree(page).getByText('팀 공통 문서 최상위로 이동'));
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('문서 편집과 목록 설정을 저장한 뒤 이동해 주세요.')).toBeVisible();
     await expect(editor).toHaveText('옮기기 전에 작성 중인 하위 문서');
@@ -171,12 +188,14 @@ test('sidebar nesting reviews the subtree, protects its dirty child and can retu
     await waitDocumentSaved(page);
     const latest = (await documents(request)).documents;
     expect(latest.find(document => document.id === child.id)?.plainText).toBe('옮기기 전에 작성 중인 하위 문서');
-    await drag(page, moving, row(page, common));
+    await dragToSpace(page, moving, tree(page).getByText('팀 공통 문서 최상위로 이동'));
     const spaceInput = dialog.getByRole('combobox', { name: '이동할 공간' });
     const parentInput = dialog.getByRole('combobox', { name: '이동할 상위 문서' });
     const preview = button(dialog, '이동 미리보기');
     const apply = button(dialog, '문서 이동 적용');
     await expect(spaceInput).toHaveValue('');
+    await expect(parentInput).toHaveValue('');
+    await parentInput.selectOption(common.id);
     await expect(parentInput).toHaveValue(common.id);
     await expect(apply).toBeDisabled();
     expect(requests).toEqual([]);
@@ -196,7 +215,7 @@ test('sidebar nesting reviews the subtree, protects its dirty child and can retu
     await expect(editor).toHaveText('옮기기 전에 작성 중인 하위 문서');
 
     const projectRoot = tree(page).locator('.docs-tree-group').filter({ hasText: team.project.name });
-    await drag(page, moving, projectRoot);
+    await dragToSpace(page, moving, projectRoot);
     await expect(spaceInput).toHaveValue(team.project.id);
     await expect(parentInput).toHaveValue('');
     await preview.click();

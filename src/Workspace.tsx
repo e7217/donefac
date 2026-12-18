@@ -93,6 +93,7 @@ type WorkspaceRoute = {
   publicationTab?: DocumentPublicationListTab; publicationCriteria?: DocumentPublicationCriteria; publication?: DocumentPublicationTarget | null;
   sectionId?: string | null;
   documentCommentId?: string | null;
+  documentScope?: 'team';
   documentLabel?: string | null;
   teamOverviewFilters?: TeamOverviewFilters;
   teamBoardFilters?: TeamBoardFilters;
@@ -209,6 +210,8 @@ function routeHash(route: WorkspaceRoute) {
     if (route.documentCommentId && !route.publication) query.set('comment', route.documentCommentId);
     else if (route.sectionId) query.set('section', route.sectionId);
   }
+  // Existing page links identify their space by the page itself. Empty spaces need an explicit route.
+  if (route.view === 'documents' && !route.documentId && route.documentScope === 'team') query.set('scope', 'team');
   if (route.view === 'documents' && route.documentLabel) query.set('label', route.documentLabel);
   if (route.view === 'teamoverview' && route.teamOverviewFilters) {
     const { projectId, memberId, date, deadlineOffset, issueMetric, issueOffset } = route.teamOverviewFilters;
@@ -435,12 +438,18 @@ function normalizeRoute(snapshot: WorkspaceSnapshot, hash: string): WorkspaceRou
   let projectId = snapshot.projects.some(p => p.id === parts[0]) ? parts[0] : snapshot.projects[0]?.id || '';
   let view: View = validViews.includes(parts[1] as View) ? parts[1] as View : 'overview';
   let documentId: string | null = null;
+  let documentScope: 'team' | undefined;
   let issueId: string | null = null;
   if (view === 'documents' && parts[2]) {
     const document = snapshot.documents.find(d => d.id === parts[2]);
-    if (document) { documentId = document.id; projectId = document.projectId || projectId; }
+    if (document) {
+      documentId = document.id;
+      projectId = document.projectId || projectId;
+      if (document.projectId === null) documentScope = 'team';
+    }
   }
   const parameters = new URLSearchParams(query);
+  if (view === 'documents' && !documentId && parameters.get('scope') === 'team') documentScope = 'team';
   const ganttScope = view === 'gantt' && projectId && parameters.get('scope') === 'team' ? 'team' : undefined;
   const requestedGanttProject = parameters.get('ganttProject');
   const ganttProject = ganttScope && snapshot.projects.some(project => project.id === requestedGanttProject) ? requestedGanttProject : null;
@@ -566,7 +575,7 @@ function normalizeRoute(snapshot: WorkspaceSnapshot, hash: string): WorkspaceRou
   }
   return { projectId, view, documentId, issueId, issueCommentId, documentPreviewId, reportId, blockerScope, decisionFollowUpScope, fieldBreakdownScope, planningId, savedViewId,
     ganttScope, ganttProject, ganttScheduleFilters, ganttTimelineLink, ganttFocusIssueId, ganttFocusDate, ganttMilestoneId, publicationTab, publicationCriteria, publication, sectionId, documentCommentId,
-    documentLabel, teamOverviewFilters, teamBoardFilters, searchFilters, completionRecordId, intakeRequestId, intakeCompose,
+    documentScope, documentLabel, teamOverviewFilters, teamBoardFilters, searchFilters, completionRecordId, intakeRequestId, intakeCompose,
     cycleFilters,
     gitlabActivityFilters: activityFilters, gitlabActivityId,
     gitlabDeploymentView: view === 'development' ? readGitlabDeploymentView(parameters) : undefined,
@@ -588,6 +597,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
   const [issueReview, setIssueReview] = useState<IssueReview | null>(null);
   const [documentPreviewId, setDocumentPreviewId] = useState<string | null>(null);
   const [documentId, setDocumentId] = useState<string | null>(null);
+  const [documentScope, setDocumentScope] = useState<'team'>();
   const [documentLabel, setDocumentLabel] = useState<string | null>(null);
   const [reportId, setReportId] = useState<string | null>(null);
   const [blockerScope, setBlockerScope] = useState<DeliveryBlockerDraftScope | null>(null);
@@ -861,6 +871,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
     setBlockerScope(previousScope => sameBlockerScope(previousScope, route.blockerScope) ? previousScope : route.blockerScope ?? null);
     setDecisionFollowUpScope(scope => sameDecisionFollowUpScope(scope, route.decisionFollowUpScope) ? scope : route.decisionFollowUpScope ?? null);
     setFieldBreakdownScope(scope => sameFieldBreakdownScope(scope, route.fieldBreakdownScope) ? scope : route.fieldBreakdownScope ?? null);
+    setDocumentScope(route.documentScope);
     setDocumentLabel(route.documentLabel ?? null);
     setDocumentPreviewId(route.documentPreviewId ?? null);
     setSavedViewId(route.savedViewId ?? null);
@@ -904,6 +915,10 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
       return;
     }
     const incoming = normalizeRoute(snapshot, location.hash);
+    // Keep the active space when its last open page is removed during refresh.
+    if (previous?.documentId && previous.documentScope === 'team' && previousHash === location.hash && !incoming.documentId) {
+      incoming.documentScope = 'team';
+    }
     const storedIndex = history.state?.donefacRouteIndex;
     const index = Number.isInteger(storedIndex) ? storedIndex : previous ? routeIndexRef.current + 1 : 0;
     // A refreshed workspace can update the space of the document already open.
@@ -1324,7 +1339,8 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
     const targetProject = document.projectId || projectId;
     const next: WorkspaceRoute = { projectId: targetProject, view: 'documents', documentId: id, issueId: null,
       sectionId: targetSectionId, documentCommentId: requestedCommentId,
-      documentLabel: current?.view === 'documents' && targetProject === current.projectId ? current.documentLabel : null };
+      documentLabel: current?.view === 'documents' && targetProject === current.projectId &&
+        (current.documentScope === 'team') === (document.projectId === null) ? current.documentLabel : null };
     if (requestRoute(next)) {
       setSearchOpen(false);
       if (requestedCommentId && current && routeHash(current) === routeHash(next)) {
@@ -1432,7 +1448,10 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
     if (!snapshot || recovery && (previous?.view !== 'documents' || previous.documentId !== recovery.documentId ||
         (recovery.expectedRestoreGeneration !== undefined && recovery.expectedRestoreGeneration !== snapshot.restoreGeneration) ||
         !snapshot.documents.some(document => document.id === id))) return false;
-    const route = normalizeRoute(snapshot, routeHash({projectId,view:'documents',documentId:id,issueId:null,documentLabel}));
+    const destination = snapshot.documents.find(page => page.id === id);
+    const sameSpace = destination?.projectId === (documentScope === 'team' ? null : projectId);
+    const route = normalizeRoute(snapshot, routeHash({projectId, view:'documents', documentId:id, issueId:null,
+      documentScope, documentLabel: sameSpace ? documentLabel : null}));
     if (previous && routeHash(previous) === routeHash(route)) return true;
     const automaticSelection = previous?.view === 'documents' && !previous.documentId;
     recovery?.beforeOpen();
@@ -1530,7 +1549,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
   const teamGantt = view === 'gantt' && ganttScope === 'team';
   const teamBoard = view === 'teamboard';
   const teamDecisions = view === 'reports' && decisionFollowUpScope?.projectId !== undefined;
-  const commonDocument = view === 'documents' && documentId && data.documents.some(doc => doc.id === documentId && !doc.projectId);
+  const commonDocument = view === 'documents' && documentScope === 'team';
   const documentIssueOpen = view === 'documents' && Boolean(documentId && openedIssue);
   const contextualIssueOpen = Boolean(openedIssue && isContextualIssueView(view));
   const reportIssueOpen = view === 'reports' && contextualIssueOpen;
@@ -1555,11 +1574,13 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
   return <FavoritesProvider actorId={actorId} notify={notify}><DocumentTreeSlotProvider><SidebarProvider className="workspace" openMobile={sidebarOpen} onOpenMobileChange={setSidebarOpen}>
     <WorkspaceSidebar inert={workspaceObscured} onOpenSearch={() => setSearchOpen(true)}
       projects={data.projects} selectedProjectId={project?.id ?? ''} hasProject={Boolean(project)} location={navLocation}
+      teamDocuments={commonDocument} onOpenDocuments={id => requestRoute({ projectId: id ?? projectId, view: 'documents',
+        documentId: null, issueId: null, documentScope: id === null ? 'team' : undefined })}
       myWorkCount={countActiveMyWork(data, actorId, issueSubscriptions.ids)} issueCount={projectIssues.length}
       environmentLabel={environmentLabel} onNavigate={view => navigate(view)} onOpenGroup={openNavGroup}
       onSelectProject={id => navigate('overview', id)} onCreateProject={() => setProjectModal(true)} onGanttPointerDown={keepGanttDateFocus}
       publicationCount={publicationInboxCount} onOpenPublication={() => navigate('publication')}
-      notifications={actorId && !mobile ? closeMobile => <TeamNotifications actorId={actorId} users={data.users} variant="sidebar" onOpen={async notification => {
+      notifications={actorId && !mobile ? (closeMobile, compact) => <TeamNotifications actorId={actorId} users={data.users} variant={compact ? 'sidebar-icon' : 'sidebar'} onOpen={async notification => {
         const opened = await openNotification(notification);
         if (opened) closeMobile();
         return opened;
@@ -1654,7 +1675,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
             onOpenSavedIssueView={id => requestRoute({projectId,view:'issues',documentId:null,issueId:null,savedViewId:id})}
             issueOverlayOpen={reportIssueOpen}/>
         </Suspense>}
-        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
+        {view === 'documents' && <Suspense fallback={<div className="empty-state"><LoaderCircle className="animate-spin"/><p>문서를 불러오는 중입니다.</p></div>}><Documents {...props} teamDocuments={commonDocument} selectedDocumentId={documentId} sectionId={sectionId} onSelectDocument={selectDocument} publicationLink={publication} onClosePublicationLink={closePublicationLink} issueDrawerOpen={documentIssueOpen}
           commentFocus={activeCommentFocus?.targetType === 'document' && activeCommentFocus.targetId === documentId ? activeCommentFocus : undefined}
           onCopyCommentLink={copyDocumentCommentLink} onOpenIssueSchedule={openFollowUpSchedule} onOpenIssueForReview={openIssueForReview}
           onOpenMigratedIssue={openMigratedWikiIssue}
