@@ -29,7 +29,7 @@ test('a blank built pilot supports intake, Gantt planning and a linked document 
   await expect(page.getByRole('heading', { name: '첫 관리자 설정', exact: true })).toBeVisible();
   await page.getByLabel('이름', { exact: true }).fill(openerName);
   await page.getByLabel('이메일', { exact: true }).fill('planner@example.test');
-  await page.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill('synthetic-pilot-password');
+  await page.getByLabel('새 비밀번호 (8자 이상)', { exact: true }).fill('synthetic-pilot-password');
   await page.getByLabel('새 비밀번호 확인', { exact: true }).fill('synthetic-pilot-password');
   await page.getByRole('button', { name: '관리자 계정 만들기', exact: true }).click();
   const sidebar = page.locator('.sidebar');

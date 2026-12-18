@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { KeyRound, LogOut, RefreshCw } from 'lucide-react';
-import type { AuthSession, PasswordLinkInfo, User, WorkspaceRole } from '../../shared/types';
+import { PASSWORD_MIN_LENGTH, type AuthSession, type PasswordLinkInfo, type User, type WorkspaceRole } from '../../shared/types';
 import { readableFill } from '../../shared/readable-color';
 import { Button } from '@/src/components/ui/button';
 import { Card } from '@/src/components/ui/card';
@@ -13,7 +13,6 @@ import { Label } from '@/src/components/ui/label';
 
 export type SignedInSession = Extract<AuthSession, { status: 'authenticated' }>;
 export const UNAUTHENTICATED_EVENT = 'donefac:unauthenticated';
-const PASSWORD_MIN_LENGTH = 10;
 
 class AuthRequestError extends Error {}
 async function authRequest<T>(path: string, body?: unknown): Promise<T> {

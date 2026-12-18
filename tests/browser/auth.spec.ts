@@ -11,7 +11,7 @@ test('관리자가 추가한 팀원이 링크로 비밀번호를 정하고 로�
   const suffix = randomUUID().slice(0, 8);
   const name = `합성 팀원 ${suffix}`;
   const email = `member-${suffix}@example.test`;
-  const password = `synthetic-${suffix}-pw`;
+  const password = randomUUID().slice(0, 8);
   await page.goto(`/#/${workspace.projects[0].id}/settings`);
   await expect(page.getByRole('button', { name: /^계정 메뉴: / }).first()).toBeVisible();
   await page.getByLabel('새 팀원 이름').fill(name);
@@ -29,7 +29,11 @@ test('관리자가 추가한 팀원이 링크로 비밀번호를 정하고 로�
   try {
     await member.goto(new URL(link).pathname + new URL(link).hash);
     await expect(member.getByRole('heading', { name: '계정 활성화' })).toBeVisible();
-    await member.getByLabel('새 비밀번호 (10자 이상)').fill(password);
+    const newPassword = member.getByLabel('새 비밀번호 (8자 이상)', { exact: true });
+    await expect(newPassword).toHaveAttribute('minlength', '8');
+    await newPassword.fill(password.slice(0, 7));
+    expect(await newPassword.evaluate((input: HTMLInputElement) => input.validity.tooShort)).toBe(true);
+    await newPassword.fill(password);
     await member.getByLabel('새 비밀번호 확인').fill(`${password}-x`);
     await member.getByRole('button', { name: '비밀번호 저장하고 로그인' }).click();
     await expect(member.getByRole('alert')).toHaveText('두 비밀번호가 같지 않습니다.');

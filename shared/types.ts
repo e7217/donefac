@@ -279,6 +279,7 @@ export type Priority = keyof typeof PRIORITY;
 export const ISSUE_TYPES = ['큰틀', '작업', '부작업', '버그', '개선', '신규', '요구사항', '회의', '기획'] as const;
 export interface User { id: string; name: string; email: string; color: string; version?: number }
 export interface UserEmailChangeResult { user: User; appliedVersion: number; duplicate: boolean }
+export const PASSWORD_MIN_LENGTH = 8;
 /** Workspace-level role. Admins manage members and workspace-wide settings. */
 export type WorkspaceRole = 'admin' | 'member';
 /** A workspace member's account state. `activated` is false until the member sets a password. */

@@ -5,7 +5,7 @@ import { expect, request as apiRequest, test, type APIRequestContext, type Brows
 import type { Editor } from '@tiptap/core';
 import type { CollaborationClientMessage, CollaborationServerMessage, CollaborationSession } from '../../shared/collaboration';
 import { documentPlainText } from '../../shared/document-plain-text';
-import type { AuthSession, DocPage, DocRevision, Issue, TeamNotificationPage } from '../../shared/types';
+import { PASSWORD_MIN_LENGTH, type AuthSession, type DocPage, type DocRevision, type Issue, type TeamNotificationPage } from '../../shared/types';
 import { prepareGitlabTraffic } from './gitlab-traffic';
 import { verifyIssueHandoff } from './issue-handoff';
 import { verifyWorkspaceTraffic, type ScheduledSuccessorPlan } from './workspace-traffic';
@@ -70,7 +70,7 @@ function loadFixture(): Fixture {
       fixture.originalJiraKey && fixture.gitlabOriginalJiraKey && fixture.gitlabJiraInstanceKey) ||
     !fixture.documentId || !fixture.initialEpoch || !fixture.title || !fixture.initialText || !fixture.editingParagraph || !fixture.evidencePath ||
     !Array.isArray(fixture.actors) || fixture.actors.length !== TEAM_SIZE || fixture.actors.some((actor, index) => actor?.id !== fixture.actorIds[index] ||
-      !actor.name || !actor.email || typeof actor.password !== 'string' || actor.password.length < 10)) {
+      !actor.name || !actor.email || typeof actor.password !== 'string' || actor.password.length < PASSWORD_MIN_LENGTH)) {
     throw new Error('The isolated team pilot fixture is invalid.');
   }
   return fixture;

@@ -578,7 +578,8 @@ async function verifyBrowser(origin) {
     const email = page.getByLabel('이메일', { exact: true });
     const password = page.getByLabel('비밀번호', { exact: true });
     const login = page.getByRole('button', { name: '로그인', exact: true });
-    await expectSoon(page.getByText('아직 로그인할 수 있는 관리자가 없습니다.', { exact: false })).toBeVisible();
+    await expectSoon(page.getByRole('heading', { name: '첫 관리자 설정이 필요합니다' })).toBeVisible();
+    await page.getByRole('button', { name: '기존 계정으로 로그인' }).click();
     await expectSoon(password).toHaveAttribute('type', 'password');
     const probe = await session.newPage();
     try {
@@ -602,7 +603,7 @@ async function verifyBrowser(origin) {
     await page.goto(`/#/setup/${setupToken}`);
     await page.getByLabel('이름', { exact: true }).fill('김민수');
     await page.getByLabel('이메일', { exact: true }).fill('minsu@example.test');
-    await page.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill(adminPassword);
+    await page.getByLabel('새 비밀번호 (8자 이상)', { exact: true }).fill(adminPassword);
     await page.getByLabel('새 비밀번호 확인', { exact: true }).fill(adminPassword);
     await page.getByRole('button', { name: '관리자 계정 만들기', exact: true }).click();
     const account = page.getByRole('button', { name: '계정 메뉴: 김민수', exact: true });
@@ -649,7 +650,7 @@ async function verifyBrowser(origin) {
     const colleague = await colleagueSession.newPage();
     await colleague.goto(`/#/password/${link.token}`);
     await expectSoon(colleague.getByRole('heading', { name: '계정 활성화', exact: true })).toBeVisible();
-    await colleague.getByLabel('새 비밀번호 (10자 이상)', { exact: true }).fill(colleaguePassword);
+    await colleague.getByLabel('새 비밀번호 (8자 이상)', { exact: true }).fill(colleaguePassword);
     await colleague.getByLabel('새 비밀번호 확인', { exact: true }).fill(colleaguePassword);
     await colleague.getByRole('button', { name: '비밀번호 저장하고 로그인', exact: true }).click();
     await expectSoon(colleague.getByRole('button', { name: '계정 메뉴: 이서연', exact: true })).toBeVisible();

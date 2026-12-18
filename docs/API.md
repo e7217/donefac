@@ -17,7 +17,7 @@
 | `PATCH /api/workspace-members/:userId` | 관리자 전용. `{role,expectedVersion}` 또는 `{disabled,expectedVersion}`. 다른 관리자가 먼저 바꿨으면 `409`(`member_changed`), 마지막 관리자를 강등·비활성화하면 `409`(`last_admin`) |
 | `POST /api/workspace-members/:userId/password-link` | 관리자 전용. 72시간 동안 한 번 쓰는 `{userId,token,expiresAt}`를 만들고 그 팀원의 이전 링크를 무효로 한다 |
 
-비밀번호는 10자 이상이며 scrypt로 해시한다. 팀원 추가(`POST /api/users`), 다른 팀원 정보 변경, 백업 내보내기·가져오기, GitLab 연결 설정과 프로젝트 웹훅 등록, 자동화 규칙, 외부 웹훅, 원본 패키지, 이관 미리보기·적용은 워크스페이스 관리자만 할 수 있다(`403`, `details.reason: "admin_required"`). 비활성화한 팀원의 세션·API 키·공동 편집 연결은 바로 끊긴다. 계정 정보(비밀번호 해시·세션·역할)는 물리 백업에는 들어가지만 자체 JSON 백업에는 들어가지 않는다.
+비밀번호는 8자 이상 200자 이하이며 scrypt로 해시한다. 팀원 추가(`POST /api/users`), 다른 팀원 정보 변경, 백업 내보내기·가져오기, GitLab 연결 설정과 프로젝트 웹훅 등록, 자동화 규칙, 외부 웹훅, 원본 패키지, 이관 미리보기·적용은 워크스페이스 관리자만 할 수 있다(`403`, `details.reason: "admin_required"`). 비활성화한 팀원의 세션·API 키·공동 편집 연결은 바로 끊긴다. 계정 정보(비밀번호 해시·세션·역할)는 물리 백업에는 들어가지만 자체 JSON 백업에는 들어가지 않는다.
 
 ## API 키
 
