@@ -31,10 +31,10 @@ async function fixture(options: Options = {}) {
     const text = await response.text();
     return { status: response.status, data: (text ? JSON.parse(text) : undefined) as T, cookie };
   };
-  const setup = async () => {
+  const setup = async (password = PASSWORD) => {
     const token = service.setupToken();
     assert.ok(token);
-    const result = await call<AuthSession>('/api/auth/setup', { method: 'POST', body: { token, name: '합성 관리자', email: 'admin@example.test', password: PASSWORD } });
+    const result = await call<AuthSession>('/api/auth/setup', { method: 'POST', body: { token, name: '합성 관리자', email: 'admin@example.test', password } });
     assert.equal(result.status, 200, JSON.stringify(result.data));
     assert.ok(result.cookie);
     return { cookie: result.cookie!, user: (result.data as Extract<AuthSession, { status: 'authenticated' }>).user };
@@ -69,10 +69,10 @@ test('session mode requires sign-in for the browser API and offers first-adminis
 
     const wrong = await f.call('/api/auth/setup', { method: 'POST', body: { token: 'x'.repeat(43), name: '누군가', email: 'someone@example.test', password: PASSWORD } });
     assert.equal(wrong.status, 403);
-    const weak = await f.call('/api/auth/setup', { method: 'POST', body: { token: f.service.setupToken(), name: '합성', email: 'admin@example.test', password: 'short' } });
+    const weak = await f.call('/api/auth/setup', { method: 'POST', body: { token: f.service.setupToken(), name: '합성', email: 'admin@example.test', password: 'test-7c' } });
     assert.equal(weak.status, 400);
 
-    const { cookie, user } = await f.setup();
+    const { cookie, user } = await f.setup('test-8ch');
     assert.equal(f.service.setupToken(), null);
     const session = await f.call<AuthSession>('/api/auth/session', { cookie });
     assert.deepEqual(session.data, { status: 'authenticated', user, role: 'admin' });
@@ -123,8 +123,8 @@ test('password links activate members once and admins alone manage membership', 
     assert.match(link.data.token, /^[A-Za-z0-9_-]{43}$/);
     const info = await f.call<PasswordLinkInfo>(`/api/auth/password-links/${link.data.token}`);
     assert.deepEqual({ ...info.data, expiresAt: undefined }, { name: '이서연', email: 'seoyeon@example.test', activated: false, expiresAt: undefined });
-    assert.equal((await f.call(`/api/auth/password-links/${link.data.token}`, { method: 'POST', body: { password: 'short' } })).status, 400);
-    const used = await f.call<AuthSession>(`/api/auth/password-links/${link.data.token}`, { method: 'POST', body: { password: PASSWORD } });
+    assert.equal((await f.call(`/api/auth/password-links/${link.data.token}`, { method: 'POST', body: { password: 'test-7c' } })).status, 400);
+    const used = await f.call<AuthSession>(`/api/auth/password-links/${link.data.token}`, { method: 'POST', body: { password: 'test-8ch' } });
     assert.equal(used.status, 200);
     assert.equal((await f.call(`/api/auth/password-links/${link.data.token}`, { method: 'POST', body: { password: PASSWORD } })).status, 404, 'links are single use');
     const member = used.cookie!;
@@ -214,7 +214,11 @@ test('sign-in rejects wrong passwords, slows repeated failures and password chan
     const second = await f.call('/api/auth/login', { method: 'POST', body: { email: 'yunji@example.test', password: PASSWORD } });
     assert.equal(second.status, 200);
 
-    const changed = await f.call('/api/auth/password', { method: 'POST', cookie: first.cookie, body: { currentPassword: PASSWORD, password: 'synthetic-password-2' } });
+    const changePassword = (password: string) => f.call('/api/auth/password', {
+      method: 'POST', cookie: first.cookie, body: { currentPassword: PASSWORD, password },
+    });
+    assert.equal((await changePassword('test-7c')).status, 400);
+    const changed = await changePassword('test-8ch');
     assert.equal(changed.status, 200);
     assert.equal((await f.call('/api/workspace', { cookie: first.cookie })).status, 200);
     assert.equal((await f.call('/api/workspace', { cookie: second.cookie })).status, 401);

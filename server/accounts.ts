@@ -1,12 +1,11 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import type { User, WorkspaceMember, WorkspaceRole } from '../shared/types.js';
+import { PASSWORD_MIN_LENGTH, type User, type WorkspaceMember, type WorkspaceRole } from '../shared/types.js';
 import type { Store } from './store.js';
 
 const scrypt = promisify(scryptCallback) as (password: string, salt: Buffer, length: number, options: { N: number; r: number; p: number }) => Promise<Buffer>;
 const SCRYPT = { N: 16_384, r: 8, p: 1 } as const;
 const HASH_BYTES = 64;
-export const PASSWORD_MIN_LENGTH = 10;
 const PASSWORD_MAX_LENGTH = 200;
 const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_IDLE_MS = 14 * 24 * 60 * 60 * 1000;
