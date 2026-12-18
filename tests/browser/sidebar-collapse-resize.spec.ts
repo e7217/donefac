@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
+import { waitCollaborationStarted } from './document-save-helpers';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 
 // Each test runs in a fresh browser context, so 'donefac.sidebar.v1' starts empty.
@@ -92,7 +93,8 @@ test('입력칸과 문서 편집기 안의 Ctrl+B는 사이드바를 접지 않�
     await expect(title).toBeFocused();
     await expect(sidebar(page)).toHaveAttribute('data-state', 'expanded');
 
-    const body = page.getByRole('textbox', { name: '문서 본문', exact: true });
+    await waitCollaborationStarted(page);
+    const body = page.getByRole('textbox', { name: '공동 편집 문서 본문', exact: true });
     await body.click();
     await page.keyboard.press('Control+b');
     await page.keyboard.type(marker);

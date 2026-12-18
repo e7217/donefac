@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
+import { blockCollaborationStart, documentSaveState, failDocumentSaves, waitManualEditor } from './document-save-helpers';
 import type { DocPage, WorkspaceSnapshot } from '../../shared/types';
 
 async function purge(request: APIRequestContext, id: string) {
@@ -46,12 +47,6 @@ test('문서 화면은 페이지 머리 없이 가득 차고 공간 동작은 �
     await page.getByRole('button', { name: '정보 패널 닫기', exact: true }).click();
     await expect(details).toHaveCount(0);
 
-    // Space subscriptions are icon buttons that keep their names.
-    const subscribe = tree.getByRole('button', { name: '문서 공간 구독', exact: true });
-    await expect(subscribe).toBeVisible();
-    await expect(subscribe).toHaveAttribute('title', '문서 공간 구독');
-    await expect(subscribe).not.toContainText('구독');
-
     // Every action is reachable from the keyboard and returns focus to the menu button.
     const trigger = tree.getByRole('button', { name: '문서 동작 더 보기', exact: true });
     const runFromMenu = async (name: string) => {
@@ -63,12 +58,13 @@ test('문서 화면은 페이지 머리 없이 가득 차고 공간 동작은 �
       await page.keyboard.press('Enter');
     };
     await trigger.click();
-    await expect(page.getByRole('menuitem')).toHaveText(['새 문서', '팀 템플릿 관리', 'Markdown ZIP 가져오기', 'Markdown ZIP 내보내기']);
+    await expect(page.getByRole('menuitem')).toHaveText(['문서 공간 구독', '새 문서', '템플릿으로 시작하기', '팀 템플릿 관리', 'Markdown ZIP 가져오기', 'Markdown ZIP 내보내기']);
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
 
     for (const [action, dialogName] of [
       ['새 문서', '새 문서 만들기'],
+      ['템플릿으로 시작하기', '새 문서 만들기'],
       ['팀 템플릿 관리', '팀 문서 템플릿'],
       ['Markdown ZIP 내보내기', '문서 Markdown ZIP 내보내기'],
       ['Markdown ZIP 가져오기', 'Markdown ZIP 가져오기'],
@@ -119,5 +115,108 @@ test('닫힌 정보 패널 버튼은 문서 댓글 수를 알린다', async ({ p
     await expect(close).not.toHaveAttribute('aria-description');
   } finally {
     await purge(request, document.id);
+  }
+});
+
+test('프로젝트 전환과 팀 공통 문서에서 목록·검색·생성 공간을 분리한다', async ({ page, request }) => {
+  const { projects: [first, second] } = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+  const prefix = `공간 전환 ${randomUUID().slice(0, 8)}`;
+  const ids: string[] = [];
+  const create = async (projectId: string, name: string) => {
+    const response = await request.post('/api/documents', { data: { projectId, title: `${prefix} ${name}` } });
+    expect(response.status()).toBe(201);
+    const document = await response.json() as DocPage;
+    ids.push(document.id);
+    return document;
+  };
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
+  const search = tree.getByRole('textbox', { name: '문서 찾기' });
+  const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
+  const createDialog = page.getByRole('dialog', { name: '새 문서 만들기' });
+  const destination = createDialog.getByRole('combobox', { name: '공간', exact: true });
+  try {
+    const a = await create(first.id, '첫 프로젝트');
+    const b = await create(second.id, '둘째 프로젝트');
+    await page.goto(`/#/${first.id}/documents/${a.id}`);
+    await expect(title).toHaveValue(a.title);
+    await expect(button('팀 공통 문서')).toHaveCount(0);
+    await expect(tree.locator('.docs-tree-group')).toHaveCount(0);
+    await search.fill(prefix);
+    await expect(tree.locator('.docs-tree-result-title')).toHaveText([a.title]);
+    await button('프로젝트 메뉴').click();
+    await expect(title).toHaveValue(a.title);
+    await button('문서').click();
+    await expect(search).toHaveValue(prefix);
+    await expect(title).toHaveValue(a.title);
+    await button(`프로젝트 전환, ${first.name}`).click();
+    await page.getByRole('menuitem').filter({ hasText: second.name }).click();
+    await expect(search).toHaveValue('');
+    await expect(tree.getByText(b.title, { exact: true })).toBeVisible();
+    await expect(tree.getByText(a.title, { exact: true })).toHaveCount(0);
+    await button('프로젝트 문서 추가').click();
+    await expect(destination).toHaveValue(second.id);
+    await page.keyboard.press('Escape');
+    await button('프로젝트 메뉴').click();
+    await button('팀 공통 문서').click();
+    await expect(button('전체 메뉴')).toBeVisible();
+    await expect(button('스프린트')).toHaveCount(0);
+    await expect(tree.getByText(b.title, { exact: true })).toHaveCount(0);
+    await button('팀 공통 문서 추가').click();
+    await expect(destination).toHaveValue('');
+    const teamTitle = `${prefix} 공통`;
+    await createDialog.getByRole('textbox', { name: '문서 제목' }).fill(teamTitle);
+    const created = page.waitForResponse(response => response.url().endsWith('/api/documents') && response.request().method() === 'POST');
+    await createDialog.getByRole('button', { name: '문서 만들기', exact: true }).click();
+    const team = await (await created).json() as DocPage;
+    ids.push(team.id);
+    expect(team.projectId).toBeNull();
+    await expect(title).toHaveValue(teamTitle);
+    await page.reload();
+    await expect(button('전체 메뉴')).toBeVisible();
+    await search.fill(prefix);
+    await expect(tree.locator('.docs-tree-result-title')).toHaveText([teamTitle]);
+    await button('전체 메뉴').click();
+    await expect(button('팀 공통 문서')).toHaveAttribute('aria-current', 'page');
+    await expect(button('문서')).not.toHaveAttribute('aria-current', 'page');
+    await button('문서').click();
+    await expect(search).toHaveValue('');
+    await expect(tree.getByText(b.title, { exact: true })).toBeVisible();
+    await expect(tree.getByText(teamTitle, { exact: true })).toHaveCount(0);
+    await page.goBack();
+    await expect(title).toHaveValue(teamTitle);
+    await expect(button('전체 메뉴')).toBeVisible();
+  } finally {
+    for (const id of ids.reverse()) await purge(request, id);
+  }
+});
+
+test('문서 편집 중 공간 이동을 취소해도 초안과 검색이 유지된다', async ({ page, request }) => {
+  const { projects: [project] } = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
+  const title = `공간 이동 취소 ${randomUUID().slice(0, 8)}`;
+  const response = await request.post('/api/documents', { data: { title, projectId: project.id } });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json() as DocPage;
+  try {
+    await blockCollaborationStart(page);
+    await failDocumentSaves(page, id);
+    await page.goto(`/#/${project.id}/documents/${id}`);
+    await waitManualEditor(page);
+    const search = page.getByRole('textbox', { name: '문서 찾기' });
+    await search.fill(title);
+    const editor = page.locator('.docs-prose[contenteditable="true"]');
+    await editor.fill('저장 전 편집 내용');
+    await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');
+    await page.getByRole('button', { name: '프로젝트 메뉴', exact: true }).click();
+    let prompted = false;
+    page.once('dialog', async dialog => { prompted = true; await dialog.dismiss(); });
+    await page.getByRole('button', { name: '팀 공통 문서', exact: true }).click();
+    expect(prompted).toBe(true);
+    await page.getByRole('button', { name: '문서', exact: true }).click();
+    await expect(page).toHaveURL(url => url.hash.endsWith(id));
+    await expect(editor).toHaveText('저장 전 편집 내용');
+    await expect(search).toHaveValue(title);
+  } finally {
+    await purge(request, id);
   }
 });

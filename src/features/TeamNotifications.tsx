@@ -18,7 +18,7 @@ interface TeamNotificationsProps {
   users: User[];
   onOpen: (notification: TeamNotification) => Promise<boolean>;
   /** `sidebar` renders the trigger as a sidebar menu item and opens the panel beside the sidebar. */
-  variant?: 'icon' | 'sidebar';
+  variant?: 'icon' | 'sidebar' | 'sidebar-icon';
 }
 
 const PANEL_MAX_HEIGHT = 520;
@@ -86,7 +86,7 @@ function NotificationInbox({ actorId, users, onOpen, variant = 'icon' }: TeamNot
 
   // The sidebar scrolls and clips its content, so the sidebar panel is fixed beside the trigger instead.
   useLayoutEffect(() => {
-    if (!open || variant !== 'sidebar') return;
+    if (!open || variant === 'icon') return;
     const place = () => {
       const rect = trigger.current?.getBoundingClientRect();
       if (!rect || window.innerWidth < 681) return setPanelPosition(undefined);
@@ -307,8 +307,8 @@ function NotificationInbox({ actorId, users, onOpen, variant = 'icon' }: TeamNot
       </Button>}
       {count !== null && <span id={countId} className="sr-only">읽지 않은 알림 {count}개</span>}
       {open && <section className={cn('flex max-h-[min(520px,calc(100dvh-80px))] w-[min(364px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-1 text-fg-primary shadow-md max-[680px]:fixed max-[680px]:top-[53px] max-[680px]:w-[min(364px,calc(100%-24px))]',
-        variant === 'sidebar' ? 'fixed z-[400] max-h-[min(520px,calc(100dvh-16px))] max-[680px]:left-3' : 'absolute top-[calc(100%+12px)] -right-8 z-[44] max-[680px]:right-3')}
-        style={variant === 'sidebar' ? panelPosition : undefined} id={panelId} role="dialog" aria-labelledby={titleId}>
+        variant !== 'icon' ? 'fixed z-[400] max-h-[min(520px,calc(100dvh-16px))] max-[680px]:left-3' : 'absolute top-[calc(100%+12px)] -right-8 z-[44] max-[680px]:right-3')}
+        style={variant !== 'icon' ? panelPosition : undefined} id={panelId} role="dialog" aria-labelledby={titleId}>
         <span id={unreadId} hidden>읽지 않음</span>
         <header className="flex items-center gap-1 px-3 py-2">
           <h2 id={titleId} className="m-0 flex-1 text-lg">팀 알림</h2>

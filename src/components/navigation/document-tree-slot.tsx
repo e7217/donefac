@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 
 /*
- * Like Notion and Docmost, the document list sits in the app sidebar under 문서.
+ * The document list occupies the expanded sidebar while browsing one space.
  * The documents screen keeps owning the list (search, filters, drag and drop, dialogs)
  * and renders it into this slot with a portal. Without a slot (collapsed sidebar,
  * mobile sheet) the list stays beside the document as before.

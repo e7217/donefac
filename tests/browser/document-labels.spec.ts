@@ -58,17 +58,17 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
     await expect(page).toHaveURL(/\?label=/);
     await expect(title).toHaveValue(changedTitle);
     await expect(row(document.title)).toBeVisible();
-    await expect(row(shared.title)).toBeVisible();
+    await expect(row(shared.title)).toHaveCount(0);
     await expect(row(other.title)).toHaveCount(0);
     await expect(row(unlabeled.title)).toHaveCount(0);
 
     const find = tree.getByRole('textbox', { name: '문서 찾기' });
     await find.fill('공통 회의록');
     await expect(row(document.title)).toHaveCount(0);
-    await expect(row(shared.title)).toBeVisible();
+    await expect(row(shared.title)).toHaveCount(0);
     await find.fill(labelKey);
     await expect(row(document.title)).toBeVisible();
-    await expect(row(shared.title)).toBeVisible();
+    await expect(row(shared.title)).toHaveCount(0);
     await find.clear();
 
     await page.goBack();
@@ -86,6 +86,9 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
       await sharedPage.goto(link);
       const sharedTree = sharedPage.getByRole('complementary', { name: '문서 목록' });
       await expect(sharedTree.getByRole('combobox', { name: '문서 라벨 필터' })).toHaveValue(labelKey);
+      await expect(sharedTree.locator('.docs-tree-link').filter({ hasText: shared.title })).toHaveCount(0);
+      await sharedPage.goto(`${link}&scope=team`);
+      await expect(sharedTree.locator('.docs-tree-link').filter({ hasText: document.title })).toHaveCount(0);
       await sharedTree.locator('.docs-tree-link').filter({ hasText: shared.title }).click();
       await expect(sharedPage.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(shared.title);
       await expect(sharedPage).toHaveURL(/\?label=/);

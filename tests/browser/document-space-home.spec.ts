@@ -44,6 +44,14 @@ const docPath = (projectId: string, id?: string) => `/#/${projectId}/documents${
 const titleBox = (page: Page) => page.getByRole('textbox', { name: '문서 제목', exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
+async function checkHome(page: Page, title?: string) {
+  await button(page, '문서 동작 더 보기').click();
+  const home = page.getByRole('menuitem', { name: '프로젝트 문서 홈 열기', exact: true });
+  if (title) await expect(home).toHaveAttribute('title', title);
+  else await expect(home).toHaveCount(0);
+  await page.keyboard.press('Escape');
+}
+
 test('a shared project home opens in the editor while explicit document, section and former reading routes take precedence', async ({ page, request, browser, baseURL }) => {
   const f = await fixture(request);
   const alternateSection = randomUUID();
@@ -53,6 +61,7 @@ test('a shared project home opens in the editor while explicit document, section
     paragraph('직접 연결한 절의 저장 내용'),
   ]);
   const shared = await f.add('팀 전체 운영 기록', null);
+  const peerDocument = await f.add('다른 프로젝트 문서', f.peer.id);
   const peer = await browser.newContext({ baseURL, viewport: { width: 360, height: 820 } });
   try {
     await page.goto(docPath(f.project.id, home.id));
@@ -75,20 +84,32 @@ test('a shared project home opens in the editor while explicit document, section
     await page360.goto(`${docPath(f.project.id, other.id)}?mode=read&section=${alternateSection}`);
     await expect(page360).toHaveURL(url => url.hash === direct);
     await expect(page360.locator('.docs-prose').getByRole('heading', { name: '직접 연결한 절' })).toBeFocused();
-    await button(page360, '팀 공통 문서 홈 열기').click();
+    await button(page360, '메뉴 열기').click();
+    await button(page360, '팀 공통 문서').click();
     await expect(page360).toHaveURL(url => url.hash === documentHash(shared.id, f.project.id));
     await expect(titleBox(page360)).toHaveValue(shared.title);
-    await button(page360, '프로젝트 문서 홈 열기').click();
+    await button(page360, '문서 목록').click();
+    await button(page360, '문서 동작 더 보기').click();
+    await expect(page360.getByRole('menuitem', { name: '팀 공통 문서 홈 열기' })).toHaveAttribute('title', shared.title);
+    await page360.keyboard.press('Escape');
+    await button(page360, '메뉴 열기').click();
+    await button(page360, '문서').click();
     await expect(titleBox(page360)).toHaveValue(home.title);
     await page360.goto(docPath(f.peer.id));
-    await expect(button(page360, '팀 공통 문서 홈 열기')).toBeVisible();
-    await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
+    await expect(page360.locator('.mobile-topbar')).toContainText(f.peer.name);
+    await expect(titleBox(page360)).toBeVisible();
+    await button(page360, '문서 목록').click();
+    const peerTree = page360.getByRole('complementary', { name: '문서 목록', exact: true });
+    await expect(peerTree.getByText(peerDocument.title, { exact: true })).toBeVisible();
+    await expect(peerTree.getByText(shared.title, { exact: true })).toHaveCount(0);
+    await checkHome(page360);
 
     await runDocumentMenuAction(page, '공간 홈 해제');
     await expectDocumentMenuItem(page, '공간 홈으로 지정');
     await page360.goto(docPath(f.project.id));
-    await expect(button(page360, '프로젝트 문서 홈 열기')).toHaveCount(0);
     await expect(titleBox(page360)).toBeVisible();
+    await button(page360, '문서 목록').click();
+    await checkHome(page360);
   } finally {
     await peer.close();
     await f.cleanup();
@@ -109,7 +130,7 @@ test('a stale home write refreshes the setting and an uncertain response preserv
     await runDocumentMenuAction(page, '공간 홈으로 지정');
     await expect(page.getByText('다른 작업자가 공간 홈을 변경했습니다. 최신 홈을 확인해 주세요.')).toBeVisible();
     await expect(title).toHaveValue('저장하지 않은 공간 홈 후보 제목');
-    await expect(button(page, '프로젝트 문서 홈 열기')).toHaveAttribute('title', peerHome.title);
+    await checkHome(page, peerHome.title);
 
     const methods: string[] = [];
     await page.route('**/api/document-space-home?projectId=*', async route => {
@@ -125,7 +146,7 @@ test('a stale home write refreshes the setting and an uncertain response preserv
     await runDocumentMenuAction(page, '공간 홈으로 지정');
     await expectDocumentMenuItem(page, '공간 홈 해제');
     await expect(title).toHaveValue('저장하지 않은 공간 홈 후보 제목');
-    await expect(button(page, '프로젝트 문서 홈 열기')).toHaveAttribute('title', candidate.title);
+    await checkHome(page, candidate.title);
     expect(methods).toEqual(['PATCH', 'GET']);
   } finally { await f.cleanup(); }
 });

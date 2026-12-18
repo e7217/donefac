@@ -54,10 +54,10 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
   await expect(sidebar(page)).toBeVisible();
 
   const workspace = workspaceNav(page);
-  for (const name of ['팀 개요', '즐겨찾기']) await expect(workspace.getByRole('button', { name, exact: true })).toBeVisible();
+  for (const name of ['팀 개요', '즐겨찾기', '팀 공통 문서']) await expect(workspace.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(workspace.getByRole('button', { name: /^내 업무 \d+$/u })).toBeVisible();
   for (const name of ['알림', '검토함·발행본']) await expect(workspace.getByRole('button', { name, exact: true })).toBeVisible();
-  await expect(workspace.getByRole('button')).toHaveCount(5);
+  await expect(workspace.getByRole('button')).toHaveCount(6);
   const projectMenu = projectNav(page, project);
   for (const name of ['개요', '스프린트', '업무 접수', '문서', '더보기']) await expect(projectMenu.getByRole('button', { name, exact: true })).toBeVisible();
   await expect(projectMenu.getByRole('button', { name: /^업무 \d+$/u })).toBeVisible();
@@ -97,16 +97,15 @@ test('사이드바는 묶음 메뉴만 보여주고 묶음 탭이 주소와 현�
 
   await projectMenu.getByRole('button', { name: '문서', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/documents`));
-  // Like Notion, the documents screen has no tab bar or top location: its list sits in the sidebar under 문서
-  // and 검토함·발행본 opens from the sidebar.
   await expect(tabs(page, '문서')).toHaveCount(0);
   await expectCurrent(projectMenu, '문서');
-  await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+  await expect(sidebar(page).getByRole('complementary', { name: '문서 목록', exact: true })).toBeVisible();
+  await sidebar(page).getByRole('button', { name: '프로젝트 메뉴', exact: true }).click();
   await workspace.getByRole('button', { name: '검토함·발행본', exact: true }).click();
   await expect.poll(() => hash(page)).toMatch(new RegExp(`^#/${project.id}/publication`));
   await expect(tabs(page, '문서')).toHaveCount(0);
   await expectCurrent(projectMenu, '문서');
-  await expect(projectMenu.getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
+  await expect(sidebar(page).getByRole('complementary', { name: '문서 목록', exact: true })).toHaveCount(0);
   await expectCurrent(workspace, '검토함·발행본');
 
   await workspace.getByRole('button', { name: '팀 개요', exact: true }).click();
