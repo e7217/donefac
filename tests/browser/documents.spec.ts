@@ -739,6 +739,7 @@ test('문서 이동과 뒤로 가기에서 실행 취소가 다른 문서 내용
   await editor.fill(firstDraft);
   await expect(editor).toHaveText(firstDraft);
   page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: '문서 목록', exact: true }).click();
   await page.locator('.docs-tree-link').getByText(other.title, { exact: true }).click();
   await expect(title).toHaveValue(other.title);
   await expect(editor).toHaveText(otherBody);

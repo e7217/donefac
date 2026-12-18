@@ -16,9 +16,13 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: {
     baseURL: externalUrl || testUrl,
-    // Checks written before #26 drive the document formatting toolbar, which now starts hidden.
-    // They run with it shown; document-header-menu.spec.ts covers the hidden default.
-    storageState: { cookies: [], origins: [{ origin: new URL(externalUrl || testUrl).origin, localStorage: [{ name: 'donefac.documents.toolbar.v1', value: 'on' }] }] },
+    // Existing editing scenarios start with their tools open. compact-work and document-header-menu
+    // use a clean browser to cover defaults and switching views.
+    storageState: { cookies: [], origins: [{ origin: new URL(externalUrl || testUrl).origin, localStorage: [
+      { name: 'donefac.documents.toolbar.v1', value: 'on' },
+      { name: 'donefac.gantt.detailed.v1', value: 'on' },
+      { name: 'donefac.issues.search.v1', value: 'on' },
+    ] }] },
     viewport: { width: 1440, height: 1000 },
     trace: 'retain-on-failure',
     actionTimeout: 10_000,

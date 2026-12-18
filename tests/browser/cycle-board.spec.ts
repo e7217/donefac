@@ -69,7 +69,7 @@ async function openBoard(page: Page, f: Fixture, from: 'issues' | 'backlog', cyc
     backlog: page.getByRole('region', { name: '백로그', exact: true }),
     lane: page.getByRole('region', { name: '선택한 스프린트', exact: true }),
     search: page.getByRole('textbox', { name: '업무 검색', exact: true }),
-    selectedCycle: page.getByRole('combobox', { name: '보고 있는 스프린트', exact: true }),
+    selectedCycle: page.getByRole('combobox', { name: '보고 있는 스프린트', exact: true, includeHidden: true }),
   };
 }
 
@@ -105,6 +105,8 @@ test('360px 백로그와 스프린트에서 상태와 담당자를 함께 적용
     expect(anotherStatus).not.toBe(first.status);
     const another = await f.issue(`다른 상태의 업무 ${f.suffix}`, { assigneeId: f.actor.id, status: anotherStatus });
     const board = await openBoard(page, f, 'backlog', cycle);
+    const filters = page.getByRole('button', { name: '필터', exact: true });
+    await filters.click();
     const status = page.getByRole('combobox', { name: '상태 필터', exact: true });
     const assignee = page.getByRole('combobox', { name: '담당자 필터', exact: true });
     await board.search.fill(f.suffix);
@@ -125,19 +127,20 @@ test('360px 백로그와 스프린트에서 상태와 담당자를 함께 적용
     await expect(row(first).getByRole('button', { name: `${first.key} · ${first.title}` })).toBeFocused();
     expect(new URL(page.url()).hash).toBe(address);
     await page.reload();
+    await filters.click();
     await expect(status).toHaveValue(first.status);
     await expect(assignee.locator('option:checked')).toHaveText(f.actor.name);
     await expect(board.search).toHaveValue(f.suffix);
 
-    const bulk = page.getByRole('button', { name: '일괄 편집', exact: true });
-    await bulk.click();
+    await page.getByRole('button', { name: '스프린트 동작 더 보기' }).click();
+    await page.getByRole('menuitem', { name: '일괄 편집' }).click();
     await page.getByRole('checkbox', { name: '표시된 업무 전체 선택', exact: true }).check();
     for (const issue of [first, second]) await expect(row(issue).getByRole('checkbox')).toBeChecked();
     await assignee.selectOption({ label: '담당자 미지정' });
     await expect(row(first)).toHaveCount(0);
     await expect(row(second)).toHaveCount(0);
     await expect(row(unassigned).getByRole('checkbox')).not.toBeChecked();
-    await bulk.click();
+    await page.getByRole('button', { name: '일괄 편집 닫기' }).click();
     await page.getByRole('button', { name: '업무 필터 초기화', exact: true }).click();
     await expect(board.selectedCycle).toHaveValue(cycle.id);
     await expect(board.search).toHaveValue('');
@@ -401,6 +404,7 @@ test('360px 스프린트와 백로그에서 비어 있는 간트 날짜로 이�
     const backlog = await f.issue(`${filter} 백로그 업무`, { startDate: null, endDate: null });
     const outside = await f.issue(`${filter} 다른 스프린트 업무`, { cycleId: other.id, startDate, endDate });
     const board = await openBoard(page, f, 'backlog');
+    await page.getByRole('button', { name: '필터', exact: true }).click();
     await board.selectedCycle.selectOption(cycle.id);
     await board.search.fill(filter);
     const boardPath = `#/${f.project.id}/backlog/${cycle.id}`;
@@ -417,7 +421,7 @@ test('360px 스프린트와 백로그에서 비어 있는 간트 날짜로 이�
     const assignedCard = board.lane.locator(`[data-cycle-board-card="${assigned.id}"]`);
     const backlogCard = board.backlog.locator(`[data-cycle-board-card="${backlog.id}"]`);
     await expect(assignedCard.getByText('시작일 미정', { exact: true })).toBeVisible();
-    await expect(assignedCard.locator(`time[datetime="${endDate}"]`)).toHaveText(endDate);
+    await expect(assignedCard.locator(`time[datetime="${endDate}"]`)).toHaveText(endDate.slice(5).replace('-', '.'));
     await expect(backlogCard.getByText('종료일 미정', { exact: true })).toBeVisible();
     await expect(board.lane.locator(`[data-cycle-board-card="${outside.id}"]`)).toHaveCount(0);
 
@@ -435,7 +439,8 @@ test('360px 스프린트와 백로그에서 비어 있는 간트 날짜로 이�
       await expect(start(value)).toBeFocused();
       await expect(start(value)).toHaveValue('');
     };
-    await assignedCard.getByRole('button', { name: `${assigned.key} 간트에서 날짜 입력`, exact: true }).click();
+    await assignedCard.getByRole('button', { name: `${assigned.key} 업무 동작` }).click();
+    await page.getByRole('menuitem', { name: '간트에서 날짜 입력' }).click();
     await expectStartFocus(`${ganttPath}/${cycle.id}`, assigned);
     await expect(linkedOnly).toBeChecked();
     await expect(row(outside)).toHaveCount(0);
@@ -448,10 +453,13 @@ test('360px 스프린트와 백로그에서 비어 있는 간트 날짜로 이�
     await page.goBack();
     await expectBoard();
     await expect(assignedCard.locator(`time[datetime="${startDate}"]`)).toHaveText(startDate);
-    await expect(assignedCard.locator(`time[datetime="${endDate}"]`)).toHaveText(endDate);
-    await expect(assignedCard.getByRole('button', { name: `${assigned.key} 간트에서 일정 보기`, exact: true })).toBeVisible();
+    await expect(assignedCard.locator(`time[datetime="${endDate}"]`)).toHaveText(endDate.slice(5).replace('-', '.'));
+    await assignedCard.getByRole('button', { name: `${assigned.key} 업무 동작` }).click();
+    await expect(page.getByRole('menuitem', { name: '간트에서 일정 보기' })).toBeVisible();
+    await page.keyboard.press('Escape');
 
-    await backlogCard.getByRole('button', { name: `${backlog.key} 간트에서 날짜 입력`, exact: true }).click();
+    await backlogCard.getByRole('button', { name: `${backlog.key} 업무 동작` }).click();
+    await page.getByRole('menuitem', { name: '간트에서 날짜 입력' }).click();
     await expectStartFocus(ganttPath, backlog);
     await expect(row(outside)).toBeVisible();
     await page.goBack();
@@ -661,6 +669,7 @@ test('360px 백로그에서 스프린트로 보내고 응답 유실 뒤 같은 �
     const visible = await f.issue(`보이는 배정 업무 ${f.suffix}`, { cycleId: cycle.id });
     const hidden = await f.issue('검색 밖 배정 업무', { cycleId: cycle.id });
     const board = await openBoard(page, f, 'issues');
+    await page.getByRole('button', { name: '필터', exact: true }).click();
     await board.selectedCycle.selectOption(cycle.id);
     await expect(board.lane.getByRole('heading', { name: cycle.name, exact: true })).toBeVisible();
     await expect(board.selectedCycle.locator(`option[value="${completed.id}"]`)).toHaveCount(0);
@@ -668,7 +677,8 @@ test('360px 백로그에서 스프린트로 보내고 응답 유실 뒤 같은 �
     await expect(board.lane.locator(rowSelector(hidden))).toHaveCount(0);
     const backlogRow = board.backlog.locator(rowSelector(source));
     await expect(backlogRow).toContainText(f.peer.name);
-    const selectMove = backlogRow.getByRole('button', { name: `${source.key} 스프린트 이동`, exact: true });
+    await backlogRow.getByRole('button', { name: `${source.key} 업무 동작` }).press('Enter');
+    const selectMove = page.getByRole('menuitem', { name: '스프린트 이동', exact: true });
     await selectMove.press('Enter');
     const dialog = page.getByRole('dialog', { name: '스프린트 이동', exact: true });
     const destination = dialog.getByRole('combobox', { name: '이동할 스프린트', exact: true });
@@ -703,7 +713,8 @@ test('360px 백로그에서 스프린트로 보내고 응답 유실 뒤 같은 �
     expect(replay.order.issueIds.filter(id => [visible.id, hidden.id, source.id].includes(id))).toEqual([visible.id, hidden.id, source.id]);
 
     const pendingRank = waitMove(page, f);
-    await moved.getByRole('button', { name: `${source.key} 위로 이동`, exact: true }).press('Enter');
+    await moved.getByRole('button', { name: `${source.key} 업무 동작` }).press('Enter');
+    await page.getByRole('menuitem', { name: '위로 이동' }).press('Enter');
     const rank = await json<CycleBoardMoveResult>(await pendingRank);
     expect(rank.order.issueIds.filter(id => [visible.id, hidden.id, source.id].includes(id))).toEqual([source.id, visible.id, hidden.id]);
     expect(rank.issue.version).toBe(replay.issue.version);
@@ -813,8 +824,9 @@ test('360px 백로그에서 표시된 업무를 한 번에 스프린트에 배�
     const board = await openBoard(page, f, 'backlog', cycle);
     await board.search.fill(f.suffix);
     const boardAddress = new URL(page.url()).hash;
-    const toggle = page.getByRole('button', { name: '일괄 편집', exact: true });
+    const toggle = page.getByRole('button', { name: '스프린트 동작 더 보기' });
     await toggle.click();
+    await page.getByRole('menuitem', { name: '일괄 편집' }).click();
     const editor = page.getByRole('region', { name: '업무 일괄 편집', exact: true });
     const selectVisible = page.getByRole('checkbox', { name: '표시된 업무 전체 선택', exact: true });
     await expect(selectVisible).toBeFocused();

@@ -400,7 +400,7 @@ function PeriodPicker({ issue, save, disabled }: { issue: Issue; save: IssueProp
 }
 
 export function IssueSummaryChips({ issue, data, save, statusRequest, onStatusRequestHandled, disabled }: SummaryChipsProps) {
-  return <div role="group" aria-label="속성 요약" className="mt-2 flex flex-wrap gap-1.5">
+  return <div role="group" aria-label="속성 요약" className="issue-summary mt-2 flex flex-wrap gap-1.5">
     <StatusPicker issue={issue} data={data} save={save} variant="chip" disabled={disabled} request={statusRequest} onRequestHandled={onStatusRequestHandled} />
     <AssigneePicker issue={issue} data={data} save={save} variant="chip" disabled={disabled} />
     <PriorityPicker issue={issue} save={save} variant="chip" disabled={disabled} />

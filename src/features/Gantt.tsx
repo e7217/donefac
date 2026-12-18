@@ -20,6 +20,9 @@ import { api, ApiError, post } from '../lib/api';
 import { downloadText } from '../lib/download';
 import { ganttTimelineLinkKey, type GanttTimelineLink, type GanttZoom } from '../lib/gantt-timeline-link';
 import type { OpenIssueForReview } from '../lib/issue-review';
+import { createViewPreference } from '../hooks/use-view-preference';
+import { useNarrowContent } from '../hooks/use-narrow-content';
+import { WeeklyGantt } from './WeeklyGantt';
 import { useIssueViewDate } from '../lib/use-issue-view-date';
 import { useWorkspaceRefresh, type WorkspaceRefresh } from '../lib/workspace-refresh';
 import { createIssueAttempt, isDefiniteIssueCreationFailure, requestIssueCreation, type IssueCreationAttempt } from '../lib/issue-creation';
@@ -218,7 +221,7 @@ type TimelineRange = { start: number; end: number };
 type IssueRow = { issue: Issue; index: number };
 type GanttViewport = { data: FeatureProps['data']; context: string; start: number; dayWidth: number };
 type GanttViewportAnchor = GanttViewport & { left: number; top: number; timelineVisible: boolean };
-type GanttIssueCreation = { opener: HTMLButtonElement; date?: string };
+type GanttIssueCreation = { opener: HTMLButtonElement; date?: string; weekly?: boolean };
 const PLANNING_KINDS: PlanningKind[] = ['cycle', 'module', 'release'];
 const LEFT_WIDTH = 538;
 const ROW_HEIGHT = 44;
@@ -298,6 +301,8 @@ function getFixedDateEdge({ startDate, endDate }: Partial<Pick<Issue, 'startDate
   if (startDate && !endDate) return { kind: 'start', date: startDate };
   if (endDate && !startDate) return { kind: 'end', date: endDate };
 }
+
+const useDetailedGantt = createViewPreference('donefac.gantt.detailed.v1');
 
 export function Gantt(props: GanttProps) {
   return <ProjectGantt key={JSON.stringify([props.projectId, props.actorId, Boolean(props.allProjects), props.initialPlanningId,
@@ -433,6 +438,9 @@ function ProjectGantt(props: GanttProps) {
     setWindowStart(scheduleFocus.previousWindowStart);
     if (shiftMode === 'hierarchy') setShiftMode(null);
   }
+  const container = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowContent(container, 880);
+  const [detailed, setDetailed] = useDetailedGantt();
   const scrollRef = useRef<HTMLDivElement>(null);
   const placedTimelineLink = useRef(false);
   const teamUnscheduledFilter = useRef<HTMLButtonElement>(null);
@@ -556,7 +564,7 @@ function ProjectGantt(props: GanttProps) {
     const origin = restoreCreateFocus.current;
     if (createOpen || !origin) return;
     restoreCreateFocus.current = null;
-    const target = origin.opener.isConnected && !origin.opener.disabled ? origin.opener : createTrigger.current;
+    const target = origin.opener.isConnected && !origin.opener.closest('[hidden]') && !origin.opener.disabled ? origin.opener : createTrigger.current;
     target?.focus({ preventScroll: !origin.date });
   }, [createOpen]);
   useEffect(() => {
@@ -2191,7 +2199,7 @@ function ProjectGantt(props: GanttProps) {
         `[data-issue-id="${CSS.escape(issue.id)}"] .gantt-row-schedule-trigger`,
       );
       const target = [opener, focusFallback, rowEdit, scrollRef.current].find(element => element?.isConnected &&
-        !element.closest('[inert]') && !element.matches(':disabled'));
+        !element.closest('[inert], [hidden]') && !element.matches(':disabled'));
       target?.focus({ preventScroll: true });
     };
   }
@@ -2506,7 +2514,24 @@ function ProjectGantt(props: GanttProps) {
         notify(`${issue.key} 업무를 간트에 추가했습니다.`);
       }
     }} />;
-  return <><div className="gantt-feature" inert={Boolean(scheduleIssueCreation || blockedIssueCreation || teamFollowUp || teamFollowUpHandoff || bulkLinkSelection || blockerLinksScope || rowScheduleEdit)} onFocusCapture={event => {
+  // Links and in-progress work always retain the full chart and its inline editors.
+  const offerWeek = narrow && !allProjects && !timelineLink && !focusRequest && !initialPlanningId && !milestoneReviewId && !ganttViewId;
+  const weekBlocked = Boolean(hasDraft || inlineDateFocused || inlineDateRecords.size || dateStorageError || scheduleFocus ||
+    (scheduleEditorOpen && !rowScheduleEdit) || selected.size || workloadView || reservationsOpen || query || hideDone ||
+    planningExpanded || baseline || monthCalendarDate || analysisOpen || findingsOpen || scheduleWarnings.length);
+  const weekly = Boolean(createOpen?.weekly || (offerWeek && !detailed && !weekBlocked));
+  function showDetails(action?: 'analysis' | 'findings' | 'calendar') {
+    setDetailed(true);
+    if (action === 'analysis') setAnalysisOpen(true);
+    if (action === 'findings') setFindingsOpen(true);
+    if (action === 'calendar') setMonthCalendarDate(todayDate());
+    requestAnimationFrame(() => {
+      const target = action === 'analysis' ? analysisTrigger.current : action === 'findings' ? findingsTrigger.current
+        : action === 'calendar' ? monthCalendarTrigger.current : moreActionsTrigger.current;
+      target?.focus();
+    });
+  }
+  return <><div className="gantt-feature" ref={container} data-narrow={narrow || undefined} data-weekly={weekly || undefined} inert={Boolean(scheduleIssueCreation || blockedIssueCreation || teamFollowUp || teamFollowUpHandoff || bulkLinkSelection || blockerLinksScope || rowScheduleEdit)} onFocusCapture={event => {
     if (event.target.matches('input[data-schedule-edge]')) {
       setInlineDateFocused(true);
       reconsider();
@@ -2525,7 +2550,20 @@ function ProjectGantt(props: GanttProps) {
     event.preventDefault();
     event.stopPropagation();
   }}>
-    <div className="mb-4 flex justify-end"><h1 className="sr-only">{allProjects ? '전체 프로젝트 간트' : '일정 · 간트'}</h1><div className="gantt-heading-actions">
+    <h1 className="sr-only">{allProjects ? '전체 프로젝트 간트' : '일정 · 간트'}</h1>
+    {createOpen?.weekly && createForm}
+    {(weekly || (offerWeek && rowScheduleEdit)) && <div hidden={!weekly} inert={Boolean(createOpen?.weekly)}>
+      <WeeklyGantt data={data} issues={issues} conflicts={activeConflictCount} busy={busy}
+      onDetails={showDetails} onOpenIssue={openIssueRow} onEdit={openRowScheduleEdit}
+      isWorking={date => calendarMath?.isWorking(date) ?? true}
+      onCreate={opener => { if (canLeave()) setCreateOpen({ opener, weekly: true }); }} />
+    </div>}
+    <div hidden={weekly}>
+    <div className="mb-4 flex flex-wrap justify-end gap-2">
+    {offerWeek && <Button variant="outline" className="me-auto" disabled={weekBlocked || busy}
+      title={weekBlocked ? '열린 도구와 편집을 마치고 선택과 필터를 해제하세요.' : '주간 간트 보기'}
+      onClick={() => setDetailed(false)}>주간 간트</Button>}
+    <div className="gantt-heading-actions">
       <Button type="button" variant="ghost" size="icon" className="gantt-refresh-button aria-disabled:cursor-not-allowed aria-disabled:opacity-60" aria-label="간트 새로고침" title="간트 새로고침"
         aria-disabled={refreshPaused || requestMode !== null} aria-busy={requestMode === 'manual'}
         data-gantt-focus-control="" onPointerDown={keepInlineDateFocus} onClick={manualRefresh}>
@@ -2878,7 +2916,7 @@ function ProjectGantt(props: GanttProps) {
       <Button type="submit" className="ml-auto" disabled={busy || (shiftMode === 'hierarchy' ? !hierarchyTrace : !selectedIssues.length)}>변경 미리보기</Button>
       <Button variant="ghost" size="icon-sm" type="button" onClick={closeShiftForm} disabled={busy} aria-label="일정 이동 닫기"><X size={16} aria-hidden="true" /></Button>
     </form>}
-    {!createOpen?.date && createForm}
+    {!createOpen?.date && !createOpen?.weekly && createForm}
     {hasProject && <div hidden={Boolean(scheduleFocus)}><GanttPlanningControls {...props} expanded={planningExpanded} onExpandedChange={expanded => {
       setPlanningExpanded(expanded);
       if (!expanded) setLinkedOnly(false);
@@ -3178,6 +3216,7 @@ function ProjectGantt(props: GanttProps) {
           </div>
         )) : <div className="gantt-bottom-empty">선행 업무를 연결해 일정의 흐름을 확인하세요.</div>}
       </Card>
+    </div>
     </div>
     {/* Escape closes only hierarchy and inline-date reviews, never while busy or composing (Radix calls onEscapeKeyDown first); outside clicks never close it. */}
     {preview && !cascade && !teamFollowUp && !teamFollowUpHandoff && <GanttReviewDialog onDismiss={() => { if (!busy) closePreview(); }}

@@ -34,6 +34,7 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
     await page.goto(`/#/${project.id}/documents/${landing.id}`);
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(landing.title);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const entry = (document: DocPage) => tree.locator('.docs-tree-link').getByText(document.title, { exact: true });
     const toggle = (document: DocPage, action: '접기' | '펼치기') => tree.getByRole('button', { name: `${document.title} ${action}`, exact: true });
@@ -47,14 +48,17 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
 
     await page.reload();
     await expect(title).toHaveValue(landing.title);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(entry(archived)).toHaveCount(0);
     await expect(entry(guide)).toHaveCount(0);
     await expect(toggle(handover, '펼치기')).toHaveAttribute('aria-expanded', 'false');
 
     await signInAs(page, peer.id);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(entry(meeting)).toBeVisible();
     await expect(entry(guide)).toBeVisible();
     await signInAs(page, actor.id);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(entry(archived)).toHaveCount(0);
     await expect(entry(guide)).toHaveCount(0);
 
@@ -65,6 +69,7 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
     await search.fill(meeting.title);
     await entry(meeting).click();
     await expect(title).toHaveValue(meeting.title);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await search.fill('');
     await expect(entry(meeting)).toBeVisible();
     await expect(entry(meeting).locator('..')).toHaveAttribute('aria-current', 'page');
@@ -76,6 +81,7 @@ test('문서 트리의 접힌 가지가 작업자별로 유지되고 다시 연 
     await expect(entry(meeting)).toHaveCount(0);
     await page.reload();
     await expect(title).toHaveValue(meeting.title);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(entry(meeting)).toBeVisible();
     await expect(entry(guide)).toHaveCount(0);
   } finally {
@@ -117,6 +123,7 @@ test('360px 문서 목록에서 같은 제목의 하위 문서를 저장된 경�
     const search = tree.getByRole('textbox', { name: '문서 찾기', exact: true });
     const results = tree.getByRole('button', { name: title, exact: true });
     const path = `${operations.title} / ${deployment.title}`;
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await search.fill(title);
     await expect(results).toHaveCount(2);
     await expect(tree.getByText(path, { exact: true })).toBeVisible();
@@ -129,6 +136,7 @@ test('360px 문서 목록에서 같은 제목의 하위 문서를 저장된 경�
     await results.focus();
     await results.press('Enter');
     await expect(page).toHaveURL(url => url.hash.includes(`/documents/${requested.id}?`) && url.hash.includes('label='));
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(results).toHaveAttribute('aria-current', 'page');
     await search.fill(`${deployment.title} 참고 ${suffix}`);
     await expect(tree.getByRole('status')).toHaveText(`${label} · 문서 0개`);

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useCallback, useRef, useState, type ReactNode } from 'react';
-import { ArrowDownToLine, ArrowUpFromLine } from 'lucide-react';
-import type { FeatureProps, User } from '../../shared/types';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowDownToLine, ArrowUpFromLine, LockKeyhole } from 'lucide-react';
+import type { FeatureProps, User, WorkspaceMember } from '../../shared/types';
 import { NATIVE_BACKUP_SCHEMA_VERSION, supportsNativeBackupVersion } from '../../shared/native-backup';
 import { api, post } from '../lib/api';
 import { cn } from '@/src/lib/utils';
@@ -45,11 +45,46 @@ function SettingsSection({ id, active, children }: { id: SettingsSectionId; acti
 }
 
 export function WorkspaceSettings({ section, onSectionChange, ...props }: WorkspaceSettingsProps) {
+  const [members, setMembers] = useState<WorkspaceMember[] | null>(null);
+  const [memberError, setMemberError] = useState(false);
+  const memberRequest = useRef<AbortController | null>(null);
+  const loadMembers = useCallback(async () => {
+    memberRequest.current?.abort();
+    const controller = new AbortController();
+    memberRequest.current = controller;
+    setMemberError(false);
+    try {
+      const next = await api<WorkspaceMember[]>('/workspace-members', { signal: controller.signal });
+      if (!controller.signal.aborted) setMembers(next);
+    } catch {
+      if (!controller.signal.aborted) {
+        setMembers(null);
+        setMemberError(true);
+      }
+    }
+  }, []);
+  useEffect(() => {
+    void loadMembers();
+    return () => memberRequest.current?.abort();
+  }, [loadMembers, props.data.users, props.actorId, section]);
+  const retryMembers = memberError && <div role="alert" className="my-3 flex flex-wrap items-center gap-2 text-sm">
+    팀원 권한을 확인할 수 없습니다.
+    <Button variant="outline" onClick={() => void loadMembers()}>다시 시도</Button>
+  </div>;
+  const canBackUp = members?.some(member => member.userId === props.actorId && member.role === 'admin' && !member.disabledAt);
+  const administrators = props.data.users.filter(user => members?.some(member =>
+    member.userId === user.id && member.role === 'admin' && !member.disabledAt));
   const [busy,setBusy]=useState(false);const [importData,setImportData]=useState<unknown>(null);const [importName,setImportName]=useState('');
   const [emailEdit, setEmailEdit] = useState<{ user: User; restoreGeneration?: string; opener: HTMLButtonElement } | null>(null);
   const [packageInventoryVersion, setPackageInventoryVersion] = useState(0);
   const prepareMigrationRef = useRef<PrepareMigration>(null);
   const { ref: sectionNavRef, edges: sectionNavEdges } = useScrollEdges<HTMLElement>();
+  useEffect(() => {
+    const nav = sectionNavRef.current;
+    if (nav && nav.scrollWidth > nav.clientWidth) {
+      nav.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    }
+  }, [section, sectionNavRef]);
   const packageInventoryChanged = useCallback(() => setPackageInventoryVersion(version => version + 1), []);
   const prepareMigration: PrepareMigration = packages => {
     if (prepareMigrationRef.current) return prepareMigrationRef.current(packages);
@@ -83,7 +118,8 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
       </nav>
       <div className="min-w-0">
     <SettingsSection id="general" active={section}>
-    <WorkspaceMembersCard data={props.data} actorId={props.actorId} refresh={props.refresh} notify={props.notify}
+    {retryMembers}
+    <WorkspaceMembersCard members={members} load={loadMembers} data={props.data} actorId={props.actorId} refresh={props.refresh} notify={props.notify}
       onEditEmail={(user, opener) => setEmailEdit({ user, restoreGeneration: props.data.restoreGeneration, opener })}/>
     {emailEdit && <WorkspaceMemberEmailDialog user={emailEdit.user} restoreGeneration={emailEdit.restoreGeneration}
       actorId={props.actorId} refresh={props.refresh} notify={props.notify}
@@ -120,9 +156,18 @@ export function WorkspaceSettings({ section, onSectionChange, ...props }: Worksp
     </Suspense>
     </SettingsSection>
     <SettingsSection id="data" active={section}>
-    <SettingsCard><SettingsCardHeading><SettingsCardTitle>데이터 내보내기 · 가져오기</SettingsCardTitle><ArrowDownToLine size={19}/></SettingsCardHeading><p className="m-0 text-xs text-fg-tertiary">티켓·문서·관계, 문서 검토·발행 기록, 휴지통, 개인 즐겨찾기, 팀 알림과 개인 종료일 알림 설정, 작업 시간과 보고서 보관본, 변경 이력을 자체 JSON 형식으로 보관합니다. API 키, GitLab 토큰과 외부 웹훅 설정·비밀값·전송 기록은 포함되지 않습니다.</p><div className="mt-5 flex gap-2.5 max-[680px]:flex-col"><Button variant="secondary" onClick={async()=>{try{const payload=await api('/export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`donefac-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);props.notify('데이터를 내보냈습니다.');}catch(e){props.notify((e as Error).message,'error');}}}><ArrowDownToLine size={16}/>전체 데이터 내보내기</Button><Button asChild variant="ghost"><label><ArrowUpFromLine size={16}/>백업 가져오기<input className="sr-only" type="file" accept="application/json,.json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>64*1024*1024-1024){props.notify('가져오기 파일은 64MB 미만이어야 합니다.','error');e.target.value='';return;}try{const parsed=JSON.parse(await file.text());if(!parsed || typeof parsed!=='object' || !supportsNativeBackupVersion(parsed.schemaVersion))throw new Error(`Donefac 내보내기 파일(schemaVersion 1~${NATIVE_BACKUP_SCHEMA_VERSION})을 선택해주세요.`);setImportData(parsed);setImportName(file.name);}catch(error){props.notify(error instanceof SyntaxError ? '올바른 JSON 파일이 아닙니다.' : (error as Error).message,'error');}e.target.value='';}}/></label></Button></div></SettingsCard>
+    <SettingsCard><SettingsCardHeading><SettingsCardTitle>데이터 내보내기 · 가져오기</SettingsCardTitle><ArrowDownToLine size={19}/></SettingsCardHeading><p className="m-0 text-xs text-fg-tertiary">티켓·문서·관계, 문서 검토·발행 기록, 휴지통, 개인 즐겨찾기, 팀 알림과 개인 종료일 알림 설정, 작업 시간과 보고서 보관본, 변경 이력을 자체 JSON 형식으로 보관합니다. API 키, GitLab 토큰과 외부 웹훅 설정·비밀값·전송 기록은 포함되지 않습니다.</p>
+      {memberError ? retryMembers : !members ? <p role="status" className="mt-4 text-sm">백업 권한을 확인하는 중입니다.</p>
+        : !canBackUp ? <div className="mt-5 flex items-start gap-3 rounded-lg bg-surface-2 p-4">
+          <LockKeyhole className="mt-0.5 size-4 shrink-0 text-brand-fg" aria-hidden="true"/>
+          <div><strong>관리자만 백업을 관리할 수 있습니다.</strong>
+            <p className="mt-1 text-sm text-fg-secondary">내보내기나 복원이 필요하면 워크스페이스 관리자에게 요청하세요.</p>
+            {administrators.length > 0 && <p className="mt-3 text-sm">관리자 · {administrators.map(user => user.name).join(', ')}</p>}
+          </div>
+        </div> : <div className="mt-5 flex gap-2.5 max-[680px]:flex-col"><Button variant="secondary" onClick={async()=>{try{const payload=await api('/export');const url=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`donefac-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);props.notify('데이터를 내보냈습니다.');}catch(e){props.notify((e as Error).message,'error');}}}><ArrowDownToLine size={16}/>전체 데이터 내보내기</Button><Button asChild variant="ghost"><label><ArrowUpFromLine size={16}/>백업 가져오기<input className="sr-only" type="file" accept="application/json,.json" onChange={async e=>{const file=e.target.files?.[0];if(!file)return;if(file.size>64*1024*1024-1024){props.notify('가져오기 파일은 64MB 미만이어야 합니다.','error');e.target.value='';return;}try{const parsed=JSON.parse(await file.text());if(!parsed || typeof parsed!=='object' || !supportsNativeBackupVersion(parsed.schemaVersion))throw new Error(`Donefac 내보내기 파일(schemaVersion 1~${NATIVE_BACKUP_SCHEMA_VERSION})을 선택해주세요.`);setImportData(parsed);setImportName(file.name);}catch(error){props.notify(error instanceof SyntaxError ? '올바른 JSON 파일이 아닙니다.' : (error as Error).message,'error');}e.target.value='';}}/></label></Button></div>}
+    </SettingsCard>
     <SettingsCard><SettingsCardHeading><SettingsCardTitle>이 개발 버전의 범위</SettingsCardTitle><Badge>개발 중</Badge></SettingsCardHeading><p className="text-xs">팀원은 각자의 계정으로 로그인합니다. 프로젝트별 워크플로와 공유 보기, 문서별 공동 편집, 팀 보고서와 주간 문서를 사용할 수 있습니다.</p><p className="m-0 text-xs text-fg-tertiary">실제 Jira·Confluence 파일 이관 리허설, 운영 GitLab 연결과 팀 사용 검증이 남아 있습니다.</p></SettingsCard>
-    <Dialog open={importData !== null} onOpenChange={open => { if (!open && !busy) setImportData(null); }}>
+    <Dialog open={Boolean(canBackUp) && importData !== null} onOpenChange={open => { if (!open && !busy) setImportData(null); }}>
       <DialogContent showCloseButton={false} aria-label="백업 가져오기 확인" aria-labelledby={undefined} aria-describedby={undefined}
         className="w-[470px] gap-0 p-6 max-[680px]:p-5" onInteractOutside={event => event.preventDefault()}>
       <DialogTitle className="mb-4 text-xl">백업을 가져올까요?</DialogTitle><p className="text-sm text-fg-tertiary"><strong className="text-fg-primary">{importName}</strong></p><p className="text-sm text-fg-tertiary">현재 워크스페이스의 티켓·문서·계획·관계·첨부·작업 시간·보고서·팀 알림·개인 종료일 알림 설정·개인 즐겨찾기와 휴지통 데이터를 이 백업으로 교체하고 이 브라우저의 임시 문서·댓글·간트 날짜 및 종료일 알림 설정 초안도 초기화합니다. 업무 양식·업무 템플릿·티켓 필드 변경 기록·기준 계획·마일스톤·업무 달력도 교체하며 백업에 없는 항목은 초기화됩니다. GitLab 자동화 규칙은 비활성으로 복원됩니다. 반복 업무는 백업의 활성 상태·다음 실행과 최근 실행 기록을 적용합니다. 외부 웹훅 설정과 대기 전송은 초기화되고 기존 API 키는 모두 회수되며 필요한 키는 다시 발급해야 합니다. 먼저 현재 데이터를 내보내어 보관해주세요.</p><DialogFooter className="mt-6"><Button variant="ghost" onClick={()=>setImportData(null)}>취소</Button><Button variant="destructive" disabled={busy} onClick={restoreWorkspace}>확인하고 가져오기</Button></DialogFooter>

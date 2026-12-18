@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { KeyRound, LogOut } from 'lucide-react';
+import { KeyRound, LogOut, RefreshCw } from 'lucide-react';
 import type { AuthSession, PasswordLinkInfo, User, WorkspaceRole } from '../../shared/types';
 import { readableFill } from '../../shared/readable-color';
 import { Button } from '@/src/components/ui/button';
@@ -160,10 +160,28 @@ function LoginForm({ initialEmail = '', onSignedIn, submitLabel = '로그인' }:
 }
 
 function LoginScreen({ setupRequired, onSignedIn }: { setupRequired: boolean; onSignedIn: (session: AuthSession) => void }) {
+  const [existingAccount, setExistingAccount] = useState(false);
+  const { busy, error, run } = usePending();
+  if (setupRequired && !existingAccount) {
+    return <AuthShell title="첫 관리자 설정이 필요합니다" description="관리자가 워크스페이스를 설정하면 팀원이 로그인할 수 있습니다.">
+      <div className="flex items-start gap-3 rounded-lg bg-surface-2 p-4">
+        <KeyRound className="mt-0.5 size-4 shrink-0 text-brand-fg" aria-hidden="true"/>
+        <div><strong>서버를 실행한 분인가요?</strong>
+          <p className="mt-1 text-sm text-fg-secondary">서버 로그에서 첫 관리자 설정 링크를 열고 계정을 만들어 주세요.</p>
+        </div>
+      </div>
+      <p className="my-4 text-sm text-fg-secondary">팀원이라면 관리자에게 비밀번호 설정 링크를 요청하세요.</p>
+      <FormError message={error}/>
+      <Button className="mt-2 min-h-11 w-full" disabled={busy} onClick={() => void run(async () => {
+        const next = await authRequest<AuthSession>('/session');
+        if (next.status !== 'authenticated' && next.setupRequired) throw new Error('아직 첫 관리자 설정이 끝나지 않았습니다.');
+        onSignedIn(next);
+      })}><RefreshCw aria-hidden="true"/>{busy ? '확인하는 중…' : '설정 완료 확인'}</Button>
+      <Button variant="ghost" className="mt-2 w-full" onClick={() => setExistingAccount(true)}>기존 계정으로 로그인</Button>
+    </AuthShell>;
+  }
   return <AuthShell title="로그인" description="팀 워크스페이스 계정으로 로그인하세요.">
-    {setupRequired && <p className="mb-4 rounded-md border border-border-subtle bg-surface-1 p-3 text-sm text-fg-secondary" role="status">
-      아직 로그인할 수 있는 관리자가 없습니다. 서버를 실행한 사람이 서버 로그에 표시된 첫 관리자 설정 링크를 열어 주세요.
-    </p>}
+    {setupRequired && <Button variant="ghost" className="mb-3" onClick={() => setExistingAccount(false)}>첫 관리자 설정 안내</Button>}
     <LoginForm onSignedIn={onSignedIn}/>
     <p className="mt-4 text-xs text-fg-tertiary">비밀번호를 잊었으면 워크스페이스 관리자에게 비밀번호 설정 링크를 요청하세요.</p>
   </AuthShell>;

@@ -129,6 +129,7 @@ test('360px에서 같은 공유 보기를 두 작업자가 열고 각자의 담�
     for (const [viewer, issue] of [[page, firstIssue], [other, secondIssue]] as const) {
       await viewer.goto(`/#/${f.project.id}/documents`);
       await viewer.reload();
+      await viewer.getByRole('button', { name: '문서 목록', exact: true }).click();
       await viewer.getByRole('button', { name: new RegExp(`${doc.title} 초안$`, 'u') }).click();
       await expect(viewer.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(doc.title);
       await waitCollaborationStarted(viewer);

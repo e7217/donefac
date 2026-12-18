@@ -222,9 +222,9 @@
   line-height: 1.5;
 }
 
-@media (max-width: 900px) {
-  .gantt-feature .gantt-left { position: relative; left: auto; }
-}
+/* The sidebar can take up to 360px even on a desktop. Don't pin a 538px column over the entire chart. */
+.gantt-feature[data-narrow] .gantt-left { position: relative; left: auto; }
+.main-content > .gantt-feature[data-weekly] { padding:10px 12px 24px; }
 
 @media (max-width: 560px) {
   .gantt-unscheduled-row { flex-wrap: wrap; }

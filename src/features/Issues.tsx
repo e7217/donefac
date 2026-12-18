@@ -10,7 +10,7 @@ import { downloadText } from '../lib/download';
 import type { OpenIssueForReview } from '../lib/issue-review';
 import { useIssueViewDate } from '../lib/use-issue-view-date';
 import { useWorkspaceRefresh, type WorkspaceRefresh } from '../lib/workspace-refresh';
-import { allowedNextStatuses, projectStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
+import { isTerminalStatus, allowedNextStatuses, projectStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
 import { issueTypeMeta, projectIssueSchema, projectIssueTypes } from '../../shared/issue-schema';
 import { CustomFieldSummary, IssueTypeName } from './CustomFields';
 import { IssuePasteDialog } from './IssuePasteDialog';
@@ -26,7 +26,10 @@ import { IssueReporterFilterSelect } from './IssueReporterSelect';
 import { buildIssueHierarchy, IssueHierarchyContext } from './IssueHierarchyContext';
 import { IssueBulkEdit, IssueBulkSelectVisible, useIssueBulkEdit } from './IssueBulkEdit';
 import { BoardCapacityDetails, BoardCapacityNote, BoardCapacitySummary, type BoardStatusCapacity } from './IssueBoardCapacity';
-import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
+import { useNotificationSubscription } from './NotificationSubscriptionButton';
+import { createViewPreference } from '../hooks/use-view-preference';
+import { useNarrowContent } from '../hooks/use-narrow-content';
+import './compact-work.css';
 import { GitlabActivityRefresh } from './GitlabActivity';
 import { ISSUE_GITLAB_FILTER_LABELS, IssueGitlabSummary } from './IssueGitlabSummary';
 import { summarizeIssueGitlabLinks } from '../../shared/issue-gitlab-view';
@@ -76,7 +79,7 @@ const viewToggle = 'h-7 px-3 text-fg-tertiary hover:bg-transparent hover:text-br
 /* One-line rows (DESIGN.md 목록 행): 44px, secondary text on the same line. */
 const tableCell = 'h-11 px-3.5 py-1.5 max-[1100px]:px-[11px] max-[700px]:py-0.5 pointer-coarse:py-0.5';
 /* width 0 + min-width 100% keeps a long nowrap title from widening the auto-layout table column. */
-const issueRowLine = 'flex w-0 min-w-full items-center gap-2';
+const issueRowLine = 'issue-line flex w-0 min-w-full items-center gap-2';
 /* Toolbar panels float over the list below their buttons. */
 const toolbarPanel = 'absolute top-full left-0 z-30 mt-1.5 max-h-[min(70vh,36rem)] w-[min(100%,52rem)] min-w-0 overflow-y-auto rounded-lg border border-border-subtle bg-surface-1 p-3 shadow-lg max-[520px]:p-2.5';
 const filterGroup = 'grid gap-1';
@@ -186,6 +189,8 @@ export function IssueTypeIcon({ type, size = 15, data, projectId }: { type: stri
 export function StatusDot({ color }: { color: string }) { return <span className="issue-status-dot" style={{ background: color }} />; }
 function PriorityIcon({ value }: { value: keyof typeof PRIORITY }) { return value === 'urgent' || value === 'high' ? <ArrowUp size={14} className={value === 'urgent' ? 'issue-priority-urgent' : 'issue-priority-high'} /> : value === 'low' ? <ArrowDown size={14} className="text-fg-tertiary" /> : <span className="issue-priority-medium">=</span>; }
 
+const useCompactSearch = createViewPreference('donefac.issues.search.v1');
+
 export function Issues(props: FeatureProps & {
   refreshIssues: WorkspaceRefresh;
   issueOverlayOpen: boolean;
@@ -229,7 +234,7 @@ export function Issues(props: FeatureProps & {
   }), [query, status, statusIds, assigneeId, assigneeFilter, type, fieldFilter, planning, gitlab, priorities, labels, reporter]);
   const selectedStatuses = issueViewStatusIds(filters);
   const gitlabSummary = useMemo(() => summarizeIssueGitlabLinks(data.gitlabLinks), [data.gitlabLinks]);
-  const viewDate = useIssueViewDate(filters.planning?.dates?.mode === 'end_relative');
+  const viewDate = useIssueViewDate(true);
   const matchesIssue = useMemo(() => createIssueViewMatcher(filters, {
     issueSchemas:data.issueSchemas,users:data.users,gitlabLinks:data.gitlabLinks,
   }, schema, actorId, viewDate), [filters,data.issueSchemas,data.users,data.gitlabLinks,schema,actorId,viewDate]);
@@ -317,6 +322,12 @@ export function Issues(props: FeatureProps & {
   const bulk = useIssueBulkEdit(props, issues);
   const project = data.projects.find(value => value.id === projectId);
   const projectSelected = Boolean(project);
+  const compact = useNarrowContent(toolbarArea, 760);
+  const small = useNarrowContent(toolbarArea, 450);
+  const subscription = useNotificationSubscription({ actorId: projectSelected ? actorId : '', targetType: 'project', targetId: projectId, notify });
+  const SubscriptionIcon = subscription.Icon;
+  const [searchShown, setSearchShown] = useCompactSearch();
+  const searchField = useRef<HTMLInputElement>(null);
   const groupedBoard = projectSelected && view === 'board' && boardGrouping === 'assignee';
   const currentPasteScope = JSON.stringify([projectId, props.actorId]);
   const refreshPaused = props.issueOverlayOpen || Boolean(creation) || pasteScope === currentPasteScope || bulk.active || Boolean(busy || statusEdit);
@@ -457,7 +468,7 @@ export function Issues(props: FeatureProps & {
     setFilterEditorEpoch(epoch => epoch + 1);
   }
   function closeBulkEdit() {
-    if (bulk.close()) bulkToggle.current?.focus({ preventScroll: true });
+    if (bulk.close()) (bulkToggle.current ?? actionsTrigger.current)?.focus({ preventScroll: true });
   }
   function openCapacity(statusId: string, opener: HTMLButtonElement) {
     capacityOpener.current = opener;
@@ -760,32 +771,36 @@ export function Issues(props: FeatureProps & {
   }}>
     <h1 ref={reviewHeading} tabIndex={-1} className="sr-only">업무</h1>
     <div ref={toolbarArea} className="relative">
-    <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle pb-3 max-[700px]:gap-1.5">
+    <div className={`flex flex-wrap items-center gap-2 border-b border-border-subtle pb-3 ${compact ? 'issue-toolbar-compact' : ''}`}>
       <div className="flex shrink-0 gap-0.5 rounded-md border border-border-subtle bg-layer-1 p-px" aria-label="업무 보기">
         <Toggle size="sm" className={viewToggle} pressed={view === 'list'} disabled={bulk.busy} onClick={() => switchView('list')}><List aria-hidden="true" /> 목록</Toggle>
         <Toggle size="sm" className={viewToggle} pressed={view === 'board'} disabled={bulk.busy} onClick={() => switchView('board')}><Columns3 aria-hidden="true" /> 보드</Toggle>
       </div>
-      <div className="relative max-w-[300px] min-w-[150px] flex-1 max-[700px]:max-w-none">
+      <div hidden={small && !searchShown && !query} className={small ? 'relative order-last mt-2 basis-full' : 'relative min-w-0 max-w-[300px] flex-1'}>
         <Search size={15} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-tertiary" />
-        <Input aria-label="업무 검색" className="ps-8" placeholder="제목, 번호, 속성 검색" value={query} disabled={bulk.locked} onChange={e => setQuery(e.target.value)} />
+        <Input ref={searchField} aria-label="업무 검색" className="ps-8" placeholder={compact ? '업무 검색' : '제목, 번호, 속성 검색'} value={query} disabled={bulk.locked} onChange={e => setQuery(e.target.value)} />
       </div>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-[700px]:basis-full">
+      <div className={compact ? 'ms-auto flex flex-wrap items-center justify-end gap-1' : 'flex min-w-0 flex-1 flex-wrap items-center gap-1.5'}>
         <Button ref={filterTrigger} variant={filterCount ? 'secondary' : 'ghost'} type="button" aria-expanded={filtersOpen} aria-controls={filterPanelId}
-          aria-describedby={filterCount ? filterCountId : undefined} className={touchTarget} onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setDisplayOpen(false); setFiltersOpen(open => !open); }}>
-          <ListFilter aria-hidden="true" />필터
+          aria-describedby={filterCount ? filterCountId : undefined} className={`toolbar-compact-action ${touchTarget}`} onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setDisplayOpen(false); setFiltersOpen(open => !open); }}>
+          <ListFilter aria-hidden="true" /><span className="toolbar-text">필터</span>
           {filterCount > 0 && <Badge variant="brand" aria-hidden="true" className="min-w-4.5 bg-surface-1">{filterCount}</Badge>}
         </Button>
         {filterCount > 0 && <span id={filterCountId} className="sr-only">조건 {filterCount}개 적용됨</span>}
-        {activeFilters && <Button variant="ghost" type="button" className={`text-xs ${touchTarget}`} disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
+        {!compact && activeFilters && <Button variant="ghost" type="button" className={`text-xs ${touchTarget}`} disabled={bulk.locked} onClick={clearFilters}><X size={14} aria-hidden="true" /> 초기화</Button>}
         {projectSelected && <Button ref={displayTrigger} variant={sort?.length || ordering || selectedView ? 'secondary' : 'ghost'} type="button" aria-expanded={displayPanelOpen}
-          aria-controls={displayPanelId} className={touchTarget} title={selectedView ? `저장된 보기 · ${selectedView.name}` : undefined}
-          onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setFiltersOpen(false); setDisplayOpen(!displayPanelOpen); }}><SlidersHorizontal aria-hidden="true" />보기</Button>}
-        {selectedView && <span className="max-w-40 truncate text-xs text-fg-tertiary max-[700px]:hidden">{selectedView.name}</span>}
+          aria-controls={displayPanelId} className={`toolbar-compact-action ${touchTarget}`} title={selectedView ? `저장된 보기 · ${selectedView.name}` : undefined}
+          onClick={event => { setPanelLeft(event.currentTarget.offsetLeft); setFiltersOpen(false); setDisplayOpen(!displayPanelOpen); }}><SlidersHorizontal aria-hidden="true" /><span className="toolbar-text">보기</span></Button>}
+        {!compact && selectedView && <span className="max-w-40 truncate text-xs text-fg-tertiary max-[700px]:hidden">{selectedView.name}</span>}
         {/* `issue-heading-actions` marks the page actions for browser checks. */}
         <div className="issue-heading-actions ms-auto flex items-center gap-1.5">
-          {projectSelected && <Toggle ref={bulkToggle} type="button" pressed={bulk.active} className={touchTarget}
+          {!compact && projectSelected && <Toggle ref={bulkToggle} type="button" pressed={bulk.active} className={touchTarget}
             disabled={Boolean(busy) || bulk.busy} onClick={toggleBulkEdit}><ListChecks size={16} aria-hidden="true" /><span className="max-[420px]:sr-only">일괄 편집</span></Toggle>}
-          {projectSelected && <NotificationSubscriptionButton actorId={props.actorId} targetType="project" targetId={projectId} notify={notify} compact />}
+          {!compact && projectSelected && actorId && <Button type="button" variant="ghost" size="icon"
+            aria-busy={subscription.busy} className={subscription.subscribed ? 'bg-brand-subtle text-brand-fg' : ''} disabled={subscription.busy}
+            title={subscription.label} aria-label={subscription.label} onClick={() => void subscription.toggle()}>
+            <SubscriptionIcon aria-hidden="true"/>
+          </Button>}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button ref={actionsTrigger} variant="ghost" size="icon" type="button" className={`${touchTarget} max-[700px]:w-11 pointer-coarse:w-11`}
@@ -800,6 +815,21 @@ export function Issues(props: FeatureProps & {
               actionsTrigger.current?.focus({ preventScroll: true });
               action();
             }}>
+              {small && <DropdownMenuItem onSelect={() => {
+                menuAction.current = () => {
+                  setSearchShown(true);
+                  requestAnimationFrame(() => searchField.current?.focus());
+                };
+              }}><Search aria-hidden="true"/>업무 검색</DropdownMenuItem>}
+              {compact && projectSelected && <>
+                <DropdownMenuItem disabled={Boolean(busy) || bulk.busy} onSelect={() => { menuAction.current = toggleBulkEdit; }}>
+                  <ListChecks aria-hidden="true"/>{bulk.active ? '일괄 편집 닫기' : '일괄 편집'}
+                </DropdownMenuItem>
+                {actorId && <DropdownMenuItem disabled={subscription.busy} onSelect={() => void subscription.toggle()}>
+                  <SubscriptionIcon aria-hidden="true"/>{subscription.label}
+                </DropdownMenuItem>}
+                <DropdownMenuSeparator/>
+              </>}
               <DropdownMenuItem disabled={refreshPaused || requestMode !== null} onSelect={() => { menuAction.current = manualRefresh; }}>
                 <RefreshCw aria-hidden="true" />업무 새로고침
               </DropdownMenuItem>
@@ -823,7 +853,7 @@ export function Issues(props: FeatureProps & {
               </>}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button type="button" className={`${touchTarget} max-[420px]:min-w-11 max-[420px]:px-0`} title="업무 만들기" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} aria-hidden="true" /><span className="max-[420px]:sr-only">업무 만들기</span></Button>
+          <Button type="button" className={`issue-new ${touchTarget}`} aria-label="업무 만들기" title="업무 만들기" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={16} aria-hidden="true" />{small ? '추가' : '업무 만들기'}</Button>
         </div>
       </div>
     </div>
@@ -900,6 +930,10 @@ export function Issues(props: FeatureProps & {
       role={feedback === 'failed' ? 'alert' : 'status'}>{refreshMessages[feedback]}</p>}
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-px pt-3 pb-2.5 text-xs text-fg-tertiary">
       <span>{activeFilters ? `${projectIssues.length}개 중 ` : ''}<strong className="font-semibold text-fg-secondary">{issues.length}</strong>개의 업무</span>
+      {compact && activeFilters && <Button variant="ghost" type="button" size="sm" disabled={bulk.locked} onClick={clearFilters}>
+        <X aria-hidden="true"/>초기화
+      </Button>}
+      {small && searchShown && !query && <Button variant="ghost" size="sm" onClick={() => setSearchShown(false)}>검색 닫기</Button>}
       {view === 'board' && !bulk.active && <span className="max-[1100px]:hidden" id={groupedBoard ? groupingInstructions : undefined}>{groupedBoard ? '다른 담당자 행으로 끌면 담당자가 바뀝니다.' : order && !fieldSorted ? '카드를 끌어 순서와 상태 변경' : '카드를 끌어 상태 변경'}</span>}
     </div>
     {order && !fieldSorted && <div className={notice ? 'mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border border-border-subtle bg-layer-1 px-2.5 py-[7px] text-sm text-fg-secondary' : 'sr-only'}>
@@ -912,7 +946,7 @@ export function Issues(props: FeatureProps & {
       </div>}
       <IssueBulkEdit editor={bulk} statuses={statuses} users={data.users} onClose={closeBulkEdit} />
     </>}
-    {!unavailableView && (view === 'list' ? <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface-1" ref={listCanvas} role="region" aria-label="업무 목록" tabIndex={-1}><Table className="issue-table text-left whitespace-nowrap max-[700px]:min-w-[760px]">
+    {!unavailableView && (view === 'list' ? <div className="overflow-hidden rounded-lg border border-border-subtle bg-surface-1" ref={listCanvas} role="region" aria-label="업무 목록" tabIndex={-1}><Table className={`issue-table text-left whitespace-nowrap ${bulk.active ? 'is-bulk' : ''}`}>
       <TableHeader><TableRow className="hover:bg-transparent">{bulk.active && <TableHead className={headCell('w-10 px-1 text-center')}><IssueBulkSelectVisible editor={bulk} /></TableHead>}<TableHead className={headCell('w-[43%] min-w-[290px]')}>업무</TableHead><TableHead className={headCell()}>상태</TableHead><TableHead className={headCell()}>우선순위</TableHead><TableHead className={headCell()}>담당자</TableHead><TableHead className={headCell()}>종료일</TableHead><TableHead className={headCell()}>라벨</TableHead></TableRow></TableHeader><TableBody>{issues.map((issue, index) => {
       const user = data.users.find(u => u.id === issue.assigneeId);
       const current = statusMeta(data, issue.projectId, issue.status);
@@ -920,22 +954,23 @@ export function Issues(props: FeatureProps & {
       const statusLabelId = `issue-list-status-${encodeURIComponent(issue.id)}`;
       const selected = bulk.active && bulk.selectedIds.has(issue.id);
       return <TableRow key={issue.id} className="row-quick-scope" data-issue-id={issue.id} data-state={selected ? 'selected' : undefined}>
-        {bulk.active && <TableCell className={`${tableCell} w-10 px-1 text-center max-[1100px]:px-1`}><label className="inline-flex size-10 cursor-pointer items-center justify-center"><Checkbox aria-label={`${issue.key} 선택`} checked={selected}
+        {bulk.active && <TableCell className={`selection-cell ${tableCell} w-10 px-1 text-center max-[1100px]:px-1`}><label className="inline-flex size-10 cursor-pointer items-center justify-center"><Checkbox aria-label={`${issue.key} 선택`} checked={selected}
           disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} /></label></TableCell>}
-        <TableCell className={tableCell}><div className={issueRowLine}><button type="button" className="issue-title-button min-w-0" title={issue.title} onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text is-single-line">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
+        <TableCell className={`title-cell ${tableCell}`}><div className={issueRowLine}><button type="button" className="issue-title-button min-w-0" title={issue.title} onClick={event => openVisibleIssue(issue.id, event.currentTarget)}><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span className="issue-key">{issue.key}</span><span className="issue-title-text is-single-line">{issue.title}</span><IssueTypeName data={data} issue={issue} /></button>
           <IssueHierarchyContext issueId={issue.id} hierarchy={hierarchy} openIssue={openIssue} inline />
           {ordering && <div className="row-quick-actions ml-auto [&_.issue-order-controls]:mt-0">{controls(issue, issues, index)}</div>}</div>
           <CustomFieldSummary data={data} issue={issue} limit={2} />
           <IssueGitlabSummary summary={gitlabSummary.get(issue.id)} /></TableCell>
-        <TableCell className={tableCell}>{destinations.length ? <Button variant="ghost" size="sm" className={`issue-list-status-action px-1.5 text-fg-secondary ${touchTarget}`} type="button"
+        <TableCell className={`status-cell ${tableCell}`}>{destinations.length ? <Button variant="ghost" size="sm" className={`issue-list-status-action px-1.5 text-fg-secondary ${touchTarget}`} type="button"
           aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={Boolean(busy) || bulk.active}
           onClick={event => openStatusEdit(issue, current, destinations, event.currentTarget)}>
           <StatusDot color={current.color} /><span id={statusLabelId}>{current.label}</span><ArrowRightLeft size={13} aria-hidden="true" />
         </Button> : <span className="inline-flex items-center gap-1.5 text-xs"><StatusDot color={current.color} />{current.label}</span>}</TableCell>
-        <TableCell className={tableCell}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
-        <TableCell className={tableCell}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
-        <TableCell className={`${tableCell} text-xs text-fg-tertiary`}>{dateLabel(issue.endDate)}</TableCell>
-        <TableCell className={tableCell}><div className="issue-labels flex-nowrap overflow-hidden max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
+        <TableCell className={`extra-cell ${tableCell}`}><span className="issue-priority"><PriorityIcon value={issue.priority} />{PRIORITY[issue.priority]}</span></TableCell>
+        <TableCell className={`person-cell ${tableCell}`}>{user ? <span className="issue-assignee"><span className="issue-avatar" style={{ background: readableFill(user.color) }}>{user.name.slice(0, 1)}</span>{user.name}</span> : <span className="text-xs text-fg-tertiary">미지정</span>}</TableCell>
+        <TableCell className={`end-cell ${tableCell} text-xs text-fg-tertiary ${issue.endDate && viewDate && issue.endDate < viewDate && !isTerminalStatus(data, issue.projectId, issue.status) ? 'is-late' : ''}`}>
+          <CalendarRange size={13} className="hidden" aria-hidden="true"/>{dateLabel(issue.endDate)}</TableCell>
+        <TableCell className={`extra-cell ${tableCell}`}><div className="issue-labels flex-nowrap overflow-hidden max-[1100px]:max-w-[110px]">{issue.labels.slice(0, 2).map(l => <span className="issue-label" key={l}>{l}</span>)}{issue.labels.length > 2 && <span className="text-xs text-fg-tertiary">+{issue.labels.length - 2}</span>}</div></TableCell>
       </TableRow>;
     })}</TableBody></Table>{issues.length === 0 && <div className="flex flex-col items-center justify-center gap-2.5 px-5 py-[65px] text-center text-fg-tertiary"><Circle size={28} aria-hidden="true" /><h3 className="m-0 text-md text-fg-secondary">{activeFilters ? '조건에 맞는 업무가 없습니다' : '첫 업무를 만들어 보세요'}</h3><p className="m-0 text-sm leading-[1.7]">{activeFilters ? '검색어나 필터를 변경해 보세요.' : '계획과 실행의 시작을 이곳에 기록하세요.'}</p><Button type="button" className="mt-[7px]" onClick={event => beginCreate(createFromFilter, event.currentTarget)}><Plus size={15} aria-hidden="true" /> 업무 만들기</Button></div>}</div> : <>
       <BoardCapacitySummary columns={[...capacities.values()]} open={openCapacity} />

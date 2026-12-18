@@ -44,6 +44,7 @@ test('문서 라벨을 저장하고 공유 링크와 통합 검색으로 문서�
     expect((((await added.json()) as DocPage).labels ?? []).map(value => value.toLowerCase())).toEqual([labelKey]);
     await waitDocumentSaved(page);
 
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록' });
     const filter = tree.getByRole('combobox', { name: '문서 라벨 필터' });
     const row = (name: string) => tree.locator('.docs-tree-link').filter({ hasText: name });

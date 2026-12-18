@@ -1530,6 +1530,7 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
   const teamGantt = view === 'gantt' && ganttScope === 'team';
   const teamBoard = view === 'teamboard';
   const teamDecisions = view === 'reports' && decisionFollowUpScope?.projectId !== undefined;
+  const commonDocument = view === 'documents' && documentId && data.documents.some(doc => doc.id === documentId && !doc.projectId);
   const documentIssueOpen = view === 'documents' && Boolean(documentId && openedIssue);
   const contextualIssueOpen = Boolean(openedIssue && isContextualIssueView(view));
   const reportIssueOpen = view === 'reports' && contextualIssueOpen;
@@ -1570,7 +1571,9 @@ export default function Workspace({environmentLabel = '로컬 개발 환경', se
           Narrow screens keep a slim bar to open the sidebar sheet, with notifications and the user. */}
       <header className="mobile-topbar"><SidebarTrigger className="-ml-2 shrink-0" data-gantt-focus-control={view === 'gantt' ? '' : undefined}
         onPointerDown={view === 'gantt' ? keepGanttDateFocus : undefined}/>
-        {mobile && <div className="ml-auto flex min-w-0 items-center gap-1">
+        {mobile && project && !teamGantt && ['issues', 'backlog', 'documents', 'gantt'].includes(view) &&
+          <span className="min-w-0 truncate text-md font-semibold">{commonDocument ? '팀 공통' : project.name}</span>}
+        {mobile && <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button variant="ghost" size="icon" className="text-fg-tertiary" aria-label="통합 검색" title="통합 검색" onClick={() => setSearchOpen(true)}><Search size={18}/></Button>
           {actorId && <TeamNotifications actorId={actorId} users={data.users} onOpen={openNotification}/>}{userPicker}
         </div>}</header>

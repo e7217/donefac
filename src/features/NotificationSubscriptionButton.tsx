@@ -25,7 +25,7 @@ export function NotificationSubscriptionButton(props: Props) {
 type SubscriptionTarget = Pick<FeatureProps, 'actorId' | 'notify'> & { targetType: NotificationSubscriptionTarget; targetId: string };
 
 /* The subscription state and toggle, shared by the button and the document actions menu item.
-   Callers key the component that uses it by actor and target so a new target starts fresh. */
+   Changing the actor or target cancels any previous request and reloads the subscription. */
 export function useNotificationSubscription({ actorId, targetType, targetId, notify }: SubscriptionTarget) {
   const [subscribed, setSubscribed] = useState<boolean | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -57,7 +57,7 @@ export function useNotificationSubscription({ actorId, targetType, targetId, not
 
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') load(); };
-    const imported = () => {
+    const reset = () => {
       request.current?.abort();
       request.current = null;
       setSubscribed(null);
@@ -65,15 +65,16 @@ export function useNotificationSubscription({ actorId, targetType, targetId, not
       setWriting(false);
       load();
     };
-    load();
+    // The issue toolbar can change projects without remounting.
+    reset();
     window.addEventListener('focus', refresh);
-    window.addEventListener('donefac:workspace-imported', imported);
+    window.addEventListener('donefac:workspace-imported', reset);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       request.current?.abort();
       request.current = null;
       window.removeEventListener('focus', refresh);
-      window.removeEventListener('donefac:workspace-imported', imported);
+      window.removeEventListener('donefac:workspace-imported', reset);
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [load]);

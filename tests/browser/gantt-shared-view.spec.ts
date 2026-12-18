@@ -299,6 +299,7 @@ test('릴리스와 일정 조건을 공유 보기에 저장해 보드·간트·�
     document = await documentResponse.json() as DocPage;
     await page.goto(`/#/${projectId}/documents`);
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await page.getByRole('button', {name: new RegExp(`${document.title} 초안$`)}).click();
     await expect(page.getByRole('textbox', {name: '문서 제목', exact: true})).toHaveValue(document.title);
     const issueList = page.getByRole('region', {name: '업무 목록', exact: true});

@@ -2225,6 +2225,7 @@ test('360px에서 Confluence 상위 문서 변경을 검토하고 문서 트리�
 
     await page.goto(`/#/${projectId}/documents/${moving.id}`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(movingTitle);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const branch = (title: string) => tree.locator('.docs-tree-row').filter({ has: page.getByText(title, { exact: true }) }).locator('..');
     await expect(branch(newParent).getByText(movingTitle, { exact: true })).toBeVisible();
@@ -2332,6 +2333,7 @@ test('360px에서 Confluence 라벨의 추가와 삭제를 검토하고 팀에�
     await page.goto(`/#/${projectId}/documents/${after.get(changedTitle)!.id}?label=runbook`);
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(changedTitle);
     await expect(page.getByRole('button', { name: '라벨 삭제: runbook', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록' });
     await expect(tree.getByRole('combobox', { name: '문서 라벨 필터' })).toHaveValue('runbook');
     await expect(tree.locator('.docs-tree-link').filter({ hasText: changedTitle })).toBeVisible();

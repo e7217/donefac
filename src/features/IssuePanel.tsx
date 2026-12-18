@@ -59,9 +59,9 @@ import { IssueActionBar, type IssueAction } from './IssueActionBar';
 import { IssueActivityTabs, type IssueActivityTab } from './IssueActivityTabs';
 import { Button } from '@/src/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
-import { Input } from '@/src/components/ui/input';
+import { Textarea } from '@/src/components/ui/textarea';
 import { cn } from '@/src/lib/utils';
-import { issueFormError, issueFormLabel, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty, issueWarningBox } from './issue-form-classes';
+import { issueFormError, issueHeadingCount, issueRelatedHeading, issueRelatedSection, issueSectionEmpty, issueWarningBox } from './issue-form-classes';
 import { LAYER_1_HEX, readableFill, readableTint } from '../../shared/readable-color';
 import './issues.css';
 import './issue-decision-source.css';
@@ -1712,7 +1712,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       <div className="issue-panel-breadcrumb"><IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} /><span>{data.projects.find(p => p.id === issue.projectId)?.name}</span><ChevronRight size={13} /><strong>{issue.key}</strong></div>
       <div className="flex shrink-0 items-center gap-1.5">
         <FavoriteAction type="issue" id={issue.id} />
-        <NotificationSubscriptionButton actorId={props.actorId} targetType="issue" targetId={issue.id} notify={notify} />
+        <NotificationSubscriptionButton compact={compact} actorId={props.actorId} targetType="issue" targetId={issue.id} notify={notify} />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button ref={node => { cloneCreationTrigger.current = node; projectMoveTrigger.current = node; }}
@@ -1783,12 +1783,25 @@ function IssuePanelContent(props: IssuePanelProps) {
     </div>}
     <div className="flex min-h-0 flex-1">
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div className="issue-panel-content">
     <div className="issue-panel-title">
+      <div className="flex flex-wrap items-center justify-between gap-1">
       <span className="issue-type-label">
         <IssueTypeIcon type={issue.type} data={data} projectId={issue.projectId} />{issueTypeMeta(data, issue.projectId, issue.type).name}
+        {compact && <span className="truncate"> · {data.projects.find(project => project.id === issue.projectId)?.name}</span>}
       </span>
-      <h2 id="issue-panel-heading">{issue.title}</h2>
-      {(compact || !propertiesVisible) && <IssueSummaryChips issue={displayIssue} data={data} save={saveProperty} disabled={propertiesDisabled}
+      {compact && <span className="text-xs text-fg-secondary" role="status">
+        {textSave.failure ? '저장 실패' : bodyUploading ? '이미지 업로드 중' : textSave.saving ? '저장 중…'
+          : dirty ? '미저장' : '저장됨'}
+      </span>}
+      </div>
+      <h2 className="sr-only" id="issue-panel-heading">{issue.title}</h2>
+      <Textarea rows={1} aria-label="제목" placeholder="업무 제목" value={draft.title} maxLength={300}
+        className="my-2 min-h-9 resize-none border-transparent px-0 py-0 text-2xl font-semibold tracking-tight [field-sizing:content] hover:border-border-default"
+        onChange={event => editText({ title: event.target.value.replace(/[\r\n]+/g, ' ') })} onBlur={flushText}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); flushText(); } }} />
+      {!draft.title.trim() && <p className="text-sm text-danger-fg" role="alert">제목을 입력하면 저장합니다.</p>}
+      {!propertiesVisible && <IssueSummaryChips issue={displayIssue} data={data} save={saveProperty} disabled={propertiesDisabled}
         statusRequest={propertiesVisible ? null : statusRequest} onStatusRequestHandled={() => setStatusRequest(null)} />}
       {previousKeys.length > 0 && <div className="issue-panel-key-history">
         <span>이전 티켓 번호</span>
@@ -1802,7 +1815,7 @@ function IssuePanelContent(props: IssuePanelProps) {
       {createdClone && data.issues.some(value => value.id === createdClone.id) && <Button ref={createdCloneLink} variant="outline" type="button"
         onClick={() => navigateIssue(createdClone.id)}>{createdClone.key} 복제 업무 열기<ArrowRight size={14} aria-hidden="true" /></Button>}
     </div>
-    <div className="issue-panel-content">{compact && propertiesPanel}
+    {compact && propertiesPanel}
       {hasTextConflict(conflict) && <div role="alert" className="mb-4 flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning-border bg-warning-subtle px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <strong className="text-sm font-semibold text-warning-fg">다른 사람의 변경사항이 있습니다</strong>
@@ -1819,10 +1832,6 @@ function IssuePanelContent(props: IssuePanelProps) {
           onClick={() => setRestoredNotice(false)}><X aria-hidden="true" /></Button>
       </div>}
       <div className="issue-detail-form">
-        <label className={issueFormLabel}>제목<Input aria-label="제목" className="font-semibold" value={draft.title} maxLength={300}
-          onChange={event => editText({ title: event.target.value })} onBlur={flushText}
-          onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); flushText(); } }} /></label>
-        {!draft.title.trim() && <p className="-mt-3 mb-0 text-sm text-danger-fg" role="alert">제목을 입력하면 저장합니다.</p>}
         <Suspense fallback={<IssueBodyLoading />}><IssueBodyEditor key={`${issue.id}:${props.actorId}:${bodyEditorRevision}`} value={draft.description} format={formatOf(draft)} disabled={saving}
           onChange={change => editText(change)} onBlur={flushText} onUploadingChange={changeBodyUploading} uploadImage={uploadBodyImage}
           openMigratedDocument={data.confluenceMigrationOrigins ? {
