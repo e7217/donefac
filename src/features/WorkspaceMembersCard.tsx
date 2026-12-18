@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Copy, Ellipsis, Plus, Users } from 'lucide-react';
 import type { FeatureProps, PasswordLink, User, WorkspaceMember } from '../../shared/types';
 import { readableFill } from '../../shared/readable-color';
-import { api, patch, post } from '../lib/api';
+import { patch, post } from '../lib/api';
 import { SettingsCard, SettingsCardHeading, SettingsCardTitle } from './settings-card';
 import { Badge } from '@/src/components/ui/badge';
 import { Button } from '@/src/components/ui/button';
@@ -13,6 +13,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from '@/src/components/ui/input';
 
 type Props = Pick<FeatureProps, 'data' | 'actorId' | 'refresh' | 'notify'> & {
+  members: WorkspaceMember[] | null;
+  load: () => Promise<void>;
   onEditEmail: (user: User, opener: HTMLButtonElement) => void;
 };
 type IssuedLink = { user: User; link: PasswordLink };
@@ -23,22 +25,11 @@ const passwordLinkUrl = (token: string) => `${location.origin}/#/password/${toke
  * Workspace members with their sign-in state. Admins add members, hand out one-time
  * password links, change roles and disable accounts; other members see the list.
  */
-export function WorkspaceMembersCard({ data, actorId, refresh, notify, onEditEmail }: Props) {
-  const [members, setMembers] = useState<WorkspaceMember[] | null>(null);
+export function WorkspaceMembersCard({ data, actorId, refresh, notify, onEditEmail, members, load }: Props) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [issued, setIssued] = useState<IssuedLink | null>(null);
-  const load = useCallback(async () => {
-    try { setMembers(await api<WorkspaceMember[]>('/workspace-members')); }
-    catch (error) { notify((error as Error).message, 'error'); }
-  }, [notify]);
-  useEffect(() => {
-    let active = true;
-    api<WorkspaceMember[]>('/workspace-members').then(next => { if (active) setMembers(next); }, error => { if (active) notify((error as Error).message, 'error'); });
-    return () => { active = false; };
-  }, [notify, data.users]);
-
   const byId = new Map(members?.map(member => [member.userId, member]));
   const admin = byId.get(actorId)?.role === 'admin';
 

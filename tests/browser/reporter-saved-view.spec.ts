@@ -74,7 +74,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     await expect(list.locator('tr[data-issue-id]')).toHaveCount(2);
     for (const issue of matching) await expect(row(issue)).toBeVisible();
     for (const issue of nonmatching) await expect(row(issue)).toHaveCount(0);
-    await page.getByRole('button', { name: '일괄 편집', exact: true }).click();
+    await chooseIssueListAction(page, '일괄 편집');
     await expect(list.getByRole('checkbox')).toHaveCount(2);
     const selectedIssue = list.getByRole('checkbox', { name: `${explicit.key} 선택`, exact: true });
     await selectedIssue.check();
@@ -140,6 +140,7 @@ test('360px에서 요청자와 상태를 팀 보기에 저장해 목록·보드�
     doc = await createdDocResponse.json() as DocPage;
     await page.goto(`/#/${project.id}/documents`);
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(`${doc.title} 초안$`, 'u') }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(doc.title);
     const documentList = page.getByRole('region', { name: '업무 목록', exact: true });

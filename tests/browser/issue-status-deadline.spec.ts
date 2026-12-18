@@ -1,3 +1,4 @@
+import { chooseIssueListAction } from './issue-toolbar-helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { createCalendarMath } from '../../shared/calendar';
@@ -79,7 +80,7 @@ test('360px에서 상태별 자동 종료일을 저장하고 업무 상세와 �
     await panel.getByRole('button', { name: '업무 상세 닫기', exact: true }).click();
 
     await page.getByRole('textbox', { name: '업무 검색', exact: true }).fill(title);
-    await page.getByRole('button', { name: '일괄 편집', exact: true }).click();
+    await chooseIssueListAction(page, '일괄 편집');
     const editor = page.getByRole('region', { name: '업무 일괄 편집', exact: true });
     await page.getByRole('checkbox', { name: `${created.key} 선택`, exact: true }).check();
     await editor.getByRole('combobox', { name: '일괄 변경 상태', exact: true }).selectOption(target.id);

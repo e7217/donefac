@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { ArrowDown, ArrowDownUp, ArrowRightLeft, ArrowUp, CalendarRange, ListChecks, ListTodo, Loader2, Plus, Search, X } from 'lucide-react';
+import { ArrowDown, ArrowDownUp, ArrowRightLeft, ArrowUp, CalendarRange, Ellipsis, ListFilter, ListChecks, ListTodo, Loader2, Plus, Search, X } from 'lucide-react';
 import { isCalendarDate } from '../../shared/calendar';
 import { orderProjectIssues } from '../../shared/issue-view';
 import { ISSUE_BULK_EDIT_LIMIT, PRIORITY, type CycleBoardMoveInput, type CycleBoardMoveResult, type FeatureProps, type Issue, type PlanningItem, type WorkflowStatus } from '../../shared/types';
-import { allowedNextStatuses, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
+import { allowedNextStatuses, isTerminalStatus, projectWorkflow, statusMeta } from '../../shared/workflow-helpers';
 import { api, ApiError } from '../lib/api';
 import type { OpenIssueForReview } from '../lib/issue-review';
 import { afterAcceptedNavigation } from '../lib/navigation';
@@ -15,6 +15,10 @@ import { IssueBulkEdit, IssueBulkSelectVisible, useIssueBulkEdit } from './Issue
 import { IssueStatusDialog, type IssueStatusEdit } from './IssueStatusDialog';
 import { NewIssueModal } from './NewIssueModal';
 import { errorMessage } from './schedule-utils';
+import { useNarrowContent } from '../hooks/use-narrow-content';
+import { useIssueViewDate } from '../lib/use-issue-view-date';
+import { readableFill } from '../../shared/readable-color';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/src/components/ui/dropdown-menu';
 import { Button } from '@/src/components/ui/button';
 import { Checkbox } from '@/src/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/src/components/ui/dialog';
@@ -64,6 +68,13 @@ export function CycleBoard(props: Props) {
 function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notify,
   initialCycleId, filters, onFiltersChange, onChangeCycle, onOpenPlanning, onOpenIssues, onOpenIssueSchedule, onOpenIssueForReview }: Props) {
   const uid = useId();
+  const board = useRef<HTMLElement>(null);
+  const compact = useNarrowContent(board, 920);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [progressShown, setProgressShown] = useState(false);
+  const today = useIssueViewDate(compact);
+  const bulkFromMenu = useRef(false);
+  const moreTrigger = useRef<HTMLButtonElement>(null);
   const [moveIssue, setMoveIssue] = useState<Issue | null>(null);
   const [creation, setCreation] = useState<Creation | null>(null);
   const [statusEdit, setStatusEdit] = useState<StatusEdit | null>(null);
@@ -223,7 +234,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
 
   function closeBulkEdit() {
     if (!bulk.close()) return;
-    const target = visibleIssues.length ? bulkToggle.current : searchInput.current;
+    const target = visibleIssues.length ? bulkToggle.current ?? moreTrigger.current : searchInput.current;
     target?.focus({ preventScroll: true });
   }
 
@@ -409,23 +420,48 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
 
 
   if (!project) return <section className={cn('cycle-board', BOARD)}><h1 className={TITLE}>백로그 · 스프린트</h1><p>프로젝트를 선택해 주세요.</p></section>;
-  return <><section className={cn('cycle-board', BOARD)} aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
-    <header className="flex items-start justify-between gap-3 max-[720px]:flex-wrap">
-      <div><h1 id={`${uid}-title`} className={TITLE}>백로그 · 스프린트</h1><p className={SUBTITLE}>{project.name}</p></div>
-      <div className="flex flex-wrap justify-end gap-1.5">
-        <Toggle type="button" variant="outline" className={TOUCH} ref={bulkToggle} pressed={bulk.active}
-          disabled={!actorId || pending || Boolean(hold || moveIssue || creation || statusEdit) || bulk.busy || (!bulk.active && !visibleIssues.length)}
-          onClick={toggleBulkEdit}><ListChecks aria-hidden="true" /> 일괄 편집</Toggle>
-        <Button type="button" variant="outline" className={TOUCH} onClick={onOpenIssues}><ListTodo aria-hidden="true" /> 업무 목록</Button>
-      </div>
-    </header>
-    <div className="my-[18px] grid grid-cols-[repeat(2,minmax(0,16rem))] gap-3 max-[720px]:grid-cols-1">
-      <div>
-        <label className={LABEL} htmlFor={`${uid}-search`}>업무 검색</label>
+  return <><section ref={board} className={cn('cycle-board', compact ? 'min-w-0 px-3 pt-2 pb-6 text-fg-primary sm:px-4' : BOARD)} aria-labelledby={`${uid}-title`} inert={Boolean(creation || statusEdit)}>
+    <h1 id={`${uid}-title`} className="sr-only">백로그 · 스프린트</h1>
+    <div className="mb-3 flex flex-wrap items-center gap-1.5">
+      <div className="min-w-0 flex-1">
+        <label className={compact ? 'sr-only' : LABEL} htmlFor={`${uid}-search`}>업무 검색</label>
         <div className="cycle-board-search relative"><Search size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-fg-secondary" />
           <Input id={`${uid}-search`} className={cn(FIELD, 'pl-[34px]')} type="text" ref={searchInput} value={query} maxLength={200}
             placeholder="업무 키 또는 제목" disabled={bulk.locked} onChange={event => onFiltersChange({ ...filters, query: event.currentTarget.value })} /></div>
       </div>
+      {compact ? <>
+        <Button variant="ghost" size="icon" className="size-11" aria-label="필터" aria-expanded={filtersOpen}
+          aria-controls={`${uid}-filters`} onClick={() => setFiltersOpen(value => !value)}>
+          <ListFilter aria-hidden="true"/>{hasFieldFilters && <span>{Number(!!statusId) + Number(assigneeId !== undefined)}</span>}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild><Button ref={moreTrigger} variant="ghost" size="icon" className="size-10"
+            aria-label="스프린트 동작 더 보기"><Ellipsis aria-hidden="true"/></Button></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+            if (!bulkFromMenu.current) return;
+            bulkFromMenu.current = false;
+            event.preventDefault();
+            toggleBulkEdit();
+          }}>
+            <DropdownMenuItem disabled={!actorId || pending || Boolean(hold || moveIssue || creation || statusEdit) || bulk.busy || (!bulk.active && !visibleIssues.length)}
+              onSelect={() => { bulkFromMenu.current = true; }}>{bulk.active ? '일괄 편집 닫기' : '일괄 편집'}</DropdownMenuItem>
+            {cycle && <DropdownMenuItem onSelect={() => setProgressShown(value => !value)}>
+              {progressShown ? '진행 추이 숨기기' : '스프린트 진행 추이'}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={onOpenIssues}>업무 목록</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button className="h-11 min-w-11 px-2" aria-label="업무 만들기" disabled={!actorId || pending || bulk.active || Boolean(hold || moveIssue)}
+          onClick={event => { setFeedback(null); setCreation({ cycle: cycle ?? null, opener: event.currentTarget }); }}>
+          <Plus aria-hidden="true"/><span className="max-[520px]:sr-only">업무 만들기</span>
+        </Button>
+      </> : <>
+        <Toggle type="button" variant="outline" ref={bulkToggle} pressed={bulk.active}
+          disabled={!actorId || pending || Boolean(hold || moveIssue || creation || statusEdit) || bulk.busy || (!bulk.active && !visibleIssues.length)}
+          onClick={toggleBulkEdit}><ListChecks aria-hidden="true" />일괄 편집</Toggle>
+        <Button type="button" variant="outline" onClick={onOpenIssues}><ListTodo aria-hidden="true" />업무 목록</Button>
+      </>}
+    </div>
+    <div id={`${uid}-filters`} className={cn('mb-3 flex-wrap items-end gap-3 [&>div]:min-w-0', compact && !filtersOpen ? 'hidden' : 'flex')}>
       <div>
         <label className={LABEL} htmlFor={`${uid}-cycle`}>보고 있는 스프린트</label>
         <NativeSelect id={`${uid}-cycle`} wrapperClassName="w-full" className={FIELD} value={cycleId ?? ''} disabled={pending || bulk.locked || !cycles.length}
@@ -434,7 +470,7 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
           {cycles.map(item => <option key={item.id} value={item.id}>{item.name} · {item.status === 'active' ? '진행 중' : '계획'}</option>)}
         </NativeSelect>
       </div>
-      <div className="col-span-full grid grid-cols-[repeat(2,minmax(0,16rem))] gap-3 max-[720px]:grid-cols-1">
+      <div className="flex flex-wrap gap-3 [&>div]:min-w-0">
         <div>
           <label className={LABEL} htmlFor={`${uid}-filter-status`}>상태 필터</label>
           <NativeSelect wrapperClassName="w-full" className={FIELD} id={`${uid}-filter-status`} value={statusId ?? ''} disabled={bulk.locked}
@@ -480,21 +516,36 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
       <IssueBulkEdit editor={bulk} statuses={workflow.statuses} users={data.users} onClose={closeBulkEdit}
         selectionNote="현재 백로그와 선택한 스프린트에 표시된 업무를 선택할 수 있습니다." />
     </>}
-    {cycle && <CycleProgress cycle={cycle} actorId={actorId} data={data} projectId={projectId} openIssue={openIssue} />}
-    <div className="grid grid-cols-2 items-start gap-3.5 max-[720px]:grid-cols-1">
+    {cycle && (!compact || progressShown) && <CycleProgress cycle={cycle} actorId={actorId} data={data} projectId={projectId} openIssue={openIssue} />}
+    <div className={cn("grid items-start gap-3.5", compact ? "grid-cols-1" : "grid-cols-2")}>
       {lanes.map(({ items, targetCycle, visible }) => {
           const targetId = targetCycle?.id ?? null;
           const done = items.filter(item => statusMeta(data, projectId, item.status).category === 'done').length;
           const dateRange = targetCycle && [targetCycle.startDate, targetCycle.endDate].some(Boolean)
             ? `${targetCycle.startDate ?? '시작일 미정'} ~ ${targetCycle.endDate ?? '종료일 미정'}` : '일정 미정';
-          return <section className={LANE} key={targetCycle ? `cycle:${targetCycle.id}` : BACKLOG}
+          return <section className={compact ? 'min-w-0 rounded-lg border border-border-default bg-surface-1 data-[drop-lane=true]:border-brand' : LANE} key={targetCycle ? `cycle:${targetCycle.id}` : BACKLOG}
             aria-label={targetCycle ? '선택한 스프린트' : '백로그'}
             data-cycle-id={targetId ?? ''} data-drop-lane={drop?.cycleId === targetId || undefined}
             onDragOver={event => dragOver(event, targetId)} onDrop={event => dropOn(event, targetId)}
             onDragLeave={event => {
               if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDrop(null);
             }}>
-            <div className={LANE_HEADER}>
+            {compact ? <div className="flex min-h-11 items-center gap-2 rounded-t-lg bg-layer-1 px-2">
+              <h2 className="m-0 min-w-0 truncate text-md">{targetCycle
+                ? <Button variant="ghost" className="max-w-full px-1 text-md" title={targetCycle.name} onClick={() => onOpenPlanning(targetCycle.id)}>
+                    <span className="truncate">{targetCycle.name}</span>
+                  </Button> : '백로그'}</h2>
+              <span className="shrink-0 text-sm text-fg-secondary">{filtered ? `${visible.length}/${items.length}` : items.length}개</span>
+              {targetCycle && <span className="ms-auto flex shrink-0 items-center gap-2 text-sm text-fg-secondary">
+                <span className="h-1 w-14 overflow-hidden rounded-full bg-layer-3 max-[400px]:hidden">
+                  <span className="block h-full bg-brand" style={{ width: `${100 * done / (items.length || 1)}%` }}/>
+                </span>완료 {done}/{items.length}</span>}
+              <Button variant="ghost" size="icon" className={cn("size-11", !targetCycle && "ms-auto")} aria-label={targetCycle ? '스프린트에 업무 만들기' : '백로그에 업무 만들기'}
+                disabled={!actorId || pending || bulk.active || Boolean(hold || moveIssue)}
+                onClick={event => { setFeedback(null); setCreation({ cycle: targetCycle ?? null, opener: event.currentTarget }); }}>
+                <Plus aria-hidden="true"/>
+              </Button>
+            </div> : <div className={LANE_HEADER}>
               <div className="min-w-0">
                 <h2 className={LANE_TITLE}>{targetCycle ? targetCycle.name : '백로그'}</h2>
                 <p className={SUBTITLE}>{targetCycle ? <>{targetCycle.status === 'active' ? '진행 중' : '계획'} · {dateRange}</> : '스프린트 미지정'}
@@ -508,8 +559,8 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
                     setCreation({ cycle: targetCycle ?? null, opener: event.currentTarget });
                   }}><Plus aria-hidden="true" />{targetCycle ? '스프린트에 업무 만들기' : '백로그에 업무 만들기'}</Button>
               </div>
-            </div>
-            {visible.length ? <ol className="m-0 grid list-none gap-[7px] p-0">{visible.map((issue, index) => {
+            </div>}
+            {visible.length ? <ol className={cn('m-0 grid list-none p-0', !compact && 'gap-[7px]')}>{visible.map((issue, index) => {
               const status = statusMeta(data, projectId, issue.status);
               const choices = actorId && !bulk.active ? allowedNextStatuses(data, issue).filter(option => option.id !== issue.status) : [];
               const statusLabelId = `${uid}-status-${issue.id}`;
@@ -522,20 +573,27 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
               const scheduleAction = startDate && endDate ? '간트에서 일정 보기' : '간트에서 날짜 입력';
               const statusLabel = <><i aria-hidden="true" className="size-[7px] flex-none rounded-full" style={{ background: status.color }} /><span id={statusLabelId}>{status.label}</span></>;
               const selected = bulk.active && bulk.selectedIds.has(issue.id);
-              return <li key={issue.id} className={ROW} data-issue-id={issue.id} data-cycle-board-card={issue.id}
+              return <li key={issue.id} className={cn(ROW, 'min-w-0', compact && 'rounded-none border-x-0 border-t-0 py-0 last:border-b-0')} data-issue-id={issue.id} data-cycle-board-card={issue.id}
                 data-drop-position={inDrop} data-bulk-selected={selected || undefined} draggable={writable}
                 onDragStart={event => dragStart(event, issue)} onDragEnd={clearDrag}>
                 <div className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2 max-[720px]:flex-wrap">
                     <button ref={button => { if (button) rowOpeners.current.set(issue.id, button); else rowOpeners.current.delete(issue.id); }}
-                      type="button" className="group flex min-w-0 flex-1 items-baseline gap-x-[5px] rounded-xs px-0.5 py-0.5 text-start text-base text-fg-secondary" aria-label={nameOf(issue)} title={issue.title} data-issue-review-id={issue.id}
+                      type="button" className={cn('group flex min-w-0 flex-1 gap-x-[5px] rounded-xs px-0.5 py-0.5 text-start text-base text-fg-secondary',
+                        compact ? 'min-h-11 items-center' : 'items-baseline')} aria-label={nameOf(issue)} title={issue.title} data-issue-review-id={issue.id}
                       onClick={event => reviewIssue(issue, event.currentTarget)}>
                       <span className="shrink-0">{issue.key}</span><span aria-hidden="true">·</span><strong className="min-w-0 truncate font-semibold text-fg-primary group-hover:underline max-[720px]:whitespace-normal">{issue.title}</strong>
                     </button>
                     {bulk.active ? <label className="flex flex-none cursor-pointer items-center justify-center p-1 max-[720px]:size-11">
                       <Checkbox aria-label={`${issue.key} 업무 선택`} checked={selected}
                         disabled={bulk.locked || (!selected && bulk.selectedCount >= ISSUE_BULK_EDIT_LIMIT)} onCheckedChange={() => bulk.toggle(issue)} />
-                    </label> : <div className={ROW_QUICK_ACTIONS}>
+                    </label> : compact ? <SprintRowMenu issue={issue}
+                      schedule={onOpenIssueSchedule && !pending && !bulk.locked ? () => onOpenIssueSchedule(issue.id, targetCycle?.id) : undefined}
+                      scheduleLabel={scheduleAction}
+                      above={writable && before ? () => move(issue, { cycleId: targetId, anchorId: before.id, position: 'before' }) : undefined}
+                      below={writable && after ? () => move(issue, { cycleId: targetId, anchorId: after.id, position: 'after' }) : undefined}
+                      assign={writable && (targetId !== null || cycles.length) ? opener => { moveOpener.current = opener; setMoveIssue(issue); } : undefined}
+                    /> : <div className={ROW_QUICK_ACTIONS}>
                       {onOpenIssueSchedule && <Button variant="ghost" size="icon" className={ROW_ACTION} type="button" disabled={pending || bulk.locked}
                         aria-label={`${issue.key} ${scheduleAction}`} title={scheduleAction} onClick={() => {
                           if (targetCycle) onOpenIssueSchedule(issue.id, targetCycle.id);
@@ -556,17 +614,30 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
                         }}>스프린트 이동</Button>
                     </div>}
                   </div>
-                  <div className={cn(META, '[&>span]:inline-flex [&>span]:flex-wrap [&>span]:items-baseline [&>span]:gap-[3px] min-[721px]:[&>span]:whitespace-nowrap')}>
-                    {choices.length > 0 ? <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-sm text-fg-secondary max-[720px]:min-h-11" data-cycle-board-status-action=""
+                  <div className={cn(META, compact && 'mt-0 min-h-9 [&>span]:items-center', '[&>span]:inline-flex [&>span]:flex-wrap [&>span]:items-baseline [&>span]:gap-[3px] min-[721px]:[&>span]:whitespace-nowrap')}>
+                    {choices.length > 0 ? <Button type="button" variant="ghost" size="sm" className={compact ? 'min-h-11 max-w-[40%] overflow-hidden bg-layer-1 px-1.5 text-sm [&>span]:truncate' : 'h-6 px-1.5 text-sm text-fg-secondary'} data-cycle-board-status-action=""
                       aria-label={`${issue.key} 상태 변경`} aria-describedby={statusLabelId} aria-haspopup="dialog" disabled={!canEditStatus}
                       onClick={event => openStatusEdit(issue, status, choices, event.currentTarget)}>
                       {statusLabel}<ArrowRightLeft className="size-[13px]" aria-hidden="true" />
                     </Button> : <span>{statusLabel}</span>}
+                    {compact ? <>
+                      <span className="min-w-0 flex-1 overflow-hidden">
+                        {owner && <span className="issue-avatar" style={{background: readableFill(owner.color)}}>{owner.name[0]}</span>}
+                        <span className="min-w-0 truncate">{owner?.name ?? '미지정'}</span>
+                      </span>
+                      <span className={cn('ms-auto', today && endDate && endDate < today && !isTerminalStatus(data, projectId, issue.status) && 'text-danger-fg')}>
+                        <CalendarRange className="size-3" aria-hidden="true"/>
+                        {startDate ? <time className="sr-only" dateTime={startDate}>{startDate}</time>
+                          : <span className={endDate ? '' : 'sr-only'}>시작일 미정</span>}
+                        {endDate ? <time dateTime={endDate} title={endDate}>{endDate.slice(5).replace('-', '.')}</time>
+                          : <span>종료일 미정</span>}
+                      </span>
+                    </> : <>
                     <span>우선순위 {PRIORITY[issue.priority]}</span>
                     <span>{owner?.name ?? (issue.assigneeId ? '담당자 확인 불가' : '담당자 미지정')}</span>
                     <span className="tabular-nums">{startDate ? <time dateTime={startDate}>{startDate}</time> : <span>시작일 미정</span>}
                       <span aria-hidden="true">→</span><span className="sr-only">부터</span>
-                      {endDate ? <time dateTime={endDate}>{endDate}</time> : <span>종료일 미정</span>}</span>
+                      {endDate ? <time dateTime={endDate}>{endDate}</time> : <span>종료일 미정</span>}</span></>}
                   </div>
                 </div>
               </li>;
@@ -589,6 +660,24 @@ function ProjectCycleBoard({ data, projectId, actorId, openIssue, refresh, notif
     {statusEdit && <IssueStatusDialog edit={statusEdit} actorId={actorId} latest={data} refresh={refresh} notify={notify}
       onClose={closeStatusEdit} onOpenDetails={openStatusDetails} />}
   </>;
+}
+
+function SprintRowMenu({ issue, schedule, scheduleLabel, above, below, assign }: {
+  issue: Issue; schedule?: () => void; scheduleLabel: string; above?: () => void; below?: () => void;
+  assign?: (opener: HTMLButtonElement) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button ref={trigger} variant="ghost" size="icon" className="size-11" aria-label={`${issue.key} 업무 동작`}><Ellipsis aria-hidden="true"/></Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end">
+      <DropdownMenuItem disabled={!assign} onSelect={() => { if (trigger.current) assign?.(trigger.current); }}>스프린트 이동</DropdownMenuItem>
+      <DropdownMenuItem disabled={!above} onSelect={above}>위로 이동</DropdownMenuItem>
+      <DropdownMenuItem disabled={!below} onSelect={below}>아래로 이동</DropdownMenuItem>
+      <DropdownMenuItem disabled={!schedule} onSelect={schedule}>{scheduleLabel}</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }
 
 function CycleAssignmentDialog({ issue, cycles, onClose, onDraft, onMove }: {
@@ -640,7 +729,7 @@ const LABEL = 'mb-1 block text-sm font-semibold';
 const TOUCH = 'max-[720px]:min-h-11';
 const FIELD = 'min-w-0 max-[720px]:min-h-11 max-[720px]:text-lg';
 const LANE = 'min-w-0 rounded-xl border border-border-default bg-surface-2 p-3 data-[drop-lane=true]:border-brand';
-const LANE_HEADER = 'flex items-center justify-between gap-3 pt-0.5 pb-2.5 max-[720px]:flex-wrap';
+const LANE_HEADER = 'flex flex-wrap items-center justify-between gap-3 pt-0.5 pb-2.5 max-[720px]:flex-wrap';
 const LANE_TITLE = 'm-0 text-lg [overflow-wrap:anywhere] text-fg-primary';
 const EMPTY = 'mt-2 mb-0.5 rounded-lg border border-dashed border-border-default p-3 text-base text-fg-secondary';
 /* Two compact lines like a Plane board card: title with hover actions, then properties (DESIGN.md 목록 행). */

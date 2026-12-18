@@ -1,0 +1,47 @@
+/* Title and metadata stay in one semantic table row, including in bulk mode. */
+.issues-feature { container: issues / inline-size; }
+@container issues (max-width: 759px) {
+  .issue-table, .issue-table tbody { display:block; }
+  .issue-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .issue-table.is-bulk thead { position:static; width:auto; height:auto; clip-path:none; }
+  .issue-table.is-bulk th:not(:first-child) { display:none; }
+  .issue-table tbody tr {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"title title title" "status person date";
+    align-items:center;
+    gap:0 10px;
+    padding:6px 12px 3px;
+  }
+  .issue-table.is-bulk tbody tr {
+    grid-template-columns:34px auto minmax(0,1fr) auto;
+    grid-template-areas:"select title title title" "select status person date";
+    padding-left:0;
+  }
+  .issue-table tbody td { min-width:0; height:auto; padding:0; }
+  .issue-table .selection-cell { grid-area:select; }
+  .issue-table .title-cell { grid-area:title; }
+  .issue-table .status-cell { grid-area:status; max-width:110px; }
+  .issue-table .person-cell { grid-area:person; overflow:hidden; text-overflow:ellipsis; }
+  .issue-table .end-cell { grid-area:date; display:flex; gap:5px; align-items:center; font-variant-numeric:tabular-nums; }
+  .issue-table .end-cell svg { display:block; }
+  .issue-table .end-cell.is-late { color:var(--danger-fg); }
+  .issue-table .extra-cell,.issue-table .issue-title-button .custom-type-name { display:none; }
+  .issue-table .issue-title-button { min-height:40px; flex:1; font-size:var(--text-base); }
+  .issue-table .issue-title-text { font-weight:var(--font-weight-semibold); }
+  .issue-table .issue-list-status-action { max-width:100%; min-height:44px; padding-inline:0; }
+  .issue-table .issue-list-status-action span[id] { overflow:hidden; text-overflow:ellipsis; }
+  .issue-table .status-cell > :only-child { background:var(--bg-layer-1); padding-inline:6px; border-radius:var(--radius-sm); }
+  .issue-table .issue-assignee { font-size:var(--text-sm); }
+  .issue-table .title-cell:has(.issue-order-controls) .issue-line { flex-wrap:wrap; }
+  .issue-table .title-cell:has(.issue-order-controls) .issue-title-button { flex-basis:100%; }
+  .issue-toolbar-compact [aria-label="업무 보기"] button { min-height:36px; padding-inline:8px; }
+  .issue-toolbar-compact .issue-heading-actions { margin-inline-start:0; }
+}
+@container issues (max-width: 589px) {
+  .issue-toolbar-compact { gap:3px; }
+  .issue-toolbar-compact .issue-heading-actions { gap:3px; }
+  .issue-toolbar-compact .toolbar-text { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .issue-toolbar-compact .toolbar-compact-action { padding-inline:4px; min-width:36px; }
+  .issue-toolbar-compact .issue-new { padding-inline:10px; }
+}

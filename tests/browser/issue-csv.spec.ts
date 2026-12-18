@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import type { Issue, PlanningItem, SavedView, WorkspaceSnapshot } from '../../shared/types';
-import { issueListMenuItem, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
+import { chooseIssueListAction, issueListMenuItem, openIssueDisplay, openIssueFilters } from './issue-toolbar-helpers';
 
 const columns = [
   '업무 키', '프로젝트', '제목', '유형', '상태', '우선순위', '담당자',
@@ -137,7 +137,7 @@ test('360px에서 저장된 목록의 검색·조건·순서와 현재 선택대
       expect(decoded).not.toContain(omitted);
     }
 
-    await page.getByRole('button', { name: '일괄 편집', exact: true }).click();
+    await chooseIssueListAction(page, '일괄 편집');
     await expect(await selected()).toBeDisabled();
     await page.keyboard.press('Escape');
     const rowCheckbox = (issue: Issue) => page.getByRole('checkbox', { name: `${issue.key} 선택`, exact: true });

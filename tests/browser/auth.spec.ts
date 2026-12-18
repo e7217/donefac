@@ -41,6 +41,7 @@ test('관리자가 추가한 팀원이 링크로 비밀번호를 정하고 로�
 
     await account.click();
     await member.getByRole('menuitem', { name: '로그아웃' }).click();
+    await member.getByRole('button', { name: '기존 계정으로 로그인' }).click();
     await expect(member.getByRole('heading', { name: '로그인' })).toBeVisible();
     await member.getByLabel('이메일').fill(email);
     await member.getByLabel('비밀번호').fill('wrong-password-x');
@@ -73,6 +74,11 @@ test('로그인하지 않은 브라우저는 로그인 화면만 보고 API는 4
   const page = await context.newPage();
   try {
     await page.goto('/');
+    await expect(page.getByRole('heading', { name: '첫 관리자 설정이 필요합니다' })).toBeVisible();
+    await expect(page.getByLabel('이메일')).toHaveCount(0);
+    await page.getByRole('button', { name: '설정 완료 확인' }).click();
+    await expect(page.getByRole('alert')).toContainText('아직 첫 관리자 설정이 끝나지 않았습니다.');
+    await page.getByRole('button', { name: '기존 계정으로 로그인' }).click();
     await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
     await expect(page.getByRole('navigation')).toHaveCount(0);
     expect((await context.request.get('/api/workspace', { headers: { Cookie: 'donefac-session=invalid' } })).status()).toBe(401);

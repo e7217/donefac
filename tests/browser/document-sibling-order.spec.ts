@@ -74,6 +74,7 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await blockCollaborationStart(page);
     await failDocumentSaves(page, first.id);
     await page.goto(`${documentUrl}?${new URLSearchParams({ label: documentLabelKey(label) })}`);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const filter = tree.getByRole('combobox', { name: '문서 라벨 필터', exact: true });
     const search = tree.getByRole('textbox', { name: '문서 찾기', exact: true });
@@ -167,6 +168,7 @@ test('360px 문서 순서 편집에서 필터 밖 형제와 최신 목록을 확
     await expect(branchTitles).toHaveText(expectedTitles);
     page.once('dialog', confirm => confirm.accept());
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(branchTitles).toHaveText(expectedTitles);
     await expect(editor).toContainText(local);
     await expect(documentSaveState(page)).toHaveText('저장 결과 미확인');

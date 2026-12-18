@@ -91,6 +91,7 @@ test('360px 라벨별 문서 목록은 저장한 범위에서 갱신되고 검�
     await listTitle.fill('적용하지 않은 목록 제목');
     let navigationMessage = '';
     page.once('dialog', async confirmation => { navigationMessage = confirmation.message(); await confirmation.dismiss(); });
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await page.getByRole('complementary', { name: '문서 목록' }).locator('.docs-tree-link').filter({ hasText: partial.title }).click();
     expect(navigationMessage).toContain('적용하지 않은 문서 목록 설정');
     await expect(listTitle).toHaveValue('적용하지 않은 목록 제목');

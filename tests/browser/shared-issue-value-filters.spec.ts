@@ -147,6 +147,7 @@ test('360px 업무에서 저장한 우선순위·라벨 조건을 보드와 간�
     document = await createdDoc.json() as DocPage;
     await page.goto(`/#/${projectId}/documents`);
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await page.getByRole('button', { name: new RegExp(`${document.title} 초안$`) }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(document.title);
     // Opening the document starts collaboration on it; refreshing the references must not change it afterwards.

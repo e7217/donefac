@@ -65,6 +65,7 @@ test('360px 이관 미리보기에서 문서 그룹의 순서를 확인하고 �
     await expect(migration.getByRole('status').filter({ hasText: '실제 이관 적용 중…' })).toHaveCount(0);
     const home = imported.find(document => document.title === 'Z 원본 앞 그룹')!;
     await page.goto(`/#/${projectId}/documents/${home.id}`);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     const treeTitles = tree.locator('.docs-tree-link > span:nth-child(2)');
     await expect(treeTitles).toHaveText(['Z 원본 앞 그룹', 'Y 원본 첫 번째', 'B 원본 두 번째', 'A 원본 뒤 그룹', '혼합 위치 첫 문서', '혼합 위치 둘째 문서']);
@@ -73,10 +74,15 @@ test('360px 이관 미리보기에서 문서 그룹의 순서를 확인하고 �
     await tree.getByText('Y 원본 첫 번째', { exact: true }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue('Y 원본 첫 번째');
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await expect(treeTitles).toHaveText(['Z 원본 앞 그룹', 'Y 원본 첫 번째', 'B 원본 두 번째', 'A 원본 뒤 그룹', '혼합 위치 첫 문서', '혼합 위치 둘째 문서']);
   } finally {
+    await page.close();
+    // Opening the imported page can initialize collaboration and advance its version.
+    const latest = await (await request.get('/api/workspace')).json() as WorkspaceSnapshot;
     for (const document of imported.reverse()) {
-      const removed = await request.delete(`/api/documents/${document.id}?expectedVersion=${document.version}`);
+      const version = latest.documents.find(item => item.id === document.id)!.version;
+      const removed = await request.delete(`/api/documents/${document.id}?expectedVersion=${version}`);
       expect(removed.ok(), await removed.text()).toBe(true);
       const { trashEntryId } = await removed.json() as { trashEntryId: string };
       expect((await request.delete(`/api/trash/${trashEntryId}`)).ok()).toBe(true);

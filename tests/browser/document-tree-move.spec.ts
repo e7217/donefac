@@ -56,6 +56,7 @@ test('360px에서 라벨로 가려진 문서 경로를 열고 상위 문서로 �
     const title = page.getByRole('textbox', { name: '문서 제목', exact: true });
     await expect(title).toHaveValue(leaf.title);
     await waitManualEditor(page);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     await expect(tree.getByText(parent.title, { exact: true })).toHaveCount(0);
 
@@ -227,6 +228,7 @@ test('360px에서 하위 문서 변경을 다시 확인하고 트리를 옮긴 �
       expect(moved.get(value.id)).toMatchObject({ projectId: destination.id, parentId, content: value.content });
     }
     expect(moved.get(destinationParent.id)).toEqual(destinationParent);
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     const tree = page.getByRole('complementary', { name: '문서 목록', exact: true });
     for (const value of [destinationParent, root, edited, grandchild]) {
       await expect(tree.locator('.docs-tree-link').filter({ hasText: value.title })).toBeVisible();

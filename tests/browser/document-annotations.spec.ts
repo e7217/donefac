@@ -126,6 +126,7 @@ test('안내 상자와 상태 배지를 키보드와 도구 모음으로 편집�
     const revision = revisions.find(item => item.version === saved.version)!;
     host = await create('고정본', doc({ type: 'documentRevisionInclude', attrs: { documentId: source.id, revisionId: revision.id, label: source.title } }));
     await page.reload();
+    await page.getByRole('button', { name: '문서 목록', exact: true }).click();
     await page.locator('.docs-tree-link').filter({ hasText: host.title }).click();
     await expect(page.getByRole('textbox', { name: '문서 제목', exact: true })).toHaveValue(host.title);
     const pinned = page.getByRole('region', { name: `고정 포함 문서 ${source.title}`, exact: true });

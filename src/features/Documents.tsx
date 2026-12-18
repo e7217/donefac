@@ -87,6 +87,7 @@ import { DocumentReplyComposer, DocumentReplyList, useDocumentCommentReply } fro
 import { NotificationSubscriptionButton } from './NotificationSubscriptionButton';
 import { DocumentActionsMenu } from './DocumentActionsMenu';
 import { useDocumentFullWidthPreference, useDocumentToolbarPreference } from './document-toolbar-preference';
+import { useIsMobile } from '../hooks/use-mobile';
 import { useDocumentTreeTarget } from '../components/navigation/document-tree-slot';
 import { FavoriteAction } from './FavoritesState';
 import { CollaborativeEditor } from './CollaborativeEditor';
@@ -495,6 +496,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
   const [fullWidth, setFullWidth] = useDocumentFullWidthPreference();
   // Like Notion and Docmost, the document list lives in the app sidebar when it is expanded on a wide screen.
   const treeTarget = useDocumentTreeTarget();
+  const mobile = useIsMobile();
+  const [treeOpen, setTreeOpen] = useState(false);
+  const treeId = useId();
+  const treeButton = useRef<HTMLButtonElement>(null);
+  const treeSearch = useRef<HTMLInputElement>(null);
   const [labelFilterOpen, setLabelFilterOpen] = useState(false);
   const labelFilterId = useId();
   const offlineExportOpener = useRef<HTMLButtonElement>(null);
@@ -2504,7 +2510,12 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
             aria-expanded={canToggle ? !branchCollapsed : undefined} disabled={!canToggle} onClick={() => toggleBranch(page.id)}>
             {canToggle ? branchCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} /> : <span />}
           </button>
-          <button type="button" className="docs-tree-link" aria-current={selected ? 'page' : undefined} onClick={() => selectDocument(page.id)}
+          <button type="button" className="docs-tree-link" aria-current={selected ? 'page' : undefined} onClick={() => {
+            if (selectDocument(page.id) && collapsibleTree) {
+              setTreeOpen(false);
+              treeButton.current?.focus({ preventScroll: true });
+            }
+          }}
             aria-label={searchPath ? title : undefined} aria-describedby={searchPath ? [pathId, draftDescriptionId].filter(Boolean).join(' ') : undefined}>
             <span className="docs-page-icon">{page.icon || '📄'}</span>
             {searchPath ? <span className="docs-tree-result-text">
@@ -2761,14 +2772,22 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
 
 
   const layoutInert = publicationOpen || newOpen || archiveImport || Boolean(issueBlockDialog || templateManager || offlineExport || (documentAction && !checklistReselecting));
+  const collapsibleTree = mobile && !treeTarget && Boolean(draft && selectedPage);
   const treeAside = (
-      <aside className={`docs-tree${treeTarget ? ' in-sidebar' : ''}`} aria-label="문서 목록" aria-describedby={helpId}
+      <aside id={treeId} hidden={collapsibleTree && !treeOpen}
+        onKeyDown={event => {
+          if (collapsibleTree && event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+            setTreeOpen(false);
+            treeButton.current?.focus();
+          }
+        }}
+        className={`docs-tree${treeTarget ? ' in-sidebar' : ''}`} aria-label="문서 목록" aria-describedby={helpId}
         inert={checklistReselecting || Boolean(treeTarget && layoutInert)}>
         <p id={helpId} className="sr-only">순서나 위치를 바꾸려면 문서의 순서 편집 또는 이동 버튼을 사용하세요. 문서 목록의 손잡이를 끌어 배치할 수도 있습니다.</p>
         <div className={treeTarget ? 'mt-1 mb-2 flex items-center gap-1' : 'mx-[13px] mt-[17px] mb-3.5 flex items-center gap-1 max-[800px]:mx-[9px] max-[800px]:mt-3.5 max-[560px]:mb-[7px]'}>
           <label className="relative block min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-fg-placeholder" aria-hidden="true" />
-            <Input className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
+            <Input ref={treeSearch} className="pl-8 max-[800px]:text-xs" value={search} onChange={event => setSearch(event.target.value)} placeholder="문서 찾기" aria-label="문서 찾기" />
           </label>
           {onChangeDocumentLabel && <Button type="button" variant="ghost" size="icon" className={`shrink-0 text-fg-tertiary ${docsTouchTargetClass}`}
             aria-label="라벨 필터" title={documentLabel ? "라벨 필터가 켜져 있어 닫을 수 없습니다" : "라벨 필터"} aria-expanded={labelFilterShown} aria-controls={labelFilterId} data-active={labelFilterShown || undefined}
@@ -2858,6 +2877,11 @@ export function Documents({ data, projectId, actorId, refresh, notify, openIssue
       {draft && selectedPage ? <>
         <main className="docs-document">
           <div className="docs-document-topbar" inert={checklistReselecting}>
+            {collapsibleTree && <Button type="button" variant="ghost" ref={treeButton} className="shrink-0 px-2"
+              aria-expanded={treeOpen} aria-controls={treeId} onClick={() => {
+                setTreeOpen(!treeOpen);
+                if (!treeOpen) requestAnimationFrame(() => treeSearch.current?.focus({ preventScroll: true }));
+              }}><ListTree aria-hidden="true"/>문서 목록</Button>}
             <nav className="docs-breadcrumb" aria-label="문서 위치" tabIndex={-1}>
               <FileText size={14} aria-hidden="true" /><span title={spaceTitle}>{spaceTitle}</span>
               {ancestors.map(ancestor => <span className="docs-breadcrumb-step" key={ancestor.id}>

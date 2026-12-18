@@ -170,6 +170,7 @@ test('360px에서 목록의 사용자 지정 순서를 저장하고 같은 순�
     { type: 'documentRevisionInclude', attrs: { documentId: root.id, revisionId: currentRevision!.id, label: root.title } },
   ));
   await refreshReferences(page);
+  await page.getByRole('button', { name: '문서 목록', exact: true }).click();
   await page.getByRole('complementary', { name: '문서 목록', exact: true }).locator('.docs-tree-link').filter({ hasText: host.title }).click();
   await expect(documentTitle(page)).toHaveValue(host.title);
   const live = page.getByRole('region', { name: `포함된 문서 ${root.title}`, exact: true });
@@ -233,6 +234,7 @@ test('360px에서 하위 문서 목록을 저장하고 계층 이동·이름 변
   await draftTitle.fill('적용하지 않은 제목');
   let confirmation = '';
   page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss(); });
+  await page.getByRole('button', { name: '문서 목록', exact: true }).click();
   await page.getByRole('complementary', { name: '문서 목록', exact: true }).locator('.docs-tree-link').filter({ hasText: unrelated.title }).click();
   expect(confirmation).toContain('적용하지 않은 문서 목록 설정');
   await expect(draftTitle).toHaveValue('적용하지 않은 제목');
